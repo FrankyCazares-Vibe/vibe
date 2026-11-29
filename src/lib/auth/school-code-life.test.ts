@@ -3,6 +3,10 @@
  * a code that lands hours late still verifies, and the words every page and
  * the email say match the number the server uses.
  *
+ * The sign-up code is different (Nov 29, 2026): Supabase makes a new one on
+ * every resend and the old one stops working. The last tests pin what the
+ * pages say about that, and about Junk, read as text.
+ *
  * Run with:
  *   node --test src/lib/auth/school-code-life.test.ts
  */
@@ -90,4 +94,50 @@ test("no page or email still promises 30 minutes for the school code", () => {
     assert.doesNotMatch(school, /30 minutes/, `${file} still says 30 minutes`);
     assert.match(school, /SCHOOL_CODE_LIFE_WORDS/, `${file} says the life from school-code-life.ts`);
   }
+});
+
+/** A source file, with line breaks folded so a sentence split over lines still matches. */
+const page = (file: string) => readFileSync(new URL(file, SRC_ROOT), "utf8").replace(/\s+/g, " ");
+const SIGNUP = "app/auth/signup/signup-form.tsx";
+const SCHOOL_STEP = "app/auth/school-email/page.tsx";
+
+test("the Junk advice is Safe senders, and nothing says Not junk fixes the next email", () => {
+  const copy = page("lib/auth/email-link-errors.ts");
+  assert.ok(
+    copy.includes('"Found it in Junk? Choose “Not junk”, and add hello@connectvibe.app to your Safe senders so the next one skips Junk."'),
+  );
+  // Two places on the school step (a browser and an iPhone app), one on sign-up.
+  assert.equal(page(SIGNUP).split("{FOUND_IN_JUNK_TIP}").length - 1, 1);
+  assert.equal(page(SCHOOL_STEP).split("{FOUND_IN_JUNK_TIP}").length - 1, 2);
+  for (const file of [SIGNUP, SCHOOL_STEP]) {
+    assert.doesNotMatch(page(file), /lands in your Inbox/, `${file} promises the Inbox`);
+    assert.match(page(file), /Outlook&apos;s Other tab/, `${file} names the Other tab`);
+  }
+});
+
+test("a rejected sign-up code says only the newest works before it points at a resend", () => {
+  const form = page("components/auth/ConfirmCodeForm.tsx");
+  const rejected = /const CODE_DIDNT_WORK = "([^"]+)";/.exec(form)?.[1] ?? "";
+  const newest = rejected.indexOf("If you asked for a new code, only the newest email's code works.");
+  assert.ok(newest > 0, rejected);
+  assert.ok(rejected.indexOf("send a new email below") > newest, "the resend comes after it");
+});
+
+test("a school address is never told to send again first, and sees what a resend costs", () => {
+  const signup = page(SIGNUP);
+  const note = signup.slice(signup.indexOf("<strong>Nothing yet?</strong>"), signup.indexOf("<ResendConfirmation"));
+  // Two school answers (with and without "Use another email"), then everyone else.
+  const [canSwitch, cannotSwitch, everyoneElse] = note.split(/\) : (?:isSchoolEmail\(pending\.email\) \? )?\(/);
+  assert.match(canSwitch, /!club && !codeTied && isSchoolEmail\(pending\.email\)/);
+  for (const school of [canSwitch, cannotSwitch]) {
+    assert.match(school, /School inboxes can hold email/);
+    assert.doesNotMatch(school, /send (?:a|another) new|send (?:it )?again/i);
+  }
+  assert.match(everyoneElse, /Look in Junk or Spam\. .*Send a new email below\./);
+  // The line sits above the button, shown before the tap, not only after it.
+  const resend = page("components/auth/ResendConfirmation.tsx");
+  const cost = resend.indexOf("Give the last email time first. A new one cancels its code.");
+  assert.ok(resend.lastIndexOf("{isSchoolEmail(hideEmailField ? seedEmail : email) ? (", cost) > 0);
+  assert.ok(cost > 0 && cost < resend.indexOf('className="vibe-auth-secondary"'), "above the button");
+  assert.ok(resend.includes("Only the newest email works."), "and after a send");
 });

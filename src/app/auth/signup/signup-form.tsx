@@ -29,7 +29,7 @@ import {
   getBrowserSiteOrigin,
   POST_EMAIL_CONFIRM_PATH,
 } from "@/lib/auth/email-confirm-redirect";
-import { parseRetryAfterSeconds } from "@/lib/auth/email-link-errors";
+import { FOUND_IN_JUNK_TIP, parseRetryAfterSeconds } from "@/lib/auth/email-link-errors";
 import {
   isPasswordTooLongError,
   MIN_PASSWORD_LENGTH,
@@ -533,9 +533,8 @@ export function SignupForm({
           <p className="vibe-auth-sub" style={{ overflowWrap: "anywhere" }}>
             We sent an 8-digit code to <strong>{pending.email}</strong> from
             hello@connectvibe.app. Type it below to confirm your account.
-            School inboxes can take a minute. Not in your Inbox? Look in Junk,
-            and choose &ldquo;Not junk&rdquo; so the next one lands in your
-            Inbox.
+            Not in your Inbox? Look in Junk, and in Outlook&apos;s Other tab.{" "}
+            {FOUND_IN_JUNK_TIP}
           </p>
 
           {/* No number here: the resend button below counts down live, and
@@ -594,12 +593,15 @@ export function SignupForm({
               school address, the way out is an email the person can open now:
               the school email is checked on the next screen either way. A
               club link needs the school address and a code from an invite
-              email is tied to it, so those only get the inbox advice. */}
+              email is tied to it, so those only get the inbox advice.
+              A school address is never told to send again here: the first
+              email may still be on its way, and a new one cancels its code
+              (ResendConfirmation says so above its button). */}
           {nothingYet ? (
             <div
               role="status"
               className="vibe-auth-banner vibe-auth-banner--info"
-              style={{ overflowWrap: "anywhere" }}
+              style={{ overflowWrap: "anywhere", marginTop: 20 }}
             >
               <strong>Nothing yet?</strong>{" "}
               {!club && !codeTied && isSchoolEmail(pending.email) ? (
@@ -618,8 +620,18 @@ export function SignupForm({
                     </button>
                   </span>
                 </>
+              ) : isSchoolEmail(pending.email) ? (
+                <>
+                  School inboxes can hold email from new apps like Vibe for a
+                  while. Look in Junk, and in Outlook&apos;s Other tab. The code
+                  works for an hour after we send it, so a late one can still
+                  work.
+                </>
               ) : (
-                <>Look in Junk or Spam, then send a new code below.</>
+                <>
+                  Look in Junk or Spam. Still nothing after another minute? Send
+                  a new email below.
+                </>
               )}
             </div>
           ) : null}

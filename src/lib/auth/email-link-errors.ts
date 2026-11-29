@@ -140,6 +140,16 @@ export function parseRetryAfterSeconds(
 export const INBOX_TIP =
   "Not there after a minute? Check Spam or Junk. On your school's Outlook, also check Quarantine.";
 
+/**
+ * The sign-up page and the school-email step both say this. Microsoft says
+ * "Not junk" moves and reports that one message, nothing about the next one.
+ * It does say mail from an address on your Safe senders list isn't moved to
+ * Junk. So this must name the address Vibe's email really comes from: the
+ * sender set in Supabase, and RESEND_FROM.
+ */
+export const FOUND_IN_JUNK_TIP =
+  "Found it in Junk? Choose “Not junk”, and add hello@connectvibe.app to your Safe senders so the next one skips Junk.";
+
 /** Where a copy string puts the account's address (rendered in bold). */
 export const EMAIL_SLOT = "{email}";
 

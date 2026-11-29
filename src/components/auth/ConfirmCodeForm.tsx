@@ -14,8 +14,12 @@ import { clearPendingSignup } from "@/lib/auth/pending-signup";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 const CODE_LENGTH = 8;
+// Supabase makes a new code on every resend and the old one stops working. A
+// late first email after a resend carries a dead code, and sending yet another
+// would cancel the one still on its way. So this says to wait for the newest
+// before it points at the resend.
 const CODE_DIDNT_WORK =
-  "That code didn't work. It may be mistyped, already used, or older than an hour — send a new email below.";
+  "That code didn't work. It may be mistyped, already used, or older than an hour. If you asked for a new code, only the newest email's code works. Give that one time to arrive before you send a new email below.";
 const ENTER_EMAIL = "Enter the email you signed up with.";
 const SOMETHING_WRONG = "Something went wrong. Try again in a minute.";
 

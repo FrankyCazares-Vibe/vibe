@@ -17,6 +17,7 @@ import {
 } from "@/lib/auth/email-confirm-redirect";
 import { INBOX_TIP, parseRetryAfterSeconds } from "@/lib/auth/email-link-errors";
 import { rememberPendingSignup } from "@/lib/auth/pending-signup";
+import { isSchoolEmail } from "@/lib/auth/school-email-domains";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 const DEFAULT_COOLDOWN_SEC = 60;
@@ -241,6 +242,16 @@ export function ResendConfirmation({
       {error ? (
         <p role="alert" className="vibe-auth-error">
           {error}
+        </p>
+      ) : null}
+
+      {/* Supabase makes a new code on every send and the old one stops
+          working. A school inbox can hold the first email past the cooldown,
+          so say what a resend costs before the tap, not only after it. */}
+      {isSchoolEmail(hideEmailField ? seedEmail : email) ? (
+        <p className="vibe-auth-tip">
+          Still waiting? Give the last email time first. A new one cancels its
+          code.
         </p>
       ) : null}
 

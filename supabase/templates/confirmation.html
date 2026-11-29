@@ -10,6 +10,8 @@
   - IU and Purdue student mail is Microsoft 365, which opens and scans every
     link in a message from a small sender before it delivers. No link, no scan.
   - No web fonts, no images, no button, no tracking: nothing is fetched.
+  - No line about what Vibe is, no school names and no address (Nov 29, 2026).
+    Supabase's SMTP guide: spam filters can read that as marketing.
   The same text is the whole message. Keep it this small.
   The dashboard copy (Supabase > Authentication > Emails > Confirm signup) must
   be this file, with the subject:  {{ .Token }} is your Vibe code
@@ -17,7 +19,7 @@
 <body style="margin:0;padding:24px;background:#ffffff;font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:24px;color:#1c1c1e;">
 <p style="margin:0 0 16px;">Your Vibe code is:</p>
 <p style="margin:0 0 16px;font-family:ui-monospace,Menlo,Consolas,'Courier New',monospace;font-size:30px;line-height:36px;font-weight:700;letter-spacing:4px;">{{ .Token }}</p>
-<p style="margin:0 0 16px;">Type it on the Vibe sign-up page to confirm {{ .Email }}. It works for 1 hour, and only the newest code works.</p>
-<p style="margin:0;color:#5a564f;font-size:14px;line-height:21px;">Didn't sign up for Vibe? Ignore this email and nothing happens. Vibe is the social app for students, clubs and orgs at IU and Purdue. Questions: help@connectvibe.app</p>
+<p style="margin:0 0 16px;">Type it on the Vibe sign-up page to finish signing up. It works for 1 hour, and only the newest code works.</p>
+<p style="margin:0;color:#5a564f;font-size:14px;line-height:21px;">Didn't sign up for Vibe? Ignore this email and nothing happens. Questions: help@connectvibe.app</p>
 </body>
 </html>

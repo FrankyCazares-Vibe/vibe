@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
 import { SuspendedActions, useOwnHandle } from "@/app/account/suspended/suspended-actions";
+import { FOUND_IN_JUNK_TIP } from "@/lib/auth/email-link-errors";
 import { isSafeRelativePath } from "@/lib/auth/login-next";
 import { SCHOOL_CODE_LIFE_WORDS, SCHOOL_CODE_WINDOW_SEC } from "@/lib/auth/school-code-life";
 import { isSchoolEmail, SCHOOL_DOMAINS_HEADLINE_LABEL } from "@/lib/auth/school-email-domains";
@@ -715,17 +716,15 @@ function SchoolEmailInner() {
                 Safari line can't be pushed out by a send limit or failure. */}
             {linksOpenBrowser ? (
               <p className="vibe-auth-tip">
-                Not there after a minute? Check Junk, and your school
-                Outlook&apos;s Quarantine. Found it in Junk? Choose &ldquo;Not
-                junk&rdquo; so the next one lands in your Inbox. Then type the
-                code here.
+                Not there after a minute? Look in Junk, Outlook&apos;s Other
+                tab, and your school&apos;s Quarantine. {FOUND_IN_JUNK_TIP} Then
+                type the code here.
               </p>
             ) : (
               <p className="vibe-auth-tip">
-                Not there after a minute? Check Junk, and your school
-                Outlook&apos;s Quarantine. Found it in Junk? Choose &ldquo;Not
-                junk&rdquo; so the next one lands in your Inbox. Opened it on
-                your phone? Just type the code here.
+                Not there after a minute? Look in Junk, Outlook&apos;s Other
+                tab, and your school&apos;s Quarantine. {FOUND_IN_JUNK_TIP}{" "}
+                Opened it on your phone? Just type the code here.
               </p>
             )}
             {/* Nov 28, 2026: school inboxes were holding these for about 30
