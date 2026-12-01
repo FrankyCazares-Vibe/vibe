@@ -209,6 +209,22 @@ test("section 3a says what a personal email changes, and promises nothing more, 
   }
 });
 
+// Section 9's half of 3a's "while". Only signing in with a personal email
+// always skips the check-in. One added later can be removed, and then the
+// check-in can come back (school-checkin.test.ts checks both).
+test("section 9 says the check-in is skipped only while an added personal email is there, in both copies", () => {
+  const SAYS =
+    "An account that signs in with a personal email is never checked. " +
+    "One with a personal email added isn't checked while that email is on it.";
+  const text = /\n(\*\*The yearly school check-in\.\*\* .*)\n/.exec(readRoot(TEXT_FILE))?.[1] ?? "";
+  const page = /<strong>The yearly school check-in\.<\/strong>.*?(?=<\/LegalP>)/.exec(oneLine(readRoot(`${PAGE_DIR}sections-9-10.tsx`)))?.[0] ?? "";
+  assert.ok(text.endsWith(SAYS), "text");
+  assert.ok(page.replaceAll("&apos;", "'").trim().endsWith(SAYS), "page");
+  for (const [name, copy] of [["text", oneLine(readRoot(TEXT_FILE))], ["page", oneLine(pageCopy())]] as const) {
+    assert.doesNotMatch(copy, /or has added one, is never checked/, name);
+  }
+});
+
 test("everywhere that says who is on the allowlist says the same", () => {
   const WHO = "review and team accounts, and any exception a founder approves";
   for (const [name, copy, times] of [
