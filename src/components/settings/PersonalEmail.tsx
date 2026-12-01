@@ -318,6 +318,8 @@ export function PersonalEmailPrompt() {
         right: isMobile ? 12 : 96,
         bottom: isMobile ? "calc(76px + env(safe-area-inset-bottom, 0px))" : 24,
         width: isMobile ? "auto" : 380,
+        maxHeight: "calc(100dvh - 88px - env(safe-area-inset-bottom, 0px))",
+        overflowY: "auto",
         boxSizing: "border-box",
         padding: 18,
         borderRadius: 16,

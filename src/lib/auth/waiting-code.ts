@@ -33,6 +33,8 @@ export type WaitingCode = {
   resent: boolean;
   /** An access code was typed on the form. Only that it was, never the code. */
   codeTied: boolean;
+  /** The club link it was opened on: its row's id, which can't open the link. Empty everywhere else. */
+  link: string;
 };
 
 export const WAITING_SCREENS: readonly WaitingScreen[] = Object.freeze(["signup", "club", "login", "confirm"]);
@@ -76,6 +78,7 @@ export function parseWaiting(raw: string | null, now: number = Date.now()): Wait
       sentNow: r.sentNow !== false,
       resent: r.resent === true,
       codeTied: r.codeTied === true,
+      link: typeof r.link === "string" ? r.link : "",
     };
   } catch {
     return null;
@@ -105,6 +108,7 @@ export function saveWaiting(screen: WaitingScreen, patch: Partial<WaitingCode>):
     sentNow: patch.sentNow ?? (same ? before.sentNow : true),
     resent: patch.resent ?? (same ? before.resent : false),
     codeTied: patch.codeTied ?? (same ? before.codeTied : false),
+    link: patch.link ?? (same ? before.link : ""),
     at: now,
   };
   try {

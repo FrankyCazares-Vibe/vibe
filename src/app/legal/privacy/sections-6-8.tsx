@@ -56,9 +56,10 @@ export function Sections6To8() {
         stay in your other browsers until you sign out there. Your theme, the
         email you just signed up with, the note that you closed the cookie
         notice and a few similar notes can stay until you clear your browser
-        data for Vibe. While a screen waits for a code we emailed you, that
-        browser tab also keeps the email address and any digits of the code you
-        have typed, so they are still there if the page reloads. They are
+        data for Vibe. While a screen waits for the code that confirms a new
+        account or adds a school email, that browser tab also keeps the email
+        address and any digits of the code you have typed, so they are still
+        there if the page reloads. They are
         removed when the code works or when you go back to change the address,
         and your browser normally clears them when the tab closes. Vibe stops
         using them an hour after they last change, or after 6 hours on a

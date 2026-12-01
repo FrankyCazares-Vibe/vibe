@@ -61,7 +61,7 @@ test("the code lives 6 hours, and the words say so", () => {
 test("a code sent at the last second of a window still works 31 minutes and 5 h 59 min later", () => {
   const code = token.schoolEmailCode(USER, EMAIL, SENT);
   assert.ok(token.verifySchoolEmailCode(USER, EMAIL, code, SENT));
-  // The old 30-minute window would have refused this one (Franky's ~30 min).
+  // A 30-minute window would refuse this one.
   assert.ok(token.verifySchoolEmailCode(USER, EMAIL, code, SENT + 31 * 60));
   assert.ok(token.verifySchoolEmailCode(USER, EMAIL, code, SENT + 5 * 3600 + 59 * 60));
 });
@@ -279,7 +279,7 @@ test("after ANY failed send the school step offers the code box, only to someone
   // Not when the address itself was refused: no code can work for that.
   assert.deepEqual([0, 200, 401, 408, 429, 500, 502, 503, 504].filter((s) => !offersCodeBox(s)), []);
   assert.deepEqual([400, 403, 409].filter(offersCodeBox), []);
-  assert.match(step, /Type the code you already have for <strong>\{sentTo\}<\/strong>\. No new email was sent\./);
+  assert.match(step, /Type the code you already have for <strong>\{sentTo\}<\/strong>\. This doesn&apos;t send a new email\./);
 });
 
 test("a late code has a way back: sign-up points at /auth/confirm, which is a code page with no link", () => {

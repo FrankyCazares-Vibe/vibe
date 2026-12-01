@@ -180,9 +180,11 @@ type PendingSignup = {
  * browser reloaded the page while the student was in their inbox. The
  * password is never kept, so confirming from here asks for one next.
  */
-function keptPending(raw: string | null): PendingSignup | null {
+function keptPending(raw: string | null, link: string): PendingSignup | null {
   const kept = parseWaiting(raw);
-  if (!kept?.email) return null;
+  // Kept on another club's link, or on an older link to this club: not this
+  // page's. A setup link's screen has no way back, so it would be a dead end.
+  if (!kept?.email || kept.link !== link) return null;
   const waited = Math.floor((Date.now() - kept.since) / 1000);
   return {
     email: kept.email,
@@ -201,6 +203,8 @@ function keptPending(raw: string | null): PendingSignup | null {
  * form names the club. No access code is asked for unless the link says no.
  */
 export type SignupClub = {
+  /** The link's row id. It can't open the link, so a tab may keep it (waiting-code.ts). */
+  linkId: string;
   code: string;
   kind: "setup" | "members";
   name: string;
@@ -251,11 +255,12 @@ export function SignupForm({
   // Came back to a reloaded page while waiting for a code: the same view, not
   // an empty form, where signing up again would cancel that code.
   const waitingScreen: WaitingScreen = club ? "club" : "signup";
+  const waitingLink = club?.linkId ?? "";
   const waitingRaw = useWaitingRaw(waitingScreen);
   const [waitingRead, setWaitingRead] = useState(false);
   if (!waitingRead && pending === null && waitingRaw !== null) {
     setWaitingRead(true);
-    setPending(keptPending(waitingRaw));
+    setPending(keptPending(waitingRaw, waitingLink));
   }
   const submitting = useRef(false);
   const [accessCode, setAccessCode] = useState(initialAccessCode);
@@ -350,7 +355,7 @@ export function SignupForm({
   function waitForCode(address: string, cooldownSec: number, sentNow: boolean) {
     const since = Date.now();
     rememberPendingSignup(address);
-    saveWaiting(waitingScreen, { email: address, code: "", since, sentNow, resent: false, codeTied });
+    saveWaiting(waitingScreen, { email: address, code: "", since, sentNow, resent: false, codeTied, link: waitingLink });
     setWaitingRead(true);
     setPending({ email: address, cooldownSec, sentNow, resent: false, since, codeTied });
   }

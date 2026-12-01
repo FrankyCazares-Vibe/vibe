@@ -206,7 +206,8 @@ function LoginForm() {
         return;
       }
       matchedPassword.current = "";
-      clearWaiting("login");
+      // Signed in, so nobody is waiting for a code in this tab any more.
+      clearWaiting();
       if (!signData.session) {
         setUnconfirmedEmail(null);
         setError(SOMETHING_WENT_WRONG);

@@ -686,8 +686,8 @@ function SchoolEmailInner() {
                 className="vibe-auth-banner vibe-auth-banner--info"
                 style={{ overflowWrap: "anywhere" }}
               >
-                Type the code you already have for <strong>{sentTo}</strong>. No
-                new email was sent.
+                Type the code you already have for <strong>{sentTo}</strong>.
+                This doesn&apos;t send a new email.
               </div>
             ) : (
               <div
