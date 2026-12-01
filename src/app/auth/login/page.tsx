@@ -1,5 +1,7 @@
 "use client";
 
+import { typedUsername } from "@/lib/auth/signin-id";
+import { signInWithUsername } from "@/lib/auth/username-login-client";
 import { Arrow } from "@/components/brand/Arrow";
 import { KineticWordmark } from "@/components/brand/KineticWordmark";
 import { isAuthRetryableFetchError, type AuthError } from "@supabase/supabase-js";
@@ -178,7 +180,8 @@ function LoginForm() {
     e.preventDefault();
     // The button is disabled while the box is still checking; this is the
     // same rule for a submit that arrives any other way.
-    if (loading || humanWait !== null) return;
+    const username = typedUsername(email);
+    if (loading || (humanWait !== null && !username)) return;
     const address = email.trim();
     setError(null);
     // unconfirmedEmail is left alone until the answer is in: the same
@@ -186,6 +189,17 @@ function LoginForm() {
     setLoading(true);
     const supabase = getSupabaseBrowserClient();
     let signedInNow = false;
+    if (username) {
+      // An @username (Franky, Dec 1, 2026): the server finds the account.
+      const byName = await signInWithUsername(supabase, username, password);
+      if (!byName.ok) {
+        setError(byName.error);
+        setLoading(false);
+        return;
+      }
+      window.location.assign(await destinationAfterSignIn(supabase, next));
+      return;
+    }
     try {
       const { data: signData, error: signErr } =
         await supabase.auth.signInWithPassword({
@@ -195,6 +209,16 @@ function LoginForm() {
           // is the one it always was.
           options: captchaOptions(human),
         });
+      if (signErr?.code === "invalid_credentials") {
+        // An account made without a code signs in with this email once it
+        // has confirmed it: the server knows which one.
+        const byEmail = await signInWithUsername(supabase, address, password);
+        if (byEmail.ok) {
+          signedInNow = true;
+          window.location.assign(await destinationAfterSignIn(supabase, next));
+          return;
+        }
+      }
       if (signErr) {
         const unconfirmed = signErr.code === "email_not_confirmed";
         matchedPassword.current = unconfirmed ? password : "";
@@ -316,9 +340,8 @@ function LoginForm() {
           Welcome back<span className="vibe-auth-dot">.</span>
         </h1>
         <p className="vibe-auth-sub">
-          Sign in with <strong>the email you signed up with</strong>. For most
-          people that is their school{" "}
-          <code className="vibe-auth-code">.edu</code>.
+          Sign in with your <strong>@username</strong>, or the email you signed
+          up with.
         </p>
 
         {signedIn ? (
@@ -351,13 +374,16 @@ function LoginForm() {
         <form onSubmit={onSubmit} className="vibe-auth-form">
           <label className="vibe-auth-field">
             <span className="vibe-auth-label-row">
-              <span className="vibe-auth-label">Email</span>
-              <span className="vibe-auth-label-hint">the one you signed up with</span>
+              <span className="vibe-auth-label">Username or email</span>
+              <span className="vibe-auth-label-hint">@username works too</span>
             </span>
             <input
-              type="email"
-              autoComplete="email"
-              placeholder="you@iu.edu"
+              type="text"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="@username or you@iu.edu"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -397,11 +423,11 @@ function LoginForm() {
           {/* While the box is still checking, the button waits and says so. */}
           <button
             type="submit"
-            disabled={loading || humanWait !== null}
+            disabled={loading || (humanWait !== null && !typedUsername(email))}
             className="vibe-auth-submit"
           >
-            {loading ? "Signing in…" : (humanWait ?? "Sign in")}
-            {loading || humanWait !== null ? null : (
+            {loading ? "Signing in…" : typedUsername(email) ? "Sign in" : (humanWait ?? "Sign in")}
+            {loading || (humanWait !== null && !typedUsername(email)) ? null : (
               <Arrow direction="right" style={{ marginLeft: 8 }} />
             )}
           </button>

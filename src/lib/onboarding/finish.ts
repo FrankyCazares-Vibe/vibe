@@ -75,6 +75,7 @@ export const FINISH_ERROR_COPY: Readonly<Record<FinishErrorCode, string>> = Obje
 /** The `public.users` columns {@link finishDecision} reads. */
 export type FinishRow = {
   school_verified?: unknown;
+  open_access?: unknown;
   school_system?: unknown;
   campus_id?: unknown;
   name?: unknown;
@@ -132,7 +133,7 @@ function text(value: unknown): string {
 export function finishDecision(input: FinishInput): FinishDecision {
   const row = input.row;
   if (!row) return fail(404, "profile_not_found");
-  if (row.school_verified !== true) return fail(403, "school_unverified");
+  if (!(row.school_verified === true || row.open_access === true)) return fail(403, "school_unverified");
 
   const name = text(row.name);
   if (!name || isTriggerDefaultName(name, row.email)) return fail(400, "name_required", "name");

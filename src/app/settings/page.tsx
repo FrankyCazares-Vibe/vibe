@@ -1,3 +1,4 @@
+import { shownSignInEmail } from "@/lib/auth/signin-id";
 import { redirect } from "next/navigation";
 
 import { CampusAppShell } from "@/components/campus-app-shell";
@@ -112,7 +113,7 @@ export default async function SettingsPage() {
           handle: (profile?.handle as string | null) ?? null,
           handle_changed_at:
             (profile?.handle_changed_at as string | null) ?? null,
-          email: (profile?.email as string | null) ?? user.email ?? null,
+          email: shownSignInEmail((profile?.email as string | null) ?? user.email ?? null),
           school_email: (profile?.school_email as string | null) ?? null,
           school_verified: Boolean(profile?.school_verified),
           year: (profile?.year as number | null) ?? null,

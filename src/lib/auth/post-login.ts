@@ -41,10 +41,11 @@ export async function getPostLoginDestination(
       const body = (await res.json()) as {
         ok?: boolean;
         school_verified?: boolean;
+        open_access?: boolean;
         otto_complete?: boolean;
       };
       if (body.ok) {
-        if (!body.school_verified) return "/auth/school-email";
+        if (!body.school_verified && !body.open_access) return "/auth/school-email";
         if (!body.otto_complete) return "/onboarding";
         return DEFAULT_POST_LOGIN_PATH;
       }

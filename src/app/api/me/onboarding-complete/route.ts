@@ -22,6 +22,7 @@ type Body = {
 
 type FinishUserRow = {
   school_verified?: unknown;
+  open_access?: unknown;
   school_system?: unknown;
   campus_id?: unknown;
   name?: unknown;
@@ -31,7 +32,7 @@ type FinishUserRow = {
 };
 
 const FINISH_COLUMNS =
-  "school_verified,name,handle,email,handle_changed_at,school_system,campus_id";
+  "school_verified,open_access,name,handle,email,handle_changed_at,school_system,campus_id";
 
 const FINISH_LIMIT = 20;
 const FINISH_WINDOW_SEC = 600;

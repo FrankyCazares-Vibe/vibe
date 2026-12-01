@@ -1,3 +1,4 @@
+import { VIBE_ACCESS_FILTER } from "@/lib/auth/open-access";
 import { NextResponse } from "next/server";
 
 import {
@@ -281,7 +282,7 @@ export async function GET(req: Request) {
   let communityQuery = service
     .from("users")
     .select(TRAIT_COLUMNS)
-    .eq("school_verified", true)
+    .or(VIBE_ACCESS_FILTER)
     .neq("id", user.id)
     .order("created_at", { ascending: false })
     .limit(FALLBACK_POOL_SIZE);
@@ -293,7 +294,7 @@ export async function GET(req: Request) {
           .from("users")
           .select(TRAIT_COLUMNS)
           .eq("campus_id", homeCampusId)
-          .eq("school_verified", true)
+          .or(VIBE_ACCESS_FILTER)
           .neq("id", user.id)
           .limit(FALLBACK_POOL_SIZE)
       : Promise.resolve({ data: [] as unknown[], error: null }),

@@ -149,7 +149,7 @@ type TargetRow = {
   otto_answers: unknown;
 };
 
-const TARGET_COLUMNS = "id, name, handle, avatar_url, school_verified, otto_answers";
+const TARGET_COLUMNS = "id, name, handle, avatar_url, school_verified, open_access, otto_answers";
 
 function fail(
   status: number,

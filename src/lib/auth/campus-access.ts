@@ -1,3 +1,4 @@
+import { hasVibeAccess } from "@/lib/auth/open-access";
 import { redirect } from "next/navigation";
 
 import { DEFAULT_POST_LOGIN_PATH } from "@/lib/auth/email-confirm-redirect";
@@ -34,7 +35,7 @@ export async function enforceCampusAccess(currentPath: string): Promise<{ userId
   // caller's id.
   const { data: row } = await createSupabaseServiceClient()
     .from("users")
-    .select(`otto_answers, school_verified, ${CONSENT_COLUMNS}`)
+    .select(`otto_answers, school_verified, open_access, ${CONSENT_COLUMNS}`)
     .eq("id", user.id)
     .maybeSingle();
 
@@ -45,7 +46,7 @@ export async function enforceCampusAccess(currentPath: string): Promise<{ userId
     redirect(`/auth/terms?next=${encodeURIComponent(currentPath)}`);
   }
   // School email first: a confirmed school sign-in email is the school check.
-  if (!row?.school_verified && !(await verifySchoolFromSignInEmail(user))) {
+  if (!hasVibeAccess(row) && !(await verifySchoolFromSignInEmail(user))) {
     redirect(`/auth/school-email?next=${encodeURIComponent(currentPath)}`);
   }
   if (!isOttoOnboardingComplete(row?.otto_answers)) {
@@ -75,7 +76,7 @@ export async function enforceSchoolEmailPage() {
   // caller's id.
   const { data: row } = await createSupabaseServiceClient()
     .from("users")
-    .select(`otto_answers, school_verified, ${CONSENT_COLUMNS}`)
+    .select(`otto_answers, school_verified, open_access, ${CONSENT_COLUMNS}`)
     .eq("id", user.id)
     .maybeSingle();
 

@@ -6,6 +6,7 @@ import { formatAccessCode, readTypedAccessCode } from "@/lib/waitlist/access-cod
 import { isSignupOpen } from "@/lib/waitlist/signup-open";
 import { parseSignupOverride } from "@/lib/waitlist/types";
 
+import { QuickStart } from "./quick-start";
 import { SignupForm } from "./signup-form";
 
 export const dynamic = "force-dynamic";
@@ -54,6 +55,19 @@ export default async function SignupPage({ searchParams }: Props) {
   // A code that doesn't read as one (a link cut short: `VIBE-7KQ2`) is still
   // shown, as it came, so the page can say why.
   const initialAccessCode = normalized ? formatAccessCode(normalized) : raw.slice(0, 32);
+
+  // Join first, verify later (Franky, Dec 1, 2026): with sign-up open, the
+  // email, then a username and password, then onboarding. An invite link's
+  // code or a closed switch keeps the code form below.
+  if (signupOpen && !raw && override === null) {
+    return (
+      <>
+        <QuickStart />
+        <OpenBeacon page="signup" />
+        <CookieNotice />
+      </>
+    );
+  }
 
   return (
     <>

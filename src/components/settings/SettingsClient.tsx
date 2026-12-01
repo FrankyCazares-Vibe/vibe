@@ -466,11 +466,15 @@ function BlockedRow({
 
 function AccountCard({ profile }: { profile: Profile }) {
   return (
-    <section style={{ ...CARD_GLASS, padding: 22, marginBottom: 16 }}>
+    <section id="school-email" style={{ ...CARD_GLASS, padding: 22, marginBottom: 16, scrollMarginTop: 24 }}>
       <SectionTitle>Account info</SectionTitle>
       <div style={{ display: "grid", gridTemplateColumns: "140px 1fr", rowGap: 12, columnGap: 16 }}>
         <Row label="Name" value={profile.name ?? "—"} />
-        <Row label="Email" value={profile.email ?? "—"} hint="Used for sign-in." />
+        <Row
+          label={profile.email ? "Email" : "Log in with"}
+          value={profile.email ?? (profile.handle ? `@${profile.handle}` : "—")}
+          hint="Used for sign-in."
+        />
         <Row
           label="School email"
           value={profile.school_email ?? "—"}
@@ -479,12 +483,12 @@ function AccountCard({ profile }: { profile: Profile }) {
               "Verified."
             ) : (
               <>
-                Not yet verified.{" "}
+                Not yet confirmed. It&apos;s optional, and it adds a check to your profile.{" "}
                 <Link
-                  href="/auth/school-email"
+                  href="/auth/school-email?next=%2Fsettings"
                   style={{ color: "var(--tag-ink)", fontWeight: 700, textDecoration: "none" }}
                 >
-                  Verify now →
+                  Confirm it →
                 </Link>
               </>
             )
