@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 
+import { knownLine } from "@/lib/auth/personal-email-lines";
 import { vibeRequest } from "@/lib/feedback/request";
 import { useIsMobile } from "@/lib/use-is-mobile";
 
@@ -20,22 +21,33 @@ import { useIsMobile } from "@/lib/use-is-mobile";
  * "Add". Only a proven address is stored. Nothing here changes sign-in.
  */
 
-type State = { available: boolean; personal: string | null; suggested: boolean };
+type State = { available: boolean; personal: string | null; suggested: boolean; schoolSignIn: boolean };
 type Loaded = State | null;
 
-const WHY = "Your school closes your school inbox after you graduate. A personal email keeps your account yours.";
+// Exactly what it changes: the yearly check-in ends. It isn't a way to sign
+// in, reset a password or get an account back, so nothing here may say or
+// suggest that it keeps the account.
+const WHY = "Once a year we check that you can still open your school email. Add a personal email and we won't need to.";
+const SIGN_IN_SCHOOL = "You'll still sign in and reset your password with your school email.";
+/** For an older account that signs in with another email, which is never checked. */
+const SIGN_IN_SAME = "You'll still sign in and reset your password with the email you use now.";
 
 function usePersonalEmail(): { state: Loaded; setPersonal: (email: string | null) => void } {
   const [state, setState] = useState<Loaded>(null);
   useEffect(() => {
     let live = true;
-    void vibeRequest<{ available?: boolean; personal_email?: string | null; suggested?: boolean }>("/api/me/personal-email", {
+    void vibeRequest<{ available?: boolean; personal_email?: string | null; suggested?: boolean; school_sign_in?: boolean }>("/api/me/personal-email", {
       cache: "no-store",
       quiet: true,
       failure: "Couldn't load your personal email.",
     }).then((r) => {
       if (!live || !r.ok) return;
-      setState({ available: r.data.available === true, personal: r.data.personal_email ?? null, suggested: r.data.suggested === true });
+      setState({
+        available: r.data.available === true,
+        personal: r.data.personal_email ?? null,
+        suggested: r.data.suggested === true,
+        schoolSignIn: r.data.school_sign_in === true,
+      });
     });
     return () => {
       live = false;
@@ -50,7 +62,7 @@ function usePersonalEmail(): { state: Loaded; setPersonal: (email: string | null
 const input: React.CSSProperties = {
   width: "100%",
   boxSizing: "border-box",
-  height: 40,
+  minHeight: 40,
   padding: "0 12px",
   borderRadius: 10,
   border: "1px solid rgba(var(--scrim-rgb),0.16)",
@@ -60,8 +72,11 @@ const input: React.CSSProperties = {
   fontSize: 14,
   outline: "none",
 };
+/** A field and its button: side by side when both fit, else the button goes under it (narrow phones, large text). */
+const fieldRow: React.CSSProperties = { display: "flex", flexWrap: "wrap", gap: 8 };
+const rowInput: React.CSSProperties = { ...input, flex: "1 1 200px", width: "auto", minWidth: 0 };
 const primary = (busy: boolean): React.CSSProperties => ({
-  height: 40,
+  minHeight: 40,
   padding: "0 16px",
   borderRadius: 10,
   border: "none",
@@ -89,14 +104,13 @@ const quiet: React.CSSProperties = {
 const small: React.CSSProperties = { fontFamily: "DM Sans, sans-serif", fontSize: 12.5, lineHeight: 1.5, color: "var(--ink-muted)", margin: 0 };
 
 /**
- * The line for a failed send or check. A 429 from these routes says which
- * limit it was and how long is left, or that the code couldn't be sent or
- * checked right now (src/app/api/me/personal-email/route.ts, school-checkin),
- * and the shared copy would turn every one into "You're going a little fast",
- * so the route's own sentence is shown, as StepCampus does.
+ * The line for a failed send or check: the route's own sentence when it's one
+ * of the known ones (a school address, a wrong code, how long a limit has
+ * left), which the shared copy would replace with something less useful.
+ * Never any other text a server sends.
  */
-function limitLine(r: { status: number; error: string | null; message: string }): string {
-  return r.status === 429 && r.error ? r.error : r.message;
+function failureLine(r: { status: number; error: string | null; message: string }): string {
+  return knownLine(r) ?? r.message;
 }
 
 /** The two steps: the address, then the code. `onAdded` gets the stored address. */
@@ -116,7 +130,7 @@ function AddPersonalEmail({ onAdded }: { onAdded: (email: string) => void }) {
     const r = await vibeRequest("/api/me/personal-email", { method: "POST", json: { email: address }, quiet: true, failure: "Couldn't send the code." });
     setBusy(false);
     if (r.ok) setSentTo(address);
-    else setError(limitLine(r));
+    else setError(failureLine(r));
   };
   const confirm = async () => {
     if (busy || !sentTo) return;
@@ -130,7 +144,7 @@ function AddPersonalEmail({ onAdded }: { onAdded: (email: string) => void }) {
     });
     setBusy(false);
     if (r.ok && typeof r.data.personal_email === "string") onAdded(r.data.personal_email);
-    else if (!r.ok) setError(limitLine(r));
+    else if (!r.ok) setError(failureLine(r));
   };
 
   return (
@@ -146,7 +160,7 @@ function AddPersonalEmail({ onAdded }: { onAdded: (email: string) => void }) {
           <p style={{ ...small, overflowWrap: "anywhere" }}>
             If <strong style={{ color: "var(--charcoal)" }}>{sentTo}</strong> can be added, an 8-digit code is on its way to it. Type it here.
           </p>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={fieldRow}>
             <input
               value={code}
               onChange={(e) => setCode(e.target.value)}
@@ -154,12 +168,21 @@ function AddPersonalEmail({ onAdded }: { onAdded: (email: string) => void }) {
               autoComplete="one-time-code"
               placeholder="8-digit code"
               aria-label="8-digit code"
-              style={{ ...input, letterSpacing: "2px" }}
+              style={{ ...rowInput, letterSpacing: "2px" }}
             />
             <button type="submit" disabled={busy} style={primary(busy)}>
               {busy ? "Adding…" : "Add"}
             </button>
           </div>
+          {/* The same for everyone, whether or not a code was sent, so it
+              never says whose an address is. */}
+          <p style={small}>
+            Nothing after a few minutes? Check the address for typos, or email{" "}
+            <a href="mailto:help@connectvibe.app" style={{ color: "inherit", textDecoration: "underline", textUnderlineOffset: 3, overflowWrap: "anywhere" }}>
+              help@connectvibe.app
+            </a>
+            .
+          </p>
           <div>
             <button
               type="button"
@@ -175,7 +198,7 @@ function AddPersonalEmail({ onAdded }: { onAdded: (email: string) => void }) {
           </div>
         </>
       ) : (
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={fieldRow}>
           <input
             type="email"
             value={email}
@@ -183,7 +206,7 @@ function AddPersonalEmail({ onAdded }: { onAdded: (email: string) => void }) {
             autoComplete="email"
             placeholder="you@gmail.com"
             aria-label="Personal email"
-            style={input}
+            style={rowInput}
           />
           <button type="submit" disabled={busy} style={primary(busy)}>
             {busy ? "Sending…" : "Send code"}
@@ -199,11 +222,18 @@ function AddPersonalEmail({ onAdded }: { onAdded: (email: string) => void }) {
   );
 }
 
-/** The two grid cells of Settings > Account info (label, value). Nothing until the step exists. */
+/**
+ * The two grid cells of Settings > Account info (label, value). Nothing until
+ * the step exists. On a phone both take the whole row: beside the 140px
+ * labels there's only room for a few letters of the address.
+ */
 export function PersonalEmailRow({ labelStyle }: { labelStyle: React.CSSProperties }) {
   const { state, setPersonal } = usePersonalEmail();
+  const isMobile = useIsMobile();
   const [busy, setBusy] = useState(false);
   if (!state || !state.available) return null;
+  const wholeRow: React.CSSProperties = isMobile ? { gridColumn: "1 / -1" } : {};
+  const signIn = state.schoolSignIn ? SIGN_IN_SCHOOL : SIGN_IN_SAME;
 
   const remove = async () => {
     if (busy) return;
@@ -215,13 +245,13 @@ export function PersonalEmailRow({ labelStyle }: { labelStyle: React.CSSProperti
 
   return (
     <>
-      <div style={labelStyle}>Personal email</div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      <div style={{ ...labelStyle, ...wholeRow }}>Personal email</div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0, ...wholeRow }}>
         {state.personal ? (
           <>
             <div style={{ fontFamily: "DM Sans, sans-serif", fontSize: 14, color: "var(--charcoal)", wordBreak: "break-word" }}>{state.personal}</div>
             <p style={small}>
-              Confirmed. It keeps your account yours after your school inbox closes. Only you can see it.{" "}
+              {state.schoolSignIn ? "Confirmed, so there's no yearly check." : "Confirmed."} {signIn} Only you can see it.{" "}
               <button type="button" style={quiet} onClick={() => void remove()} disabled={busy}>
                 {busy ? "Removing…" : "Remove"}
               </button>
@@ -229,7 +259,9 @@ export function PersonalEmailRow({ labelStyle }: { labelStyle: React.CSSProperti
           </>
         ) : (
           <>
-            <p style={small}>{WHY} Only you can see it.</p>
+            <p style={small}>
+              {state.schoolSignIn ? WHY : "It's optional."} {signIn} Only you can see it.
+            </p>
             <AddPersonalEmail onAdded={setPersonal} />
           </>
         )}
@@ -286,6 +318,8 @@ export function PersonalEmailPrompt() {
         right: isMobile ? 12 : 96,
         bottom: isMobile ? "calc(76px + env(safe-area-inset-bottom, 0px))" : 24,
         width: isMobile ? "auto" : 380,
+        maxHeight: "calc(100dvh - 88px - env(safe-area-inset-bottom, 0px))",
+        overflowY: "auto",
         boxSizing: "border-box",
         padding: 18,
         borderRadius: 16,
@@ -298,7 +332,7 @@ export function PersonalEmailPrompt() {
       }}
     >
       <h2 style={{ margin: 0, fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 18, letterSpacing: "-0.3px", color: "var(--charcoal)" }}>
-        {done ? "You're set." : "Keep your account after graduation"}
+        {done ? "You're set." : "Add a personal email"}
       </h2>
       {done ? (
         <>
@@ -313,7 +347,9 @@ export function PersonalEmailPrompt() {
         </>
       ) : (
         <>
-          <p style={small}>{WHY} It&apos;s optional, and only you can see it.</p>
+          <p style={small}>
+            {WHY} {SIGN_IN_SCHOOL} It&apos;s optional, and only you can see it.
+          </p>
           <AddPersonalEmail
             onAdded={(email) => {
               setPersonal(email);
@@ -359,7 +395,7 @@ function SchoolCheckinCard({ checkin, onDone }: { checkin: Checkin; onDone: () =
     const r = await vibeRequest("/api/me/school-checkin", { method: "POST", json: { code }, quiet: true, failure: "Couldn't check that code." });
     setBusy(false);
     if (r.ok) onDone();
-    else setError(limitLine(r));
+    else setError(failureLine(r));
   };
   const again = async () => {
     if (busy) return;
@@ -368,7 +404,7 @@ function SchoolCheckinCard({ checkin, onDone }: { checkin: Checkin; onDone: () =
     const r = await vibeRequest("/api/me/school-checkin", { method: "PUT", quiet: true, failure: "Couldn't send the code." });
     setBusy(false);
     if (r.ok) setNote("Sent again to your school email.");
-    else setError(limitLine(r));
+    else setError(failureLine(r));
   };
 
   return (
@@ -414,7 +450,7 @@ function SchoolCheckinCard({ checkin, onDone }: { checkin: Checkin; onDone: () =
           e.preventDefault();
           void answer();
         }}
-        style={{ display: "flex", gap: 8 }}
+        style={fieldRow}
       >
         <input
           value={code}
@@ -423,7 +459,7 @@ function SchoolCheckinCard({ checkin, onDone }: { checkin: Checkin; onDone: () =
           autoComplete="one-time-code"
           placeholder="8-digit code"
           aria-label="8-digit code from your school email"
-          style={{ ...input, letterSpacing: "2px" }}
+          style={{ ...rowInput, letterSpacing: "2px" }}
         />
         <button type="submit" disabled={busy} style={primary(busy)}>
           {busy ? "Checking…" : "Confirm"}
@@ -446,7 +482,8 @@ function SchoolCheckinCard({ checkin, onDone }: { checkin: Checkin; onDone: () =
         </p>
       ) : null}
       <p style={{ ...small, marginTop: 4 }}>
-        <strong style={{ color: "var(--charcoal)" }}>Can&apos;t open that inbox any more?</strong> Add a personal email instead:
+        <strong style={{ color: "var(--charcoal)" }}>Can&apos;t open that inbox any more?</strong> Add a personal email instead.{" "}
+        {SIGN_IN_SCHOOL}
       </p>
       <AddPersonalEmail onAdded={onDone} />
     </section>

@@ -1014,6 +1014,7 @@ export function OnboardingMobile({
   if (step === 2) {
     body = (
       <StepCampus
+        userId={userId}
         system={system}
         campusId={campusId}
         preselectId={preselectId}
@@ -1125,9 +1126,16 @@ export function OnboardingMobile({
     );
   } else if (step === 6) {
     footer = (
-      <button type="button" style={cta(busy)} disabled={busy} onClick={() => void finish()}>
-        {finishing ? ONB_COPY.people.finishing : ONB_COPY.people.finish}
-      </button>
+      <>
+        {/* School email only at sign-up (Nov 30, 2026): a personal one comes
+            later, if they want it. */}
+        <p style={{ ...noteStyle, color: "rgba(255,255,255,.7)", margin: 0, textAlign: "center" }}>
+          {ONB_COPY.people.personalEmail}
+        </p>
+        <button type="button" style={cta(busy)} disabled={busy} onClick={() => void finish()}>
+          {finishing ? ONB_COPY.people.finishing : ONB_COPY.people.finish}
+        </button>
+      </>
     );
   }
 

@@ -157,6 +157,21 @@ test("the confirmation email is a code with nothing to tap", () => {
   assert.match(table, /^content_path = "\.\/supabase\/templates\/confirmation\.html"$/m);
 });
 
+test("the confirmation email says only what the code needs", () => {
+  // Nov 29, 2026: no line about what Vibe is, no school names, no address.
+  // Supabase's SMTP guide says spam filters can read that as marketing.
+  // Production is the dashboard copy: change these words and paste it again.
+  assert.equal(
+    visibleText(readRoot("supabase/templates/confirmation.html")),
+    [
+      "Your Vibe code is:",
+      "{{ .Token }}",
+      "Type it on the Vibe sign-up page to finish signing up. It works for 1 hour, and only the newest code works.",
+      "Didn't sign up for Vibe? Ignore this email and nothing happens. Questions: help@connectvibe.app",
+    ].join(" "),
+  );
+});
+
 test('the Log in page still has the "Forgot?" link the notices point to', () => {
   // All three notices send a reader to "Forgot?" next to Password on the Log
   // in page. If that link is renamed or moved, change the three notices (and

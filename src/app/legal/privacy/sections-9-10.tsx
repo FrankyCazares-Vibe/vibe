@@ -81,8 +81,9 @@ export function Sections9To10() {
         Campus. Typing the code or adding a personal email (
         <Sec to="3a">section 3a</Sec>) ends the countdown. If you do neither by
         that day, we delete your account and what is in it, as in the steps
-        below. An account that signs in with a personal email, or has added
-        one, is never checked.
+        below. An account that signs in with a personal email is never checked.
+        One with a personal email added isn&apos;t checked while that email is
+        on it.
       </LegalP>
       <LegalP>What happens, in order:</LegalP>
       <LegalOL>

@@ -151,6 +151,9 @@ export type WaitlistPublicState =
 // ---------------------------------------------------------------------------
 
 export const GATE_REFUSALS = [
+  // Not a school address (or the allowlist), whatever else the sign-up
+  // brought. Checked before every other step, 20261130100000_school_email_only.sql.
+  "school_email_only",
   "access_code_required",
   "access_code_invalid",
   "access_code_expired",

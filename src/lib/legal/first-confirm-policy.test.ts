@@ -53,8 +53,12 @@ function pageCopy(): string {
 // password typed there again right after the code (and the sign-up page
 // records its own tick); every other confirmation meets the "Choose your
 // password" screen or /auth/terms, which ask for the tick again.
+// Nov 30, 2026: sign-up is school email only, so typing its code is always
+// both steps. Accounts that sign in another way keep a school step.
 const SECTION_2 = [
-  "Typing it confirms your account and verifies your school email in one step.",
+  "Sign-up asks for your IU or Purdue school email, a password and the checkbox.",
+  "We email a code to your school email. Typing it confirms your account and verifies your school email in one step.",
+  "they verify a school email in a step of its own, with its own code.",
   "The password that works is the one chosen by the person who types the code, so confirming removes any password set for your address before then.",
   "If you type the code on the page where you just typed your password (the sign-up page or Log in), Vibe sets that password again at once.",
   "If you confirm anywhere else, Vibe asks you to choose a password.",
@@ -76,6 +80,11 @@ const OLD = [
   "a password set for your address before you confirmed it stops working",
   "If your account is confirmed before it has a password",
   "and which screen you accepted on",
+  // Words from before sign-up was school email only.
+  "Sign-up asks for your school email, a password",
+  "another one you can open right away",
+  "If it is another email, typing the code",
+  "addresses that can sign up without an access code",
 ] as const;
 
 /** The text between two markers, folded onto one line. */
@@ -151,4 +160,80 @@ test("the page and the text file carry the same effective date", () => {
   assert.ok(page, "page.tsx has no EFFECTIVE_DATE");
   assert.equal(text, page);
   assert.ok(page === "<SHIP DAY>" || REAL_DAY.test(page), `EFFECTIVE_DATE "${page}" is not a date`);
+});
+
+// The new address rule (new-school-email.ts) and who can be on the allowlist
+// (signup_allowlist's reasons: review, founder, manual). Phrases with no
+// apostrophe and no link, as above.
+test("the policy says what the address rule does, and no more, in both copies", () => {
+  for (const [name, copy] of [["text", oneLine(readRoot(TEXT_FILE))], ["page", oneLine(pageCopy())]] as const) {
+    for (const phrase of [
+      "For a new address, we also check the part before the @. It has to be in the form each school uses for its usernames.",
+      "We also refuse some shared addresses, such as info@.",
+    ]) {
+      assert.ok(copy.includes(phrase), `${name}: ${phrase}`);
+    }
+    // It isn't every shared address, and older verified ones aren't checked again.
+    assert.ok(!copy.includes("so we refuse added tags and shared addresses"), name);
+  }
+});
+
+// 3a's Personal email bullet, whole. The yearly check-in is skipped while the
+// address is there (school-checkin.ts) and can come back once it's removed, so
+// the bullet says "while". It isn't a way to sign in, reset a password or get
+// an account back, so it doesn't say or suggest it keeps the account. The
+// section it points at is looked up, not typed here: the checker only compares
+// the copies, so a wrong number in both would pass it.
+test("section 3a says what a personal email changes, and promises nothing more, in both copies", () => {
+  const md = readRoot(TEXT_FILE);
+  const checkin = md.indexOf("\n**The yearly school check-in.** ");
+  assert.ok(checkin > 0, "the text explains the yearly check-in");
+  const section = [...md.slice(0, checkin).matchAll(/^## (\d+)\. /gm)].at(-1)?.[1];
+  const s9to10 = readRoot(`${PAGE_DIR}sections-9-10.tsx`);
+  const before = s9to10.slice(0, s9to10.indexOf("<strong>The yearly school check-in.</strong>"));
+  assert.equal([...before.matchAll(/<SectionH2 n=\{(\d+)\} \/>/g)].at(-1)?.[1], section, "the same section on the page");
+  const PERSONAL =
+    "Personal email. Optional. After sign-up you can add a personal email. " +
+    `While it is on your account, we skip the yearly school check-in (section ${section}). ` +
+    "Adding it does not change the email you use to sign in or reset your password. " +
+    "We email it a code first, and store it once you type the code. " +
+    "It is shown to you in Settings, where you can remove it. No other user is shown it.";
+  const s3a = between(readRoot(`${PAGE_DIR}sections-1-3.tsx`), '<SubH3 n="3a" />', '<SubH3 n="3b" />', "sections-1-3.tsx");
+  const text = /^- (\*\*Personal email\.\*\*.*)$/m.exec(md)?.[1] ?? "";
+  const page = /<strong>Personal email\.<\/strong>.*?(?=<\/li>)/.exec(s3a)?.[0] ?? "";
+  assert.equal(text.replaceAll("**", ""), PERSONAL, "text");
+  assert.equal(oneLine(page.replace(/<[^>]+>/g, "")).trim(), PERSONAL, "page");
+  assert.ok(page.includes(`<Sec to="${section}">section ${section}</Sec>`), `the page links section ${section}`);
+  for (const [name, copy] of [["text", oneLine(md)], ["page", oneLine(pageCopy())]] as const) {
+    assert.doesNotMatch(copy, /stays yours|keeps? your account/i, name);
+  }
+});
+
+// Section 9's half of 3a's "while". Only signing in with a personal email
+// always skips the check-in. One added later can be removed, and then the
+// check-in can come back (school-checkin.test.ts checks both).
+test("section 9 says the check-in is skipped only while an added personal email is there, in both copies", () => {
+  const SAYS =
+    "An account that signs in with a personal email is never checked. " +
+    "One with a personal email added isn't checked while that email is on it.";
+  const text = /\n(\*\*The yearly school check-in\.\*\* .*)\n/.exec(readRoot(TEXT_FILE))?.[1] ?? "";
+  const page = /<strong>The yearly school check-in\.<\/strong>.*?(?=<\/LegalP>)/.exec(oneLine(readRoot(`${PAGE_DIR}sections-9-10.tsx`)))?.[0] ?? "";
+  assert.ok(text.endsWith(SAYS), "text");
+  assert.ok(page.replaceAll("&apos;", "'").trim().endsWith(SAYS), "page");
+  for (const [name, copy] of [["text", oneLine(readRoot(TEXT_FILE))], ["page", oneLine(pageCopy())]] as const) {
+    assert.doesNotMatch(copy, /or has added one, is never checked/, name);
+  }
+});
+
+test("everywhere that says who is on the allowlist says the same", () => {
+  const WHO = "review and team accounts, and any exception a founder approves";
+  for (const [name, copy, times] of [
+    ["the policy text", oneLine(readRoot(TEXT_FILE)), 2],
+    ["the policy page", oneLine(pageCopy()), 2],
+    ["the delete-account page", oneLine(readRoot("src/app/legal/delete-account/page.tsx")), 1],
+    ["ARCHITECTURE.md", oneLine(readRoot("ARCHITECTURE.md")), 2],
+  ] as const) {
+    assert.equal(copy.split(WHO).length - 1, times, name);
+    assert.doesNotMatch(copy, /for review and team accounts|\(review and team accounts\)/, name);
+  }
 });

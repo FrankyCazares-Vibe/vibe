@@ -4,10 +4,12 @@ import Link from "next/link";
 import { useEffect, useState, type JSX, type ReactNode } from "react";
 
 import { ConfirmCodeForm } from "@/components/auth/ConfirmCodeForm";
+import { JunkHelp } from "@/components/auth/JunkHelp";
 import { ResendConfirmation } from "@/components/auth/ResendConfirmation";
 import {
   EMAIL_LINK_COPY,
   EMAIL_SLOT,
+  ENTER_CODE_COPY,
   SIGNED_IN_BY_LINK_COPY,
   SIGNED_IN_NO_EMAIL_BODY,
   SIGNED_OUT_COPY,
@@ -16,6 +18,8 @@ import {
 } from "@/lib/auth/email-link-errors";
 import { clearPendingSignup } from "@/lib/auth/pending-signup";
 import { getPostLoginDestination } from "@/lib/auth/post-login";
+import { useWaitingRaw } from "@/lib/auth/use-waiting-code";
+import { parseWaiting, saveWaiting } from "@/lib/auth/waiting-code";
 import { leaveDeviceClean } from "@/lib/pwa/leave-device-clean";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { useSignupOpen } from "@/lib/waitlist/use-signup-open";
@@ -131,33 +135,52 @@ function useContinuing() {
  * /auth/confirm idle screen. Code first, resend under it: a failed code says
  * "send a new email below".
  *
- * With an address this browser remembers, the code box asks for it
- * prefilled and the resend shows "Sending to … Change". Without one, a
- * single email field serves both, so the student never types it twice.
+ * One email field serves both, so the address a code is checked for and the
+ * one a new email goes to are always the same. It starts as the address this
+ * browser remembers, whenever that arrives, until the student types here
+ * (even if they clear it).
  *
  * `resendWithCodeOnly` (the idle confirm screen) shows the field and resend
  * only once the code disclosure is open; there the field sits under the
  * disclosure so opening it doesn't move the button. On the cards the field
  * leads the section.
+ *
+ * With no `codeLabel` (the "Enter your code" page) the code box is the point
+ * of the page: it is always open, with nothing to open it.
+ *
+ * What is typed here comes back after a reload (waiting-code.ts), and a box
+ * that was in use comes back open. `junkHelp={false}`: the page shows "Check
+ * Junk first" above this already.
  */
 export function ConfirmRecovery({
   rememberedEmail,
   codeLabel,
   codeInitiallyOpen = false,
   resendWithCodeOnly = false,
+  junkHelp = true,
 }: {
   rememberedEmail?: string | null;
-  codeLabel: string;
+  codeLabel?: string;
   codeInitiallyOpen?: boolean;
   resendWithCodeOnly?: boolean;
+  junkHelp?: boolean;
 }): JSX.Element {
   const remembered = rememberedEmail?.trim() || null;
-  const [codeOpen, setCodeOpen] = useState(codeInitiallyOpen);
-  const [typedEmail, setTypedEmail] = useState("");
+  const [codeOpen, setCodeOpen] = useState(codeInitiallyOpen || !codeLabel);
+  // Null until they type. The remembered address can arrive after the first
+  // render, so it's a fallback and never the starting value.
+  const [typed, setTyped] = useState<string | null>(null);
+  const [restored, setRestored] = useState(false);
+  const saved = parseWaiting(useWaitingRaw("confirm"));
+  if (!restored && saved !== null) {
+    setRestored(true);
+    if (typed === null && saved.email) setTyped(saved.email);
+    if (saved.code) setCodeOpen(true);
+  }
+  const email = typed ?? remembered ?? "";
   const showResend = codeOpen || !resendWithCodeOnly;
-  const sharedField = !remembered && showResend;
 
-  const field = sharedField ? (
+  const field = showResend ? (
     <label className="vibe-auth-field">
       <span className="vibe-auth-label-row">
         <span className="vibe-auth-label">Email</span>
@@ -171,32 +194,37 @@ export function ConfirmRecovery({
         autoCapitalize="none"
         spellCheck={false}
         placeholder="you@iu.edu"
-        value={typedEmail}
-        onChange={(e) => setTypedEmail(e.target.value)}
+        value={email}
+        onChange={(e) => {
+          setTyped(e.target.value);
+          saveWaiting("confirm", { email: e.target.value });
+        }}
         className="vibe-auth-input"
       />
     </label>
   ) : null;
 
-  const codeForm = remembered ? (
-    <ConfirmCodeForm initialEmail={remembered} askEmail />
-  ) : (
-    <ConfirmCodeForm initialEmail={typedEmail} hideEmailField />
-  );
+  const codeForm = <ConfirmCodeForm initialEmail={email} hideEmailField screen="confirm" />;
 
   return (
     <div className="vibe-auth-recovery">
       {resendWithCodeOnly ? null : field}
 
       <div>
-        <button
-          type="button"
-          className="vibe-auth-disclosure"
-          aria-expanded={codeOpen}
-          onClick={() => setCodeOpen((open) => !open)}
-        >
-          {codeLabel}
-        </button>
+        {codeLabel ? (
+          <button
+            type="button"
+            className="vibe-auth-disclosure"
+            aria-expanded={codeOpen}
+            onClick={() => {
+              // Their choice from here: digits typed since aren't a reload's.
+              setRestored(true);
+              setCodeOpen((open) => !open);
+            }}
+          >
+            {codeLabel}
+          </button>
+        ) : null}
         {codeOpen ? (
           resendWithCodeOnly && field ? (
             <div className="vibe-auth-form">
@@ -210,12 +238,45 @@ export function ConfirmRecovery({
       </div>
 
       {showResend ? (
-        remembered ? (
-          <ResendConfirmation initialEmail={remembered} />
-        ) : (
-          <ResendConfirmation initialEmail={typedEmail} hideEmailField />
-        )
+        <ResendConfirmation initialEmail={email} hideEmailField junkHelp={junkHelp} junkEmail={remembered} />
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * /auth/confirm opened with no link: someone coming back to type a code
+ * (ENTER_CODE_COPY). The address is the one this browser remembers signing
+ * up with, or they type it; a password is never kept, so the next screens
+ * ask for one (and the Terms) if the account needs them.
+ */
+export function EnterCodeCard({ email }: { email?: string | null }): JSX.Element {
+  return (
+    <div className="vibe-auth-card">
+      <CardHead title={ENTER_CODE_COPY.title} />
+      <p className="vibe-auth-sub">{ENTER_CODE_COPY.body}</p>
+      <JunkHelp email={email} />
+      <ConfirmRecovery rememberedEmail={email} junkHelp={false} />
+      <p className="vibe-auth-tail">
+        Already confirmed?{" "}
+        <Link
+          href="/auth/login"
+          className="vibe-auth-link vibe-auth-link--tap"
+          style={{ whiteSpace: "nowrap" }}
+        >
+          Sign in
+        </Link>
+      </p>
+      <p className="vibe-auth-tail" style={{ marginTop: 8 }}>
+        Haven&apos;t signed up?{" "}
+        <Link
+          href="/auth/signup"
+          className="vibe-auth-link vibe-auth-link--tap"
+          style={{ whiteSpace: "nowrap" }}
+        >
+          Create your account
+        </Link>
+      </p>
     </div>
   );
 }

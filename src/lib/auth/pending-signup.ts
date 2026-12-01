@@ -9,6 +9,8 @@
  * and a failure simply means nothing is remembered.
  */
 
+import { clearWaiting } from "./waiting-code";
+
 const PENDING_SIGNUP_KEY = "vibe.pendingSignup.v1";
 const PENDING_SIGNUP_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
@@ -53,7 +55,9 @@ export function readPendingSignupEmail(): string | null {
   }
 }
 
+/** Also drops what this tab kept for a screen that waits for a code (waiting-code.ts). */
 export function clearPendingSignup(): void {
+  clearWaiting();
   try {
     storage()?.removeItem(PENDING_SIGNUP_KEY);
   } catch {

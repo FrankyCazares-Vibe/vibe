@@ -7,7 +7,8 @@
 -- rule (S11), its fixes (S12), the line (S13) and the margin and the
 -- restarted clock (S14).
 --
--- LOCAL ONLY. Run it AFTER the eight files are applied to the local stack:
+-- LOCAL ONLY. Run it AFTER the eight files, and 20261130100000_school_email_only.sql,
+-- are applied to the local stack:
 --   docker exec -i supabase_db_vibe psql -U postgres -d postgres -v ON_ERROR_STOP=1 < scripts/sql/waitlist-gate-check.sql
 -- Never on production: it writes (and rolls back) waitlist, allowlist,
 -- settings, auth.users, email_sends and moderation_actions rows, and for a
@@ -36,7 +37,10 @@
 -- gone before the purge reaches it (the same person joins again as a fresh
 -- entry), and no code goes out in an entry's last 24 hours; S14 a new
 -- confirm link restarts the clock of an entry that is still unconfirmed, and
--- of no other.
+-- of no other; S15 school email only (20261130100000): an address outside the
+-- rule is refused first on every path and claims nothing, and the allowlist
+-- is the only way past. That is why everyone else here signs up with an
+-- invented @purdue.edu address.
 -- It raises on the first expectation that fails ("waitlist-gate-check
 -- FAILED: ...") and prints one NOTICE per case that passes.
 --
@@ -68,6 +72,9 @@ begin
      or to_regprocedure('public.waitlist_drop_if_due(text)') is null
      or to_regprocedure('public.waitlist_restart_clock()') is null then
     raise exception 'waitlist-gate-check: the hook, scrub_access_code, waitlist_purge_expired, waitlist_drop_if_due or waitlist_restart_clock is missing. Apply the eight waitlist migrations (20261003100000 to 20261003170000) to the local stack first';
+  end if;
+  if to_regprocedure('auth_hooks.is_new_school_email(text)') is null then
+    raise exception 'waitlist-gate-check: apply 20261130100000_school_email_only.sql to the local stack first';
   end if;
   if pg_get_functiondef('public.waitlist_purge_expired(integer)'::regprocedure) not like '%interval ''38 days''%' then
     raise exception 'waitlist-gate-check: the purge still deletes at 40 or 39 days. Apply 20261003170000_waitlist_margin.sql first';
@@ -296,69 +303,102 @@ declare
   probe constant jsonb := '{"vibe_gate_probe": true}';
 begin
   update public.app_settings set value = 'true'::jsonb where key = 'signup_open';
-  perform pg_temp.wc_ok('S2 open: no code is allowed', pg_temp.wc_gate('wc-new@example.test'), 'allow');
+  perform pg_temp.wc_ok('S2 open: no code is allowed', pg_temp.wc_gate('wc-new@purdue.edu'), 'allow');
   perform pg_temp.wc_ok('S2 open + probe: behaves closed (no code refused)',
-    pg_temp.wc_gate('wc-new@example.test', probe), 'access_code_required');
+    pg_temp.wc_gate('wc-new@purdue.edu', probe), 'access_code_required');
 
   update public.app_settings set value = 'false'::jsonb where key = 'signup_open';
-  perform pg_temp.wc_ok('S2 closed: no code', pg_temp.wc_gate('wc-new@example.test'), 'access_code_required');
+  perform pg_temp.wc_ok('S2 closed: no code', pg_temp.wc_gate('wc-new@purdue.edu'), 'access_code_required');
   perform pg_temp.wc_ok('S2 closed: blank code',
-    pg_temp.wc_gate('wc-new@example.test', '{"access_code": "   "}'), 'access_code_required');
+    pg_temp.wc_gate('wc-new@purdue.edu', '{"access_code": "   "}'), 'access_code_required');
   perform pg_temp.wc_ok('S2 closed: a code that is not a string',
-    pg_temp.wc_gate('wc-new@example.test', '{"access_code": 70011}'), 'access_code_required');
+    pg_temp.wc_gate('wc-new@purdue.edu', '{"access_code": 70011}'), 'access_code_required');
   perform pg_temp.wc_ok('S2 closed: a valid code but no email',
-    pg_temp.wc_gate('', '{"access_code": "VIBE-WC00-0001"}'), 'access_code_required');
+    pg_temp.wc_gate('', '{"access_code": "VIBE-WC00-0001"}'), 'school_email_only');
   perform pg_temp.wc_ok('S2 closed: an empty event',
     (select coalesce(substring(auth_hooks.hook_waitlist_gate('{}') #>> '{error,message}' from '^\[vibe:([a-z_]+)\]'), 'allow')),
-    'access_code_required');
+    'school_email_only');
   perform pg_temp.wc_ok('S2 closed: allowlisted address, no code', pg_temp.wc_gate('wc-allow@example.test'), 'allow');
   perform pg_temp.wc_ok('S2 closed: allowlisted address typed in capitals', pg_temp.wc_gate('WC-Allow@Example.Test'), 'allow');
   perform pg_temp.wc_ok('S2 closed: allowlisted address with the probe', pg_temp.wc_gate('wc-allow@example.test', probe), 'allow');
   perform pg_temp.wc_ok('S2 malformed code',
-    pg_temp.wc_gate('wc-a@example.test', '{"access_code": "VIBE-123"}'), 'access_code_invalid');
+    pg_temp.wc_gate('wc-a@purdue.edu', '{"access_code": "VIBE-123"}'), 'access_code_invalid');
   perform pg_temp.wc_ok('S2 well-formed but unknown code',
-    pg_temp.wc_gate('wc-a@example.test', '{"access_code": "VIBE-WC00-0009"}'), 'access_code_invalid');
+    pg_temp.wc_gate('wc-a@purdue.edu', '{"access_code": "VIBE-WC00-0009"}'), 'access_code_invalid');
   perform pg_temp.wc_ok('S2 expired code',
-    pg_temp.wc_gate('wc-a@example.test', '{"access_code": "VIBE-WC00-0002"}'), 'access_code_expired');
+    pg_temp.wc_gate('wc-a@purdue.edu', '{"access_code": "VIBE-WC00-0002"}'), 'access_code_expired');
   perform pg_temp.wc_ok('S2 redeemed code',
-    pg_temp.wc_gate('wc-a@example.test', '{"access_code": "VIBE-WC00-0003"}'), 'access_code_used');
+    pg_temp.wc_gate('wc-a@purdue.edu', '{"access_code": "VIBE-WC00-0003"}'), 'access_code_used');
 
   perform pg_temp.wc_ok('S2 valid code (typed loosely, with the probe): allowed',
-    pg_temp.wc_gate('wc-a@example.test', '{"access_code": "vibe wc00 0001", "vibe_gate_probe": true}'), 'allow');
+    pg_temp.wc_gate('wc-a@purdue.edu', '{"access_code": "vibe wc00 0001", "vibe_gate_probe": true}'), 'allow');
   perform pg_temp.wc_ok('S2 ... and the claim is written for that address',
     (select code_claimed_email || ':' || (code_claimed_at is not null) from public.waitlist
-      where id = (select id from wc_ids where tag = 'ok')), 'wc-a@example.test:true');
+      where id = (select id from wc_ids where tag = 'ok')), 'wc-a@purdue.edu:true');
   perform pg_temp.wc_ok('S2 the same code, another address: in use',
-    pg_temp.wc_gate('wc-b@example.test', '{"access_code": "VIBE-WC00-0001"}'), 'access_code_in_use');
+    pg_temp.wc_gate('wc-b@purdue.edu', '{"access_code": "VIBE-WC00-0001"}'), 'access_code_in_use');
   perform pg_temp.wc_ok('S2 the first address again (retry after a failed creation): allowed',
-    pg_temp.wc_gate('WC-A@example.test', '{"access_code": "VIBE-WC00-0001"}'), 'allow');
+    pg_temp.wc_gate('WC-A@purdue.edu', '{"access_code": "VIBE-WC00-0001"}'), 'allow');
   perform pg_temp.wc_ok('S2 ... still claimed by the first address',
     (select code_claimed_email from public.waitlist where id = (select id from wc_ids where tag = 'ok')),
-    'wc-a@example.test');
+    'wc-a@purdue.edu');
 
   perform pg_temp.wc_ok('S2 a claim on another code by A',
-    pg_temp.wc_gate('wc-a@example.test', '{"access_code": "VIBE-WC00-0004"}'), 'allow');
+    pg_temp.wc_gate('wc-a@purdue.edu', '{"access_code": "VIBE-WC00-0004"}'), 'allow');
   update public.waitlist set code_claimed_at = now() - interval '16 minutes'
    where id = (select id from wc_ids where tag = 'take');
   perform pg_temp.wc_ok('S2 a claim older than 15 minutes is taken over by another address',
-    pg_temp.wc_gate('wc-c@example.test', '{"access_code": "VIBE-WC00-0004"}'), 'allow');
+    pg_temp.wc_gate('wc-c@purdue.edu', '{"access_code": "VIBE-WC00-0004"}'), 'allow');
   perform pg_temp.wc_ok('S2 ... and now belongs to that address',
     (select code_claimed_email || ':' || (code_claimed_at = now()) from public.waitlist
-      where id = (select id from wc_ids where tag = 'take')), 'wc-c@example.test:true');
+      where id = (select id from wc_ids where tag = 'take')), 'wc-c@purdue.edu:true');
   perform pg_temp.wc_ok('S2 ... so the first address is now refused',
-    pg_temp.wc_gate('wc-a@example.test', '{"access_code": "VIBE-WC00-0004"}'), 'access_code_in_use');
+    pg_temp.wc_gate('wc-a@purdue.edu', '{"access_code": "VIBE-WC00-0004"}'), 'access_code_in_use');
 
   -- The review fix: a stale claim whose address DID get an account (the
   -- redeem in handle_new_user failed) is never handed over.
   insert into auth.users (id, email, aud, role, raw_user_meta_data)
-  values (gen_random_uuid(), 'wc-c@example.test', 'authenticated', 'authenticated', '{}');
+  values (gen_random_uuid(), 'wc-c@purdue.edu', 'authenticated', 'authenticated', '{}');
   update public.waitlist set code_claimed_at = now() - interval '16 minutes', redeemed_at = null
    where id = (select id from wc_ids where tag = 'take');
   perform pg_temp.wc_ok('S2 a stale claim whose address has an account is not taken over (used)',
-    pg_temp.wc_gate('wc-x@example.test', '{"access_code": "VIBE-WC00-0004"}'), 'access_code_used');
+    pg_temp.wc_gate('wc-x@purdue.edu', '{"access_code": "VIBE-WC00-0004"}'), 'access_code_used');
   perform pg_temp.wc_ok('S2 ... and stays with that address',
     (select code_claimed_email from public.waitlist where id = (select id from wc_ids where tag = 'take')),
-    'wc-c@example.test');
+    'wc-c@purdue.edu');
+end $$;
+
+-- S15. School email only -------------------------------------------------------------
+do $$
+declare
+  a text;
+  open_now boolean;
+  meta jsonb;
+begin
+  foreach open_now in array array[true, false] loop
+    update public.app_settings set value = to_jsonb(open_now) where key = 'signup_open';
+    foreach a in array array['wc-s15@example.test', 'wcs15+tag@iu.edu', 'wc-s15@sub.purdue.edu', 'wc-s15@iu.edu'] loop
+      foreach meta in array array['{}'::jsonb, '{"vibe_gate_probe": true}',
+          '{"access_code": "VIBE-WC00-0006"}', '{"vibe_gate_probe": true, "access_code": "VIBE-WC00-0006"}',
+          '{"club_code": "WCS15000000000CC"}'] loop
+        perform pg_temp.wc_ok(format('S15 %s: %s is refused first (%s)',
+            case when open_now then 'open' else 'closed' end, a,
+            (select coalesce(string_agg(k, ' + ' order by k), 'nothing else') from jsonb_object_keys(meta) k)),
+          pg_temp.wc_gate(a, meta), 'school_email_only');
+      end loop;
+    end loop;
+    perform pg_temp.wc_ok('S15 the allowlist is the way past',
+      pg_temp.wc_gate('wc-allow@example.test'), 'allow');
+    perform pg_temp.wc_ok('S15 a school address meets the steps it always did',
+      pg_temp.wc_gate('wcs15@iu.edu'), case when open_now then 'allow' else 'access_code_required' end);
+  end loop;
+  perform pg_temp.wc_ok('S15 the refusals claimed no access code',
+    (select count(*)::text from public.waitlist
+      where id = (select id from wc_ids where tag = 'other') and code_claimed_email is not null), '0');
+  perform pg_temp.wc_ok('S15 only the owner may run the address rule',
+    (select string_agg(r || '=' || has_function_privilege(r, 'auth_hooks.is_new_school_email(text)', 'EXECUTE'), ' ' order by r)
+       from unnest(array['anon', 'authenticated', 'service_role', 'supabase_auth_admin']) r),
+    'anon=false authenticated=false service_role=false supabase_auth_admin=false');
 end $$;
 
 -- S4. Issue and revoke ---------------------------------------------------------------
@@ -368,9 +408,14 @@ declare
   id_plain  uuid := (select id from wc_ids where tag = 'plain');
   id_ok     uuid := (select id from wc_ids where tag = 'ok');
   id_used   uuid := (select id from wc_ids where tag = 'used');
-  actor     uuid := (select u.id from public.users u order by u.id limit 1);
+  actor     uuid := gen_random_uuid();
   res       jsonb;
 begin
+  -- Its own confirmed account (rolled back like everything else). It used to
+  -- take the lowest id in public.users, which could be one of the unconfirmed
+  -- accounts made above, so the check passed or failed by chance.
+  insert into auth.users (id, email, aud, role, email_confirmed_at, raw_user_meta_data)
+  values (actor, 'wc-actor@purdue.edu', 'authenticated', 'authenticated', now(), '{}');
   perform pg_temp.wc_ok('S4 batch: an unconfirmed row is refused',
     public.waitlist_issue_code(id_unconf, 'VIBE-WC00-0010', actor, 'test-1', false) ->> 'reason', 'not_confirmed');
   perform pg_temp.wc_ok('S4 batch: a row that already has a code is refused',
@@ -409,9 +454,9 @@ begin
     (select concat_ws(' ', coalesce(code_claimed_email, '-'), (code_claimed_at is null), invite_count, batch)
        from public.waitlist where id = id_ok), '- t 2 test-1');
   perform pg_temp.wc_ok('S4 ... the old code no longer matches (invalid at the gate)',
-    pg_temp.wc_gate('wc-a@example.test', '{"access_code": "VIBE-WC00-0001"}'), 'access_code_invalid');
+    pg_temp.wc_gate('wc-a@purdue.edu', '{"access_code": "VIBE-WC00-0001"}'), 'access_code_invalid');
   perform pg_temp.wc_ok('S4 ... the new one works',
-    pg_temp.wc_gate('wc-a@example.test', '{"access_code": "VIBE-WC00-0011"}'), 'allow');
+    pg_temp.wc_gate('wc-a@purdue.edu', '{"access_code": "VIBE-WC00-0011"}'), 'allow');
 
   -- A failed send's undo puts the replaced code back, claim and token too.
   perform pg_temp.wc_ok('S4 another single code on the same row: ok',
@@ -422,9 +467,9 @@ begin
     (select concat_ws(' ', code_hash = public.waitlist_code_hash('VIBE-WC00-0011'), code_claimed_email,
                       invite_token_hash = repeat('b', 64), batch, invite_count, code_prev is null)
        from public.waitlist where id = id_ok),
-    't wc-a@example.test t test-1 2 t');
+    't wc-a@purdue.edu t test-1 2 t');
   perform pg_temp.wc_ok('S4 ... and the previous code still works for its claimant',
-    pg_temp.wc_gate('wc-a@example.test', '{"access_code": "VIBE-WC00-0011"}'), 'allow');
+    pg_temp.wc_gate('wc-a@purdue.edu', '{"access_code": "VIBE-WC00-0011"}'), 'allow');
 
   -- Single mode on a row whose code made a CONFIRMED account: refused.
   update public.waitlist set redeemed_user_id = actor where id = id_used;
@@ -434,8 +479,8 @@ begin
     public.waitlist_issue_code(id_used, 'VIBE-WC00-0012', actor, null, true) ->> 'reason', 'joined');
   -- ... by an account never confirmed (a mistyped address): a fresh cycle.
   insert into auth.users (id, email, aud, role, raw_user_meta_data)
-  values (gen_random_uuid(), 'wc-typo@example.test', 'authenticated', 'authenticated', '{}');
-  update public.waitlist set redeemed_user_id = (select id from auth.users where email = 'wc-typo@example.test')
+  values (gen_random_uuid(), 'wc-typo@purdue.edu', 'authenticated', 'authenticated', '{}');
+  update public.waitlist set redeemed_user_id = (select id from auth.users where email = 'wc-typo@purdue.edu')
    where id = id_used;
   perform pg_temp.wc_ok('S4 single mode on a row joined by an unconfirmed account: ok',
     public.waitlist_issue_code(id_used, 'VIBE-WC00-0012', actor, null, true) ->> 'ok', 'true');
@@ -470,9 +515,9 @@ declare
 begin
   -- The gate claimed VIBE-WC00-0005 for wc-d; the account is made with that address.
   perform pg_temp.wc_ok('S5 the gate claims the code for wc-d',
-    pg_temp.wc_gate('wc-d@example.test', '{"access_code": "VIBE-WC00-0005"}'), 'allow');
+    pg_temp.wc_gate('wc-d@purdue.edu', '{"access_code": "VIBE-WC00-0005"}'), 'allow');
   insert into auth.users (id, email, aud, role, raw_user_meta_data)
-  values (u1, 'wc-d@example.test', 'authenticated', 'authenticated',
+  values (u1, 'wc-d@purdue.edu', 'authenticated', 'authenticated',
           jsonb_build_object('access_code', 'VIBE-WC00-0005', 'terms_version', terms, 'age_attested', true));
   perform pg_temp.wc_ok('S5 a sign-up carrying the claimed code redeems the row with the new id',
     (select (redeemed_user_id = u1)::text || '/' || (redeemed_at = now())::text from public.waitlist where id = id_redeem),
@@ -483,11 +528,11 @@ begin
        from public.users u where u.id = u1),
     terms || ' true 1');
   perform pg_temp.wc_ok('S5 ... and the gate now says used',
-    pg_temp.wc_gate('wc-e@example.test', '{"access_code": "VIBE-WC00-0005"}'), 'access_code_used');
+    pg_temp.wc_gate('wc-e@purdue.edu', '{"access_code": "VIBE-WC00-0005"}'), 'access_code_used');
 
   before_redeemed := (select count(*) from public.waitlist where redeemed_at is not null);
   insert into auth.users (id, email, aud, role, raw_user_meta_data)
-  values (u2, 'wc-f@example.test', 'authenticated', 'authenticated', jsonb_build_object('terms_version', terms, 'age_attested', true));
+  values (u2, 'wc-f@purdue.edu', 'authenticated', 'authenticated', jsonb_build_object('terms_version', terms, 'age_attested', true));
   perform pg_temp.wc_ok('S5 a sign-up without a code changes no waitlist row',
     (select count(*) from public.waitlist where redeemed_at is not null)::text, before_redeemed::text);
   perform pg_temp.wc_ok('S5 ... and still gets its users row and Terms record',
@@ -495,9 +540,9 @@ begin
 
   -- A code claimed by another address is not redeemed by this one.
   perform pg_temp.wc_ok('S5 the gate claims VIBE-WC00-0006 for wc-g',
-    pg_temp.wc_gate('wc-g@example.test', '{"access_code": "VIBE-WC00-0006"}'), 'allow');
+    pg_temp.wc_gate('wc-g@purdue.edu', '{"access_code": "VIBE-WC00-0006"}'), 'allow');
   insert into auth.users (id, email, aud, role, raw_user_meta_data)
-  values (u3, 'wc-h@example.test', 'authenticated', 'authenticated', '{"access_code": "VIBE-WC00-0006"}');
+  values (u3, 'wc-h@purdue.edu', 'authenticated', 'authenticated', '{"access_code": "VIBE-WC00-0006"}');
   perform pg_temp.wc_ok('S5 a code claimed by another address is not redeemed',
     (select (redeemed_at is null)::text from public.waitlist where id = id_other), 'true');
 
@@ -505,9 +550,9 @@ begin
   -- (NOT VALID: old rows are not checked, the redeem UPDATE is.)
   alter table public.waitlist add constraint wc_break check (redeemed_at is null) not valid;
   perform pg_temp.wc_ok('S5 the gate claims VIBE-WC00-0006 again for wc-g',
-    pg_temp.wc_gate('wc-g@example.test', '{"access_code": "VIBE-WC00-0006"}'), 'allow');
+    pg_temp.wc_gate('wc-g@purdue.edu', '{"access_code": "VIBE-WC00-0006"}'), 'allow');
   insert into auth.users (id, email, aud, role, raw_user_meta_data)
-  values (u4, 'wc-g@example.test', 'authenticated', 'authenticated', '{"access_code": "VIBE-WC00-0006"}');
+  values (u4, 'wc-g@purdue.edu', 'authenticated', 'authenticated', '{"access_code": "VIBE-WC00-0006"}');
   perform pg_temp.wc_ok('S5 a failing redeem (WARNING above) still makes the account',
     (select count(*) from public.users where id = u4)::text, '1');
   perform pg_temp.wc_ok('S5 ... and leaves the row unredeemed',
@@ -537,7 +582,7 @@ begin
   -- Sign-up open: an unclaimed code is redeemed by whoever signs up with it.
   update public.app_settings set value = 'true'::jsonb where key = 'signup_open';
   insert into auth.users (id, email, aud, role, raw_user_meta_data)
-  values (u6, 'wc-open@example.test', 'authenticated', 'authenticated', '{"access_code": "vibe wc00 0007"}');
+  values (u6, 'wc-open@purdue.edu', 'authenticated', 'authenticated', '{"access_code": "vibe wc00 0007"}');
   perform pg_temp.wc_ok('S5b open: an unclaimed code is redeemed by the new account',
     (select (redeemed_user_id = u6)::text from public.waitlist where id = id_x), 'true');
   update public.app_settings set value = 'false'::jsonb where key = 'signup_open';
@@ -546,7 +591,7 @@ end $$;
 -- S9. The typed code is stored only as its hash ----------------------------------
 do $$
 declare
-  u uuid := (select id from auth.users where email = 'wc-open@example.test');
+  u uuid := (select id from auth.users where email = 'wc-open@purdue.edu');
   want constant text := public.waitlist_code_hash('VIBE-WC00-0007');
 begin
   perform pg_temp.wc_ok('S9 the new account''s metadata holds the hash, not the code',
@@ -575,8 +620,8 @@ declare
   id_other uuid := (select id from wc_ids where tag = 'other');
 begin
   perform pg_temp.wc_ok('S10 fixture: wc-g still claims VIBE-WC00-0006',
-    (select code_claimed_email from public.waitlist where id = id_other), 'wc-g@example.test');
-  delete from auth.users where email in ('wc-open@example.test', 'wc-g@example.test');
+    (select code_claimed_email from public.waitlist where id = id_other), 'wc-g@purdue.edu');
+  delete from auth.users where email in ('wc-open@purdue.edu', 'wc-g@purdue.edu');
   perform pg_temp.wc_ok('S10 the row the deleted account joined with is gone',
     (select count(*) from public.waitlist where id = id_x)::text, '0');
   perform pg_temp.wc_ok('S10 a claim by a deleted account''s address is cleared',
@@ -702,9 +747,9 @@ begin
         uid := gen_random_uuid();
         insert into wc_ids values ('user-' || v_tag, uid);
         perform pg_temp.wc_ok(format('S11 fixture: the gate claims %s', v_tag),
-          pg_temp.wc_gate(format('wc-%s@example.test', v_tag), jsonb_build_object('access_code', code)), 'allow');
+          pg_temp.wc_gate(format('wc-%s@purdue.edu', v_tag), jsonb_build_object('access_code', code)), 'allow');
         insert into auth.users (id, email, aud, role, raw_user_meta_data)
-        values (uid, format('wc-%s@example.test', v_tag), 'authenticated', 'authenticated',
+        values (uid, format('wc-%s@purdue.edu', v_tag), 'authenticated', 'authenticated',
                 jsonb_build_object('access_code', code));
         perform pg_temp.wc_ok(format('S11 redeeming %s tags the account: batch, origin, the day let in, the day joined', v_tag),
           (select concat_ws(' ', c.batch, c.origin, (c.invited_on = (now() at time zone 'utc')::date)::text,
@@ -757,7 +802,7 @@ begin
           or (s.recipient_hash is null and s.kind = 'waitlist_confirm' and s.created_at = now() - interval '40 days')),
     'f-e');
   perform pg_temp.wc_ok('S11 a live code died with its entry (invalid at the gate)',
-    pg_temp.wc_gate('wc-late@example.test', '{"access_code": "VIBE-WC11-0039"}'), 'access_code_invalid');
+    pg_temp.wc_gate('wc-late@purdue.edu', '{"access_code": "VIBE-WC11-0039"}'), 'access_code_invalid');
 
   -- The account and its tag outlive the row; the tag goes with the account.
   uid := (select id from wc_ids w where w.tag = 'user-r11-joined-39');
@@ -1013,7 +1058,7 @@ begin
   perform pg_temp.wc_ok('S8 signup_is_open() follows the row (false)', public.signup_is_open()::text, 'false');
   delete from public.app_settings where key = 'signup_open';
   perform pg_temp.wc_ok('S8 no row at all reads as closed', public.signup_is_open()::text, 'false');
-  perform pg_temp.wc_ok('S8 ... and the gate is closed', pg_temp.wc_gate('wc-new@example.test'), 'access_code_required');
+  perform pg_temp.wc_ok('S8 ... and the gate is closed', pg_temp.wc_gate('wc-new@purdue.edu'), 'access_code_required');
 end $$;
 
 -- The end. -----------------------------------------------------------------------

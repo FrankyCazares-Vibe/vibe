@@ -35,15 +35,16 @@ Each box is one observable assertion. If something fails, file it in `handoffs/`
 - [ ] `/profile/maya` rewrites to the static profile prototype with the slug propagated.
 - [ ] `/profile` (no auth) redirects to `/auth/login?next=%2Fprofile`.
 
-## 2. Signup → school verify → Otto → profile (campus gate)
+## 2. Signup → Otto → profile (campus gate)
 
-Use a fresh email you control. The path is **email confirm → school email verify → Otto → profile**.
+On the local stack, with invented addresses. The path is **school email and its code → Otto → profile**. Locally, email confirmations are off by default, so turn them on to see the code screen.
 
-- [ ] Sign up with personal email at `/auth/signup`. Land on the "check your inbox" screen.
-- [ ] Open the email confirmation link in the same browser. After Supabase exchange you land on `/auth/school-email?account_verified=1`.
-- [ ] Try to open `/campus` directly: it redirects to `/auth/school-email` (school not verified yet).
-- [ ] Submit a `.edu` school email, get the verify email, click the link.
-- [ ] After clicking, you arrive on `/onboarding` (Otto). The bridge full-navigates to `/html/onboarding.html` with query params preserved.
+- [ ] At `/auth/signup`, type a personal email and leave the field: the line under it asks for an IU or Purdue one. Submitting keeps you on the form with the cursor in the address and everything else kept.
+- [ ] Change it to a school email and submit. Land on the "Check your email" screen; "Wrong address? Go back and fix it" keeps your password and the ticked box.
+- [ ] Type the code. Confirming it also verifies the school, so there is no second step.
+- [ ] Close the tab before typing the code, reopen `/auth/signup` and tap "Type it here": the code still works, then you choose a password and accept the Terms.
+- [ ] An older account that signs in with a personal email: `/campus` redirects to `/auth/school-email`, and its school code lets it on.
+- [ ] You arrive on `/onboarding` (Otto). The bridge full-navigates to `/html/onboarding.html` with query params preserved.
 - [ ] Try `/campus` mid-onboarding: still redirects to `/onboarding` until Otto saves answers.
 - [ ] Finish Otto. Confirm POST to `/api/me/onboarding-complete` returns `{ ok: true, next: "/profile" }` or `/profile?otto=1`.
 - [ ] Land on `/profile`. The HTML profile loads with the prefilled name/headline from Otto.

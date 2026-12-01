@@ -19,6 +19,7 @@ import {
 import {
   ConfirmRecovery,
   EmailLinkProblemCard,
+  EnterCodeCard,
   SignedInByLinkCard,
 } from "@/components/auth/EmailLinkProblem";
 import { POST_EMAIL_CONFIRM_PATH } from "@/lib/auth/email-confirm-redirect";
@@ -73,6 +74,7 @@ function verifyTokenHashOnce(
 }
 
 type Phase =
+  | { kind: "enter_code" }
   | { kind: "idle" }
   | { kind: "confirming" }
   | { kind: "confirmed" }
@@ -115,8 +117,11 @@ function subscribeToNothing() {
 }
 
 /**
- * Tap-to-confirm page the "Confirm your Vibe account" email links to
- * (`?token_hash=…&type=email`).
+ * Two pages in one. With no link in its address, it is where someone comes
+ * back to type a late code ("Already have an 8-digit code?" on sign-up).
+ * With one, it is the tap-to-confirm page older "Confirm your Vibe account"
+ * emails link to (`?token_hash=…&type=email`); anything else in the address
+ * is a link that got cut short, and says so.
  *
  * It makes no auth call and creates no Supabase client until the student
  * taps: link scanners (Microsoft Safe Links, Gmail) GET the URL before the
@@ -147,15 +152,15 @@ function ConfirmInner() {
     readPendingSignupEmail,
     () => null,
   );
-  const [phase, setPhase] = useState<Phase>(() =>
-    tokenHash
-      ? { kind: "idle" }
-      : {
-          kind: "problem",
-          problem: "incomplete_link",
-          signedOutProblem: "incomplete_link",
-        },
-  );
+  const [phase, setPhase] = useState<Phase>(() => {
+    if (tokenHash) return { kind: "idle" };
+    if (searchParams.size === 0) return { kind: "enter_code" };
+    return {
+      kind: "problem",
+      problem: "incomplete_link",
+      signedOutProblem: "incomplete_link",
+    };
+  });
   const inFlight = useRef(false);
 
   // The page stays on "confirming" while it navigates away. If iOS Safari
@@ -265,6 +270,14 @@ function ConfirmInner() {
       </span>
     </>
   );
+
+  if (phase.kind === "enter_code") {
+    return (
+      <div className="vibe-auth-page">
+        <EnterCodeCard email={pendingEmail} />
+      </div>
+    );
+  }
 
   if (phase.kind === "signed_in_by_link") {
     return (

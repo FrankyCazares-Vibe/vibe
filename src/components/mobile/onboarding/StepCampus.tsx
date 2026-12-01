@@ -1,7 +1,9 @@
 "use client";
 
-import { useState, type CSSProperties, type JSX, type RefObject } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type JSX, type RefObject } from "react";
 
+import { JunkHelp } from "@/components/auth/JunkHelp";
+import { offersCodeBox } from "@/lib/auth/school-code-life";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 import {
@@ -11,6 +13,13 @@ import {
   isSchoolSystem,
   type SchoolSystem,
 } from "@/lib/iu/campuses";
+import {
+  PURDUE_EMAIL_RE,
+  clearPurdueWait,
+  keepPurdueCode,
+  readPurdueWait,
+  startPurdueWait,
+} from "@/lib/onboarding/purdue-wait";
 
 import { ONB_COPY } from "./onb-copy";
 import {
@@ -45,7 +54,13 @@ import {
  * @purdue.edu address, verifies it, then re-reads `/api/campuses` so the parent
  * can swap the university without a reload. In replay the panel opens and
  * checks the domain, but Send and Verify send nothing. Agents never submit it
- * on production: it sends a real email.
+ * on production: it sends a real email. While it waits for the code it shows
+ * "Check Junk first" (JunkHelp) above the code box, and the address and digits
+ * stay in this tab, so a reload brings them back (purdue-wait.ts). Sending
+ * again never cancels one of these codes, so nothing here says it does. After
+ * a send that failed, "I already have a code" opens the box for someone whose
+ * earlier email came (offersCodeBox). There's no screen for the code after
+ * setup, so both lines say to finish here before Continue.
  *
  * The root is a fragment from the `h2` down; the parent renders the section,
  * the Otto orb and the footer's Continue (which saves the pick). The local
@@ -59,9 +74,9 @@ export const SWITCH_SEND_FAILED = "Couldn't send the code.";
 export const SWITCH_VERIFY_FAILED = "Couldn't verify that code.";
 export const CAMPUSES_LOAD_FAILED = "Couldn't load your campuses.";
 
-const PURDUE_EMAIL_RE = /^[^\s@]+@purdue\.edu$/i;
-
 export function StepCampus(p: {
+  /** The account, for what this tab keeps. Not used in replay. */
+  userId?: string;
   system: SchoolSystem | null;
   campusId: string;
   preselectId: string | null;
@@ -145,6 +160,7 @@ export function StepCampus(p: {
         </p>
         {showPurdueLink && (
           <PurdueSwitch
+            userId={replay ? undefined : p.userId}
             replay={replay}
             onBusy={p.onBusy}
             onSystemChanged={p.onSystemChanged}
@@ -161,30 +177,59 @@ export function StepCampus(p: {
  * footer hold still while it runs.
  */
 function PurdueSwitch(p: {
+  userId: string | undefined;
   replay: boolean;
   onBusy: (busy: boolean) => void;
   onSystemChanged: (next: { system: SchoolSystem; currentCampusId: string | null }) => void;
 }): JSX.Element {
-  const { replay, onBusy, onSystemChanged } = p;
+  const { userId, replay, onBusy, onSystemChanged } = p;
   const copy = ONB_COPY.campus;
-  const [open, setOpen] = useState(false);
-  const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [sent, setSent] = useState(false);
+  // The phone tree only ever renders in the browser (OnboardingSwitch), so
+  // this can read the tab's storage as it mounts.
+  const [kept] = useState(() => readPurdueWait(userId));
+  const [open, setOpen] = useState(kept !== null);
+  const [email, setEmail] = useState(kept?.email ?? "");
+  const [code, setCode] = useState(kept?.code ?? "");
+  const [sent, setSent] = useState(kept !== null);
+  const [haveCode, setHaveCode] = useState(kept?.haveCode ?? false);
+  // A send of this address failed, and an earlier code may still work.
+  const [offerCode, setOfferCode] = useState(false);
+  // That button goes once the box opens, so the cursor goes to the box. Only
+  // on the tap: a reload that brings the box back doesn't open the keyboard.
+  const codeBox = useRef<HTMLInputElement>(null);
+  const [focusCode, setFocusCode] = useState(false);
+  useEffect(() => {
+    if (focusCode) codeBox.current?.focus();
+  }, [focusCode]);
   const [sending, setSending] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [panelError, setPanelError] = useState<string | null>(null);
 
   const close = () => {
+    clearPurdueWait(userId);
     setOpen(false);
     setEmail("");
     setCode("");
     setSent(false);
+    setHaveCode(false);
+    setOfferCode(false);
+    setFocusCode(false);
     setPanelError(null);
+  };
+
+  /** "I already have a code": opens the box for the address just tried. Sends nothing. */
+  const openWithCode = () => {
+    startPurdueWait(userId, email.trim(), true);
+    setOfferCode(false);
+    setPanelError(null);
+    setHaveCode(true);
+    setSent(true);
+    setFocusCode(true);
   };
 
   /** After a verified code: read the university back and hand it to the parent. */
   const reread = async () => {
+    clearPurdueWait(userId);
     const r = await vibeRequest<{ system?: unknown; currentCampusId?: unknown }>("/api/campuses", {
       cache: "no-store",
       quiet: true,
@@ -214,6 +259,7 @@ function PurdueSwitch(p: {
       return;
     }
     setPanelError(null);
+    setOfferCode(false);
     if (replay) {
       setSent(true);
       return;
@@ -235,10 +281,12 @@ function PurdueSwitch(p: {
     setSending(false);
     onBusy(false);
     if (!r.ok) {
-      // A 429 carries its own line in `error` ("You've asked for 3 emails…").
+      // A 429 carries its own line in `error` ("No new email was sent…").
       setPanelError(r.error ?? r.message);
+      setOfferCode(offersCodeBox(r.status));
       return;
     }
+    startPurdueWait(userId, schoolEmail);
     setSent(true);
   };
 
@@ -282,7 +330,10 @@ function PurdueSwitch(p: {
         id="onbPurdueEmail"
         type="email"
         value={email}
-        onChange={(e) => setEmail(e.target.value)}
+        onChange={(e) => {
+          setEmail(e.target.value);
+          setOfferCode(false);
+        }}
         autoComplete="off"
         autoCapitalize="off"
         spellCheck={false}
@@ -298,18 +349,27 @@ function PurdueSwitch(p: {
       {sent && (
         <>
           <p role="status" style={hintBelowStyle}>
-            {copy.switchSent}
+            {haveCode ? copy.switchHaveCodeNote : copy.switchSent}
           </p>
-          <label htmlFor="onbPurdueCode" style={{ ...labelStyle, marginTop: 6 }}>
+          {/* Profile setup is dark in both looks, so the help is too. */}
+          <div className="vibe-night-island">
+            <JunkHelp email={email} />
+          </div>
+          <label htmlFor="onbPurdueCode" style={labelStyle}>
             {copy.switchCodeLabel}
           </label>
           <input
+            ref={codeBox}
             id="onbPurdueCode"
             type="text"
             inputMode="numeric"
             autoComplete="one-time-code"
             value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 8))}
+            onChange={(e) => {
+              const digits = e.target.value.replace(/\D/g, "").slice(0, 8);
+              setCode(digits);
+              keepPurdueCode(userId, digits);
+            }}
             maxLength={8}
             disabled={working}
             style={inputStyle}
@@ -328,6 +388,11 @@ function PurdueSwitch(p: {
         <p role="alert" style={fieldErrorStyle}>
           {panelError}
         </p>
+      )}
+      {offerCode && !sent && (
+        <button type="button" style={haveCodeStyle} disabled={working} onClick={openWithCode}>
+          {copy.switchHaveCode}
+        </button>
       )}
       <button type="button" style={switchCancelStyle} disabled={working} onClick={close}>
         {copy.switchCancel}
@@ -443,6 +508,10 @@ const panelPrimaryStyle: CSSProperties = {
   ...primaryCtaStyle,
   marginTop: 4,
   boxShadow: "none",
+};
+const haveCodeStyle: CSSProperties = {
+  ...switchLinkStyle,
+  marginTop: 0,
 };
 const switchCancelStyle: CSSProperties = {
   ...secondaryLinkStyle,
