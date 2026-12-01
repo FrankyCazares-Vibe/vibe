@@ -97,10 +97,11 @@ export function Sections1To3() {
         else, Vibe asks you to choose a password. Unless you confirm on the
         sign-up page, Vibe also asks you to check the box again. You then set
         up a profile. After that, you can add a personal email in Settings if
-        you want one (<Sec to="3a">section 3a</Sec>). Some older accounts, and a
-        few review and team accounts, sign in with a different email. Apart from
-        the exception below, they verify a school email in a step of its own,
-        with its own code.
+        you want one (<Sec to="3a">section 3a</Sec>). Some older accounts sign
+        in with a different email, and so can review and team accounts, and any
+        exception a founder approves (<Sec to="11">section 11</Sec>). Apart from
+        the test accounts below, they verify a school email in a step of its
+        own, with its own code.
       </LegalP>
       <LegalP>
         <strong>What &ldquo;verified&rdquo; means.</strong> We send a
@@ -109,10 +110,10 @@ export function Sections1To3() {
         prove that you are enrolled, employed or admitted, or that you are who
         your profile says. A school email here means an address whose part after
         the @ is iu.edu or purdue.edu. An address verified before this version
-        of the policy may instead end in .iu.edu or .purdue.edu. We also check
-        the part before the @. It has to be in the form each school uses for
-        its usernames, so we refuse added tags and shared addresses such as
-        info@. University staff and faculty have these addresses too. We do not contact
+        of the policy may instead end in .iu.edu or .purdue.edu. For a new
+        address, we also check the part before the @. It has to be in the form
+        each school uses for its usernames. We also refuse some shared
+        addresses, such as info@. University staff and faculty have these addresses too. We do not contact
         the university. One school email is meant to verify one account. Your
         campus is your own choice, and we do not check it.
       </LegalP>

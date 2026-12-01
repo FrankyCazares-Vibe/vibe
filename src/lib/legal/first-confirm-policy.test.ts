@@ -161,3 +161,32 @@ test("the page and the text file carry the same effective date", () => {
   assert.equal(text, page);
   assert.ok(page === "<SHIP DAY>" || REAL_DAY.test(page), `EFFECTIVE_DATE "${page}" is not a date`);
 });
+
+// The new address rule (new-school-email.ts) and who can be on the allowlist
+// (signup_allowlist's reasons: review, founder, manual). Phrases with no
+// apostrophe and no link, as above.
+test("the policy says what the address rule does, and no more, in both copies", () => {
+  for (const [name, copy] of [["text", oneLine(readRoot(TEXT_FILE))], ["page", oneLine(pageCopy())]] as const) {
+    for (const phrase of [
+      "For a new address, we also check the part before the @. It has to be in the form each school uses for its usernames.",
+      "We also refuse some shared addresses, such as info@.",
+    ]) {
+      assert.ok(copy.includes(phrase), `${name}: ${phrase}`);
+    }
+    // It isn't every shared address, and older verified ones aren't checked again.
+    assert.ok(!copy.includes("so we refuse added tags and shared addresses"), name);
+  }
+});
+
+test("everywhere that says who is on the allowlist says the same", () => {
+  const WHO = "review and team accounts, and any exception a founder approves";
+  for (const [name, copy, times] of [
+    ["the policy text", oneLine(readRoot(TEXT_FILE)), 2],
+    ["the policy page", oneLine(pageCopy()), 2],
+    ["the delete-account page", oneLine(readRoot("src/app/legal/delete-account/page.tsx")), 1],
+    ["ARCHITECTURE.md", oneLine(readRoot("ARCHITECTURE.md")), 2],
+  ] as const) {
+    assert.equal(copy.split(WHO).length - 1, times, name);
+    assert.doesNotMatch(copy, /for review and team accounts|\(review and team accounts\)/, name);
+  }
+});

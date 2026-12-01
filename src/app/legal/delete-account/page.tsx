@@ -219,9 +219,10 @@ export default function DeleteAccountPage() {
         </li>
         <li>
           <strong>Your waitlist entry,</strong> if you have one, your address
-          on the list of addresses that can sign up without a school email or
-          an access code, if it is there, and the record of which club link let you in, if one
-          did.
+          on the list of addresses (review and team accounts, and any exception
+          a founder approves) that can sign up without a school email or an
+          access code, if it is there, and the record of which club link let
+          you in, if one did.
         </li>
         <li>
           <strong>Your files:</strong> the photos, videos and documents in your

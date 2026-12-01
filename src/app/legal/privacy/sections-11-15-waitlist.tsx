@@ -213,9 +213,10 @@ export function Section11Waitlist() {
         Your waitlist answers are not copied into your profile.
       </LegalP>
       <LegalP>
-        We keep a short list of addresses, for review and team accounts, that
-        can sign up without a school email or an access code. For each one the list holds the address, the reason, an optional
-        short note and the date. Deleting your account in Settings takes your
+        We keep a short list of addresses (review and team accounts, and any
+        exception a founder approves) that can sign up without a school email
+        or an access code. For each one the list holds the address, the
+        reason, an optional short note and the date. Deleting your account in Settings takes your
         address off the list. If we delete your account for you, we take it off
         by hand.
       </LegalP>
