@@ -57,10 +57,12 @@ In Settings and on Campus:
 
 **3. Messages that are true about this try.**
 - **After sign-up:** "Change" beside "Send a new email" is gone from this screen. It never moved the account, and
-  Supabase answers success but sends nothing to an address with no account. The Log in and email-link pages keep it.
+  Supabase answers success but sends nothing to an address with no account. Only Log in's separate "Need a new
+  confirmation email?" still has it.
 - **School-step limit:** it says no new email was sent and when to try again. Every limit is the same.
 - **After any failed send, on the school step and in the Purdue step:** "I already have a code" opens the code box, puts
-  the cursor there and sends nothing. It's offered after a limit, or if the email service, server, connection or
+  the cursor there and sends nothing, and the line above it says so. (It doesn't say no email was sent, because after
+  a lost connection one may have been.) It's offered after a limit, or if the email service, server, connection or
   sign-in fails. It isn't offered when the address itself was refused, because no code can work for it. After too many
   wrong codes, the school step says to wait, then try the same code again. The Purdue step says "Finish here before you
   tap Continue", because there's no screen for that code after setup.
@@ -74,8 +76,9 @@ In Settings and on Campus:
 - **Too many tries** in the code box no longer mentions a link, and doesn't promise the code will still work. "Enter
   your code" says it's for the sign-up email's code.
 - **Club links:** the members' link no longer says any .edu address will do. If a setup link is held by another address,
-  it says to ask Vibe for a new link, not to wait 15 minutes. The old school-verified message on Log in no longer says
-  to use a personal email.
+  it says to sign up with that address if it's yours, or else ask Vibe for a new link. It no longer says to wait 15
+  minutes. A link's saved "Check your email" screen comes back only on that link, so a new link in the same tab shows
+  its own form. The old school-verified message on Log in no longer says to use a personal email.
 - **Signing up again within a minute:** "No new email was sent this time", and to use the one sent a moment ago.
 - Nothing new says whether an address has an account, or why an earlier try was refused. The "already used" answer
   hasn't changed.
@@ -120,10 +123,12 @@ the code box and above sending again:
   link should open in the browser on an iPhone. On Android it may open the app, and not always in Junk.
 - **Going to Outlook and back keeps the code box and the digits,** even if the phone reloads the page or an in-app
   browser opens Outlook in the same tab. Each waiting screen saves in that tab only (`sessionStorage`): the address, any
-  digits typed, and what it needs to show the same screen and countdown. It never saves a password, access code or club
-  code, so after a reload, confirming leads to choosing a password. Digits come back only with the address they were
-  typed for. The record isn't used an hour after it last changed (6 hours on the school step). It's removed when the
-  code works or when the person goes back to change the address. The code is in `src/lib/auth/waiting-code.ts`.
+  digits typed, and what it needs to show the same screen and countdown. On a club link, that includes the link's
+  database ID, which can't open it. It never saves a password, access code or club code, so after a reload, confirming
+  leads to choosing a password. Digits come back only with the address they were typed for. The record isn't used an
+  hour after it last changed (6 hours on the school step). It's removed when the code works or when the person goes back
+  to change the address. Signing in on Log in clears every waiting screen's record except the school step's own. The
+  code is in `src/lib/auth/waiting-code.ts`.
 - **The Purdue email step in profile setup** exists twice. The phone's (`StepCampus.tsx`) uses the same help. The
   computer's (`public/html/onboarding.html`) has no build step, so it has its own copy, and a test checks that the
   words, link and steps match exactly. Both are dark in light mode too, like the rest of profile setup. The line above
@@ -153,7 +158,7 @@ it.** Until then, Supabase's email stays as it is.
 
 ## Checked
 
-- **All 4,314 tests pass,** 77 more than `main` (`ce9ad58a`), where all 4,237 pass. Types are clean. **Full lint fails
+- **All 4,315 tests pass,** 78 more than `main` (`ce9ad58a`), where all 4,237 pass. Types are clean. **Full lint fails
   with 32 errors and 78 warnings, the same as `main`.** None of the errors are new or in files this PR changes.
 - **The message, form and waitlist tests catch the bugs they're for:** putting each of 29 old bugs back in a copy made a
   test fail.
@@ -267,9 +272,32 @@ it.** Until then, Supabase's email stays as it is.
    select md5(pg_get_functiondef('auth_hooks.hook_waitlist_gate(jsonb)'::regprocedure)) as gate,
           md5(pg_get_functiondef('auth_hooks.is_new_school_email(text)'::regprocedure)) as rule;
    ```
-5. **Then PR 22 (the code email).** Bring the new `main` into it, then change its base to `main`. Confirm that its diff
-   against `main` has only its own work. Run every check again, and squash-merge it the same way as step 3. **Never
-   merge PR 22 into `main` before this PR.** Nobody should paste this PR's sign-up email into Supabase (see 9 above).
+5. **Then PR 22 (the code email).** Git doesn't know the squash already has PR 21's changes, so a plain
+   `git merge origin/main` conflicts. On PR 22's branch, set `P21` to PR 21's last commit (with the date) and `SQ` to
+   its squash commit on `main`. Run these one at a time. Don't rebase, and keep `claude/signup-easier` until PR 22 is
+   live.
+
+   ```bash
+   git fetch origin
+   git merge --no-edit "$P21"
+   git diff --shortstat "$P21" HEAD
+   git diff --stat "$P21" "$SQ"
+   git merge --no-edit -s ours "$SQ"
+   git merge --no-edit origin/main
+   git diff --shortstat origin/main HEAD
+   ```
+
+   - **`git diff --stat` must print nothing.** If it prints anything, other work reached `main` before PR 21. Run
+     `git merge --no-edit "$SQ~1"` before the `-s ours` line.
+   - **Only use `-s ours` with `"$SQ"`, never `origin/main`.** That would undo newer work.
+   - **The two `--shortstat` lines must match.** If they don't, stop and don't push. If you had to resolve a conflict
+     with other work by hand, the totals can differ. Read the whole diff instead.
+   - `git grep -n "SHIP DAY" -- src/app handoffs/legal-2026-10-04-privacy-v3` must print nothing.
+   - **If a plain merge of `main` already conflicted,** run `git merge --abort` and start from the top.
+
+   Then push, change PR 22's base to `main`, and check that GitHub shows only PR 22's work. Run every check again, and
+   squash-merge it the same way as step 3. **Never merge PR 22 into `main` before this PR.** Nobody should paste this
+   PR's sign-up email into Supabase (see 9 above).
 
 **Why the app goes first.** Both orders are safe:
 - **New app, old gate:** the page and server already ask for a school email. A direct request can still make an account
@@ -283,6 +311,14 @@ it.** Until then, Supabase's email stays as it is.
 - **School-step codes:** one emailed before the deploy stops working. Sending again gives a new one.
 
 ## Rolling back (each needs Franky's yes)
+
+**If PR 22 is live too, start here:**
+1. **Check the Send Email hook** in Supabase > Authentication > Hooks. If it's on, turn it off and check that it says
+   Disabled. Do this before any revert, Vercel rollback or change to the database rule, or new sign-ups can fail. The
+   steps are in `handoffs/2026-11-30-code-email-look.md`.
+2. **To revert this PR, revert PR 22 first.** Reverting only this one conflicts with PR 22's changes. If the policy date
+   has changed since this PR went live, its four date files conflict too: `page.tsx`, the policy text and both check
+   reports. Set the date to the day the revert goes live, make sure the text is true, and run the checker again.
 
 **First, keep the rollback steps.** Reverting this PR removes the migration file, and the steps in its header, from
 `main`. Copy them before reverting. They also stay in Git history, and the old gate stays in `20261029100000`.

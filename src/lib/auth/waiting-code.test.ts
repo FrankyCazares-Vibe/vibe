@@ -97,7 +97,7 @@ test("only those facts are ever written: never a password, an access code or a c
   const stored = [...tab.items.entries()].flat().join(" ");
   assert.doesNotMatch(stored, /Local-test-value|password|7KQ2|accessCode|TESTCLUB|"club"/);
   for (const raw of tab.items.values()) {
-    assert.deepEqual(Object.keys(JSON.parse(raw)).sort(), ["at", "code", "codeTied", "email", "resent", "sentNow", "since"]);
+    assert.deepEqual(Object.keys(JSON.parse(raw)).sort(), ["at", "code", "codeTied", "email", "link", "resent", "sentNow", "since"]);
   }
   // Nothing in the module or the form hands it one either.
   assert.doesNotMatch(page("lib/auth/waiting-code.ts").replace(/\/\*[\s\S]*?\*\//g, ""), /password|accessCode/i);
@@ -180,12 +180,26 @@ test("the sign-up screen shows that line and changes it only after a send that w
   assert.match(form, /\{waitingFor\(pending\) === "newest" \? \( <> Type the 8-digit code from the newest email we sent to\{" "\} <strong>\{pending\.email\}<\/strong>/);
   assert.match(form, /onSent=\{\(\) => setPending\(\(p\) => \(p \? \{ \.\.\.p, resent: true \} : p\)\)\}/);
   assert.match(form, /resent: kept\.resent,/, "a reload brings it back");
-  assert.match(form, /saveWaiting\(waitingScreen, \{ email: address, code: "", since, sentNow, resent: false, codeTied \}\)/, "each sign-up starts clean");
+  assert.match(form, /saveWaiting\(waitingScreen, \{ email: address, code: "", since, sentNow, resent: false, codeTied, link: waitingLink \}\)/, "each sign-up starts clean");
   // One call, after the failures have all returned.
   const resend = page("components/auth/ResendConfirmation.tsx");
   assert.equal(resend.split("onSent?.(").length - 1, 1);
   const sent = resend.indexOf("onSent?.(target);");
   assert.ok(resend.indexOf("if (sendErr) {") < sent && resend.indexOf("setSentTo(target);") < sent && sent < resend.indexOf("} catch {", sent));
+});
+
+test("a club link's screen comes back on that link and no other, and its code is never kept", () => {
+  const A = "11111111-1111-4111-8111-111111111111";
+  w.saveWaiting("club", { email: "demo@iu.edu", code: "", link: A });
+  w.saveWaiting("club", { email: "demo@iu.edu", code: "12" });
+  w.noteResend("demo@iu.edu");
+  assert.equal(w.readWaiting("club")?.link, A, "typing and a resend keep the link");
+  w.saveWaiting("club", { email: "other@iu.edu" });
+  assert.equal(w.readWaiting("club")?.link, "", "another address starts clean");
+  const form = page("app/auth/signup/signup-form.tsx");
+  assert.match(form, /const waitingLink = club\?\.linkId \?\? "";/);
+  assert.match(form, /if \(!kept\?\.email \|\| kept\.link !== link\) return null;/);
+  assert.match(page("app/c/[code]/page.tsx"), /club=\{\{ linkId: link\.id, code, kind: link\.kind, name: club\.name \}\}/);
 });
 
 test("the code working, or going back, forgets every screen", () => {
@@ -248,13 +262,15 @@ test("missing or blocked storage keeps nothing and never throws", () => {
 test("each waiting screen comes back, and after a reload asks for a password rather than keeping one", () => {
   const form = page("app/auth/signup/signup-form.tsx");
   assert.match(form, /const waitingScreen: WaitingScreen = club \? "club" : "signup";/);
-  assert.match(form, /setPending\(keptPending\(waitingRaw\)\);/);
+  assert.match(form, /setPending\(keptPending\(waitingRaw, waitingLink\)\);/);
   assert.match(form, /screen=\{waitingScreen\}/);
   assert.match(form, /if \(!password\) return choosePasswordHref\(POST_EMAIL_CONFIRM_PATH\);/);
   const login = page("app/auth/login/page.tsx");
   assert.match(login, /useWaitingRaw\("login"\)/);
   assert.match(login, /screen="login"/);
   assert.match(login, /if \(unconfirmed\) saveWaiting\("login", \{ email: address \}\); else clearWaiting\("login"\);/);
+  // Signing in clears every screen's record, not only Log in's own.
+  assert.match(login, /matchedPassword\.current = ""; \/\/ Signed in, [^;]* clearWaiting\(\); if \(!signData\.session\)/);
   const recovery = page("components/auth/EmailLinkProblem.tsx");
   assert.equal(recovery.split('screen="confirm"').length - 1, 1);
   assert.match(page("components/auth/ResendConfirmation.tsx"), /noteResend\(target\);/);
@@ -273,7 +289,7 @@ test("the school step's own record keeps digits only for that account and addres
 
 test("the Privacy Policy says what a waiting screen keeps, the page and the text alike", () => {
   const says = [
-    "While a screen waits for a code we emailed you, that browser tab also keeps the email address and any digits of the code you have typed",
+    "While a screen waits for the code that confirms a new account or adds a school email, that browser tab also keeps the email address and any digits of the code you have typed",
     "They are removed when the code works or when you go back to change the address",
     "Vibe stops using them an hour after they last change, or after 6 hours on a screen that adds a school email to your account.",
     "Your password is never kept there.",

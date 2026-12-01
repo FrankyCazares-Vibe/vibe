@@ -256,7 +256,7 @@ test("both panels say the same words, and they fit 'Check Junk first'", () => {
   assert.equal(ONB_COPY.campus.switchSent, "Check your Purdue email for the code. Finish here before you tap Continue.");
   assert.equal(
     ONB_COPY.campus.switchHaveCodeNote,
-    "Type the code you already have. No new email was sent. Finish here before you tap Continue.",
+    "Type the code you already have. This doesn't send a new email. Finish here before you tap Continue.",
   );
   // Nothing on either panel says a new code cancels the last one: these don't.
   const pagePanel = between(PAGE, 'id="onbPurdueSwitch"', 'id="onbPurdueCancel"');

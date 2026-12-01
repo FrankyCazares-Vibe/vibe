@@ -216,7 +216,11 @@ export function ConfirmRecovery({
             type="button"
             className="vibe-auth-disclosure"
             aria-expanded={codeOpen}
-            onClick={() => setCodeOpen((open) => !open)}
+            onClick={() => {
+              // Their choice from here: digits typed since aren't a reload's.
+              setRestored(true);
+              setCodeOpen((open) => !open);
+            }}
           >
             {codeLabel}
           </button>

@@ -1,6 +1,6 @@
 {
   "pass": true,
-  "url": "http://127.0.0.1:3055/legal/privacy",
+  "url": "http://localhost:3105/legal/privacy",
   "md": "/Users/franciscocazares/vibe/.claude/worktrees/signup-easier/handoffs/legal-2026-10-04-privacy-v3/privacy-policy-final.md",
   "counts": {
     "mdSentences": 1330,
