@@ -1121,6 +1121,41 @@ a.vibe-auth-secondary {
   outline-offset: 2px;
   border-radius: 4px;
 }
+/* "Check Junk first" (components/auth/JunkHelp.tsx). */
+.vibe-auth-junk {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0 0 18px;
+  padding: 14px;
+  border-radius: 12px;
+  background: rgba(var(--scrim-rgb), 0.04);
+  border: 1px solid rgba(var(--scrim-rgb), 0.12);
+}
+.vibe-auth-junk p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-info);
+}
+.vibe-auth-junk strong {
+  color: var(--charcoal);
+  font-weight: 600;
+}
+/* Inside the resend stack, the stack's gap is the space. */
+.vibe-auth-embed > .vibe-auth-junk {
+  margin: 0;
+}
+/* The steps for Outlook's phone app: touch screens and narrow windows only.
+   CSS, not a device check, so nothing moves once the page hydrates. */
+.vibe-auth-junk .vibe-auth-junk-app {
+  display: none;
+}
+@media (pointer: coarse), (max-width: 640px) {
+  .vibe-auth-junk .vibe-auth-junk-app {
+    display: block;
+  }
+}
 /* Longer sentence headlines on the email-link cards. */
 .vibe-auth-headline--compact {
   font-size: 30px;

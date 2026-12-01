@@ -137,9 +137,6 @@ export function parseRetryAfterSeconds(
   return Number.isFinite(n) ? n : null;
 }
 
-export const INBOX_TIP =
-  "Not there after a minute? Check Spam or Junk. In your school's Outlook, also check the Other tab and Quarantine.";
-
 /**
  * /auth/confirm with no link in its address: someone coming back with a late
  * code (the sign-up page points here). Nothing went wrong, so it isn't an

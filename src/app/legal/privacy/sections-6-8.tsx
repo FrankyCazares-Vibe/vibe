@@ -56,8 +56,14 @@ export function Sections6To8() {
         stay in your other browsers until you sign out there. Your theme, the
         email you just signed up with, the note that you closed the cookie
         notice and a few similar notes can stay until you clear your browser
-        data for Vibe. Cloudflare&apos;s check that you
-        are a person may keep its own data in your browser, inside its box and
+        data for Vibe. While a screen waits for a code we emailed you, that
+        browser tab also keeps the email address and any digits of the code you
+        have typed, so they are still there if the page reloads. They are
+        removed when the code works or when you go back to change the address,
+        and your browser normally clears them when the tab closes. Vibe stops
+        using them an hour after they last change, or after 6 hours on the
+        screen that adds a school email to your account. Your password is never
+        kept there. Cloudflare&apos;s check that you are a person may keep its own data in your browser, inside its box and
         under Cloudflare&apos;s own address. Vibe cannot read it. The check
         sets no cookie under connectvibe.app.
       </LegalP>

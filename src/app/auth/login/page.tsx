@@ -9,6 +9,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { preload } from "react-dom";
 
 import { ConfirmCodeForm } from "@/components/auth/ConfirmCodeForm";
+import { JunkHelp } from "@/components/auth/JunkHelp";
 import { ResendConfirmation } from "@/components/auth/ResendConfirmation";
 import { TurnstileBox, type TurnstileBoxHandle } from "@/components/auth/TurnstileBox";
 import {
@@ -24,6 +25,8 @@ import { POST_EMAIL_CONFIRM_PATH } from "@/lib/auth/email-confirm-redirect";
 import { getPostLoginDestination } from "@/lib/auth/post-login";
 import { sanitizeLoginNextParam } from "@/lib/auth/login-next";
 import { readPendingSignupEmail } from "@/lib/auth/pending-signup";
+import { useWaitingRaw } from "@/lib/auth/use-waiting-code";
+import { clearWaiting, parseWaiting, saveWaiting } from "@/lib/auth/waiting-code";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { WORDMARK_FONT_PATH } from "@/lib/theme/fonts";
 import { useSignupOpen } from "@/lib/waitlist/use-signup-open";
@@ -103,6 +106,19 @@ function LoginForm() {
   // once the code is in, this password is put back on: the first
   // confirmation removed the stored one (pre-registration fix, Oct 2026).
   const matchedPassword = useRef("");
+  // Came back to a reloaded page while waiting for a code: the code box is
+  // still here (waiting-code.ts). The password never is, so after a code the
+  // next screen asks for one.
+  const waitingRaw = useWaitingRaw("login");
+  const [waitingRead, setWaitingRead] = useState(false);
+  if (!waitingRead && waitingRaw !== null) {
+    setWaitingRead(true);
+    const kept = parseWaiting(waitingRaw);
+    if (kept?.email && unconfirmedEmail === null) {
+      setUnconfirmedEmail(kept.email);
+      if (!email) setEmail(kept.email);
+    }
+  }
   const [signedIn, setSignedIn] = useState<{ email: string | null } | null>(
     null,
   );
@@ -182,11 +198,15 @@ function LoginForm() {
       if (signErr) {
         const unconfirmed = signErr.code === "email_not_confirmed";
         matchedPassword.current = unconfirmed ? password : "";
+        setWaitingRead(true);
+        if (unconfirmed) saveWaiting("login", { email: address });
+        else clearWaiting("login");
         setUnconfirmedEmail(unconfirmed ? address : null);
         setError(signInErrorMessage(signErr, human));
         return;
       }
       matchedPassword.current = "";
+      clearWaiting("login");
       if (!signData.session) {
         setUnconfirmedEmail(null);
         setError(SOMETHING_WENT_WRONG);
@@ -389,11 +409,14 @@ function LoginForm() {
 
         {unconfirmedEmail ? (
           <div key={unconfirmedEmail} className="vibe-auth-recovery">
-            {/* Code first, resend under it: a failed code says "send a new
-                email below", same order as signup's pending view. */}
+            {/* Junk first, then the code, then the resend: a failed code
+                says "send a new email below", same order as signup's
+                pending view. */}
+            <JunkHelp email={unconfirmedEmail} />
             <ConfirmCodeForm
               initialEmail={unconfirmedEmail}
               askEmail={false}
+              screen="login"
               // No consent call here: no box was ticked on this page, so
               // /auth/terms asks once on the way in.
               onConfirmed={async () => {
@@ -408,7 +431,7 @@ function LoginForm() {
                 }
               }}
             />
-            <ResendConfirmation initialEmail={unconfirmedEmail} />
+            <ResendConfirmation initialEmail={unconfirmedEmail} junkHelp={false} />
           </div>
         ) : null}
         {/* Hidden, never unmounted, while collapsed or while the unconfirmed

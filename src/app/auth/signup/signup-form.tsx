@@ -13,6 +13,7 @@ import { useEffect, useRef, useState } from "react";
 import { preload } from "react-dom";
 
 import { ConfirmCodeForm } from "@/components/auth/ConfirmCodeForm";
+import { JunkHelp } from "@/components/auth/JunkHelp";
 import { ResendConfirmation } from "@/components/auth/ResendConfirmation";
 import { TurnstileBox, type TurnstileBoxHandle } from "@/components/auth/TurnstileBox";
 import {
@@ -44,6 +45,8 @@ import {
   rememberPendingSignup,
 } from "@/lib/auth/pending-signup";
 import { SCHOOL_DOMAINS_HEADLINE_LABEL } from "@/lib/auth/school-email-domains";
+import { useWaitingRaw } from "@/lib/auth/use-waiting-code";
+import { parseWaiting, saveWaiting, type WaitingScreen } from "@/lib/auth/waiting-code";
 import {
   MIN_AGE,
   TERMS_METADATA_KEYS,
@@ -161,14 +164,33 @@ function openLegalInApp(e: React.MouseEvent<HTMLAnchorElement>) {
  * The "Check your email" view shown after signUp sends (or recently sent) a
  * confirmation email. `sentNow` is false when this submit hit the per-address
  * cooldown and sent nothing. `since` (epoch ms) is when the view opened, for
- * the "Nothing yet?" help.
+ * the "Nothing yet?" help. `codeTied`: an access code was on the form.
  */
 type PendingSignup = {
   email: string;
   cooldownSec: number;
   sentNow: boolean;
   since: number;
+  codeTied: boolean;
 };
+
+/**
+ * The view as this tab kept it (waiting-code.ts), after a phone or an in-app
+ * browser reloaded the page while the student was in their inbox. The
+ * password is never kept, so confirming from here asks for one next.
+ */
+function keptPending(raw: string | null): PendingSignup | null {
+  const kept = parseWaiting(raw);
+  if (!kept?.email) return null;
+  const waited = Math.floor((Date.now() - kept.since) / 1000);
+  return {
+    email: kept.email,
+    cooldownSec: Math.max(0, RESEND_COOLDOWN_SEC - waited),
+    sentNow: kept.sentNow,
+    since: kept.since,
+    codeTied: kept.codeTied,
+  };
+}
 
 /**
  * A club link's sign-up (the club's view, wave 1; /c/<code>). The code rides
@@ -224,6 +246,15 @@ export function SignupForm({
   const [loading, setLoading] = useState(false);
   const [maybeExisting, setMaybeExisting] = useState(false);
   const [pending, setPending] = useState<PendingSignup | null>(null);
+  // Came back to a reloaded page while waiting for a code: the same view, not
+  // an empty form, where signing up again would cancel that code.
+  const waitingScreen: WaitingScreen = club ? "club" : "signup";
+  const waitingRaw = useWaitingRaw(waitingScreen);
+  const [waitingRead, setWaitingRead] = useState(false);
+  if (!waitingRead && pending === null && waitingRaw !== null) {
+    setWaitingRead(true);
+    setPending(keptPending(waitingRaw));
+  }
   const submitting = useRef(false);
   const [accessCode, setAccessCode] = useState(initialAccessCode);
   // Shown when closed, and also when the gate refused a page that thought
@@ -312,6 +343,15 @@ export function SignupForm({
   // sends a new code; the database allows that while the first account is
   // unconfirmed). A shared code works again, so the pending view says both.
   const codeTied = codeShown && readTypedAccessCode(accessCode.trim()) !== null;
+
+  /** Opens the "Check your email" view, and keeps it for this tab. */
+  function waitForCode(address: string, cooldownSec: number, sentNow: boolean) {
+    const since = Date.now();
+    rememberPendingSignup(address);
+    saveWaiting(waitingScreen, { email: address, code: "", since, sentNow, codeTied });
+    setWaitingRead(true);
+    setPending({ email: address, cooldownSec, sentNow, since, codeTied });
+  }
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -416,14 +456,7 @@ export function SignupForm({
             // an email in the last minute, and THIS try sent nothing. Show
             // the pending view, which says so. GoTrue truncates, so it can
             // say 0; clamp to 1.
-            const sec = Math.max(1, retryAfter);
-            rememberPendingSignup(address);
-            setPending({
-              email: address,
-              cooldownSec: sec,
-              sentNow: false,
-              since: Date.now(),
-            });
+            waitForCode(address, Math.max(1, retryAfter), false);
             return;
           }
           // Otherwise it's the project-wide cap ("Email rate limit
@@ -454,13 +487,7 @@ export function SignupForm({
         setMaybeExisting(true);
         return;
       }
-      rememberPendingSignup(address);
-      setPending({
-        email: address,
-        cooldownSec: RESEND_COOLDOWN_SEC,
-        sentNow: true,
-        since: Date.now(),
-      });
+      waitForCode(address, RESEND_COOLDOWN_SEC, true);
     } catch {
       // Thrown rather than returned (storage blocked, an unexpected bug).
       setError(SOMETHING_WENT_WRONG);
@@ -476,8 +503,10 @@ export function SignupForm({
 
   // Back to the form with everything kept (the address, the password and the
   // ticked box) and the cursor in the address, so a typo is a one-field fix.
+  // After a reload only the address is left to put back.
   function onFixAddress() {
     clearPendingSignup();
+    if (pending && !email.trim()) setEmail(pending.email);
     setPending(null);
     setError(null);
     setMaybeExisting(false);
@@ -485,10 +514,11 @@ export function SignupForm({
   }
 
   if (pending) {
-    // `data-holds-reload`: this view and the password typed for it live only
-    // in memory, with the code box often empty while the student is in their
-    // inbox. /auth is a quiet path already; the club link (/c/<code>) draws
-    // this same form and is not, so a new build's reload would drop both.
+    // `data-holds-reload`: the password typed for this view lives only in
+    // memory (the view itself is kept for this tab, see keptPending), with
+    // the code box often empty while the student is in their inbox. /auth is
+    // a quiet path already; the club link (/c/<code>) draws this same form
+    // and is not, so a new build's reload would drop the password.
     return (
       <div className="vibe-auth-page" data-holds-reload="">
         <Link href="/" className="vibe-auth-back">
@@ -525,13 +555,15 @@ export function SignupForm({
                 8-digit code we sent to <strong>{pending.email}</strong> a
                 moment ago, from hello@connectvibe.app.
               </>
-            )}{" "}
-            School emails can arrive late or land in Junk.
+            )}
           </p>
+
+          <JunkHelp email={pending.email} />
 
           <ConfirmCodeForm
             initialEmail={pending.email}
             askEmail={false}
+            screen={waitingScreen}
             // Pre-registration fix (Oct 2026): the first confirmation of an
             // address removes its stored password, because whoever chose it
             // had not proven the inbox (anyone can start a sign-up for any
@@ -541,8 +573,8 @@ export function SignupForm({
             // password chosen after the inbox was proven. A failed save sends
             // them to the choose screen, which asks for it once more.
             onConfirmed={async () => {
-              // Not reachable today (the form needs a password to get here);
-              // kept so a later path into this view still ends with one.
+              // The page was reloaded while they waited, and a password is
+              // never kept: the choose screen asks for one, and the Terms.
               if (!password) return choosePasswordHref(POST_EMAIL_CONFIRM_PATH);
               // A session the code minted a moment ago: GoTrue's "Secure
               // password change" re-check is only for a session over 24 hours
@@ -579,10 +611,10 @@ export function SignupForm({
               className="vibe-auth-banner vibe-auth-banner--info"
               style={{ overflowWrap: "anywhere", marginTop: 20 }}
             >
-              <strong>Nothing yet?</strong> Check the address above. Then look
-              in Junk, Outlook&apos;s Other tab and your school&apos;s
-              Quarantine. The code works for an hour after we send it, so a
-              late one can still work.
+              <strong>Nothing yet?</strong> Check Junk again, then
+              Outlook&apos;s Other tab and your school&apos;s Quarantine. Check
+              the address above too. The code works for an hour after we send
+              it, so a late one can still work.
             </div>
           ) : null}
 
@@ -593,6 +625,7 @@ export function SignupForm({
               initialEmail={pending.email}
               autoStartCooldownSec={pending.cooldownSec}
               fixedEmail
+              junkHelp={false}
             />
             {club?.kind === "setup" ? (
               // A setup link works once, so the address matters.
@@ -600,7 +633,7 @@ export function SignupForm({
                 Finish with <strong>{pending.email}</strong> to set up the club.
                 Wrong address? Ask whoever gave you the link for a new one.
               </p>
-            ) : codeTied ? (
+            ) : pending.codeTied ? (
               // The page can't tell an invite email's code (now tied to this
               // address) from a shared one (20261029100000), which works
               // again with another address: say both, keep the way back.

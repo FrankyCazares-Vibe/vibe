@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type JSX } from "react";
 
+import { JunkHelp } from "@/components/auth/JunkHelp";
 import { TurnstileBox, type TurnstileBoxHandle } from "@/components/auth/TurnstileBox";
 import {
   captchaErrorMessage,
@@ -15,9 +16,10 @@ import {
   getAuthEmailCallbackUrl,
   getBrowserSiteOrigin,
 } from "@/lib/auth/email-confirm-redirect";
-import { INBOX_TIP, parseRetryAfterSeconds } from "@/lib/auth/email-link-errors";
+import { parseRetryAfterSeconds } from "@/lib/auth/email-link-errors";
 import { rememberPendingSignup } from "@/lib/auth/pending-signup";
 import { isSchoolEmail } from "@/lib/auth/school-email-domains";
+import { touchWaiting } from "@/lib/auth/waiting-code";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 const DEFAULT_COOLDOWN_SEC = 60;
@@ -44,6 +46,9 @@ const SEND_FAILED = "Couldn't send right now. Try again in a minute.";
  * answers success but sends nothing when the new address has no account
  * waiting, so it could only promise an email that isn't coming.
  *
+ * "Check Junk first" (JunkHelp) leads, so looking comes before sending
+ * again. `junkHelp={false}` is for a screen that already shows it higher up.
+ *
  * /resend is one of the doors Supabase's captcha switch guards, so this has
  * its own "are you a person" box (TurnstileBox), above the button. With no
  * site key there is no box and a send is the request it always was.
@@ -53,11 +58,13 @@ export function ResendConfirmation({
   autoStartCooldownSec,
   hideEmailField,
   fixedEmail,
+  junkHelp = true,
 }: {
   initialEmail?: string | null;
   autoStartCooldownSec?: number;
   hideEmailField?: boolean;
   fixedEmail?: boolean;
+  junkHelp?: boolean;
 }): JSX.Element {
   const seedEmail = initialEmail?.trim() ?? "";
   const [email, setEmail] = useState(seedEmail);
@@ -173,6 +180,7 @@ export function ResendConfirmation({
         return;
       }
       rememberPendingSignup(target);
+      touchWaiting(target);
       setEmail(target);
       setEditing(false);
       setSentTo(target);
@@ -188,6 +196,7 @@ export function ResendConfirmation({
 
   return (
     <div className="vibe-auth-form vibe-auth-embed">
+      {junkHelp ? <JunkHelp email={hideEmailField ? null : seedEmail} /> : null}
       {hideEmailField ? null : editing ? (
         <label className="vibe-auth-field">
           <span className="vibe-auth-label-row">
@@ -284,8 +293,6 @@ export function ResendConfirmation({
             ? `Send again in ${secondsLeft}s`
             : (humanWait ?? "Send a new email")}
       </button>
-
-      <p className="vibe-auth-tip">{INBOX_TIP}</p>
     </div>
   );
 }

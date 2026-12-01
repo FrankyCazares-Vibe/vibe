@@ -103,15 +103,13 @@ const SIGNUP = "app/auth/signup/signup-form.tsx";
 const SCHOOL_STEP = "app/auth/school-email/page.tsx";
 const RESEND = "components/auth/ResendConfirmation.tsx";
 
-test("late mail: both pages say it can be late or in Junk, where to look, and promise nothing", () => {
-  for (const file of [SIGNUP, SCHOOL_STEP]) {
-    assert.match(page(file), /School emails can arrive late or land in Junk\./, file);
-    assert.match(page(file), /Junk, Outlook&apos;s Other tab,? and your school&apos;s Quarantine/, file);
+test("late mail: both pages say a late code still works, and neither promises the next email", () => {
+  // Where to look is "Check Junk first" (junk-help.test.ts).
+  assert.match(page(SIGNUP), /a late one can still work\./);
+  assert.match(page(SCHOOL_STEP), /School emails can arrive late or land in Junk\. The code works for at least/);
+  for (const file of [SIGNUP, SCHOOL_STEP, RESEND, "lib/auth/email-link-errors.ts", "lib/auth/junk-help.ts"]) {
+    assert.doesNotMatch(page(file), /lands in your Inbox|Safe senders|hold (?:email|mail) from new apps/i, file);
   }
-  for (const file of [SIGNUP, SCHOOL_STEP, "lib/auth/email-link-errors.ts"]) {
-    assert.doesNotMatch(page(file), /lands in your Inbox|Safe senders|Not junk|hold (?:email|mail) from new apps/i, file);
-  }
-  assert.match(page("lib/auth/email-link-errors.ts"), /Check Spam or Junk\. In your school's Outlook, also check the Other tab and Quarantine\./);
 });
 
 test("a rejected sign-up code says only the newest works before it points at a resend", () => {
@@ -138,7 +136,7 @@ test("nobody waiting is told to send again first, and they see what a resend cos
 test("signing up again within a minute says this try sent nothing, never 'We sent'", () => {
   const signup = page(SIGNUP);
   const limited = signup.slice(signup.indexOf('signErr.code === "over_email_send_rate_limit"'), signup.indexOf("if (data.session)"));
-  assert.match(limited, /sentNow: false/);
+  assert.match(limited, /waitForCode\(address, Math\.max\(1, retryAfter\), false\); return;/);
   assert.match(signup, /\{pending\.sentNow \? \( <> We sent an 8-digit code to/);
   assert.match(signup, /<strong>No new email was sent this time\.<\/strong> Use the 8-digit code we sent to/);
   assert.equal(signup.split("We just sent").length - 1, 0);
@@ -146,7 +144,7 @@ test("signing up again within a minute says this try sent nothing, never 'We sen
 });
 
 test("after sign-up there is no 'Change' beside the resend; the way back keeps what they typed", () => {
-  assert.match(page(SIGNUP), /<ResendConfirmation initialEmail=\{pending\.email\} autoStartCooldownSec=\{pending\.cooldownSec\} fixedEmail \/>/);
+  assert.match(page(SIGNUP), /<ResendConfirmation initialEmail=\{pending\.email\} autoStartCooldownSec=\{pending\.cooldownSec\} fixedEmail junkHelp=\{false\} \/>/);
   assert.match(page(RESEND), /\{fixedEmail \? null : \(/);
   // Log in and the email-link pages keep it.
   for (const file of ["app/auth/login/page.tsx", "components/auth/EmailLinkProblem.tsx"]) {
@@ -156,7 +154,10 @@ test("after sign-up there is no 'Change' beside the resend; the way back keeps w
   const from = signup.indexOf("function onFixAddress() {");
   const back = signup.slice(from, signup.indexOf("if (pending) {", from));
   assert.match(back, /setFocusEmail\(\(n\) => n \+ 1\);/);
-  assert.doesNotMatch(back, /setEmail\(|setPassword\(|setAgreed\(|setAccessCode\(/);
+  // After a reload the form is empty, and the address is the one thing to put back.
+  assert.match(back, /if \(pending && !email\.trim\(\)\) setEmail\(pending\.email\);/);
+  assert.equal(back.split("setEmail(").length - 1, 1);
+  assert.doesNotMatch(back, /setPassword\(|setAgreed\(|setAccessCode\(/);
 });
 
 test("the school step's limit offers the code box only for a code they already have", () => {

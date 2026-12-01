@@ -1,4 +1,4 @@
-# Sign-up is school email only, and a late code still works (Nov 28 to 30, 2026)
+# Sign-up is school email only, and a late code still works (Nov 28 to Dec 1, 2026)
 
 Franky, Nov 28: sign-up is too hard, and the verification email can take about 30 minutes.
 
@@ -62,18 +62,43 @@ phone and desktop. A personal email never counts as school proof and never chang
   [password reset, email change, magic links and invites](https://supabase.com/docs/guides/auth/auth-email-passwordless).
   Look again only if timing from real school inboxes shows codes often arriving after an hour.
 
-**5. Wording.** The Safe senders tip is gone. The pages say school emails can arrive late or land in Junk, and to check
-Junk, Outlook's Other tab and the school's Quarantine. The support page, the store review notes, `ARCHITECTURE.md`,
-`QA_CHECKLIST.md` and `.env.example` match.
+**5. "Check Junk first" is the main help** (Dec 1). It shows as soon as a screen starts waiting for a school code, above
+the code box and above sending again:
+- **Where:** after sign-up (including from a club link), the school step, "Enter your code", and Log in's code box and
+  resend help. The one-minute "Nothing yet?" note starts with Junk too. Outlook's Other tab and the school's Quarantine
+  are the next places to look. An address we know isn't a school one gets a shorter tip with no Outlook link.
+- **What it says:** "Check Junk first. School email can put new senders there." It doesn't promise that the email is
+  there or how soon it will come, blames nobody, and never asks anyone to change a filter. It's plain text, not an
+  alert, so it never interrupts a screen reader.
+- **"Open Junk in Outlook"** is one fixed link, `https://outlook.cloud.microsoft/mail/junkemail`, in a new tab
+  (`rel="noopener noreferrer"`). It carries no email address, code or ID. It's only on our pages, never in an email.
+- **Why that address:** in a fresh, signed-out browser at desktop and phone sizes, `outlook.office.com/mail/junkemail`
+  redirects to it before Outlook asks who's signing in, so this skips a step. Microsoft lists both as
+  [addresses Outlook needs](https://learn.microsoft.com/en-us/microsoft-365/enterprise/urls-and-ip-address-ranges).
+  Microsoft's sign-in page doesn't show the Junk address, so **whether Outlook opens in Junk after signing in isn't
+  proven**.
+- **On phones,** it also gives the Outlook app's steps, from
+  [Microsoft's help page](https://support.microsoft.com/en-us/outlook/how-do-i-view-my-sent-trash-archive-and-other-folders).
+  According to the files Outlook publishes, the link should open in the browser on an iPhone. On Android it may open the
+  app, and not always in Junk.
+- **Going to Outlook and back keeps the code box and the digits,** even if the phone reloads the page or an in-app
+  browser opens Outlook in the same tab. Each waiting screen saves in that tab only (`sessionStorage`): the address, any
+  digits typed, and what it needs to show the same screen and countdown. It never saves a password, access code or club
+  code, so after a reload, confirming leads to choosing a password. Digits come back only with the address they were
+  typed for. The record isn't used an hour after it last changed (6 hours on the school step). It's removed when the
+  code works or when the person goes back to change the address. The code is in `src/lib/auth/waiting-code.ts`.
 
-**6. Privacy Policy:** section 2 (making an account, and what counts as a school email) and section 11 (the allowlist,
-and people a founder adds). The delete-account page's allowlist line matches. The date is `<SHIP DAY>` in both
-copies, because it has to be the day this goes live. **A production build stops until it's a real date.** The Terms
-version is the same, so nobody has to accept again.
+**6. Wording.** The Safe senders tip is gone, and nothing replaces it. The support page, the store review notes,
+`ARCHITECTURE.md`, `QA_CHECKLIST.md` and `.env.example` match the school-email rule.
+
+**7. Privacy Policy:** section 2 (making an account, and what counts as a school email), section 11 (the allowlist, and
+people a founder adds), and "Kept in your browser" (what a tab keeps while it waits for a code). The delete-account
+page's allowlist line matches. The date is `<SHIP DAY>` in both copies, because it has to be the day this goes live.
+**A production build stops until it's a real date.** The Terms version is the same, so nobody has to accept again.
 
 ## Checked
 
-- **All 4,265 tests pass** (18 more than before this change). Types are clean. Lint has no errors, only warnings that
+- **All 4,282 tests pass** (35 more than before this change, 17 of them for the Junk help and what a tab keeps). Types are clean. Lint has no errors, only warnings that
   were already there.
 - **The migration, on a throwaway database** (same Postgres version and language settings as local, copied structure,
   no accounts, removed afterwards). Its own checks pass with sign-up open and closed, and it leaves nothing behind. Five
@@ -97,15 +122,34 @@ version is the same, so nobody has to accept again.
   after leaving the page, a new password, the Terms and the whole profile. Then a personal email in Settings: it can't
   sign in, prove a school or replace the sign-in email. An older account did the school step, hit its limit and asked
   for a password reset. Focus, alert and status roles are right, and nothing runs off the side at 390 px.
+- **The Junk help, in Chromium** (headless, local services, made-up addresses): 164 of 164 checks. Outlook's addresses
+  were answered by a stand-in on this Mac, so nothing was sent to Microsoft.
+  - **Every waiting screen:** after sign-up, "Enter your code" and Log in's code box at 390 px and on desktop, each in
+    light and dark. The school step on a phone in light and on desktop in dark. A club link, the one-minute note and
+    Log in's resend help on a phone in light. The help shows at once, in the right order, and nothing runs off the side.
+    Text contrast was measured on the first five, and was 10.3 to 1 or better.
+  - **The link:** it opens a new tab at exactly the fixed address. It sends no referrer, and Outlook's tab can't reach
+    Vibe's.
+  - **Keyboard and screen-reader text:** focus goes from the headline to the link, then to the code box, with a clear
+    ring. The link is read as "Open Junk in Outlook (opens outside Vibe)". Nothing is cut off at 320 px or when the
+    help's text is about twice as big.
+  - **Reloads:** after sign-up, on the school step and Log in, from a club link, and in an installed-app layout.
+    **Back, after Outlook opened in the same tab:** after sign-up and on "Enter your code". The code box and digits came
+    back each time. After a reload, real codes worked from sign-up, Log in and a club link. The sign-up one went on
+    through the password and the Terms to profile setup.
+  - **The store app's layout (iPhone, with a stand-in for its sheet):** Outlook opens once, in the sheet over Vibe, and
+    the code box and digits stay underneath.
 - **Fixed along the way:** focus now goes to the code box after "I already have a code", and there's space under the
   late-code line.
-- **Privacy Policy:** the page and the text match, 1,325 of 1,325 sentences.
+- **Privacy Policy:** the page and the text match, 1,329 of 1,329 sentences.
 
 **Not checked:**
 - production, the live site, real email, or the live human check (off in these tests)
-- a real screen reader, a real phone, or the store apps
-- in a browser: closed sign-up (tested directly against Auth), a club link's page, and "Add someone". On desktop, the
-  last profile step was shown directly, not reached by going through all six.
+- a real screen reader, a real phone, or the real store, Outlook or in-app-browser apps. The layouts above were
+  emulated, which can't show how those apps handle the link.
+- signing in to Outlook, so also where the link lands after that
+- in a browser: closed sign-up (tested directly against Auth), joining a club from its link after choosing a password,
+  and "Add someone". On desktop, the last profile step was shown directly, not reached by going through all six.
 - `club-links-e2e.mjs` and `prereg-e2e.mjs`. They write straight to the shared local database, so they weren't run. The
   first one's addresses and the refusal it expects are updated. Run both once the migration is on the local stack.
 
@@ -130,6 +174,16 @@ PR. Update the Privacy Policy text and date if that changes what's true.
 
 **One thing at deploy time:** a school-step code emailed just before the deploy stops working. Sending again gives a
 new one.
+
+**After it's live:** on a real iPhone and Android phone, tap "Open Junk in Outlook" signed in and signed out. Check
+where it opens, and that the digits are still there when you come back.
+
+**Follow-up, not in this PR:** the campus step in profile setup also waits for a school code when someone adds their
+Purdue email (`StepCampus.tsx` and `public/html/onboarding.html`). It doesn't have the Junk help yet. Recommendation:
+add it next, with the same words and link.
+
+**After a reload,** Log in's "Need a new confirmation email?" section comes back closed. It has no code box, so no
+digits are lost. The code box after an unconfirmed sign-in does come back.
 
 ## For Franky or a lawyer to decide
 

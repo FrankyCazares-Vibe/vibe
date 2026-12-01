@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
 import { SuspendedActions, useOwnHandle } from "@/app/account/suspended/suspended-actions";
+import { JunkHelp } from "@/components/auth/JunkHelp";
 import { isSafeRelativePath } from "@/lib/auth/login-next";
 import { SCHOOL_CODE_LIFE_WORDS, SCHOOL_CODE_WINDOW_SEC } from "@/lib/auth/school-code-life";
 import { isSchoolEmail, SCHOOL_DOMAINS_HEADLINE_LABEL } from "@/lib/auth/school-email-domains";
@@ -38,13 +39,22 @@ const SEND_FAILED = "We couldn't send the email right now. Try again in a minute
 /**
  * The address the last email went to, per tab, so the code box is still here
  * after "You were signed out. Sign in" sends the student through login and
- * back. Never in a URL. Bound to the account that asked (a code only works
- * for that user id) and to the code's window (school-code-life.ts).
+ * back, or after a phone reloads the page while they look in Junk. Keeps the
+ * digits typed so far too, and whether the box was opened with a code they
+ * already had (`haveCode`: nothing was sent). Never in a URL. Bound to the
+ * account that asked (a code only works for that user id) and to the code's
+ * window (school-code-life.ts).
  */
 const SENT_KEY = "vibe.schoolEmailSent.v1";
 const SENT_TTL_MS = SCHOOL_CODE_WINDOW_SEC * 1000;
 
-type SentRecord = { sentTo: string; userId: string; at: number };
+type SentRecord = {
+  sentTo: string;
+  userId: string;
+  at: number;
+  code: string;
+  haveCode: boolean;
+};
 
 function rememberSent(record: SentRecord): void {
   try {
@@ -68,10 +78,23 @@ function readSent(userId: string): SentRecord | null {
     ) {
       return null;
     }
-    return { sentTo: r.sentTo, userId: r.userId, at: r.at };
+    return {
+      sentTo: r.sentTo,
+      userId: r.userId,
+      at: r.at,
+      code: typeof r.code === "string" && /^\d{0,8}$/.test(r.code) ? r.code : "",
+      haveCode: r.haveCode === true,
+    };
   } catch {
     return null;
   }
+}
+
+/** Keeps the digits typed so far with the record for this account and address. */
+function rememberTyped(userId: string | null, sentTo: string | null, code: string): void {
+  if (!userId || !sentTo) return;
+  const record = readSent(userId);
+  if (record && record.sentTo === sentTo) rememberSent({ ...record, code });
 }
 
 function forgetSent(): void {
@@ -246,10 +269,13 @@ function SchoolEmailInner() {
       if (sent) {
         setSchoolEmail(sent.sentTo);
         setSentTo(sent.sentTo);
+        setCode(sent.code);
+        setHaveCode(sent.haveCode);
         const left = Math.ceil(
           (sent.at + RESEND_COOLDOWN_SEC * 1000 - Date.now()) / 1000,
         );
-        if (left > 0) {
+        // No countdown when nothing was sent.
+        if (left > 0 && !sent.haveCode) {
           cooldownEndsAt.current = sent.at + RESEND_COOLDOWN_SEC * 1000;
           setSecondsLeft(left);
         }
@@ -425,7 +451,9 @@ function SchoolEmailInner() {
       setCodeError(null);
       cooldownEndsAt.current = at + RESEND_COOLDOWN_SEC * 1000;
       setSecondsLeft(RESEND_COOLDOWN_SEC);
-      if (userId) rememberSent({ sentTo: sent, userId, at });
+      // Digits already typed for this address stay; a resend doesn't cancel it.
+      const typed = fromPanel && sent === sentTo ? code : "";
+      if (userId) rememberSent({ sentTo: sent, userId, at, code: typed, haveCode: false });
     } catch {
       setError(OFFLINE);
     } finally {
@@ -444,6 +472,7 @@ function SchoolEmailInner() {
     setCodeError(null);
     setHaveCode(true);
     setSentTo(address);
+    if (userId) rememberSent({ sentTo: address, userId, at: Date.now(), code: "", haveCode: true });
   }
 
   function onResend() {
@@ -664,6 +693,8 @@ function SchoolEmailInner() {
               </div>
             )}
 
+            <JunkHelp email={sentTo} />
+
             <label className="vibe-auth-field">
               <span className="vibe-auth-label-row">
                 <span className="vibe-auth-label">8-digit code</span>
@@ -678,9 +709,11 @@ function SchoolEmailInner() {
                 pattern="[0-9]*"
                 spellCheck={false}
                 value={code}
-                onChange={(e) =>
-                  setCode(e.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH))
-                }
+                onChange={(e) => {
+                  const typed = e.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH);
+                  setCode(typed);
+                  rememberTyped(userId, sentTo, typed);
+                }}
                 className="vibe-auth-input vibe-auth-code-input"
               />
             </label>
@@ -724,15 +757,9 @@ function SchoolEmailInner() {
                   : "Send again"}
             </button>
 
-            {/* Not after "I already have a code": nothing was sent, so there
-                is nothing to look for. */}
-            {haveCode ? null : (
+            {linksOpenBrowser ? null : (
               <p className="vibe-auth-tip">
-                Not there after a minute? Look in Junk, Outlook&apos;s Other
-                tab, and your school&apos;s Quarantine.{" "}
-                {linksOpenBrowser
-                  ? "Then type the code here."
-                  : "Opened it on your phone? Just type the code here."}
+                Opened the email on your phone? Just type the code here.
               </p>
             )}
             {/* A school email can be late (school-code-life.ts), so say the

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState, type JSX, type ReactNode } from "react";
 
 import { ConfirmCodeForm } from "@/components/auth/ConfirmCodeForm";
+import { JunkHelp } from "@/components/auth/JunkHelp";
 import { ResendConfirmation } from "@/components/auth/ResendConfirmation";
 import {
   EMAIL_LINK_COPY,
@@ -17,6 +18,8 @@ import {
 } from "@/lib/auth/email-link-errors";
 import { clearPendingSignup } from "@/lib/auth/pending-signup";
 import { getPostLoginDestination } from "@/lib/auth/post-login";
+import { useWaitingRaw } from "@/lib/auth/use-waiting-code";
+import { parseWaiting, saveWaiting } from "@/lib/auth/waiting-code";
 import { leaveDeviceClean } from "@/lib/pwa/leave-device-clean";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { useSignupOpen } from "@/lib/waitlist/use-signup-open";
@@ -143,21 +146,34 @@ function useContinuing() {
  *
  * With no `codeLabel` (the "Enter your code" page) the code box is the point
  * of the page: it is always open, with nothing to open it.
+ *
+ * What is typed here comes back after a reload (waiting-code.ts), and a box
+ * that was in use comes back open. `junkHelp={false}`: the page shows "Check
+ * Junk first" above this already.
  */
 export function ConfirmRecovery({
   rememberedEmail,
   codeLabel,
   codeInitiallyOpen = false,
   resendWithCodeOnly = false,
+  junkHelp = true,
 }: {
   rememberedEmail?: string | null;
   codeLabel?: string;
   codeInitiallyOpen?: boolean;
   resendWithCodeOnly?: boolean;
+  junkHelp?: boolean;
 }): JSX.Element {
   const remembered = rememberedEmail?.trim() || null;
   const [codeOpen, setCodeOpen] = useState(codeInitiallyOpen || !codeLabel);
   const [typedEmail, setTypedEmail] = useState("");
+  const [restored, setRestored] = useState(false);
+  const saved = parseWaiting(useWaitingRaw("confirm"));
+  if (!restored && saved !== null) {
+    setRestored(true);
+    if (!typedEmail) setTypedEmail(saved.email);
+    if (saved.code) setCodeOpen(true);
+  }
   const showResend = codeOpen || !resendWithCodeOnly;
   const sharedField = !remembered && showResend;
 
@@ -176,16 +192,19 @@ export function ConfirmRecovery({
         spellCheck={false}
         placeholder="you@iu.edu"
         value={typedEmail}
-        onChange={(e) => setTypedEmail(e.target.value)}
+        onChange={(e) => {
+          setTypedEmail(e.target.value);
+          saveWaiting("confirm", { email: e.target.value });
+        }}
         className="vibe-auth-input"
       />
     </label>
   ) : null;
 
   const codeForm = remembered ? (
-    <ConfirmCodeForm initialEmail={remembered} askEmail />
+    <ConfirmCodeForm initialEmail={remembered} askEmail screen="confirm" />
   ) : (
-    <ConfirmCodeForm initialEmail={typedEmail} hideEmailField />
+    <ConfirmCodeForm initialEmail={typedEmail} hideEmailField screen="confirm" />
   );
 
   return (
@@ -217,9 +236,9 @@ export function ConfirmRecovery({
 
       {showResend ? (
         remembered ? (
-          <ResendConfirmation initialEmail={remembered} />
+          <ResendConfirmation initialEmail={remembered} junkHelp={junkHelp} />
         ) : (
-          <ResendConfirmation initialEmail={typedEmail} hideEmailField />
+          <ResendConfirmation initialEmail={typedEmail} hideEmailField junkHelp={junkHelp} />
         )
       ) : null}
     </div>
@@ -237,7 +256,8 @@ export function EnterCodeCard({ email }: { email?: string | null }): JSX.Element
     <div className="vibe-auth-card">
       <CardHead title={ENTER_CODE_COPY.title} />
       <p className="vibe-auth-sub">{ENTER_CODE_COPY.body}</p>
-      <ConfirmRecovery rememberedEmail={email} />
+      <JunkHelp email={email} />
+      <ConfirmRecovery rememberedEmail={email} junkHelp={false} />
       <p className="vibe-auth-tail">
         Already confirmed?{" "}
         <Link

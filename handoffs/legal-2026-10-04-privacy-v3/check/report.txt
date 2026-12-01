@@ -1,7 +1,7 @@
-PRIVACY POLICY, PAGE AGAINST TEXT  (Mon Nov 30 2026 21:34:11)
+PRIVACY POLICY, PAGE AGAINST TEXT  (Tue Dec 01 2026 02:05:00)
 page: http://127.0.0.1:3055/legal/privacy
 text: /Users/franciscocazares/vibe/.claude/worktrees/signup-easier/handoffs/legal-2026-10-04-privacy-v3/privacy-policy-final.md
-sentences: 1325 in the text, 1325 on the page, 1325 the same and in the same order
+sentences: 1329 in the text, 1329 on the page, 1329 the same and in the same order
 blocks: 492 in the text, 492 on the page; tables: 5 / 5
 date at the top (page.tsx EFFECTIVE_DATE): <SHIP DAY>
 dates on the page: {"October 5, 2026":8,"October 8, 2026":2,"October 12, 2026":2,"October 7, 2026":1,"October 4, 2026":1}; "section N" mentions: 112 on the page, 112 of them links
