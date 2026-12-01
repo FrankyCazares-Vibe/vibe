@@ -2,6 +2,7 @@
 
 import { useState, type CSSProperties, type JSX, type RefObject } from "react";
 
+import { JunkHelp } from "@/components/auth/JunkHelp";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 import {
@@ -11,6 +12,13 @@ import {
   isSchoolSystem,
   type SchoolSystem,
 } from "@/lib/iu/campuses";
+import {
+  PURDUE_EMAIL_RE,
+  clearPurdueWait,
+  keepPurdueCode,
+  readPurdueWait,
+  startPurdueWait,
+} from "@/lib/onboarding/purdue-wait";
 
 import { ONB_COPY } from "./onb-copy";
 import {
@@ -45,7 +53,10 @@ import {
  * @purdue.edu address, verifies it, then re-reads `/api/campuses` so the parent
  * can swap the university without a reload. In replay the panel opens and
  * checks the domain, but Send and Verify send nothing. Agents never submit it
- * on production: it sends a real email.
+ * on production: it sends a real email. While it waits for the code it shows
+ * "Check Junk first" (JunkHelp) above the code box, and the address and digits
+ * stay in this tab, so a reload brings them back (purdue-wait.ts). Sending
+ * again never cancels one of these codes, so nothing here says it does.
  *
  * The root is a fragment from the `h2` down; the parent renders the section,
  * the Otto orb and the footer's Continue (which saves the pick). The local
@@ -59,9 +70,9 @@ export const SWITCH_SEND_FAILED = "Couldn't send the code.";
 export const SWITCH_VERIFY_FAILED = "Couldn't verify that code.";
 export const CAMPUSES_LOAD_FAILED = "Couldn't load your campuses.";
 
-const PURDUE_EMAIL_RE = /^[^\s@]+@purdue\.edu$/i;
-
 export function StepCampus(p: {
+  /** The account, for what this tab keeps. Not used in replay. */
+  userId?: string;
   system: SchoolSystem | null;
   campusId: string;
   preselectId: string | null;
@@ -145,6 +156,7 @@ export function StepCampus(p: {
         </p>
         {showPurdueLink && (
           <PurdueSwitch
+            userId={replay ? undefined : p.userId}
             replay={replay}
             onBusy={p.onBusy}
             onSystemChanged={p.onSystemChanged}
@@ -161,21 +173,26 @@ export function StepCampus(p: {
  * footer hold still while it runs.
  */
 function PurdueSwitch(p: {
+  userId: string | undefined;
   replay: boolean;
   onBusy: (busy: boolean) => void;
   onSystemChanged: (next: { system: SchoolSystem; currentCampusId: string | null }) => void;
 }): JSX.Element {
-  const { replay, onBusy, onSystemChanged } = p;
+  const { userId, replay, onBusy, onSystemChanged } = p;
   const copy = ONB_COPY.campus;
-  const [open, setOpen] = useState(false);
-  const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
-  const [sent, setSent] = useState(false);
+  // The phone tree only ever renders in the browser (OnboardingSwitch), so
+  // this can read the tab's storage as it mounts.
+  const [kept] = useState(() => readPurdueWait(userId));
+  const [open, setOpen] = useState(kept !== null);
+  const [email, setEmail] = useState(kept?.email ?? "");
+  const [code, setCode] = useState(kept?.code ?? "");
+  const [sent, setSent] = useState(kept !== null);
   const [sending, setSending] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [panelError, setPanelError] = useState<string | null>(null);
 
   const close = () => {
+    clearPurdueWait(userId);
     setOpen(false);
     setEmail("");
     setCode("");
@@ -185,6 +202,7 @@ function PurdueSwitch(p: {
 
   /** After a verified code: read the university back and hand it to the parent. */
   const reread = async () => {
+    clearPurdueWait(userId);
     const r = await vibeRequest<{ system?: unknown; currentCampusId?: unknown }>("/api/campuses", {
       cache: "no-store",
       quiet: true,
@@ -239,6 +257,7 @@ function PurdueSwitch(p: {
       setPanelError(r.error ?? r.message);
       return;
     }
+    startPurdueWait(userId, schoolEmail);
     setSent(true);
   };
 
@@ -300,7 +319,11 @@ function PurdueSwitch(p: {
           <p role="status" style={hintBelowStyle}>
             {copy.switchSent}
           </p>
-          <label htmlFor="onbPurdueCode" style={{ ...labelStyle, marginTop: 6 }}>
+          {/* Profile setup is dark in both looks, so the help is too. */}
+          <div className="vibe-night-island">
+            <JunkHelp email={email} />
+          </div>
+          <label htmlFor="onbPurdueCode" style={labelStyle}>
             {copy.switchCodeLabel}
           </label>
           <input
@@ -309,7 +332,11 @@ function PurdueSwitch(p: {
             inputMode="numeric"
             autoComplete="one-time-code"
             value={code}
-            onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 8))}
+            onChange={(e) => {
+              const digits = e.target.value.replace(/\D/g, "").slice(0, 8);
+              setCode(digits);
+              keepPurdueCode(userId, digits);
+            }}
             maxLength={8}
             disabled={working}
             style={inputStyle}

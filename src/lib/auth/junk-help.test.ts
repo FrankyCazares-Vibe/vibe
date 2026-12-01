@@ -10,6 +10,9 @@
  *  - written steps always show under the link, in case it doesn't get there;
  *  - every screen that waits for a school code shows it from the start,
  *    above the code box and above "Send a new email";
+ *  - profile setup's Purdue step shows it too. The phone uses the same
+ *    component; the desktop page (public/html/onboarding.html) has no build
+ *    step, so its copy must be these words, this link and these steps exactly;
  *  - it is only on our pages: no email carries the link.
  *
  * Read as text: the components are TSX, which node can't load.
@@ -67,6 +70,13 @@ test("nobody else spells the address out, and no email carries it", () => {
       .filter((file) => /outlook\.cloud\.microsoft|outlook\.office(?:365)?\.com|https?:\/\/outlook\./i.test(readFileSync(file, "utf8")))
       .map((file) => file.slice(file.indexOf("/src/") + 5));
   assert.deepEqual(using("./"), ["lib/auth/junk-help.ts"]);
+  // The one copy outside src/: profile setup's desktop page, once.
+  const pages = new URL("../public/html/", SRC);
+  const copies = readdirSync(pages)
+    .filter((name) => /\.(?:html|js)$/.test(name))
+    .map((name) => [name, readFileSync(new URL(name, pages), "utf8").split(/https?:\/\/outlook\./i).length - 1] as const)
+    .filter(([, n]) => n > 0);
+  assert.deepEqual(copies, [["onboarding.html", 1]]);
   for (const name of readdirSync(new URL("../supabase/templates/", SRC))) {
     const html = readFileSync(new URL(`../supabase/templates/${name}`, SRC), "utf8");
     assert.doesNotMatch(html, /outlook\.(?:office|cloud)/i, name);
@@ -171,4 +181,62 @@ test("one set of written steps always shows next to the link, by CSS alone", () 
   // Nothing else hides either one.
   assert.equal(css.split("vibe-auth-junk-app").length - 1, 2);
   assert.equal(css.split("vibe-auth-junk-steps").length - 1, 1);
+});
+
+const PAGE = readFileSync(new URL("../public/html/onboarding.html", SRC), "utf8");
+/** The desktop page's styles, from all its <style> blocks. */
+const PAGE_CSS = [...PAGE.matchAll(/<style>([\s\S]*?)<\/style>/g)].map((m) => m[1]);
+
+test("profile setup's Purdue step, phone: the same help, only after a send, above the code box", () => {
+  const src = read("components/mobile/onboarding/StepCampus.tsx");
+  const sent = src.slice(src.indexOf("{sent && ("));
+  const parts = [
+    "{copy.switchSent}",
+    // Dark in both looks, like the rest of profile setup.
+    '<div className="vibe-night-island"> <JunkHelp email={email} /> </div>',
+    "{copy.switchCodeLabel}",
+    'id="onbPurdueCode"',
+  ];
+  let at = 0;
+  for (const part of parts) {
+    const next = sent.indexOf(part, at);
+    assert.ok(next >= at && next < sent.indexOf("{panelError && ("), part);
+    at = next + part.length;
+  }
+  assert.equal(src.split("<JunkHelp").length, 2);
+  assert.doesNotMatch(src, /outlook|Junk Email/i, "its words come from junk-help.ts");
+});
+
+test("profile setup's Purdue step, desktop: exactly the same words, link and steps", () => {
+  const row = PAGE.slice(PAGE.indexOf('<div id="onbPurdueCodeRow" hidden>'), PAGE.indexOf('id="onbPurdueCode" '));
+  const block = row.slice(row.indexOf('<div class="onb-junk">'), row.indexOf('<label class="pf-label" for="onbPurdueCode"'));
+  assert.ok(row.indexOf('data-copy="campus.switchSent"') >= 0);
+  assert.ok(row.indexOf('data-copy="campus.switchSent"') < row.indexOf('<div class="onb-junk">'), "after the line about the code");
+  const expected = [
+    '<div class="onb-junk">',
+    `<p><strong>${JUNK_HELP.first}</strong> ${JUNK_HELP.use}</p>`,
+    `<a class="onb-junk-link" href="${OUTLOOK_JUNK_URL}" target="_blank" rel="noopener noreferrer">${JUNK_HELP.link} ` +
+      `<span aria-hidden="true">↗</span><span class="onb-junk-note"> ${JUNK_HELP.linkNote}</span></a>`,
+    `<p class="onb-junk-steps">${JUNK_HELP.steps}</p>`,
+    `<p class="onb-junk-app">${JUNK_HELP.appSteps}</p>`,
+    `<p>${JUNK_HELP.next}</p>`,
+    "</div>",
+  ];
+  // The whole block: so no live region, click handler or anything else.
+  assert.deepEqual(block.trim().split("\n").map((line) => line.trim()), expected);
+  // Nothing else on the page touches it, so no script can add to the link.
+  const rest = PAGE_CSS.reduce((html, css) => html.replace(css, ""), PAGE.replace(block, ""));
+  assert.ok(rest.length < PAGE.length - block.length, "the styles came out");
+  assert.doesNotMatch(rest, /onb-junk|outlook/i);
+});
+
+test("profile setup's Purdue step, desktop: one set of written steps always shows, by CSS alone", () => {
+  const css = PAGE_CSS.join(" ").replace(/\/\*[\s\S]*?\*\//g, " ").replace(/\s+/g, " ");
+  assert.ok(
+    css.includes(
+      ".onb-junk .onb-junk-app { display: none; } @media (pointer: coarse) { .onb-junk .onb-junk-app { display: block; } .onb-junk .onb-junk-steps { display: none; } }",
+    ),
+  );
+  assert.equal(css.split("onb-junk-app").length - 1, 2);
+  assert.equal(css.split("onb-junk-steps").length - 1, 1);
 });

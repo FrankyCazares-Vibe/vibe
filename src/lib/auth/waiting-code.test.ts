@@ -228,7 +228,7 @@ test("the Privacy Policy says what a waiting screen keeps, the page and the text
   const says = [
     "While a screen waits for a code we emailed you, that browser tab also keeps the email address and any digits of the code you have typed",
     "They are removed when the code works or when you go back to change the address",
-    "Vibe stops using them an hour after they last change, or after 6 hours on the screen that adds a school email to your account.",
+    "Vibe stops using them an hour after they last change, or after 6 hours on a screen that adds a school email to your account.",
     "Your password is never kept there.",
   ];
   for (const file of [

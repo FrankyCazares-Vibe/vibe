@@ -61,7 +61,7 @@ export function Sections6To8() {
         have typed, so they are still there if the page reloads. They are
         removed when the code works or when you go back to change the address,
         and your browser normally clears them when the tab closes. Vibe stops
-        using them an hour after they last change, or after 6 hours on the
+        using them an hour after they last change, or after 6 hours on a
         screen that adds a school email to your account. Your password is never
         kept there. Cloudflare&apos;s check that you are a person may keep its own data in your browser, inside its box and
         under Cloudflare&apos;s own address. Vibe cannot read it. The check

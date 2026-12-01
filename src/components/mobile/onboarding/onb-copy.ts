@@ -63,7 +63,7 @@ export const ONB_COPY = freezeDeep({
     switchSend: "Send code",
     switchSending: "Sending…",
     switchWrongDomain: "Use your @purdue.edu address.",
-    switchSent: "Check your school inbox.",
+    switchSent: "Check your Purdue email for the code.",
     switchCodeLabel: "8-digit code",
     switchVerify: "Verify",
     switchVerifying: "Verifying…",

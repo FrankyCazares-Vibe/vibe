@@ -1014,6 +1014,7 @@ export function OnboardingMobile({
   if (step === 2) {
     body = (
       <StepCampus
+        userId={userId}
         system={system}
         campusId={campusId}
         preselectId={preselectId}

@@ -64,8 +64,8 @@ phone and desktop. A personal email never counts as school proof and never chang
 
 **5. "Check Junk first" is the main help** (Dec 1). It shows as soon as a screen starts waiting for a school code, above
 the code box and above sending again:
-- **Where:** after sign-up (including from a club link), the school step, "Enter your code", and Log in's code box and
-  resend help. The one-minute "Nothing yet?" note starts with Junk too. Outlook's Other tab and the school's Quarantine
+- **Where:** after sign-up (including from a club link), the school step, "Enter your code", Log in's code box and
+  resend help, and the campus step in profile setup when an IU student adds a Purdue email. The one-minute "Nothing yet?" note starts with Junk too. Outlook's Other tab and the school's Quarantine
   are the next places to look. An address we know isn't a school one gets a shorter tip with no Outlook link.
 - **What it says:** "Check Junk first. You can use the code from there." Nobody has to move the email, load its
   pictures or trust its sender. It doesn't promise that the email is there or how soon it will come. It gives no cause
@@ -94,19 +94,27 @@ the code box and above sending again:
   code, so after a reload, confirming leads to choosing a password. Digits come back only with the address they were
   typed for. The record isn't used an hour after it last changed (6 hours on the school step). It's removed when the
   code works or when the person goes back to change the address. The code is in `src/lib/auth/waiting-code.ts`.
+- **The Purdue email step in profile setup** exists twice. The phone's (`StepCampus.tsx`) uses the same help. The
+  computer's (`public/html/onboarding.html`) has no build step, so it has its own copy, and a test checks that the
+  words, link and steps match exactly. Both are dark in light mode too, like the rest of profile setup. The line above
+  the help is now "Check your Purdue email for the code." The address and digits stay in that tab for 6 hours after the
+  code is sent, only for that account, and typing doesn't extend it. They're removed when the code works or with "Never
+  mind". Picking another campus only hides the box. Replay never reads, saves or clears them. The rules are in
+  `src/lib/onboarding/purdue-wait.ts`, and one test runs them and the computer page's copy on the same cases.
 
 **6. Wording.** The Safe senders tip is gone, and nothing replaces it. The school step no longer says school emails can
 be late or land in Junk. The support page, the store review notes, `ARCHITECTURE.md`, `QA_CHECKLIST.md` and
 `.env.example` match the school-email rule.
 
 **7. Privacy Policy:** section 2 (making an account, and what counts as a school email), section 11 (the allowlist, and
-people a founder adds), and "Kept in your browser" (what a tab keeps while it waits for a code). The delete-account
+people a founder adds), and "Kept in your browser" (what a tab keeps while it waits for a code. It now says "a screen that adds a school
+email", because there are two). The delete-account
 page's allowlist line matches. The date is `<SHIP DAY>` in both copies, because it has to be the day this goes live.
 **A production build stops until it's a real date.** The Terms version is the same, so nobody has to accept again.
 
 ## Checked
 
-- **All 4,282 tests pass** (35 more than before this change, 17 of them for the Junk help and what a tab keeps). Types are clean. Lint has no errors, only warnings that
+- **All 4,293 tests pass** (46 more than before this change, 28 of them for the Junk help and what a tab keeps). Types are clean. Lint has no errors, only warnings that
   were already there.
 - **The migration, on a throwaway database** (same Postgres version and language settings as local, copied structure,
   no accounts, removed afterwards). Its own checks pass with sign-up open and closed, and it leaves nothing behind. Five
@@ -150,6 +158,15 @@ page's allowlist line matches. The date is `<SHIP DAY>` in both copies, because 
     through the password and the Terms to profile setup.
   - **The store app's layout (iPhone, with a stand-in for its sheet):** Outlook opens once, in the sheet over Vibe, and
     the code box and digits stay underneath.
+- **The Purdue step, in Chromium** (same setup): 105 of 105 more checks. They cover the phone and computer versions in
+  both looks, a touch tablet (it gets the computer version), and a 320 px phone.
+  - The help appears only after a code is sent, above the code box, with the same words, link and steps. Contrast is 9.9
+    to 1 or better, the link has a focus ring, and nothing is cut off.
+  - **Reloads:** the code box, address and digits come back, and Indianapolis stays picked. Picking another campus and
+    then Indianapolis brings them back too. "Never mind" removes them for good. Back after Outlook opened in the same tab
+    works in both versions. After a reload, a wrong code kept the box, and the real one verified the Purdue email in
+    both. Purdue's campuses then showed, and nothing stayed saved.
+  - The iPhone store app's layout, and replay: it sent nothing and left a real record alone.
 - **Fixed along the way:** focus now goes to the code box after "I already have a code", and there's space under the
   late-code line.
 - **Privacy Policy:** the page and the text match, 1,329 of 1,329 sentences.
@@ -189,10 +206,6 @@ new one.
 
 **After it's live:** on a real iPhone and Android phone, tap "Open Junk in Outlook" signed in and signed out. Check
 where it opens, and that the digits are still there when you come back.
-
-**Follow-up, not in this PR:** the campus step in profile setup also waits for a school code when someone adds their
-Purdue email (`StepCampus.tsx` and `public/html/onboarding.html`). It doesn't have the Junk help yet. Recommendation:
-add it next, with the same words, steps and link.
 
 **After a reload,** Log in's "Need a new confirmation email?" section comes back closed. It has no code box, so no
 digits are lost. The code box after an unconfirmed sign-in does come back.
