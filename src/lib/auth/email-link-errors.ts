@@ -123,6 +123,24 @@ export function isSameEmail(
   return Boolean(x) && x === y;
 }
 
+/** For an address GoTrue says isn't one. Trying again later can't help. */
+export const BAD_EMAIL = "That email address doesn't look right. Check it for typos.";
+
+/**
+ * GoTrue refused the address itself: "Invalid email format" from /verify,
+ * "Unable to validate email address: invalid format" from /resend (both
+ * `validation_failed`), or `email_address_invalid`.
+ */
+export function isBadEmailError(
+  code: string | null | undefined,
+  message: string | null | undefined,
+): boolean {
+  return (
+    code === "email_address_invalid" ||
+    (code === "validation_failed" && /email/i.test(message ?? ""))
+  );
+}
+
 /**
  * Seconds from GoTrue's rate-limit message, e.g. "For security purposes, you
  * can only request this after 57 seconds." Null when the message has none.
@@ -145,7 +163,7 @@ export function parseRetryAfterSeconds(
  */
 export const ENTER_CODE_COPY = {
   title: "Enter your code.",
-  body: "Type the 8-digit code from your Vibe email. Only the newest email's code works, for an hour after we sent it. Next, you may be asked to choose your password again.",
+  body: "Type the 8-digit code from your sign-up email. Only the newest email's code works, for an hour after we sent it. Next, you may be asked to choose your password again.",
 } as const;
 
 /** Where a copy string puts the account's address (rendered in bold). */
@@ -239,3 +257,41 @@ export const SIGNED_OUT_COPY = {
 
 export const SIGN_OUT_FAILED =
   "Couldn't sign out. Check your connection and try again.";
+
+// ── The typed code (components/auth/ConfirmCodeForm.tsx) ──────────────────
+
+// Supabase makes a new code on every resend and the old one stops working. A
+// late first email after a resend carries a dead code, and sending yet another
+// would cancel the one still on its way. So this says to wait for the newest
+// before it points at the resend.
+const CODE_DIDNT_WORK = "That code didn't work.";
+// Where the address can be edited. A wrong one gets the same answer as a
+// wrong code, so look at it before sending an email to it.
+const CHECK_EMAIL_TOO = "Check the email address too.";
+const WHY_NOT =
+  "The code may be mistyped, already used, or older than an hour. If you asked for a new code, only the newest email's code works. Give that one time to arrive before you send a new email below.";
+// The link pages' version of this says "your link": this box has a code. It
+// doesn't say the code will still work, because its hour may be over by then.
+const TOO_MANY_TRIES =
+  "Too many tries from this network. Wait a few minutes, then try your code again.";
+const SOMETHING_WRONG = "Something went wrong. Try again in a minute.";
+
+/**
+ * Only a spent or wrong code says "mistyped / already used": a GoTrue 500 or
+ * a malformed address is not the student's code, and saying so sends them
+ * back to their inbox for nothing. A malformed address says to fix the
+ * address, because waiting and trying again can't work.
+ */
+export function codeErrorMessage(
+  problem: EmailLinkProblem,
+  err: { code?: string; message?: string },
+  emailEditable: boolean,
+): string {
+  if (problem === "link_used_or_expired") {
+    return [CODE_DIDNT_WORK, emailEditable ? CHECK_EMAIL_TOO : null, WHY_NOT].filter(Boolean).join(" ");
+  }
+  if (problem === "too_many_tries") return TOO_MANY_TRIES;
+  if (problem === "offline") return EMAIL_LINK_COPY.offline.body;
+  if (isBadEmailError(err.code, err.message)) return BAD_EMAIL;
+  return SOMETHING_WRONG;
+}

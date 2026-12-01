@@ -592,7 +592,8 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
         <input type="email" id="onbPurdueEmail" class="pf-input" autocomplete="off" autocapitalize="off" spellcheck="false">
         <button type="button" class="btn-coral" id="onbPurdueSend"></button>
         <div id="onbPurdueCodeRow" hidden>
-          <p class="pf-hint" role="status" data-copy="campus.switchSent"></p>
+          <p class="pf-hint" role="status" id="onbPurdueSent" data-copy="campus.switchSent"></p>
+          <p class="pf-hint" role="status" id="onbPurdueHaveNote" data-copy="campus.switchHaveCodeNote" hidden></p>
           <div class="onb-junk">
             <p><strong>Check Junk first.</strong> You can use the code from there.</p>
             <a class="onb-junk-link" href="https://outlook.cloud.microsoft/mail/junkemail" target="_blank" rel="noopener noreferrer">Open Junk in Outlook <span aria-hidden="true">↗</span><span class="onb-junk-note"> (opens outside Vibe)</span></a>
@@ -605,6 +606,7 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
           <button type="button" class="btn-coral" id="onbPurdueVerify" style="margin-top:8px"></button>
         </div>
         <p class="pf-error" id="onbPurdueMsg" role="alert" hidden></p>
+        <button type="button" class="onb-text-btn" id="onbPurdueHave" data-copy="campus.switchHaveCode" style="margin-top:0" hidden></button>
         <button type="button" class="btn-skip-step" id="onbPurdueCancel" data-copy="campus.switchCancel"></button>
       </div>
     </div>
@@ -903,7 +905,9 @@ const ONB_COPY = Object.freeze({
     switchSend: "Send code",
     switchSending: "Sending…",
     switchWrongDomain: "Use your @purdue.edu address.",
-    switchSent: "Check your Purdue email for the code.",
+    switchSent: "Check your Purdue email for the code. Finish here before you tap Continue.",
+    switchHaveCode: "I already have a code",
+    switchHaveCodeNote: "Type the code you already have. No new email was sent. Finish here before you tap Continue.",
     switchCodeLabel: "8-digit code",
     switchVerify: "Verify",
     switchVerifying: "Verifying…",
@@ -2238,11 +2242,15 @@ const onb = {
   forceIdentity: false,
   /** A Forward undone past unsaved changes: run this step's Continue once the undo lands. */
   continueOnLand: null,
-  purdue: { open: false, sent: false, sending: false, verifying: false },
+  purdue: freshPurdue(),
   clubs: freshClubs(),
   people: freshPeople(),
 };
 
+/** `haveCode`: opened with an earlier code, nothing sent. `offerCode`: a send failed, so that's offered. */
+function freshPurdue() {
+  return { open: false, sent: false, sending: false, verifying: false, haveCode: false, offerCode: false };
+}
 function freshClubs() {
   return { status: 'idle', rows: [], failure: null, local: {}, audience: {}, disabled: {}, busy: {} };
 }
@@ -2769,7 +2777,7 @@ function parsePurdueWait(raw, userId, now) {
   if (typeof r.email !== 'string' || r.email.length > 254 || !PURDUE_EMAIL_RE.test(r.email)) return null;
   if (typeof r.at !== 'number' || !(r.at <= now) || now - r.at >= PURDUE_WAIT_MAX_AGE_MS) return null;
   const code = typeof r.code === 'string' && /^\d{0,8}$/.test(r.code) ? r.code : '';
-  return { userId, email: r.email, code, at: r.at };
+  return { userId, email: r.email, code, at: r.at, haveCode: r.haveCode === true };
 }
 
 function readPurdueWait(userId) {
@@ -2787,8 +2795,8 @@ function writePurdueWait(record) {
   } catch (e) { /* storage blocked: the panel just won't survive a reload */ }
 }
 
-function startPurdueWait(userId, email) {
-  if (userId) writePurdueWait({ userId, email, code: '', at: Date.now() });
+function startPurdueWait(userId, email, haveCode = false) {
+  if (userId) writePurdueWait({ userId, email, code: '', at: Date.now(), haveCode });
 }
 
 function keepPurdueCode(userId, code) {
@@ -2801,6 +2809,11 @@ function clearPurdueWait(userId) {
   try {
     sessionStorage.removeItem(PURDUE_WAIT_KEY);
   } catch (e) { /* nothing was kept */ }
+}
+
+// A hand copy of offersCodeBox in src/lib/auth/school-code-life.ts.
+function offersCodeBox(status) {
+  return status !== 400 && status !== 403 && status !== 409;
 }
 /* PURDUE-WAIT:END */
 
@@ -2830,6 +2843,11 @@ function renderPurdue() {
   send.disabled = working;
   send.textContent = p.sending ? ONB_COPY.campus.switchSending : ONB_COPY.campus.switchSend;
   $('onbPurdueCodeRow').hidden = !p.sent;
+  $('onbPurdueSent').hidden = p.haveCode;
+  $('onbPurdueHaveNote').hidden = !p.haveCode;
+  const have = $('onbPurdueHave');
+  have.hidden = p.sent || !p.offerCode;
+  have.disabled = working;
   const code = $('onbPurdueCode');
   code.disabled = working;
   const verify = $('onbPurdueVerify');
@@ -2839,7 +2857,7 @@ function renderPurdue() {
 }
 
 function hidePurdue() {
-  onb.purdue = { open: false, sent: false, sending: false, verifying: false };
+  onb.purdue = freshPurdue();
   $('onbPurdueEmail').value = '';
   $('onbPurdueCode').value = '';
   setPurdueMsg('');
@@ -2848,9 +2866,21 @@ function hidePurdue() {
 function restorePurdue() {
   const kept = readPurdueWait(PURDUE_WAIT_USER);
   if (!kept) return;
-  onb.purdue = { open: true, sent: true, sending: false, verifying: false };
+  onb.purdue = { ...freshPurdue(), open: true, sent: true, haveCode: kept.haveCode };
   $('onbPurdueEmail').value = kept.email;
   $('onbPurdueCode').value = kept.code;
+}
+
+/** "I already have a code": opens the box for the address just tried. Sends nothing. */
+function openPurdueWithCode() {
+  const p = onb.purdue;
+  if (p.sending || p.verifying || p.sent || !p.offerCode) return;
+  startPurdueWait(PURDUE_WAIT_USER, $('onbPurdueEmail').value.trim(), true);
+  setPurdueMsg('');
+  onb.purdue = { ...p, sent: true, haveCode: true, offerCode: false };
+  renderPurdue();
+  // That button is gone now, so the cursor goes to the box it opened.
+  $('onbPurdueCode').focus();
 }
 
 /** Done with it: the code worked, or "Never mind". */
@@ -2911,6 +2941,7 @@ async function purdueSend() {
     return;
   }
   setPurdueMsg('');
+  p.offerCode = false;
   if (IS_REPLAY) {
     p.sent = true;
     renderPurdue();
@@ -2932,6 +2963,8 @@ async function purdueSend() {
   if (!r.ok) {
     // A 429 carries its own line in `error` ("No new email was sent…").
     setPurdueMsg(r.error || r.message);
+    onb.purdue.offerCode = offersCodeBox(r.status);
+    renderPurdue();
     return;
   }
   startPurdueWait(PURDUE_WAIT_USER, schoolEmail);
@@ -4311,6 +4344,12 @@ function bindEvents() {
   });
   $('onbPurdueSend').addEventListener('click', () => { void purdueSend(); });
   $('onbPurdueVerify').addEventListener('click', () => { void purdueVerify(); });
+  $('onbPurdueHave').addEventListener('click', openPurdueWithCode);
+  $('onbPurdueEmail').addEventListener('input', () => {
+    if (!onb.purdue.offerCode) return;
+    onb.purdue.offerCode = false;
+    renderPurdue();
+  });
   $('onbPurdueCancel').addEventListener('click', () => {
     if (onb.purdue.sending || onb.purdue.verifying) return;
     closePurdue();

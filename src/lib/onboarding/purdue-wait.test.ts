@@ -28,7 +28,7 @@ const lifePath = "../auth/school-code-life.ts";
 type Wait = typeof import("./purdue-wait");
 const phone = (await import(waitPath)) as Wait;
 const { ONB_COPY } = (await import(copyPath)) as typeof import("../../components/mobile/onboarding/onb-copy");
-const { SCHOOL_CODE_WINDOW_SEC } = (await import(lifePath)) as typeof import("../auth/school-code-life");
+const { SCHOOL_CODE_WINDOW_SEC, offersCodeBox } = (await import(lifePath)) as typeof import("../auth/school-code-life");
 
 const SRC = new URL("../../", import.meta.url);
 const PAGE = readFileSync(new URL("../public/html/onboarding.html", SRC), "utf8");
@@ -49,7 +49,9 @@ const NAMES = [
   "keepPurdueCode",
   "clearPurdueWait",
 ] as const;
-const desktop = new Function(`"use strict";${BLOCK}\nreturn { ${NAMES.join(", ")} };`)() as Wait;
+const desktop = new Function(`"use strict";${BLOCK}\nreturn { ${NAMES.join(", ")}, offersCodeBox };`)() as Wait & {
+  offersCodeBox: typeof offersCodeBox;
+};
 const BOTH: [string, Wait][] = [
   ["phone", phone],
   ["desktop", desktop],
@@ -95,7 +97,7 @@ test("both copies have the same key, rule and age, and the age is one window of 
 
 test("both copies read every record the same way", () => {
   const now = 1_800_000_000_000;
-  const good = { userId: ME, email: "demo@purdue.edu", code: "1234", at: now - HOUR };
+  const good = { userId: ME, email: "demo@purdue.edu", code: "1234", at: now - HOUR, haveCode: false };
   const cases: [string, string | null, string | null | undefined, unknown][] = [
     ["a good one", JSON.stringify(good), ME, good],
     ["sent this moment", JSON.stringify({ ...good, at: now }), ME, { ...good, at: now }],
@@ -117,6 +119,9 @@ test("both copies read every record the same way", () => {
     ["letters for digits", JSON.stringify({ ...good, code: "12ab" }), ME, { ...good, code: "" }],
     ["no digits", JSON.stringify({ ...good, code: undefined }), ME, { ...good, code: "" }],
     ["more than it should hold", JSON.stringify({ ...good, password: "x" }), ME, good],
+    ["opened with an earlier code", JSON.stringify({ ...good, haveCode: true }), ME, { ...good, haveCode: true }],
+    ["from before that was kept", JSON.stringify({ ...good, haveCode: undefined }), ME, good],
+    ["anything else there", JSON.stringify({ ...good, haveCode: "yes" }), ME, good],
     ["nothing", null, ME, null],
     ["empty", "", ME, null],
     ["not JSON", "{", ME, null],
@@ -138,8 +143,8 @@ test("it starts empty at the send, keeps the digits, and typing never makes it l
       Date.now = () => t0 + 5 * HOUR;
       w.keepPurdueCode(ME, "1234");
       const raw = store.get(w.PURDUE_WAIT_KEY) ?? "";
-      assert.deepEqual(JSON.parse(raw), { userId: ME, email: "demo@purdue.edu", code: "1234", at: t0 }, which);
-      assert.deepEqual(w.readPurdueWait(ME), { userId: ME, email: "demo@purdue.edu", code: "1234", at: t0 }, which);
+      assert.deepEqual(JSON.parse(raw), { userId: ME, email: "demo@purdue.edu", code: "1234", at: t0, haveCode: false }, which);
+      assert.deepEqual(w.readPurdueWait(ME), { userId: ME, email: "demo@purdue.edu", code: "1234", at: t0, haveCode: false }, which);
       assert.equal(w.readPurdueWait(OTHER), null, `${which}: another account`);
       Date.now = () => t0 + 6 * HOUR;
       assert.equal(w.readPurdueWait(ME), null, `${which}: 6 hours after the send`);
@@ -147,7 +152,11 @@ test("it starts empty at the send, keeps the digits, and typing never makes it l
       assert.equal(store.get(w.PURDUE_WAIT_KEY), raw, `${which}: an old one isn't brought back`);
       // A new code starts again with no digits.
       w.startPurdueWait(ME, "new@purdue.edu");
-      assert.deepEqual(w.readPurdueWait(ME), { userId: ME, email: "new@purdue.edu", code: "", at: t0 + 6 * HOUR }, which);
+      assert.deepEqual(w.readPurdueWait(ME), { userId: ME, email: "new@purdue.edu", code: "", at: t0 + 6 * HOUR, haveCode: false }, which);
+      // "I already have a code": kept as that, so a reload never says one was sent.
+      w.startPurdueWait(ME, "demo@purdue.edu", true);
+      w.keepPurdueCode(ME, "12");
+      assert.deepEqual(w.readPurdueWait(ME), { userId: ME, email: "demo@purdue.edu", code: "12", at: t0 + 6 * HOUR, haveCode: true }, which);
       w.clearPurdueWait(ME);
       assert.equal(store.size, 0, `${which}: cleared`);
       // Typing on its own never makes a record.
@@ -214,7 +223,8 @@ test("the phone's panel uses it: back on mount, started by a send, and cleared w
   // Started only once the send worked, with the address it went to.
   const send = between(panel, "const send =", "const verify =");
   assert.ok(send.indexOf("if (!r.ok)") < send.indexOf("startPurdueWait(userId, schoolEmail);"));
-  assert.equal(panel.split("startPurdueWait(").length, 2);
+  assert.equal(panel.split("startPurdueWait(").length, 3, "a send that worked, and 'I already have a code'");
+  assert.match(panel, /setHaveCode\] = useState\(kept\?\.haveCode \?\? false\)/);
   assert.match(panel, /setCode\(digits\);\s+keepPurdueCode\(userId, digits\);/);
 });
 
@@ -228,13 +238,13 @@ test("the desktop page's panel uses it the same way", () => {
   assert.doesNotMatch(between(js, "function hidePurdue()", "function restorePurdue()"), /clearPurdueWait/);
   const restore = between(js, "function restorePurdue()", "function closePurdue()");
   assert.match(restore, /const kept = readPurdueWait\(PURDUE_WAIT_USER\);\s+if \(!kept\) return;/);
-  assert.match(restore, /open: true, sent: true/);
+  assert.match(restore, /onb\.purdue = \{ \.\.\.freshPurdue\(\), open: true, sent: true, haveCode: kept\.haveCode \};/);
   assert.match(restore, /\$\('onbPurdueEmail'\)\.value = kept\.email;\s+\$\('onbPurdueCode'\)\.value = kept\.code;/);
   assert.match(js, /function closePurdue\(\) \{\s+clearPurdueWait\(PURDUE_WAIT_USER\);\s+hidePurdue\(\);\s+\}/);
   assert.match(js, /async function rereadCampuses\(\) \{\s+clearPurdueWait\(PURDUE_WAIT_USER\);/);
   const send = between(js, "async function purdueSend()", "async function purdueVerify()");
   assert.ok(send.indexOf("if (!r.ok)") < send.indexOf("startPurdueWait(PURDUE_WAIT_USER, schoolEmail);"));
-  assert.equal(js.split("startPurdueWait(").length, 2);
+  assert.equal(js.split("startPurdueWait(").length, 3, "a send that worked, and 'I already have a code'");
   assert.match(js, /\.slice\(0, 8\);\s+keepPurdueCode\(PURDUE_WAIT_USER, e\.target\.value\);/);
 });
 
@@ -242,11 +252,46 @@ test("both panels say the same words, and they fit 'Check Junk first'", () => {
   for (const [key, words] of Object.entries(ONB_COPY.campus)) {
     assert.ok(PAGE.includes(`\n    ${key}: ${JSON.stringify(words)},\n`), `the page's campus.${key}`);
   }
-  assert.equal(ONB_COPY.campus.switchSent, "Check your Purdue email for the code.");
+  // Both say to finish first: there's no screen for this code after setup.
+  assert.equal(ONB_COPY.campus.switchSent, "Check your Purdue email for the code. Finish here before you tap Continue.");
+  assert.equal(
+    ONB_COPY.campus.switchHaveCodeNote,
+    "Type the code you already have. No new email was sent. Finish here before you tap Continue.",
+  );
   // Nothing on either panel says a new code cancels the last one: these don't.
   const pagePanel = between(PAGE, 'id="onbPurdueSwitch"', 'id="onbPurdueCancel"');
   const phonePanel = STEP.slice(STEP.indexOf("function PurdueSwitch("));
   for (const panel of [pagePanel, phonePanel, Object.values(ONB_COPY.campus).join("\n")]) {
     assert.doesNotMatch(panel, /\bcancels\b|only the newest|school inbox/i);
   }
+});
+
+test("after any failed send both panels offer the code box, only to someone with a code", () => {
+  for (let status = 0; status < 600; status++) {
+    assert.equal(desktop.offersCodeBox(status), offersCodeBox(status), `status ${status}`);
+  }
+  // Phone.
+  const panel = STEP.slice(STEP.indexOf("function PurdueSwitch("), STEP.indexOf("// ── Styles"));
+  const send = between(panel, "const send =", "const verify =");
+  assert.match(between(send, "if (!r.ok) {", "startPurdueWait("), /setPanelError\(r\.error \?\? r\.message\);\s+setOfferCode\(offersCodeBox\(r\.status\)\);\s+return;/);
+  assert.equal(send.split("setSent(true)").length, 3, "replay and a send that worked, never a failure");
+  assert.match(panel, /\{offerCode && !sent && \(\s+<button type="button" style=\{haveCodeStyle\} disabled=\{working\} onClick=\{openWithCode\}>/);
+  assert.match(panel, /setEmail\(e\.target\.value\);\s+setOfferCode\(false\);/, "not beside an address that has changed");
+  const open = between(panel, "const openWithCode =", "/** After a verified code");
+  assert.match(open, /startPurdueWait\(userId, email\.trim\(\), true\);/);
+  assert.doesNotMatch(open, /vibeRequest|send\(/, "it sends nothing");
+  // The cursor follows to the box on a tap, not when a reload brings it back.
+  assert.match(open, /setFocusCode\(true\);/);
+  assert.match(panel, /const \[focusCode, setFocusCode\] = useState\(false\);/);
+  // Desktop.
+  const js = PAGE.slice(PAGE.indexOf(END));
+  const jsSend = between(js, "async function purdueSend()", "async function purdueVerify()");
+  assert.match(jsSend, /setPurdueMsg\(r\.error \|\| r\.message\);\s+onb\.purdue\.offerCode = offersCodeBox\(r\.status\);\s+renderPurdue\(\);\s+return;/);
+  const jsOpen = between(js, "function openPurdueWithCode()", "/** Done with it");
+  assert.match(jsOpen, /startPurdueWait\(PURDUE_WAIT_USER, \$\('onbPurdueEmail'\)\.value\.trim\(\), true\);/);
+  assert.match(jsOpen, /\$\('onbPurdueCode'\)\.focus\(\);/);
+  assert.doesNotMatch(jsOpen, /vibeRequest|purdueSend/, "it sends nothing");
+  assert.match(js, /have\.hidden = p\.sent \|\| !p\.offerCode;/);
+  assert.match(js, /\$\('onbPurdueSent'\)\.hidden = p\.haveCode;\s+\$\('onbPurdueHaveNote'\)\.hidden = !p\.haveCode;/);
+  assert.equal(ONB_COPY.campus.switchHaveCode, "I already have a code");
 });

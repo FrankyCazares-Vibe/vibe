@@ -16,10 +16,14 @@ import {
   getAuthEmailCallbackUrl,
   getBrowserSiteOrigin,
 } from "@/lib/auth/email-confirm-redirect";
-import { parseRetryAfterSeconds } from "@/lib/auth/email-link-errors";
+import {
+  BAD_EMAIL,
+  isBadEmailError,
+  parseRetryAfterSeconds,
+} from "@/lib/auth/email-link-errors";
 import { rememberPendingSignup } from "@/lib/auth/pending-signup";
 import { isSchoolEmail } from "@/lib/auth/school-email-domains";
-import { touchWaiting } from "@/lib/auth/waiting-code";
+import { noteResend } from "@/lib/auth/waiting-code";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 const DEFAULT_COOLDOWN_SEC = 60;
@@ -41,13 +45,19 @@ const SEND_FAILED = "Couldn't send right now. Try again in a minute.";
  * the code box above): no field or "Sending to" line here, and a send uses
  * `initialEmail` as it is at the tap.
  *
- * With `fixedEmail` (the screen right after sign-up) the address is shown
- * with no "Change". Changing it never moved the account, and Supabase
- * answers success but sends nothing when the new address has no account
- * waiting, so it could only promise an email that isn't coming.
+ * With `fixedEmail` (the screen right after sign-up, and Log in's code box)
+ * the address is shown with no "Change", because the code box above checks
+ * that address and no other. Changing it never moved the account, and
+ * Supabase answers success but sends nothing when the new address has no
+ * account waiting, so it could only promise an email that isn't coming.
+ *
+ * `onSent` runs after a send that worked, never after one that failed or met
+ * a limit, so a page can stop pointing at an older email.
  *
  * "Check Junk first" (JunkHelp) leads, so looking comes before sending
  * again. `junkHelp={false}` is for a screen that already shows it higher up.
+ * With `hideEmailField`, `junkEmail` is the settled address it's for: the
+ * parent's own field may still be being typed.
  *
  * /resend is one of the doors Supabase's captcha switch guards, so this has
  * its own "are you a person" box (TurnstileBox), above the button. With no
@@ -59,12 +69,16 @@ export function ResendConfirmation({
   hideEmailField,
   fixedEmail,
   junkHelp = true,
+  junkEmail,
+  onSent,
 }: {
   initialEmail?: string | null;
   autoStartCooldownSec?: number;
   hideEmailField?: boolean;
   fixedEmail?: boolean;
   junkHelp?: boolean;
+  junkEmail?: string | null;
+  onSent?: (address: string) => void;
 }): JSX.Element {
   const seedEmail = initialEmail?.trim() ?? "";
   const [email, setEmail] = useState(seedEmail);
@@ -169,10 +183,13 @@ export function ResendConfirmation({
           // Anything else, including the project-wide email cap, which uses
           // the same code but says "Email rate limit exceeded" with no
           // seconds: it won't clear in 60s, so don't claim "we just sent one".
-          // A refused "are you a person" check gets its own sentence.
-          setError(
-            isCaptchaError(sendErr) ? captchaErrorMessage(human) : SEND_FAILED,
-          );
+          // A refused "are you a person" check gets its own sentence, and so
+          // does an address that isn't one.
+          if (isCaptchaError(sendErr)) setError(captchaErrorMessage(human));
+          else if (isBadEmailError(sendErr.code, sendErr.message)) {
+            if (!hideEmailField && !fixedEmail) setEditing(true);
+            setError(BAD_EMAIL);
+          } else setError(SEND_FAILED);
           if (sendErr.code === "over_email_send_rate_limit") {
             startCooldown(DEFAULT_COOLDOWN_SEC);
           }
@@ -180,11 +197,12 @@ export function ResendConfirmation({
         return;
       }
       rememberPendingSignup(target);
-      touchWaiting(target);
+      noteResend(target);
       setEmail(target);
       setEditing(false);
       setSentTo(target);
       startCooldown(DEFAULT_COOLDOWN_SEC);
+      onSent?.(target);
     } catch {
       setError(SEND_FAILED);
     } finally {
@@ -196,7 +214,7 @@ export function ResendConfirmation({
 
   return (
     <div className="vibe-auth-form vibe-auth-embed">
-      {junkHelp ? <JunkHelp email={hideEmailField ? null : seedEmail} /> : null}
+      {junkHelp ? <JunkHelp email={hideEmailField ? junkEmail : seedEmail} /> : null}
       {hideEmailField ? null : editing ? (
         <label className="vibe-auth-field">
           <span className="vibe-auth-label-row">

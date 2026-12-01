@@ -25,11 +25,13 @@ const PER_IP_WINDOW_SEC = 3600;
  * The per-user lockout, with the minutes actually left. Windows start on the
  * quarter hour, so the wait is anywhere from a second to 15 minutes, and the
  * line says what the Retry-After header says (rounded up to whole minutes).
+ * It doesn't say to ask for a new code: the one they have lasts for hours
+ * (school-code-life.ts), and asking again uses one of their sends.
  */
 function tooManyTries(retryAfterSec: number): string {
   const minutes = Math.max(1, Math.ceil(retryAfterSec / 60));
   const wait = minutes === 1 ? "a minute" : `${minutes} minutes`;
-  return `Too many tries. Wait ${wait}, then ask for a new code.`;
+  return `Too many tries. Wait ${wait}, then try your code again.`;
 }
 const TOO_MANY_FROM_NETWORK =
   "Lots of tries from this network. Try again later this hour.";

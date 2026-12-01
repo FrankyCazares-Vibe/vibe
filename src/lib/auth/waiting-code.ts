@@ -29,6 +29,8 @@ export type WaitingCode = {
   since: number;
   /** Whether the try that opened the screen sent an email. */
   sentNow: boolean;
+  /** A newer email was asked for since, so only the newest one's code works. */
+  resent: boolean;
   /** An access code was typed on the form. Only that it was, never the code. */
   codeTied: boolean;
 };
@@ -72,6 +74,7 @@ export function parseWaiting(raw: string | null, now: number = Date.now()): Wait
       code: r.code,
       since: typeof r.since === "number" && Number.isFinite(r.since) && r.since <= now ? r.since : r.at,
       sentNow: r.sentNow !== false,
+      resent: r.resent === true,
       codeTied: r.codeTied === true,
     };
   } catch {
@@ -100,6 +103,7 @@ export function saveWaiting(screen: WaitingScreen, patch: Partial<WaitingCode>):
     code,
     since: patch.since ?? (same ? before.since : now),
     sentNow: patch.sentNow ?? (same ? before.sentNow : true),
+    resent: patch.resent ?? (same ? before.resent : false),
     codeTied: patch.codeTied ?? (same ? before.codeTied : false),
     at: now,
   };
@@ -110,12 +114,26 @@ export function saveWaiting(screen: WaitingScreen, patch: Partial<WaitingCode>):
   }
 }
 
-/** A new code was sent to `email`: whichever screens wait for it get a fresh hour. */
-export function touchWaiting(email: string): void {
+/**
+ * A new sign-up code was asked for at `email`, which cancels the one before
+ * it. Every screen waiting for that address, not only the one it was asked
+ * from, gets a fresh hour and stops pointing at an older email.
+ */
+export function noteResend(email: string): void {
   const address = email.trim().toLowerCase();
   for (const screen of WAITING_SCREENS) {
-    if (readWaiting(screen)?.email.toLowerCase() === address) saveWaiting(screen, {});
+    if (readWaiting(screen)?.email.toLowerCase() === address) saveWaiting(screen, { resent: true });
   }
+}
+
+/**
+ * Which email the sign-up screen's top line points at: the newest one once a
+ * new one was asked for; else the one this try sent; else the one an earlier
+ * try sent, because this one sent nothing.
+ */
+export function waitingFor(w: Pick<WaitingCode, "sentNow" | "resent">): "newest" | "sent" | "earlier" {
+  if (w.resent) return "newest";
+  return w.sentNow ? "sent" : "earlier";
 }
 
 /** Forget one screen's record, or every one (the code worked, or they went back). */

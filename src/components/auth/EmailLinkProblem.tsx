@@ -135,9 +135,10 @@ function useContinuing() {
  * /auth/confirm idle screen. Code first, resend under it: a failed code says
  * "send a new email below".
  *
- * With an address this browser remembers, the code box asks for it
- * prefilled and the resend shows "Sending to … Change". Without one, a
- * single email field serves both, so the student never types it twice.
+ * One email field serves both, so the address a code is checked for and the
+ * one a new email goes to are always the same. It starts as the address this
+ * browser remembers, whenever that arrives, until the student types here
+ * (even if they clear it).
  *
  * `resendWithCodeOnly` (the idle confirm screen) shows the field and resend
  * only once the code disclosure is open; there the field sits under the
@@ -166,18 +167,20 @@ export function ConfirmRecovery({
 }): JSX.Element {
   const remembered = rememberedEmail?.trim() || null;
   const [codeOpen, setCodeOpen] = useState(codeInitiallyOpen || !codeLabel);
-  const [typedEmail, setTypedEmail] = useState("");
+  // Null until they type. The remembered address can arrive after the first
+  // render, so it's a fallback and never the starting value.
+  const [typed, setTyped] = useState<string | null>(null);
   const [restored, setRestored] = useState(false);
   const saved = parseWaiting(useWaitingRaw("confirm"));
   if (!restored && saved !== null) {
     setRestored(true);
-    if (!typedEmail) setTypedEmail(saved.email);
+    if (typed === null && saved.email) setTyped(saved.email);
     if (saved.code) setCodeOpen(true);
   }
+  const email = typed ?? remembered ?? "";
   const showResend = codeOpen || !resendWithCodeOnly;
-  const sharedField = !remembered && showResend;
 
-  const field = sharedField ? (
+  const field = showResend ? (
     <label className="vibe-auth-field">
       <span className="vibe-auth-label-row">
         <span className="vibe-auth-label">Email</span>
@@ -191,9 +194,9 @@ export function ConfirmRecovery({
         autoCapitalize="none"
         spellCheck={false}
         placeholder="you@iu.edu"
-        value={typedEmail}
+        value={email}
         onChange={(e) => {
-          setTypedEmail(e.target.value);
+          setTyped(e.target.value);
           saveWaiting("confirm", { email: e.target.value });
         }}
         className="vibe-auth-input"
@@ -201,11 +204,7 @@ export function ConfirmRecovery({
     </label>
   ) : null;
 
-  const codeForm = remembered ? (
-    <ConfirmCodeForm initialEmail={remembered} askEmail screen="confirm" />
-  ) : (
-    <ConfirmCodeForm initialEmail={typedEmail} hideEmailField screen="confirm" />
-  );
+  const codeForm = <ConfirmCodeForm initialEmail={email} hideEmailField screen="confirm" />;
 
   return (
     <div className="vibe-auth-recovery">
@@ -235,11 +234,7 @@ export function ConfirmRecovery({
       </div>
 
       {showResend ? (
-        remembered ? (
-          <ResendConfirmation initialEmail={remembered} junkHelp={junkHelp} />
-        ) : (
-          <ResendConfirmation initialEmail={typedEmail} hideEmailField junkHelp={junkHelp} />
-        )
+        <ResendConfirmation initialEmail={email} hideEmailField junkHelp={junkHelp} junkEmail={remembered} />
       ) : null}
     </div>
   );

@@ -150,7 +150,7 @@ test("every waiting screen shows it from the start, above the code box and above
   order("app/auth/login/page.tsx", "{unconfirmedEmail ? (", [
     "<JunkHelp email={unconfirmedEmail} />",
     "<ConfirmCodeForm",
-    "<ResendConfirmation initialEmail={unconfirmedEmail} junkHelp={false} />",
+    "<ResendConfirmation initialEmail={unconfirmedEmail} fixedEmail junkHelp={false} />",
     "Need a new confirmation email?",
     "<ResendConfirmation initialEmail={resendEmail} />",
   ]);
@@ -158,7 +158,7 @@ test("every waiting screen shows it from the start, above the code box and above
   const resend = read("components/auth/ResendConfirmation.tsx");
   assert.match(resend, /junkHelp = true,/);
   order("components/auth/ResendConfirmation.tsx", "return (", [
-    "{junkHelp ? <JunkHelp email={hideEmailField ? null : seedEmail} /> : null}",
+    "{junkHelp ? <JunkHelp email={hideEmailField ? junkEmail : seedEmail} /> : null}",
     "Still waiting? Check Junk first, and give the last email time. A new code cancels the old one.",
     'className="vibe-auth-secondary"',
   ]);
@@ -191,7 +191,7 @@ test("profile setup's Purdue step, phone: the same help, only after a send, abov
   const src = read("components/mobile/onboarding/StepCampus.tsx");
   const sent = src.slice(src.indexOf("{sent && ("));
   const parts = [
-    "{copy.switchSent}",
+    "{haveCode ? copy.switchHaveCodeNote : copy.switchSent}",
     // Dark in both looks, like the rest of profile setup.
     '<div className="vibe-night-island"> <JunkHelp email={email} /> </div>',
     "{copy.switchCodeLabel}",

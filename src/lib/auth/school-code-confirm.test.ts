@@ -99,11 +99,11 @@ async function confirm(...answers: Limit[]) {
 
 test("a real lockout says so, with the minutes actually left, never 'the limiter is down'", async () => {
   const cases: Array<[retryAfterSec: number, line: string]> = [
-    [1, "Too many tries. Wait a minute, then ask for a new code."],
-    [30, "Too many tries. Wait a minute, then ask for a new code."],
-    [61, "Too many tries. Wait 2 minutes, then ask for a new code."],
-    [600, "Too many tries. Wait 10 minutes, then ask for a new code."],
-    [900, "Too many tries. Wait 15 minutes, then ask for a new code."],
+    [1, "Too many tries. Wait a minute, then try your code again."],
+    [30, "Too many tries. Wait a minute, then try your code again."],
+    [61, "Too many tries. Wait 2 minutes, then try your code again."],
+    [600, "Too many tries. Wait 10 minutes, then try your code again."],
+    [900, "Too many tries. Wait 15 minutes, then try your code again."],
   ];
   for (const [retryAfterSec, line] of cases) {
     const { res, limits } = await confirm({ allowed: false, retryAfterSec, reason: "limited" });

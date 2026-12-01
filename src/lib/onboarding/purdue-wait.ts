@@ -5,8 +5,8 @@
  * the email; the code box and the digits are then still here.
  *
  * Bound to the account that asked (a code only works for that user id) and to
- * the code's window (school-code-life.ts), counted from the send, not from
- * the typing. Removed when the code works and by "Never mind". Picking another
+ * the code's window (school-code-life.ts), counted from the send (or from
+ * "I already have a code", which sends nothing), not from the typing. Removed when the code works and by "Never mind". Picking another
  * campus only hides the panel. Never in replay, which sends nothing.
  *
  * `public/html/onboarding.html` carries a hand copy between PURDUE-WAIT:START
@@ -20,7 +20,14 @@ export const PURDUE_WAIT_KEY = "vibe.purdueCode.v1";
 /** One window of the school code: every code still works this long after its send. */
 export const PURDUE_WAIT_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 
-export type PurdueWait = { userId: string; email: string; code: string; at: number };
+export type PurdueWait = {
+  userId: string;
+  email: string;
+  code: string;
+  at: number;
+  /** Opened with "I already have a code": nothing was sent, so nothing may say it was. */
+  haveCode: boolean;
+};
 
 /** A stored record, or null when it's damaged, someone else's or too old. */
 export function parsePurdueWait(
@@ -39,7 +46,7 @@ export function parsePurdueWait(
   if (typeof r.email !== "string" || r.email.length > 254 || !PURDUE_EMAIL_RE.test(r.email)) return null;
   if (typeof r.at !== "number" || !(r.at <= now) || now - r.at >= PURDUE_WAIT_MAX_AGE_MS) return null;
   const code = typeof r.code === "string" && /^\d{0,8}$/.test(r.code) ? r.code : "";
-  return { userId, email: r.email, code, at: r.at };
+  return { userId, email: r.email, code, at: r.at, haveCode: r.haveCode === true };
 }
 
 export function readPurdueWait(userId: string | null | undefined): PurdueWait | null {
@@ -59,9 +66,9 @@ function writePurdueWait(record: PurdueWait): void {
   }
 }
 
-/** A code was sent to `email`: starts a fresh record with no digits. */
-export function startPurdueWait(userId: string | null | undefined, email: string): void {
-  if (userId) writePurdueWait({ userId, email, code: "", at: Date.now() });
+/** Waiting for a code at `email` (or, with `haveCode`, holding one): a fresh record with no digits. */
+export function startPurdueWait(userId: string | null | undefined, email: string, haveCode = false): void {
+  if (userId) writePurdueWait({ userId, email, code: "", at: Date.now(), haveCode });
 }
 
 /** Keeps the digits typed so far with the record that's there. It never makes one. */

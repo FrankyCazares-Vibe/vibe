@@ -46,7 +46,7 @@ import {
 } from "@/lib/auth/pending-signup";
 import { SCHOOL_DOMAINS_HEADLINE_LABEL } from "@/lib/auth/school-email-domains";
 import { useWaitingRaw } from "@/lib/auth/use-waiting-code";
-import { parseWaiting, saveWaiting, type WaitingScreen } from "@/lib/auth/waiting-code";
+import { parseWaiting, saveWaiting, waitingFor, type WaitingScreen } from "@/lib/auth/waiting-code";
 import {
   MIN_AGE,
   TERMS_METADATA_KEYS,
@@ -71,9 +71,8 @@ import { gateRefusalCopy } from "@/lib/waitlist/view";
 const RESEND_COOLDOWN_SEC = 60;
 
 /**
- * When the "Nothing yet?" help appears under the code box. Most codes that
- * were typed came within a minute of sign-up (Nov 28, 2026), so it only
- * shows to someone who is really waiting.
+ * When the "Nothing yet?" help appears under the code box. A minute in, so it
+ * only shows to someone who is really waiting.
  */
 const NOTHING_YET_AFTER_MS = 60_000;
 
@@ -170,6 +169,8 @@ type PendingSignup = {
   email: string;
   cooldownSec: number;
   sentNow: boolean;
+  /** A new email was asked for since, so only the newest one's code works. */
+  resent: boolean;
   since: number;
   codeTied: boolean;
 };
@@ -187,6 +188,7 @@ function keptPending(raw: string | null): PendingSignup | null {
     email: kept.email,
     cooldownSec: Math.max(0, RESEND_COOLDOWN_SEC - waited),
     sentNow: kept.sentNow,
+    resent: kept.resent,
     since: kept.since,
     codeTied: kept.codeTied,
   };
@@ -348,9 +350,9 @@ export function SignupForm({
   function waitForCode(address: string, cooldownSec: number, sentNow: boolean) {
     const since = Date.now();
     rememberPendingSignup(address);
-    saveWaiting(waitingScreen, { email: address, code: "", since, sentNow, codeTied });
+    saveWaiting(waitingScreen, { email: address, code: "", since, sentNow, resent: false, codeTied });
     setWaitingRead(true);
-    setPending({ email: address, cooldownSec, sentNow, since, codeTied });
+    setPending({ email: address, cooldownSec, sentNow, resent: false, since, codeTied });
   }
 
   async function onSubmit(e: React.FormEvent) {
@@ -540,11 +542,19 @@ export function SignupForm({
           </h1>
           {/* School email first (S75): the email is a code and nothing to
               tap, for everyone, so a university's mail system has no link to
-              scan before it delivers. `sentNow` keeps this true about this
-              try: signing up again within a minute sends nothing. No number
-              here either way: the resend button below counts down live. */}
+              scan before it delivers. waitingFor() keeps this true: signing
+              up again within a minute sends nothing, and a new email (asked
+              for here or on another screen) cancels the code before it. No
+              number here either way: the resend button below counts down
+              live. */}
           <p className="vibe-auth-sub" style={{ overflowWrap: "anywhere" }}>
-            {pending.sentNow ? (
+            {waitingFor(pending) === "newest" ? (
+              <>
+                Type the 8-digit code from the newest email we sent to{" "}
+                <strong>{pending.email}</strong>. It&apos;s from
+                hello@connectvibe.app.
+              </>
+            ) : waitingFor(pending) === "sent" ? (
               <>
                 We sent an 8-digit code to <strong>{pending.email}</strong> from
                 hello@connectvibe.app. Type it below to confirm your account.
@@ -613,8 +623,8 @@ export function SignupForm({
             >
               <strong>Nothing yet?</strong> Check Junk again, then
               Outlook&apos;s Other tab and your school&apos;s Quarantine. Check
-              the address above too. The code works for an hour after we send
-              it, so a late one can still work.
+              the address above too. Only the newest email&apos;s code works,
+              for an hour after we sent it.
             </div>
           ) : null}
 
@@ -626,11 +636,13 @@ export function SignupForm({
               autoStartCooldownSec={pending.cooldownSec}
               fixedEmail
               junkHelp={false}
+              onSent={() => setPending((p) => (p ? { ...p, resent: true } : p))}
             />
             {club?.kind === "setup" ? (
               // A setup link works once, so the address matters.
               <p className="vibe-auth-tip" style={{ overflowWrap: "anywhere" }}>
-                Finish with <strong>{pending.email}</strong> to set up the club.
+                Finish with <strong>{pending.email}</strong>. If this link was
+                already used with another address, ask Vibe for a new one.
                 Wrong address? Ask whoever gave you the link for a new one.
               </p>
             ) : pending.codeTied ? (

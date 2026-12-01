@@ -183,3 +183,30 @@ test("cleanSource: a bad tag is null, never an error", () => {
   assert.ok(r.ok);
   assert.equal(r.value.source, null);
 });
+
+test("the email follows sign-up's own rule, on what was typed, so a code can be used with it", () => {
+  for (const email of [
+    "demo+tag@iu.edu", // an added tag
+    "demo@alumni.iu.edu", // a subdomain
+    "demo@lists.purdue.edu",
+    "demo.person@iu.edu", // not an IU username
+    "demoperson@iu.edu",
+    "info@iu.edu", // a shared address
+  ]) {
+    const r = fails({ email });
+    assert.equal(r.field, "email", email);
+    assert.match(r.error, /exactly as your school gave it to you, with nothing added\.$/, email);
+  }
+  // Another school and a retired IU domain keep their own sentences.
+  assert.doesNotMatch(fails({ email: "demo1234@pfw.edu" }).error, /nothing added/);
+  assert.doesNotMatch(fails({ email: "demo1234@iupui.edu" }).error, /nothing added/);
+  for (const [email, saved] of [
+    ["demo1234@iu.edu", "demo1234@iu.edu"],
+    [" Demo1234@IU.EDU ", "demo1234@iu.edu"],
+    ["demo.person@purdue.edu", "demo.person@purdue.edu"],
+  ]) {
+    const r = parseWaitlistForm({ ...GOOD, email });
+    assert.ok(r.ok, email);
+    assert.equal(r.value.email, saved);
+  }
+});

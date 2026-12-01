@@ -7,7 +7,7 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { SuspendedActions, useOwnHandle } from "@/app/account/suspended/suspended-actions";
 import { JunkHelp } from "@/components/auth/JunkHelp";
 import { isSafeRelativePath } from "@/lib/auth/login-next";
-import { SCHOOL_CODE_LIFE_WORDS, SCHOOL_CODE_WINDOW_SEC } from "@/lib/auth/school-code-life";
+import { SCHOOL_CODE_LIFE_WORDS, SCHOOL_CODE_WINDOW_SEC, offersCodeBox } from "@/lib/auth/school-code-life";
 import { isSchoolEmail, SCHOOL_DOMAINS_HEADLINE_LABEL } from "@/lib/auth/school-email-domains";
 import { useAppShell } from "@/lib/native/use-app-shell";
 import { isIosPlatform } from "@/lib/pwa/display-mode";
@@ -183,9 +183,11 @@ function SchoolEmailInner() {
   const [codeError, setCodeError] = useState<string | null>(null);
   const [signedOut, setSignedOut] = useState(false);
   // A send limit on the form: this try sent nothing. The note says so and
-  // when to try again, and offers the code box only to someone who already
-  // has a code for that address.
-  const [limited, setLimited] = useState<{ address: string; note: string } | null>(null);
+  // when to try again.
+  const [limited, setLimited] = useState<string | null>(null);
+  // The address of a send that failed, whatever failed (offersCodeBox): the
+  // form then offers the code box, only to someone who already has a code.
+  const [codeFor, setCodeFor] = useState<string | null>(null);
   // The code panel was opened with a code they already have, not by a send:
   // it must not say "We sent".
   const [haveCode, setHaveCode] = useState(false);
@@ -379,7 +381,11 @@ function SchoolEmailInner() {
     setError(null);
     setSendFailure(null);
     setLimited(null);
+    setCodeFor(null);
     if (!fromPanel) setSignedOut(false);
+    const offerCode = (status: number) => {
+      if (!fromPanel && offersCodeBox(status)) setCodeFor(address);
+    };
     setLoading(true);
     let leaving = false;
     try {
@@ -392,6 +398,7 @@ function SchoolEmailInner() {
         setSignedOut(true);
         if (fromPanel) setCodeError(SIGNED_OUT);
         else setError(SIGNED_OUT_SEND);
+        offerCode(res.status);
         return;
       }
       const data = await readJson<{
@@ -414,6 +421,7 @@ function SchoolEmailInner() {
         } else {
           setError(OFFLINE);
         }
+        offerCode(res.status >= 500 ? res.status : 0);
         return;
       }
       if (res.status === 403 && data.code === "terms_required") {
@@ -428,11 +436,13 @@ function SchoolEmailInner() {
         // neither the note nor the screen may suggest a new email.
         const note = data.error ?? "No new email was sent. Try again later this hour.";
         if (fromPanel) setError(note);
-        else setLimited({ address, note });
+        else setLimited(note);
+        offerCode(res.status);
         return;
       }
       if (!res.ok || !data.ok) {
         setError(data.error ?? "We couldn't send the email. Try again.");
+        offerCode(res.status);
         return;
       }
       if (data.alreadyVerified) {
@@ -456,6 +466,7 @@ function SchoolEmailInner() {
       if (userId) rememberSent({ sentTo: sent, userId, at, code: typed, haveCode: false });
     } catch {
       setError(OFFLINE);
+      offerCode(0);
     } finally {
       if (!leaving) setLoading(false);
     }
@@ -468,8 +479,12 @@ function SchoolEmailInner() {
 
   function onHaveCode(address: string) {
     setLimited(null);
+    setCodeFor(null);
+    setSendFailure(null);
     setError(null);
-    setCodeError(null);
+    // Signed out: the box says so beside its "Sign in", and is still here
+    // after they do.
+    setCodeError(signedOut ? SIGNED_OUT : null);
     setHaveCode(true);
     setSentTo(address);
     if (userId) rememberSent({ sentTo: address, userId, at: Date.now(), code: "", haveCode: true });
@@ -536,6 +551,7 @@ function SchoolEmailInner() {
     setSentTo(null);
     setHaveCode(false);
     setLimited(null);
+    setCodeFor(null);
     setCode("");
     setCodeError(null);
     setSignedOut(false);
@@ -791,6 +807,7 @@ function SchoolEmailInner() {
                   // Never leave a line next to an address that has changed.
                   setSendFailure(null);
                   setLimited(null);
+                  setCodeFor(null);
                 }}
                 className="vibe-auth-input"
               />
@@ -807,16 +824,18 @@ function SchoolEmailInner() {
                 className="vibe-auth-banner vibe-auth-banner--info"
                 style={{ overflowWrap: "anywhere" }}
               >
-                {limited.note}
-                <span style={{ display: "block", marginTop: 8 }}>
-                  <button
-                    type="button"
-                    className="vibe-auth-disclosure"
-                    onClick={() => onHaveCode(limited.address)}
-                  >
-                    I already have a code for {limited.address}
-                  </button>
-                </span>
+                {limited}
+              </div>
+            ) : null}
+            {codeFor ? (
+              <div style={{ overflowWrap: "anywhere" }}>
+                <button
+                  type="button"
+                  className="vibe-auth-disclosure"
+                  onClick={() => onHaveCode(codeFor)}
+                >
+                  I already have a code for {codeFor}
+                </button>
               </div>
             ) : null}
             {signedOut ? (

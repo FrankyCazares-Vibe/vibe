@@ -442,7 +442,13 @@ const CALLS: Call[] = [
     method: "POST",
     body: { email: "ann@gmail.com" },
     keys: ["personal-email-send:u-1", "personal-email-send-net"],
-    lines: ["You've asked for a few codes. Try again in an hour.", "Lots of requests from this network. Try again later.", SEND_DOWN],
+    // A try that sent nothing counts too, so both say this one sent nothing,
+    // and the wait that's really left (61 s and 1200 s here).
+    lines: [
+      "No new email was sent. You can try again in 2 minutes.",
+      "No new email was sent. There have been a lot of requests from this network. Try again in 20 minutes.",
+      SEND_DOWN,
+    ],
     through: 200,
   },
   {

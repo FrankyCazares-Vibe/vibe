@@ -7,8 +7,8 @@ import { POST_EMAIL_CONFIRM_PATH } from "@/lib/auth/email-confirm-redirect";
 import {
   EMAIL_LINK_COPY,
   classifyEmailLinkProblem,
+  codeErrorMessage,
   isSameEmail,
-  type EmailLinkProblem,
 } from "@/lib/auth/email-link-errors";
 import { isSafeRelativePath } from "@/lib/auth/login-next";
 import { clearPendingSignup } from "@/lib/auth/pending-signup";
@@ -17,31 +17,7 @@ import { parseWaiting, saveWaiting, type WaitingScreen } from "@/lib/auth/waitin
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 const CODE_LENGTH = 8;
-// Supabase makes a new code on every resend and the old one stops working. A
-// late first email after a resend carries a dead code, and sending yet another
-// would cancel the one still on its way. So this says to wait for the newest
-// before it points at the resend.
-const CODE_DIDNT_WORK =
-  "That code didn't work. It may be mistyped, already used, or older than an hour. If you asked for a new code, only the newest email's code works. Give that one time to arrive before you send a new email below.";
 const ENTER_EMAIL = "Enter the email you signed up with.";
-const SOMETHING_WRONG = "Something went wrong. Try again in a minute.";
-
-/**
- * Only a spent or wrong code says "mistyped / already used": a GoTrue 500 or
- * a malformed address is not the student's code, and saying so sends them
- * back to their inbox for nothing.
- */
-function codeErrorMessage(
-  problem: EmailLinkProblem,
-  errorCode: string | undefined,
-): string {
-  if (problem === "link_used_or_expired") return CODE_DIDNT_WORK;
-  if (problem === "too_many_tries" || problem === "offline") {
-    return EMAIL_LINK_COPY[problem].body;
-  }
-  if (errorCode === "email_address_invalid") return ENTER_EMAIL;
-  return SOMETHING_WRONG;
-}
 
 /**
  * Where the page goes once the code has signed this browser in. The parent's
@@ -110,6 +86,8 @@ export function ConfirmCodeForm({
   const seedEmail = initialEmail?.trim() ?? "";
   const askForEmail =
     hideEmailField !== true && (askEmail === true || !seedEmail);
+  // Editable here, or in the parent's one field for both actions.
+  const emailEditable = askForEmail || hideEmailField === true;
   const [email, setEmail] = useState(seedEmail);
   const [touched, setTouched] = useState(false);
   const [seenSeed, setSeenSeed] = useState(seedEmail);
@@ -217,7 +195,7 @@ export function ConfirmCodeForm({
           status: verifyErr.status,
           networkError,
         });
-        setError(codeErrorMessage(problem, verifyErr.code));
+        setError(codeErrorMessage(problem, verifyErr, emailEditable));
         return;
       }
       leaving = true;

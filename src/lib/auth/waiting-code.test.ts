@@ -97,7 +97,7 @@ test("only those facts are ever written: never a password, an access code or a c
   const stored = [...tab.items.entries()].flat().join(" ");
   assert.doesNotMatch(stored, /Local-test-value|password|7KQ2|accessCode|TESTCLUB|"club"/);
   for (const raw of tab.items.values()) {
-    assert.deepEqual(Object.keys(JSON.parse(raw)).sort(), ["at", "code", "codeTied", "email", "sentNow", "since"]);
+    assert.deepEqual(Object.keys(JSON.parse(raw)).sort(), ["at", "code", "codeTied", "email", "resent", "sentNow", "since"]);
   }
   // Nothing in the module or the form hands it one either.
   assert.doesNotMatch(page("lib/auth/waiting-code.ts").replace(/\/\*[\s\S]*?\*\//g, ""), /password|accessCode/i);
@@ -130,15 +130,62 @@ test("it ends an hour after the last change, and a new code starts a fresh hour"
   w.saveWaiting("login", { email: "other@iu.edu" });
   Date.now = () => start + w.WAITING_MAX_AGE_MS;
   assert.equal(w.readWaiting("signup")?.code, "12", "still there at exactly an hour");
-  w.touchWaiting("Demo@IU.edu");
+  w.noteResend("Demo@IU.edu");
   Date.now = () => start + w.WAITING_MAX_AGE_MS + 1;
   assert.equal(w.readWaiting("signup")?.code, "12", "a resend to that address kept it");
   assert.equal(w.readWaiting("login"), null, "and only that address");
   Date.now = () => start + 2 * w.WAITING_MAX_AGE_MS + 1;
   assert.equal(w.readWaiting("signup"), null);
-  w.touchWaiting("demo@iu.edu");
+  w.noteResend("demo@iu.edu");
   assert.equal(w.readWaiting("signup"), null, "a resend never brings an old one back");
   assert.equal(w.WAITING_MAX_AGE_MS, 60 * 60 * 1000);
+});
+
+test("a limit, then a resend that worked: it points at the newest email, after a reload too", () => {
+  // Signing up again within a minute sent nothing, so it points at the earlier email.
+  w.saveWaiting("signup", { email: "demo@iu.edu", code: "", since: realNow(), sentNow: false, resent: false, codeTied: false });
+  const limited = w.readWaiting("signup");
+  assert.ok(limited);
+  assert.equal(w.waitingFor(limited), "earlier");
+  // Then a new email goes out, which cancels the earlier one's code. A
+  // reload reads the record from the tab, so that says the newest too.
+  w.noteResend("Demo@IU.edu");
+  const after = w.parseWaiting(w.readWaitingRaw("signup"));
+  assert.ok(after);
+  assert.equal(after.resent, true);
+  assert.equal(w.waitingFor(after), "newest");
+  // Typing digits afterwards doesn't undo it, and another address starts clean.
+  w.saveWaiting("signup", { email: "demo@iu.edu", code: "12" });
+  assert.equal(w.readWaiting("signup")?.resent, true);
+  w.saveWaiting("signup", { email: "other@iu.edu" });
+  assert.equal(w.readWaiting("signup")?.resent, false);
+});
+
+test("a resend from any screen updates every screen that waits for that address, and no other", () => {
+  for (const screen of w.WAITING_SCREENS) w.saveWaiting(screen, { email: "demo@iu.edu", code: "", sentNow: true });
+  w.saveWaiting("club", { email: "other@iu.edu", code: "", sentNow: true });
+  w.noteResend("demo@iu.edu");
+  assert.deepEqual(
+    w.WAITING_SCREENS.map((screen) => [screen, w.readWaiting(screen)?.resent]),
+    [["signup", true], ["club", false], ["login", true], ["confirm", true]],
+  );
+  // It never makes a record for a screen that isn't waiting.
+  w.clearWaiting();
+  w.noteResend("demo@iu.edu");
+  assert.equal(tab.items.size, 0);
+});
+
+test("the sign-up screen shows that line and changes it only after a send that worked", () => {
+  const form = page("app/auth/signup/signup-form.tsx");
+  assert.match(form, /\{waitingFor\(pending\) === "newest" \? \( <> Type the 8-digit code from the newest email we sent to\{" "\} <strong>\{pending\.email\}<\/strong>/);
+  assert.match(form, /onSent=\{\(\) => setPending\(\(p\) => \(p \? \{ \.\.\.p, resent: true \} : p\)\)\}/);
+  assert.match(form, /resent: kept\.resent,/, "a reload brings it back");
+  assert.match(form, /saveWaiting\(waitingScreen, \{ email: address, code: "", since, sentNow, resent: false, codeTied \}\)/, "each sign-up starts clean");
+  // One call, after the failures have all returned.
+  const resend = page("components/auth/ResendConfirmation.tsx");
+  assert.equal(resend.split("onSent?.(").length - 1, 1);
+  const sent = resend.indexOf("onSent?.(target);");
+  assert.ok(resend.indexOf("if (sendErr) {") < sent && resend.indexOf("setSentTo(target);") < sent && sent < resend.indexOf("} catch {", sent));
 });
 
 test("the code working, or going back, forgets every screen", () => {
@@ -192,7 +239,7 @@ test("missing or blocked storage keeps nothing and never throws", () => {
     setStorage("localStorage", storage);
     w.saveWaiting("signup", { email: "demo@iu.edu", code: "1234" });
     assert.equal(w.readWaiting("signup"), null);
-    w.touchWaiting("demo@iu.edu");
+    w.noteResend("demo@iu.edu");
     w.clearWaiting();
     clearPendingSignup();
   }
@@ -209,8 +256,8 @@ test("each waiting screen comes back, and after a reload asks for a password rat
   assert.match(login, /screen="login"/);
   assert.match(login, /if \(unconfirmed\) saveWaiting\("login", \{ email: address \}\); else clearWaiting\("login"\);/);
   const recovery = page("components/auth/EmailLinkProblem.tsx");
-  assert.equal(recovery.split('screen="confirm"').length - 1, 2);
-  assert.match(page("components/auth/ResendConfirmation.tsx"), /touchWaiting\(target\);/);
+  assert.equal(recovery.split('screen="confirm"').length - 1, 1);
+  assert.match(page("components/auth/ResendConfirmation.tsx"), /noteResend\(target\);/);
 });
 
 test("the school step's own record keeps digits only for that account and address", () => {

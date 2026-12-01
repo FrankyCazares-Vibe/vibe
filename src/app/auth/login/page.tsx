@@ -32,7 +32,7 @@ import { WORDMARK_FONT_PATH } from "@/lib/theme/fonts";
 import { useSignupOpen } from "@/lib/waitlist/use-signup-open";
 
 const NOT_CONFIRMED =
-  "Confirm your email first: type the 8-digit code from the email we sent when you signed up, or ask for a new one.";
+  "Confirm your email first: type the 8-digit code from the newest email we sent you.";
 const WRONG_CREDENTIALS =
   "That email and password don't match. Use the email you signed up with.";
 const OFFLINE = "We couldn't reach Vibe. Check your connection and try again.";
@@ -260,9 +260,8 @@ function LoginForm() {
   if (schoolVerifiedHint) {
     contextBanner = (
       <div className="vibe-auth-banner vibe-auth-banner--success">
-        <strong>Campus email verified.</strong> Sign in with the personal
-        email you used to sign up — we&apos;ll take you right back where you
-        left off.
+        <strong>Campus email verified.</strong> Sign in with the email you
+        signed up with. We&apos;ll take you right back where you left off.
       </div>
     );
   } else if (confirmedNotice) {
@@ -431,7 +430,9 @@ function LoginForm() {
                 }
               }}
             />
-            <ResendConfirmation initialEmail={unconfirmedEmail} junkHelp={false} />
+            {/* No "Change": the code box above checks this address. For
+                another one, sign in with it. */}
+            <ResendConfirmation initialEmail={unconfirmedEmail} fixedEmail junkHelp={false} />
           </div>
         ) : null}
         {/* Hidden, never unmounted, while collapsed or while the unconfirmed
