@@ -77,8 +77,10 @@ In Settings and on Campus:
   your code" says it's for the sign-up email's code.
 - **Club links:** the members' link no longer says any .edu address will do. If a setup link is held by another address,
   it says to sign up with that address if it's yours, or else ask Vibe for a new link. It no longer says to wait 15
-  minutes. A link's saved "Check your email" screen comes back only on that link, so a new link in the same tab shows
-  its own form. The old school-verified message on Log in no longer says to use a personal email.
+  minutes. A link's saved "Check your email" screen comes back only on that link. A new setup link, or another club's
+  link, shows its own form in the same tab. A members' link keeps its ID when an officer makes a new one, so its
+  screen comes back there, with its way back. The old school-verified message on Log in no longer says to use a
+  personal email.
 - **Signing up again within a minute:** "No new email was sent this time", and to use the one sent a moment ago.
 - Nothing new says whether an address has an account, or why an earlier try was refused. The "already used" answer
   hasn't changed.
@@ -127,8 +129,8 @@ the code box and above sending again:
   database ID, which can't open it. It never saves a password, access code or club code, so after a reload, confirming
   leads to choosing a password. Digits come back only with the address they were typed for. The record isn't used an
   hour after it last changed (6 hours on the school step). It's removed when the code works or when the person goes back
-  to change the address. Signing in on Log in clears every waiting screen's record except the school step's own. The
-  code is in `src/lib/auth/waiting-code.ts`.
+  to change the address. Signing in on Log in clears every waiting screen's record except the school step's and the
+  Purdue step's, which only work for the account that saved them. The code is in `src/lib/auth/waiting-code.ts`.
 - **The Purdue email step in profile setup** exists twice. The phone's (`StepCampus.tsx`) uses the same help. The
   computer's (`public/html/onboarding.html`) has no build step, so it has its own copy, and a test checks that the
   words, link and steps match exactly. Both are dark in light mode too, like the rest of profile setup. The line above
@@ -144,11 +146,13 @@ their access code won't accept. "Add someone" and existing entries haven't chang
 be late or land in Junk. The support page, the store review notes, `ARCHITECTURE.md`, `QA_CHECKLIST.md` and
 `.env.example` match the school-email rule.
 
-**8. Privacy Policy:** section 2 (making an account, and what counts as a school email), section 11 (the allowlist,
-and people a founder adds), and "Kept in your browser" (what a tab keeps while it waits for a code; "a screen that
-adds a school email", because there are two). For a new address, it says the part before the @ has to be in the
-school's username form, and that some shared addresses are refused. The allowlist is for review and team accounts, and
-any exception a founder approves. The delete-account page and `ARCHITECTURE.md` say the same. The date is `<SHIP DAY>`
+**8. Privacy Policy:** section 2 (making an account, and what counts as a school email), section 3a (what a personal
+email changes), section 11 (the allowlist, and people a founder adds), and "Kept in your browser" (what a tab keeps
+while it waits for a code; "a screen that adds a school email", because there are two). For a new address, it says the
+part before the @ has to be in the school's username form, and that some shared addresses are refused. While a
+personal email is on the account, the yearly check-in is skipped. Sign-in and password resets still use the same
+email, as Settings says. The allowlist is for review and team accounts, and any exception a founder approves. The
+delete-account page and `ARCHITECTURE.md` say the same about the allowlist. The date is `<SHIP DAY>`
 in both copies, because it has to be the day this goes live. **A production build stops until it's a real date.** The
 Terms version is the same, so nobody has to accept again.
 
@@ -158,7 +162,7 @@ it.** Until then, Supabase's email stays as it is.
 
 ## Checked
 
-- **All 4,315 tests pass,** 78 more than `main` (`ce9ad58a`), where all 4,237 pass. Types are clean. **Full lint fails
+- **All 4,316 tests pass,** 79 more than `main` (`ce9ad58a`), where all 4,237 pass. Types are clean. **Full lint fails
   with 32 errors and 78 warnings, the same as `main`.** None of the errors are new or in files this PR changes.
 - **The message, form and waitlist tests catch the bugs they're for:** putting each of 29 old bugs back in a copy made a
   test fail.
@@ -236,7 +240,10 @@ it.** Until then, Supabase's email stays as it is.
   - The two legal pages, and both kinds of club link.
 - **Fixed along the way:** focus now goes to the code box after "I already have a code", and there's space under the
   late-code line.
-- **Privacy Policy:** the page and the text match, 1,330 of 1,330 sentences.
+- **Privacy Policy:** the page and the text match, 1,332 of 1,332 sentences. The checker can't tell if both copies point
+  to the wrong section. So a test looks up where the yearly check-in is explained, and checks that section 3a points
+  there. In Chromium, 48 of 48 checks on that paragraph and its link, at 390, 320 and 1,280 px, in light and dark
+  (with the browser's own fonts, because the test blocked outside requests).
 
 **Not checked:**
 - production, the live site, real email, or the live human check (off in these tests)
@@ -256,7 +263,8 @@ it.** Until then, Supabase's email stays as it is.
 1. **The private checks first.** Read-only counts on production come before release, and their results could change the
    address rule. They're described privately, not in this repo. Don't merge or run the migration before them.
 2. **Set the Privacy Policy date** in `src/app/legal/privacy/page.tsx` and line 3 of the policy text, to the day it goes
-   live. Then run the checker again.
+   live. Then run the checker again, and commit all four files: `page.tsx`, the policy text, and the checker's
+   `report.txt` and `report.json`. If `report.txt` is missed, step 5's date check finds it.
 3. **Squash-merge this PR, before PR 22.** Write a new title and message. Don't use GitHub's pre-filled text, a merge
    commit or a rebase merge. Wait for the deploy, then check the live sign-up page without making a second account (the
    Terms allow one).
@@ -273,9 +281,9 @@ it.** Until then, Supabase's email stays as it is.
           md5(pg_get_functiondef('auth_hooks.is_new_school_email(text)'::regprocedure)) as rule;
    ```
 5. **Then PR 22 (the code email).** Git doesn't know the squash already has PR 21's changes, so a plain
-   `git merge origin/main` conflicts. On PR 22's branch, set `P21` to PR 21's last commit (with the date) and `SQ` to
-   its squash commit on `main`. Run these one at a time. Don't rebase, and keep `claude/signup-easier` until PR 22 is
-   live.
+   `git merge origin/main` conflicts. On PR 22's branch, with everything committed and pushed, set `P21` to PR 21's
+   last commit (with the date) and `SQ` to its squash commit on `main`. Run these one at a time. Don't rebase, and keep
+   `claude/signup-easier` until PR 22 is live.
 
    ```bash
    git fetch origin
@@ -291,7 +299,9 @@ it.** Until then, Supabase's email stays as it is.
      `git merge --no-edit "$SQ~1"` before the `-s ours` line.
    - **Only use `-s ours` with `"$SQ"`, never `origin/main`.** That would undo newer work.
    - **The two `--shortstat` lines must match.** If they don't, stop and don't push. If you had to resolve a conflict
-     with other work by hand, the totals can differ. Read the whole diff instead.
+     with other work by hand, the totals can differ. Read the whole diff instead. Otherwise, start over: on PR 22's
+     branch, run `git reset --keep origin/claude/verification-email`, then go back to the top. It removes every commit
+     on this branch that isn't pushed.
    - `git grep -n "SHIP DAY" -- src/app handoffs/legal-2026-10-04-privacy-v3` must print nothing.
    - **If a plain merge of `main` already conflicted,** run `git merge --abort` and start from the top.
 

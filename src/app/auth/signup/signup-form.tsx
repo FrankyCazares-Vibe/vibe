@@ -183,8 +183,9 @@ type PendingSignup = {
  */
 function keptPending(raw: string | null, link: string): PendingSignup | null {
   const kept = parseWaiting(raw);
-  // Kept on another club's link, or on an older link to this club: not this
-  // page's. A setup link's screen has no way back, so it would be a dead end.
+  // Kept on another link: not this page's. A setup link's screen has no way
+  // back, so it would be a dead end. (A members' link keeps its ID when it
+  // gets a new code, so its screen does come back, with its way back.)
   if (!kept?.email || kept.link !== link) return null;
   const waited = Math.floor((Date.now() - kept.since) / 1000);
   return {

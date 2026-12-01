@@ -82,7 +82,7 @@ One exception: we can mark a test account that we run ourselves as verified by h
 - **Password.** We never store the password itself. Supabase, the company that runs our sign-in, stores a scrambled version that cannot be read back. When confirming your email removes a password, we note the time until you have chosen one and accepted the Terms.
 - **Starter name.** If you made your account before October 8, 2026 and have not chosen a name, your display name is the part of your sign-in email before the @. Anyone who sees your name on Vibe can read it. An account made since then starts with the name "Member".
 - **School email.** Stored once you confirm it. No other user is shown it. Section 10 names one gap.
-- **Personal email.** Optional. After sign-up you can add a personal email, so that your account stays yours when your school closes your school inbox. We email it a code first, and store it once you type the code. It is shown to you in Settings, where you can remove it. No other user is shown it.
+- **Personal email.** Optional. After sign-up you can add a personal email. While it is on your account, we skip the yearly school check-in (section 9). Adding it does not change the email you use to sign in or reset your password. We email it a code first, and store it once you type the code. It is shown to you in Settings, where you can remove it. No other user is shown it.
 - **Proof that you agreed** (section 13) and, if you joined with an access code or a club link, a record of it (section 11).
 
 ### 3b. What is on my profile?

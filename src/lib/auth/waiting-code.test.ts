@@ -262,7 +262,7 @@ test("missing or blocked storage keeps nothing and never throws", () => {
 test("each waiting screen comes back, and after a reload asks for a password rather than keeping one", () => {
   const form = page("app/auth/signup/signup-form.tsx");
   assert.match(form, /const waitingScreen: WaitingScreen = club \? "club" : "signup";/);
-  assert.match(form, /setPending\(keptPending\(waitingRaw, waitingLink\)\);/);
+  assert.match(form, /setWaitingRead\(true\); setPending\(keptPending\(waitingRaw, waitingLink\)\);/);
   assert.match(form, /screen=\{waitingScreen\}/);
   assert.match(form, /if \(!password\) return choosePasswordHref\(POST_EMAIL_CONFIRM_PATH\);/);
   const login = page("app/auth/login/page.tsx");
@@ -271,8 +271,10 @@ test("each waiting screen comes back, and after a reload asks for a password rat
   assert.match(login, /if \(unconfirmed\) saveWaiting\("login", \{ email: address \}\); else clearWaiting\("login"\);/);
   // Signing in clears every screen's record, not only Log in's own.
   assert.match(login, /matchedPassword\.current = ""; \/\/ Signed in, [^;]* clearWaiting\(\); if \(!signData\.session\)/);
+  assert.equal(login.split("clearWaiting(").length - 1, 2, "and nothing else clears them, so a failed sign-in keeps the rest");
   const recovery = page("components/auth/EmailLinkProblem.tsx");
   assert.equal(recovery.split('screen="confirm"').length - 1, 1);
+  assert.match(recovery, /const \[restored, setRestored\] = useState\(false\);/);
   assert.match(page("components/auth/ResendConfirmation.tsx"), /noteResend\(target\);/);
 });
 
