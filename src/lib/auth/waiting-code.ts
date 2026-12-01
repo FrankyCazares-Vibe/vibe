@@ -120,8 +120,9 @@ export function saveWaiting(screen: WaitingScreen, patch: Partial<WaitingCode>):
 
 /**
  * A new sign-up code was asked for at `email`, which cancels the one before
- * it. Every screen waiting for that address, not only the one it was asked
- * from, gets a fresh hour and stops pointing at an older email.
+ * it. Every screen still kept for that address, not only the one it was asked
+ * from, gets a fresh hour and stops pointing at an older email. A record that
+ * has ended (an hour with no change) stays ended.
  */
 export function noteResend(email: string): void {
   const address = email.trim().toLowerCase();
