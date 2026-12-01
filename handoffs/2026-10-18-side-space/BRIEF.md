@@ -2,7 +2,7 @@
 
 Franky asked for mockups to pick from. Two asks, from his own words:
 
-1. **Desktop main feed side space** (from the Kaki meeting): "incorporate more on the main feed desktop side
+1. **Desktop main feed side space** (from the [startup mentor] meeting): "incorporate more on the main feed desktop side
    of things, we have a lot of empty space on the side we could utilize." Today (ref/desk-1440-*.png): a
    200px left nav, then the feed as a centered 672px column; at 1440 wide about 280px is empty on each
    side, far more at 1920 (ref/desk-1920-light.png). The Otto orb floats bottom right (64px disc, 24px in)
@@ -11,7 +11,7 @@ Franky asked for mockups to pick from. Two asks, from his own words:
    the side of the Campus feed, in Events, or both: **who's playing who, where, and what time. No chats in
    it.** On the phone, a compact card above the feed or in Events.
 
-Kaki's lens (Franky's mentor, keep it): orgs running themselves through Vibe deserve priority; keep it
+[startup mentor]'s lens (Franky's mentor, keep it): orgs running themselves through Vibe deserve priority; keep it
 simple; campus-first; every feature must make the campus experience better. Users before monetization: no
 ads, no sponsors in these mocks.
 

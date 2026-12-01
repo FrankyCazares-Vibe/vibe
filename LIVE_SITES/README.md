@@ -40,10 +40,10 @@ Do not share `/html/*.html` addresses. Three static pages there are still part o
 
 ## Vercel dashboards (Franky only)
 
-- **Project home:** https://vercel.com/fracazar-1988s-projects/vibe
-- **Deployments list:** https://vercel.com/fracazar-1988s-projects/vibe/deployments
-- **Git settings:** https://vercel.com/fracazar-1988s-projects/vibe/settings/git
-- **Environment variables:** https://vercel.com/fracazar-1988s-projects/vibe/settings/environment-variables
+- **Project home:** https://vercel.com/[team]/vibe
+- **Deployments list:** https://vercel.com/[team]/vibe/deployments
+- **Git settings:** https://vercel.com/[team]/vibe/settings/git
+- **Environment variables:** https://vercel.com/[team]/vibe/settings/environment-variables
 
 ## External services
 

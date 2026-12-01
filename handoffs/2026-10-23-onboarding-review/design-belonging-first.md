@@ -53,7 +53,7 @@ Menus, tabs, search, the + button and Otto are never held back. Only empty panel
 - The tour:
   1. "Swipe between Feed, Events, Orgs and Map." The current copy names a Chat tab that no longer exists (use-mobile-tour.ts:112).
   2. On the Tonight card ("What's on tonight."), or on the feed ("Your campus, live.") when there is no card.
-  3. On the Otto tab (MobileTabBar.tsx:189): "That's me." / "What's coming up and your notifications. Messages is next door." Button: "Got it". This replaces "Your turn. Tap + to post", so the tour ends on a payoff, not a request (Eli).
+  3. On the Otto tab (MobileTabBar.tsx:189): "That's me." / "What's coming up and your notifications. Messages is next door." Button: "Got it". This replaces "Your turn. Tap + to post", so the tour ends on a payoff, not a request ([founder mentor]).
 
 **13. The world grows (any visit).**
 - Every follow goes through one button (OrgJoinControl.tsx:140). It sends a "clubs changed" signal, like the club-events one (club-events-signal.ts:13-21).
@@ -135,7 +135,7 @@ No staging and no tour. Every panel with something in it shows at once. Your clu
   - Four tours share it; profile.html:916 depends on it.
   **6 h**
 - **Onboarding on colour tokens, springs and reduced motion** (onb-theme.ts:17-40; OnboardingSwitch.tsx:111, 121). **5 h**
-- **Measure it (Eli's 30-day test):** counts only. "Followed a club in the first visit" and "came back on day 7 / day 30", in admin > Usage. Needs Franky's yes if it takes a database change. **4 h**
+- **Measure it ([founder mentor]'s 30-day test):** counts only. "Followed a club in the first visit" and "came back on day 7 / day 30", in admin > Usage. Needs Franky's yes if it takes a database change. **4 h**
 
 **Calls for Franky:**
 - (a) The sides grow from clubs and real events, not a timer.

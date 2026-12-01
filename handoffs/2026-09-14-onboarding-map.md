@@ -11,11 +11,11 @@ This map merges seven read-only reports: auth-entry, onboarding-desktop, onboard
 
 **Synthesis checks I ran myself (read-only)**
 - Re-read the key cited lines: callback, signup, login, verify-school, the school-email request route, onboarding-complete, resume-doc-url, the OM handle check, the OM sticky header, the OM step-1 Skip, the OH Skip / handle check, the tour-flag setters and the trigger migrations. All matched the readers except where section 6 says otherwise.
-- Ran one prod SELECT on `auth.flow_state`. It showed `cf123541` has an issued code that was never exchanged, which settles a contradiction between readers (section 6, Q1).
+- Ran one prod SELECT on `auth.flow_state`. It confirmed that a confirmation code can be issued and never exchanged, which settles a contradiction between readers (section 6, Q1).
 
 **Five things a fixer should know first**
-1. **The confirmation link breaks when opened in a different browser, and that is the biggest leak.** It uses PKCE, so it only signs a student in when opened in the browser they signed up in. 6 of the 9 students who clicked it got `/auth/login?error=auth_callback`. The error copy then says "sign up again", which is a silent no-op for an address that is already confirmed.
-2. **Every Sept 14 signup was on an iPhone, mostly inside Snapchat's in-app browser.** Desktop-only bugs currently touch 0 live accounts.
+1. **The confirmation link breaks when opened in a different browser, and that is the biggest leak.** It uses PKCE, so it only signs a student in when opened in the browser they signed up in. Most students who clicked it got `/auth/login?error=auth_callback`. The error copy then says "sign up again", which is a silent no-op for an address that is already confirmed.
+2. **Students mostly sign up on a phone, often inside an app's built-in browser.** Desktop-only bugs rank lower until that changes.
 3. **Phone students never get the welcome tour.** They also land in an app with no fresh content: newest post May 19, 0 upcoming events, 0 trending tags.
 4. **Nothing in onboarding is saved until Finish.** Refresh, Back, leaving, a sign-in toast, or crossing 900 px (rotation, zoom) wipes everything typed.
 5. **The gate order is not what the brief assumed.** It is auth → email confirmed → consent → **school email → Otto onboarding**. Campus (`users.school`) is not a gate at all (section 2).
@@ -140,12 +140,12 @@ Brief's assumption vs the code:
 
 | ID | Path | Condition | Status |
 |---|---|---|---|
-| **L1** | Confirm link → callback fails → "…or sign up again" → signup shows "Check this inbox" but sends nothing → wait / repeat | Link opened in a different browser/app/device than signup, and the email is already confirmed | **Proven**: 2 accounts, 9 `user_repeated_signup`. Both people probably escaped by creating second accounts (section 3) |
-| **L2** | Re-click the confirm link in a new tab → 403 → login error | Used token; per-tab `sessionStorage` lock | Proven (1b25c91e ×2) |
+| **L1** | Confirm link → callback fails → "…or sign up again" → signup shows "Check this inbox" but sends nothing → wait / repeat | Link opened in a different browser/app/device than signup, and the email is already confirmed | **Proven**, with `user_repeated_signup` events. Some people probably got through by making a second account (section 3) |
+| **L2** | Re-click the confirm link in a new tab → 403 → login error | Used token; per-tab `sessionStorage` lock | Proven |
 | **L3** | School-email "← back" → `/campus` → back to `/auth/school-email` | No in-app history (opened from email) | Code-certain; effectively a no-op button |
 | **L4** | "Wrong email used to sign up? Log back in" → login (no sign-out, no signed-in redirect) → same account → school-email | Always | Code-certain |
 | **L5** | Verify link while signed into another Vibe account → 403 "belongs to a different account" → "Try again" → that account's school-email; no sign-out on any of these pages | Shared device / multiple accounts | Code-certain, 0 seen |
-| **L6** | School email "already linked to another account" (409) | Duplicate account already verified that IU address | **Dead end**, no support path. Duplicate pairs exist (d09cf6a8 ↔ 0fa3c2d9) |
+| **L6** | School email "already linked to another account" (409) | Duplicate account already verified that IU address | **Dead end**, no support path. Duplicate accounts exist |
 | **L7** | `/auth/verify-school` with no token | Truncated link | Dead end, no link out |
 | **L8** | Onboarding refresh / Back / leave / toast action → any app route → `/onboarding` step 1 blank | Always (memory-only state) | Code-certain; not infinite, but loses data every time |
 | **L9** | Crossing 900 px → other tree mounts → step 1 blank | Rotation (≥900 px landscape phones, iPads), zoom, half-screen laptop | Code-certain |
@@ -155,126 +155,91 @@ Brief's assumption vs the code:
 | **L13** | Terms → "delete your account" → `/settings` (ungated) → any nav → terms | Legacy students who decline | Code-certain |
 | **L14** | Accept-terms 404 "Profile not found" | Missing `users` row | 0 live cases |
 | **L15** | Verify-school link in the Outlook/Gmail app → 401 → log in with personal password inside that webview → onboarding continues there; original tab stays on "Check your school inbox" | Mail app opens links in its own browser | Code-certain; cohort bursts consistent |
-| **L16** | Password reset: second request invalidates the first link; dead link still shows the form → "Auth session missing!"; success → login with no message | Multiple reset requests | Proven (27fcc6f0) |
+| **L16** | Password reset: second request invalidates the first link; dead link still shows the form → "Auth session missing!"; success → login with no message | Multiple reset requests | Proven |
 | **L17** | `TERMS_VERSION` bump → every student through `/auth/terms` once; static-shell writes 403 → terms | Legal A6 deploy | One pass, not a loop |
 | **L18** | `messages.html` bootstrap failure → `/` marketing page, with no signed-in shortcut back | Transient bootstrap error | Code-certain |
 | **L19** | Consent DB read error → `/auth/terms` → forwards back once the read succeeds | DB hiccup | Spurious bounce only |
 
 ---
 
-## 3. Live funnel (prod Supabase, read-only, measured about 21:00 UTC 2026-09-14)
+## 3. Live funnel: what it taught us (prod Supabase, read-only)
 
-### 3.1 Totals
+### 3.1 Who signs up and what they find
 
-| Metric | Value |
+- Most sign-ups came from in-person pushes, on phones. Many people used an app's built-in browser instead of Safari or Chrome.
+- **Accounts aren't people.** Someone who gets stuck may make a second account.
+- A new student lands in a quiet app: no recent posts, no upcoming events and nothing trending.
+
+### 3.2 Where people stop, in gate order
+
+The gates are: sign up → confirm email → get a session → consent → verify school email → finish onboarding → set campus → first social action.
+
+- **The biggest drop is between confirming the email and getting a session.** People who get a session usually pass the next gates.
+- The next drop is after onboarding. Some people follow someone, but few post, message or add a photo.
+
+### 3.3 What happens when the link fails
+
+| What happens | Result |
 |---|---|
-| Auth users | **18** (0 deleted/anonymous/banned; 5 hard-deleted May accounts left orphan `flow_state` rows) |
-| Created last 30 days | **10**, all on 2026-09-14: nine between 02:54 and 03:38 UTC (10:54–11:38 PM EDT Sept 13, iPhones on the IU network, so an in-person push); one at 12:27 UTC (`cf123541`) |
-| Real people in that group | About **8–9**. `d09cf6a8` (iu.edu signup email) = `0fa3c2d9` (confirmed: its auth email is 0fa3c2d9's verified school email). `1b25c91e` ≈ `6b037104` (likely: same prefix, device and network, 8 min apart) |
-| Devices | All 10 signups on iPhones: Safari, Chrome iOS (CriOS), Google app (GSA), and **Snapchat's in-app browser for 5** (`1b25c91e`, `d09cf6a8`, `ec07943e`, `0fa3c2d9`, `27fcc6f0`) |
-| Admins | 3 (F1 founder, A2, A3), all May |
-| Content available to a new student | 19 posts total, **newest 2026-05-19**, 0 in 30 days; **0 upcoming events**; 0 trending; 5 orgs / 7 memberships |
+| The link opens in another browser or app | The email is confirmed, but the code is never exchanged and there's no session (L1). People log in with their password, reset it, or make a second account |
+| They sign up again with a confirmed address | No email is sent, but the page still says to check the inbox, so they try again |
+| A mail scanner opens the link first | It can use up the one-time link before the student taps it. **Plausible, not proven** |
+| The link opens in the browser they signed up in | The PKCE exchange can succeed |
+| The school email is slow or missing | They send it again. Some reach the hourly cap, and some never verify (S5) |
+| The account email is never opened | The account is never confirmed, and there's no resend button (S4) |
 
-### 3.2 Funnel for the Sept 14 group, in gate order (each step counts only people who passed the step before)
+Older accounts that onboarded before consent capture will see `/auth/terms` on their next visit. Leftover duplicate accounts still show up in other students' suggestions and search (C3).
 
-| signup | email confirmed | got a session | consent | school verified | Otto done | campus set | bio/major | followed | avatar / post / message |
-|---|---|---|---|---|---|---|---|---|---|
-| 10 | 9 | **7** | 7 | 6 | 6 | 6 | 5 | 3 | **0** |
+### 3.4 Timing
 
-All-time (18): confirmed 17, session 15, current consent 11, Otto 13, verified 14, campus 7, avatar 4, post 4, follow 10, message 5, returned on a later day 5.
-
-### 3.3 Per-account story, Sept 14 group
-
-| Account | Signup browser | Confirmation link | How they got in | School-email sends | Verified | Otto | Social | Stuck at |
-|---|---|---|---|---|---|---|---|---|
-| `1b25c91e` | Snapchat | `/verify` 303, **code never exchanged** | Never. 6 repeat signups (Snapchat, then Safari), 2 re-clicks of a used link (403) | — | no | no | — | **Confirmed, 0 sessions (L1)**. Likely re-registered as 6b037104 |
-| `d09cf6a8` (iu.edu login email) | Snapchat | Token hit by a Microsoft-network / Windows Chrome client plus a `python-requests` HEAD from AWS; code never exchanged | Never. Raw 429 ×2; 3 repeat signups | — | no | no | — | **Confirmed, 0 sessions**. Same person as 0fa3c2d9 |
-| `ec07943e` | Snapchat | Exchange failed | Password login in Chrome iOS 11 s later. Later reset: 422 `same_password`, forced re-login, 2 failures | 2 | yes | yes | followed | Onboarded, no post/avatar |
-| `0fa3c2d9` | Snapchat | Exchange failed | Password login in Safari about 30 s later | 2 | yes | yes | none | Onboarded, no social |
-| `27fcc6f0` | Snapchat | Exchange failed | 3 failed logins, 2 reset requests, reset link opened, 5 more failures, success 03:16:19 (no password change recorded) | 1 | yes | yes | none | Onboarded, no social |
-| `cf123541` | unknown (12:27 UTC signup) | Exchange failed (verified in `auth.flow_state`) | Password (2 sessions); the 12:28 `email_not_confirmed` ×2 and a 12:28 signup 429 fit this account | 2 | yes | yes | none | Onboarded, no social |
-| `b80adedc` | Safari → Safari | PKCE 200 | Callback | 3 (hit cap) | yes | yes | followed | Onboarded, no post/avatar |
-| `6b037104` | Safari → Safari | PKCE 200 | Callback | 3 (hit cap) | yes | yes | followed | Onboarded, no post/avatar |
-| `0bb7e17b` | Safari → Safari | PKCE 200 | Callback | 1, never confirmed | **no** | no | — | **At `/auth/school-email`**, last seen 03:40 |
-| `2c9552eb` | Safari | Never clicked (3 confirmation sends 03:01–03:03, one 429) | Never | — | no | no | — | **Email never confirmed** |
-
-Where the 18 accounts sit right now:
-- 1 never confirmed
-- 2 confirmed with 0 sessions
-- 1 at school email
-- 1 May account verified but no Otto (`a1e46fa3`, last seen Jun 8)
-- 6 onboarded before consent capture, who will see `/auth/terms` next visit (A2, A3 and 4 May students; none active since Jun 11)
-- 3 fully onboarded with no social action
-- 3 onboarded with a follow but no post/message/avatar
-- 1 active end to end (F1)
-
-**Real-person reading:** the two "stranded" accounts are probably people who got in with second accounts. So the people actually lost are `2c9552eb` (never confirmed) and `0bb7e17b` (school-email step), maybe `1b25c91e`. The orphaned duplicates still show up in other students' Discover and search (C3).
-
-### 3.4 Timing (Sept 14 group)
-
-| Step | Median | n | Notes |
-|---|---|---|---|
-| Signup → email confirmed | 15 s | 9 | 12–100 s |
-| Confirmed → first session | 18 s | 7 | 0–367 s; the long ones are reset/retry |
-| Signup → first session | 82 s | 7 | 13–379 s |
-| Signup → school verified | ~5 min 21 s | 6 | Inferred from users-row PATCH logs (low confidence) |
-| School verified → Otto | ~1 min 48 s | 5 | Inferred |
-| Signup → Otto complete | ~6 min 40 s | 6 | 4:02–12:06, inferred |
-| Otto → first follow | 44 s | 3 | 14 s – 4:35 |
+Confirming an account usually took a couple of minutes at most. Verifying a school email and finishing onboarding each took several minutes. The slowest sign-ins came after retries or a password reset. These times come from log events, so treat them as rough.
 
 ### 3.5 Log evidence (Supabase, 7-day retention; **Vercel function logs not covered**)
 
-| Signal (Sept 14) | Count |
-|---|---|
-| Token grants that succeeded: PKCE (confirmation link) vs password | **3 vs 14** |
-| `POST /token` password 400 `invalid_credentials` | **19** (02:55–03:16); one iPhone Safari client 7 in 5 min; one Google-app client 8, plus 2 resets |
-| `/verify` redirects carrying 403 "Email link is invalid or has expired" | **8 of 18** |
-| `POST /signup` 429 `over_email_send_rate_limit` | 6 events (02:54–12:28) |
-| `user_repeated_signup` | 9 (1b25c91e ×6, d09cf6a8 ×3) |
-| `user_confirmation_requested` | 17 for 10 accounts (7 resends) |
-| `user_recovery_requested` | 3 from 2 accounts |
-| `POST /token` 400 `email_not_confirmed` | 2 (12:28) |
-| `/verify` oddities | 400 "Verify requires a verification type" from a Microsoft network in the same ms as a successful verify; HEAD 405 from `python-requests` on AWS; 504 from a Google network 0.5 s before a real click; 1 transient 504 |
-| School-email sends (`rate_limits`) | 14 across 7 accounts, **about 2.2 per verification**; 2 at the 3/h cap; 1 never confirmed |
-| School emails | All 14 `users.school_email` are `@iu.edu` (0 iupui.edu). Signup domains: gmail 15, icloud 1, outlook 1, iu.edu 1 |
-| Storage | 1 resume upload (200), 2 signed URLs, 0 avatar uploads; no user-facing upload errors all week |
-| Trigger / DB | 0 auth users missing a `public.users` row; no trigger errors |
+- More people got in with a password than through the confirmation link.
+- `invalid_credentials` errors came in bursts, often soon after a link failed (Q7).
+- Many `/verify` redirects carried 403 "Email link is invalid or has expired".
+- `over_email_send_rate_limit`, `user_repeated_signup`, `user_confirmation_requested` and `email_not_confirmed` all appeared. Repeat confirmation requests mean people were resending.
+- Some `/verify` requests looked automated: a GET with no verification type (400), a HEAD request (405), or a timeout just before a real click.
+- School-email sends (`rate_limits`) were higher than verifications, and some people reached the cap of 3 an hour.
+- Verified school emails were `@iu.edu` (none were iupui.edu). Most people signed in with a personal address.
+- There were no user-facing upload errors, auth users missing a `public.users` row, or trigger errors.
 
 **Noise to exclude when triaging:**
-- One signed-in server-side account gets repeated 504s about every 5 min (Sept 11 onward: ~210/day falling to ~37).
-- PostgREST "Thread killed by timeout manager" 8–44/day. These timeouts could hit onboarding requests; not attributed.
-- Sept 8–12 Postgres errors from audit/test queries.
+- Regular 504s from server-side requests.
+- PostgREST requests killed by the timeout manager. These could affect onboarding requests, but none were traced to one.
+- Errors from audit and test queries.
 
 ### 3.6 Data-quality facts that shape what testers see
 
-- 11 users have an empty `school`: 7 May accounts (verified, never set), plus 4 unverified from today.
-- 5 users still have a `u<32hex>` handle and an email-prefix name. All 5 are not onboarded, yet they appear in suggestions and search.
-- 9 of 13 onboarded users have no avatar. "18 on Vibe" is shown while 13 are onboarded.
-- 1 of 6 new onboarded students has no major, so they are invisible on the campus map.
+- Some users have an empty `school`: older accounts that never set it, and new accounts that aren't verified.
+- Some accounts still have a `u<32hex>` handle and an email-prefix name. They haven't onboarded, but they still appear in suggestions and search.
+- Most onboarded users have no avatar. The "on Vibe" count includes people who haven't onboarded.
+- An onboarded student with no major is invisible on the campus map.
 
 ---
 
 ## 4. Friction inventory
 
-**Severity bands, in order:** blocks signup (S) > loses data (D) > confusing (C) > cosmetic (X). Within a band, items are ranked by how many funnel accounts they plausibly touch. "Touch" uses the Sept 14 group (10 accounts, all iPhones) unless stated otherwise. **Desktop-only items touch 0 live accounts today.**
+**Severity bands, in order:** blocks signup (S) > loses data (D) > confusing (C) > cosmetic (X). Within a band, items are ranked by how many people they plausibly affect. "Touch" means how widely an item affects real sign-ups, and most of those are on phones.
 
 ### 4.1 Blocks signup
 
 | ID | What a student feels | Evidence | Step | Viewport | Touch |
 |---|---|---|---|---|---|
-| S1 | "I clicked the confirmation link and it said it's invalid or expired." | PKCE forced (`@supabase/ssr` `createBrowserClient.js:37`); verifier cookie only in the signup browser; `callback/page.tsx:107-110`; no in-app-browser detection anywhere in `src/` | 4–5 | Both (in practice phone: Snapchat/IG signups, mail app opens link) | **6 of 9 who clicked (proven)** |
-| S2 | "It told me to sign up again, said check my inbox, and no email ever came." | `login/page.tsx:112-117` copy; `signup/page.tsx:74-76` shows success for a confirmed address; Supabase sends nothing | 3, 6 | Both | **2 accounts, 9 repeat signups (proven)** |
-| S3 | "I just made a password and now it says invalid login credentials." (webview has no Keychain; no show toggle or confirm field; raw errors) | `signup/page.tsx:135-149`; `login/page.tsx:31-35` | 2, 6 | Both (worse in in-app browsers) | **4 accounts; 19 failed logins; 3 reset requests (proven)** |
-| S4 | "There's no resend button and no 'already confirmed? log in' path." | grep finds no `auth.resend` in `src/` or `public/html`; login banner is the only guidance | 3–6 | Both | Every S1 case + `2c9552eb` (never confirmed) |
-| S5 | "The school verification email never came / I had to send it 3 times / now it says try again later." | No spam, Outlook "Other"-tab, expiry or resend guidance; no auto-advance (`school-email/page.tsx:132,221-225`); 3/user/h (`request/route.ts:101-105`); DMARC `p=none`, first test landed in Gmail spam (handoff) | 8–9 | Both | **7 of 7 senders; 5 resent; 2 at cap; `0bb7e17b` stuck (proven)** |
-| S6 | "The link I tapped says expired." (1 h single-use; superseded by resend; re-click in a new tab) | `mailer_otp_exp=3600`; per-tab lock `callback/page.tsx:101-106` | 4–5 | Both | **8 of 18 /verify redirects were 403 (proven events)** |
+| S1 | "I clicked the confirmation link and it said it's invalid or expired." | PKCE forced (`@supabase/ssr` `createBrowserClient.js:37`); verifier cookie only in the signup browser; `callback/page.tsx:107-110`; no in-app-browser detection anywhere in `src/` | 4–5 | Both (in practice phone: Snapchat/IG signups, mail app opens link) | **Most people who clicked (proven)** |
+| S2 | "It told me to sign up again, said check my inbox, and no email ever came." | `login/page.tsx:112-117` copy; `signup/page.tsx:74-76` shows success for a confirmed address; Supabase sends nothing | 3, 6 | Both | **Seen live, with repeat signups (proven)** |
+| S3 | "I just made a password and now it says invalid login credentials." (webview has no Keychain; no show toggle or confirm field; raw errors) | `signup/page.tsx:135-149`; `login/page.tsx:31-35` | 2, 6 | Both (worse in in-app browsers) | **Seen live, with failed logins and resets (proven)** |
+| S4 | "There's no resend button and no 'already confirmed? log in' path." | grep finds no `auth.resend` in `src/` or `public/html`; login banner is the only guidance | 3–6 | Both | Every S1 case, plus anyone who never confirms |
+| S5 | "The school verification email never came / I had to send it 3 times / now it says try again later." | No spam, Outlook "Other"-tab, expiry or resend guidance; no auto-advance (`school-email/page.tsx:132,221-225`); 3/user/h (`request/route.ts:101-105`); DMARC `p=none`, first test landed in Gmail spam (handoff) | 8–9 | Both | **Common: most people send it again, and some reach the cap or stay stuck (proven)** |
+| S6 | "The link I tapped says expired." (1 h single-use; superseded by resend; re-click in a new tab) | `mailer_otp_exp=3600`; per-tab lock `callback/page.tsx:101-106` | 4–5 | Both | **Many /verify redirects were 403 (proven events)** |
 | S7 | "I tapped the IU verify link in Outlook and it asked me to log in again, and then my app was in a different browser." | `verify-school/page.tsx:40-48`; login has no banner for this 401 path; help text `:167-171` flashes unread | 10 | Mostly phone (Outlook/Gmail app) | Plausibly most IU students; cohort password bursts are consistent but not attributed (Q7) |
-| S8 | "Nobody at the signup table can get emails." (project-wide 30 auth mails/h; school-email 10/IP/h behind campus NAT; pw-reset 5/IP/15 min) | Supabase config; `request/route.ts:107-111`; `password-reset/route.ts:27-31`; `rate-limit.ts:44-52` (left-most XFF), `:31-40` (fails open) | 2, 6b, 8 | Both | Latent: 9 signups in 44 min on IU network, 17 confirmation mails + 14 school mails; not hit yet |
+| S8 | "Nobody at the signup table can get emails." (project-wide 30 auth mails/h; school-email 10/IP/h behind campus NAT; pw-reset 5/IP/15 min) | Supabase config; `request/route.ts:107-111`; `password-reset/route.ts:27-31`; `rate-limit.ts:44-52` (left-most XFF), `:31-40` (fails open) | 2, 6b, 8 | Both | Latent: a busy sign-up table could hit these limits; not hit yet |
 | S9 | "Finish just says 'Couldn't save your profile' no matter how many times I tap it." | Phone pasted link without `http(s)://` (e.g. `linkedin.com/in/x`): no client check `OM:363-366` → `resume-doc-url.ts:124` null → `onboarding-prefill.ts:151-152` → 400 `onboarding-complete/route.ts:59-65` → `failure-copy.ts:139-144`. Desktop pre-checks (`OH:927-935,1081-1089`) | 15–16 | **Phone only** | Any phone student who pastes a bare link; 0 confirmed |
-| S10 | "It said 'Try again shortly' and an hour later it still wouldn't send." | `rate-limit.ts:36,57,62` (Retry-After 3600, copy "shortly"); school-email shows it raw | 8, 6b | Both | 2 accounts at the cap edge |
-| S11 | "I signed up with my IU email and the link didn't work." (M365 Safe Links / scanners use up the single-use Supabase GET link) | Nothing blocks .edu signup (`signup/page.tsx:119-133`); landing says "Sign up with your school email" (`home-landing.tsx:191`); scanner traffic on d09cf6a8 | 2, 4 | Both | 1 (`d09cf6a8`); attribution plausible, not proven |
-| S12 | "It says my school email is already linked to another account." | 409 dead end, no support path (`request/route.ts:155-163`; `confirm/route.ts:105-119`); budget spent before it | 8, 10 | Both | Latent for every duplicate account from S1/S2 (2 pairs exist) |
-| S13 | "The reset link doesn't work / reset says 'Auth session missing!'" | Second request invalidates first; dead link renders form (`update-password/page.tsx:24-33,60-65`) | 6b | Both | 1 (`27fcc6f0`, 3 link-invalid hits) |
+| S10 | "It said 'Try again shortly' and an hour later it still wouldn't send." | `rate-limit.ts:36,57,62` (Retry-After 3600, copy "shortly"); school-email shows it raw | 8, 6b | Both | Seen near the cap |
+| S11 | "I signed up with my IU email and the link didn't work." (M365 Safe Links / scanners use up the single-use Supabase GET link) | Nothing blocks .edu signup (`signup/page.tsx:119-133`); landing says "Sign up with your school email" (`home-landing.tsx:191`); scanner-like traffic in the logs | 2, 4 | Both | Plausible, not proven |
+| S12 | "It says my school email is already linked to another account." | 409 dead end, no support path (`request/route.ts:155-163`; `confirm/route.ts:105-119`); budget spent before it | 8, 10 | Both | Latent for every duplicate account from S1/S2 |
+| S13 | "The reset link doesn't work / reset says 'Auth session missing!'" | Second request invalidates first; dead link renders form (`update-password/page.tsx:24-33,60-65`) | 6b | Both | Seen live |
 | S14 | "School email page just says 'Unauthorized'." | Session expired: raw 401 text, no redirect (`school-email/page.tsx:128-130`; `request/route.ts:57-59`) | 8 | Both | 0 seen |
 | S15 | Raw provider error after pressing Send (budget already spent) | `request/route.ts:173-178` | 8–9 | Both | 0 seen |
 | S16 | "This link belongs to a different account" with no way to sign out | `confirm/route.ts:61-70`; `verify-school/page.tsx:115-135` | 10 | Both | 0 (shared devices) |
@@ -289,12 +254,12 @@ Where the 18 accounts sit right now:
 
 | ID | What a student feels | Evidence | Step | Viewport | Touch |
 |---|---|---|---|---|---|
-| D1 | "I refreshed / hit Back / switched apps and everything I typed was gone, back to step 1." | Memory-only state (`OH:548-553`; `OM:169-202`); no per-step history (`OH:729-750`); every app route → `/onboarding` (`campus-access.ts:41-43`); no Back control. iOS "Take Photo" may reload the tab (verify live) | 12–16 | Both | Every onboarding student (6 finished) |
+| D1 | "I refreshed / hit Back / switched apps and everything I typed was gone, back to step 1." | Memory-only state (`OH:548-553`; `OM:169-202`); no per-step history (`OH:729-750`); every app route → `/onboarding` (`campus-access.ts:41-43`); no Back control. iOS "Take Photo" may reload the tab (verify live) | 12–16 | Both | Every onboarding student |
 | D2 | "It said I was signed out, I tapped Sign in, and my answers were gone." | Toast actions navigate top-level (`_persistence.js:56-67,228-233`; `failure-copy.ts:99-110`); in-app browsers keep separate cookie jars | 16 | Both | Plausible in webviews |
 | D3 | "I rotated my phone / resized the window and it restarted." | `use-is-mobile.ts:18-29`; `OnboardingSwitch.tsx:19-38`. iPhone Pro Max landscape 932 px, iPads, half-screen laptop, 150% zoom | 11–16 | Both | Large-phone/iPad/laptop users |
 | D4 | "It said my handle was taken, I left, and now my handle is u3f9…" | Profile + `otto_answers` saved before handle PATCH (`OH:1102-1144`; `OM:382-430`); `/onboarding` → `/profile` once done (`onboarding/page.tsx:58-60`) | 16 | Both | Anyone whose handle collides / is reserved |
 | D5 | "I picked a handle and it didn't save." (e.g. `john.doe`, `ab`) | `OM:403` skips silently; desktop blocks with copy (`OH:1090-1094`) | 16 | **Phone** | Any phone student with a malformed handle |
-| D6 | "My resume didn't attach." (tapped Finish during upload; two quick picks race) | No busy state (`OH:496,884,1055`; OM button stays tappable); orphan storage object | 15–16 | Both | 1 upload seen |
+| D6 | "My resume didn't attach." (tapped Finish during upload; two quick picks race) | No busy state (`OH:496,884,1055`; OM button stays tappable); orphan storage object | 15–16 | Both | Resume uploads are rare so far |
 | D7 | "I can't remove the file I uploaded, and my link was ignored." | "unless you clear it" but no clear control (`OH:510,552,955-957`; `OM:826`) | 15 | Both | Uploaders |
 | D8 | "My second job didn't show up." (row with no company and no title dropped, description included) | `OH:768`; `OM:352`; `work-experience.ts:19` | 14 | Both | Anyone filling partial rows |
 | D9 | "Some of my interests / skills got cut off." | `OH:831-840`; `OM:342-344` (10×40, 12×30) | 13 | Both | Long-list fillers |
@@ -306,11 +271,11 @@ Where the 18 accounts sit right now:
 
 | ID | What a student feels | Evidence | Step | Viewport | Touch |
 |---|---|---|---|---|---|
-| C1 | "I finished and just landed on my profile. What now?" (no welcome, no tour) | `use-mobile-tour.ts:176-183`; only setter `SettingsClient.tsx:125`; `OM:432-439`; desktop reads `?welcome=1` (`profile.html:10068-10076`) | 18 | **Phone** | **All phone finishers (6/6 cohort on iPhone)** |
+| C1 | "I finished and just landed on my profile. What now?" (no welcome, no tour) | `use-mobile-tour.ts:176-183`; only setter `SettingsClient.tsx:125`; `OM:432-439`; desktop reads `?welcome=1` (`profile.html:10068-10076`) | 18 | **Phone** | **All phone finishers** |
 | C2 | "The app is dead: posts from May, no events, nothing trending, but it says 'Live posts from your school' and 'active now'." | Live data (section 3.1); `campus-home.tsx:381-455` (tour copy), `:11377-11379`, `:11455-11457` | 19–20 | Both | All |
-| C3 | "Suggestions are full of people named like emails with handles like u3f9a…" | `suggested-connections/route.ts:167-172,310-311` (no verified/onboarded filter, newest first); search includes unverified (`users/search/route.ts:81-94,118-139`) | 20 | Both | All (5 such accounts incl. 2 orphan duplicates) |
-| C4 | Raw Supabase errors ("Invalid login credentials", "Email not confirmed", "email rate limit exceeded", "For security purposes…"); URL error and new error stacked | `signup/page.tsx:65-68`; `login/page.tsx:31-35,111-117` | 2, 6 | Both | 19 + 6 + 2 events |
-| C5 | "I tapped Create account and it said wait 57 seconds; the success message vanished, so I thought it failed." | Button re-enables after success (`signup/page.tsx:64,196-199`); `setMessage(null)` (`:30`) | 2–3 | Both | 3–6 events (Q5) |
+| C3 | "Suggestions are full of people named like emails with handles like u3f9a…" | `suggested-connections/route.ts:167-172,310-311` (no verified/onboarded filter, newest first); search includes unverified (`users/search/route.ts:81-94,118-139`) | 20 | Both | All (includes leftover duplicate accounts) |
+| C4 | Raw Supabase errors ("Invalid login credentials", "Email not confirmed", "email rate limit exceeded", "For security purposes…"); URL error and new error stacked | `signup/page.tsx:65-68`; `login/page.tsx:31-35,111-117` | 2, 6 | Both | Seen in the logs |
+| C5 | "I tapped Create account and it said wait 57 seconds; the success message vanished, so I thought it failed." | Button re-enables after success (`signup/page.tsx:64,196-199`); `setMessage(null)` (`:30`) | 2–3 | Both | Seen in the logs (Q5) |
 | C6 | "The page I started on never moves on." (signup tab after confirming elsewhere; school-email tab after verifying in Outlook) | No auth listener on signup; `school-email/page.tsx:132` no polling | 3, 8 | Both | ≥6 (everyone confirming in another app) |
 | C7 | "It said 3 steps and 'about two minutes', then 'one last verification', then another whole onboarding." (two inboxes hidden) | `signup/page.tsx:99-116`; `school-email/page.tsx:162-168`; `OH:338,362`; `OM:499-501,546` | 2, 8, 12 | Both | All |
 | C8 | "Landing says school email, signup says not your .edu, the next page says not the one you signed up with." ".edu" labels but IU-only | `home-landing.tsx:191`; `signup/page.tsx:93-97,108,122`; `login/page.tsx:65`; `school-email/page.tsx:170-180`; API allows reuse of the signup address (`request/route.ts:141-163`) | 1, 2, 8 | Both | All; 1 iu.edu signup |
@@ -324,7 +289,7 @@ Where the 18 accounts sit right now:
 | C16 | "It kicked me to verify my school with no explanation" / generic "Welcome back" on expiry / already-verified silently bounced; deep links lost | `campus-access.ts:20,39,73-78`; `onboarding/page.tsx:56` | gates | Both | Deep-link and expiry cases |
 | C17 | "← back does nothing"; "Log back in" doesn't sign me out | `school-email/page.tsx:97-103,153,237-242` | 8 | Both | Plausible |
 | C18 | "I'm already signed in but it shows me the intro / asks for my password." Messages failure dumps to landing | `page.tsx:5-7`; `proxy.ts:67-116`; `messages.html:3344,3348` | 1, 6 | Both | Returning students |
-| C19 | Password reset: sent to login with no "password updated"; raw 422; unstyled page says "(via Resend)"; field just "Email"; email doesn't state expiry | `update-password/page.tsx:60-67`; `forgot-password/page.tsx:41-55`; `resend-transactional.ts:15-34` | 6b | Both | 2 accounts |
+| C19 | Password reset: sent to login with no "password updated"; raw 422; unstyled page says "(via Resend)"; field just "Email"; email doesn't state expiry | `update-password/page.tsx:60-67`; `forgot-password/page.tsx:41-55`; `resend-transactional.ts:15-34` | 6b | Both | Seen live |
 | C20 | No confirm-email / confirm-password; 20-char password max rejects manager passwords | `signup/page.tsx:16,41-44,119-149` | 2 | Both | All |
 | C21 | "It says my handle is taken" when the check actually failed (401/500); network error clears silently | `OM:251-263`; desktop "couldn't check" `OH:816` | 13 | **Phone** | Phone students with a flaky check |
 | C22 | "Couldn't save your profile." without saying which field | `_persistence.js:145`; `failure-copy.ts:139-144` | 16 | Both | Any 400 |
@@ -336,17 +301,17 @@ Where the 18 accounts sit right now:
 | C28 | Bottom bar hides under / fights the keyboard; step change auto-focuses a field and pops the keyboard (step 4: optional link) | `OM:210-218,1441-1455` (verify live) | 13–15 | Phone | All phone |
 | C29 | Progress dots and Skip scroll away on the long step 2 | `OM:1107` overflow hidden + `:1137-1138` sticky | 13 | Phone | All phone |
 | C30 | Slow first paint / flash of dark desktop frame on phones | `use-is-mobile.ts:36-38`; `OnboardingSwitch.tsx:23-38`; `classic/route.ts:25-79`; campus/network desktop trees also mount for a frame | 11, 20 | Phone | All phone (worse in webviews) |
-| C31 | "My major isn't in the list" (Bloomington: Jacobs, Maurer, Eskenazi; no Herron) / typo "Americansign Language" | `OH:589-611,624-687`; `majors.ts:84` | 13 | Desktop list; phone typo | 0 cohort on desktop |
-| C32 | Desktop tour: three page loads, ends on "No mutuals yet"; desktop Network opens Connections while phone opens Discover | `NetworkPageClient.tsx:113,786-792`; `NetworkMobile.tsx:84` | 19 | Desktop | 0 cohort |
+| C31 | "My major isn't in the list" (Bloomington: Jacobs, Maurer, Eskenazi; no Herron) / typo "Americansign Language" | `OH:589-611,624-687`; `majors.ts:84` | 13 | Desktop list; phone typo | Rare on desktop |
+| C32 | Desktop tour: three page loads, ends on "No mutuals yet"; desktop Network opens Connections while phone opens Discover | `NetworkPageClient.tsx:113,786-792`; `NetworkMobile.tsx:84` | 19 | Desktop | Rare today |
 | C33 | Phone handle cooldown 429 → generic "going a little fast"; after a handle error focus lands on Name | `OM:213,424-425`; `failure-copy.ts:126-128`; desktop `OH:1045,1131-1137` | 16 | Phone | Rare (first claim is free) |
 | C34 | Link hints disagree with behavior: desktop "must start with https://" but http accepted; phone no note | `OH:928`; `OM:812-828` | 15 | Both | Link pasters |
 | C35 | "18 on Vibe" when 13 are real members | `api/stats/campus/route.ts:28-34` | 20 | Both | All |
 | C36 | Wrong/stale copy: "Indiana University" banner; "Events · IU … in space"; "Post a clip"; desktop feed-empty implies follow-based feed; phone tour says follow-ranked feed; messages "connect first" (requests exist) | `campus-home.tsx:293-296,3424-3437,4603-4604,7026-7028`; `NetworkMobile.tsx:592`; `NetworkPageClient.tsx:801`; `use-mobile-tour.ts:94-96,115`; `messages.html:1013-1031` | 20 | Both | All |
 | C37 | "The map link is a 404." (`/the-map` is the founder roadmap; the student map is `/campus?tab=map`) | `the-map/page.tsx:25-36` | 20 | Both | URL guessers |
-| C38 | "I'm not on the campus map." (requires exact school + major) | `api/campus-map/route.ts:43-72,109-127` | 20 | Both | 1 of 6 new |
+| C38 | "I'm not on the campus map." (requires exact school + major) | `api/campus-map/route.ts:43-72,109-127` | 20 | Both | Anyone with no major |
 | C39 | Phone empty profile "Open the feed →" leaves the profile instead of opening a composer | `ProfileMobile.tsx:2231-2236` | 18 | Phone | All phone |
 | C40 | First photo edit: no pinch zoom, Save fails silently, Save off-screen in landscape, ~30 px buttons, backdrop tap cancels; desktop cropper silent on HEIC | `IC:179-212,306-310,331-343,531-569`; `public/html/_imageCropper.js:212-215,282-284,292-331` | post-18 | Both | Avatar attempts (0 so far) |
-| C41 | Legacy terms interstitial "We now record…"; spurious terms bounce on DB read error; a `TERMS_VERSION` bump re-gates everyone | `accept-terms-form.tsx:84-93`; `campus-access.ts:26-30`; `terms.ts:1` | 7 | Both | 7 legacy accounts |
+| C41 | Legacy terms interstitial "We now record…"; spurious terms bounce on DB read error; a `TERMS_VERSION` bump re-gates everyone | `accept-terms-form.tsx:84-93`; `campus-access.ts:26-30`; `terms.ts:1` | 7 | Both | Legacy accounts |
 | C42 | Desktop tour never shows for a second account in the same browser; desktop welcome banner can't fire | `profile.html:10078,7344-7347` | 18 | Desktop | Shared computers |
 | C43 | iPad landscape / touch laptop: `cursor:none` with a mouse-only custom cursor; toast can sit under the iPadOS toolbar | `OH:22,30,704-726`; `_persistence.js:178` | 11–16 | Desktop/tablet | Tablet users |
 | C44 | "We couldn't load your profile row (HTTP …)" | `profile-html-bridge.tsx:48-57` | 18 | Desktop | Transient failures |
@@ -365,7 +330,7 @@ Where the 18 accounts sit right now:
 | X2 | Signup link about 2 screens down on landing; 750 ms delay on every tap; no Terms/Privacy links in the landing footer | `globals.css:395-406,469-479`; `home-landing.tsx:12,69-91,218-221` | 1 | Phone layout; delay both | All phone |
 | X3 | Unstyled grey callback / verify-school / forgot-password pages | `callback/page.tsx:142-146`; `verify-school/page.tsx:90-135`; `forgot-password/page.tsx:41-88` | 5, 6b, 10 | Both | All |
 | X4 | Login server-renders "Loading…" only | `login/page.tsx:12,140-152` | 6 | Both | Slow networks |
-| X5 | Desktop handle field white on dark; low-contrast hint; fixed header over content; "N of 4" hidden under 540 px | `OH:39,62-67,266,382-385` | 13 | Desktop | 0 cohort |
+| X5 | Desktop handle field white on dark; low-contrast hint; fixed header over content; "N of 4" hidden under 540 px | `OH:39,62-67,266,382-385` | 13 | Desktop | Rare today |
 | X6 | Phone labels not linked (tap label doesn't focus; VoiceOver); handle field lacks `autoCorrect="off"`; reduced motion ignored; heavy blur on low-end Android | `OM:966-969,574-611,1046-1091,1148,1454,1489` | 12–15 | Phone | All phone |
 | X7 | Cursor jumps to end when typing uppercase mid-handle | `OH:798-799`; `OM:227` | 13 | Both | Low |
 | X8 | Light Safari toolbar tint over the dark onboarding page | `src/app/layout.tsx:30-31`; `globals.css:35-37` | 11–16 | Phone | All phone |
@@ -466,24 +431,24 @@ Where the 18 accounts sit right now:
 
 | # | Question | Claim A | Claim B | Which is stronger / status |
 |---|---|---|---|---|
-| Q1 | Which confirmation exchanges failed? | auth-entry: 5 of 5 Snapchat signups failed; `cf123541` was Safari→Safari with PKCE 200 | verify-terms + live-funnel: 6 of 9 failed, including `cf123541`; only 3 PKCE grants logged | **Resolved for B.** My SELECT on `auth.flow_state` shows `cf123541` (created 12:27:51 UTC) with an issued, never-exchanged code and 2 sessions, so it got in by password. The 3 successes are `b80adedc`, `6b037104`, `0bb7e17b`. The 6 failures are the 5 Snapchat signups + `cf123541` (browser unknown) |
-| Q2 | Is the email already confirmed when the exchange fails? | history: needs live check | auth-entry: `/verify` marks confirmed immediately (audit `user_signedup`) | **Resolved for auth-entry.** Live-funnel counts 9 confirmed including the two 0-session accounts. So "sign up again" is always wrong for these students |
-| Q3 | Does a double-tap on Create account send extra emails? | verify-terms: yes, and the later link supersedes the earlier one | auth-entry: a tap within 60 s returns 429 (`smtp_max_frequency`), so nothing is sent | auth-entry stronger for the double-tap itself (a 429 doesn't send). The 7 resends (`user_confirmation_requested` 17 for 10 accounts) come from repeat signups more than 60 s apart by unconfirmed users. Whether a resend invalidates the earlier PKCE link is **unverified** |
-| Q4 | What caused the 8 `/verify` 403s? | auth-entry: re-clicks of used links (1b25c91e ×2) | verify-terms: superseded links after resends; also scanners and expiry | **Unresolved**; probably a mix. Per-event attribution needs auth logs joined to actor + token age |
-| Q5 | How many signup 429s? | auth-entry: 3 (d09cf6a8 ×2, 2c9552eb ×1); verify-terms: "3 students" | live-funnel: 6 events 02:54–12:28 | live-funnel stronger (whole-day aggregate). The 12:28 one likely belongs to `cf123541` |
-| Q6 | How many failed password logins? | auth-entry: "20+" | live-funnel: 19 | Use **19** (aggregate) |
-| Q7 | Why the password-failure bursts? | auth-entry: fallback after the confirmation link failed (S3) | verify-terms §7: school verify link opened in Outlook/Gmail/Google-app browser → 401 → forced login (S7) | **Unresolved.** Bursts at 02:55–03:16 overlap both windows (school verification median about 5 min after signup). Check `auth_audit_logs` login actors against the users-row PATCH times |
+| Q1 | Which confirmation exchanges failed? | auth-entry: the failures came from in-app-browser sign-ups | verify-terms + live-funnel: other links failed too | **Settled for B.** A read of `auth.flow_state` showed that a code can be issued and never exchanged, even when the person gets in with a password. Most failed links came from in-app browsers. Some came from an unknown browser |
+| Q2 | Is the email already confirmed when the exchange fails? | history: needs live check | auth-entry: `/verify` marks confirmed immediately (audit `user_signedup`) | **Resolved for auth-entry.** Live-funnel counts accounts that are confirmed but have no sessions. So "sign up again" is always wrong for these students |
+| Q3 | Does a double-tap on Create account send extra emails? | verify-terms: yes, and the later link supersedes the earlier one | auth-entry: a tap within 60 s returns 429 (`smtp_max_frequency`), so nothing is sent | auth-entry stronger for the double-tap itself (a 429 doesn't send). The resends (`user_confirmation_requested`) come from repeat signups more than 60 s apart by unconfirmed users. Whether a resend invalidates the earlier PKCE link is **unverified** |
+| Q4 | What caused the `/verify` 403s? | auth-entry: re-clicks of used links | verify-terms: superseded links after resends; also scanners and expiry | **Unresolved**; probably a mix. Per-event attribution needs auth logs joined to actor + token age |
+| Q5 | How many signup 429s? | auth-entry and verify-terms: a few | live-funnel: more, across the whole day | live-funnel stronger, because it's a whole-day total |
+| Q6 | How common were failed password logins? | auth-entry: common | live-funnel: common | Both agree |
+| Q7 | Why the password-failure bursts? | auth-entry: fallback after the confirmation link failed (S3) | verify-terms §7: school verify link opened in Outlook/Gmail/Google-app browser → 401 → forced login (S7) | **Unresolved.** Bursts can overlap both windows (people usually verify their school email soon after they sign up). Check `auth_audit_logs` login actors against the users-row PATCH times |
 | Q8 | Which migration defines the signup trigger? | auth-entry / verify-terms: `20260906100000_terms_acceptance.sql` | history / first-run: `20260906120000_terms_acceptances.sql` | **Resolved:** both exist. `…120000` redefines `handle_new_user` (adds the `terms_acceptances` row) and is current. `20260912102000_users_media_url_host_lock.sql` only mentions it in a comment. Canonical: `20260906120000_terms_acceptances.sql:68-130` (handle `:82`, name `:105-110`) |
 | Q9 | Does anything set the phone profile tour flag after onboarding? | history: setters are `SettingsClient.tsx:125` and "the campus leg" `campus-home.tsx:441` | onboarding-phone / first-run: only Settings sets `profile` | **Resolved:** `campus-home.tsx:441` sets `network`, `profile.html:10124` sets `campus`. Only `SettingsClient.tsx:125` sets `profile`. Phone tour never fires post-onboarding (C1) |
 | Q10 | Is the verify-school "success but logged out" branch dead? | verify-terms: can't happen, since confirm requires a session; "Continue manually" is dead | Code `verify-school/page.tsx:76-82` redirects to `/auth/login?next=…&school_verified=1` when the client `getUser` fails after a server-authenticated confirm | Mostly dead but reachable when cookie reads diverge between server and client. Login shows the "Campus email verified" banner only in that branch, **not** in the common 401 branch (`:40-48`) |
-| Q11 | Are the two "stranded" accounts lost students? | auth-entry / verify-terms: 2 stranded students | live-funnel: about 8–9 real people; `d09cf6a8` = `0fa3c2d9` (confirmed by exact school-email match), `1b25c91e` ≈ `6b037104` (likely) | live-funnel stronger. The accounts are stranded; the people probably are not. Real losses: `2c9552eb`, `0bb7e17b`, maybe `1b25c91e` |
-| Q12 | `d09cf6a8` link timeline | auth-entry: token used by a Windows Chrome client 20 s after signup, then a mangled GET 2 ms later | verify-terms / live-funnel: mangled 400 GET from a Microsoft network in the same ms as a successful verify; HEAD 405 about 100 s later from AWS | Both describe scanner-like consumption; which request used the token is unresolved. **Scanner attribution is plausible, not proven** |
+| Q11 | Are "stranded" accounts lost students? | auth-entry / verify-terms: yes | live-funnel: the same person can have more than one account | live-funnel stronger. An account can be stranded even when its owner got in with another one, so count people, not accounts. The people most at risk are those who never confirm or who stop at the school-email step |
+| Q12 | Did a mail scanner use up the link? | auth-entry: an automated-looking client used the token, then sent a malformed GET | verify-terms / live-funnel: a malformed 400 GET arrived alongside a successful verify, then a HEAD 405 | Both describe scanner-like activity. Which request used the token is unresolved. **Scanner attribution is plausible, not proven** |
 | Q13 | Does the phone sticky header pin? | onboarding-phone: no (`overflow:hidden` ancestor) | — | Code confirmed (`OM:1107` overflow hidden, `:1137-1138` sticky), and the root grows with content so the window scrolls. Strong; confirm on device |
 | Q14 | Do uploads of 4.5–8 MB fail as "Network error"? | desktop + phone readers: probably (Vercel 4.5 MB body limit) | — | **Unverified** by anyone. Test with a 5 MB PDF on the Vercel deploy |
 | Q15 | Can the signed resume URL render in the nested preview iframe, and do phone PDF previews work? | `next.config.ts:50-56` comment says previews work | Phone reader: iOS static first page, Android blank/download | **Unverified** |
 | Q16 | In-app browser specifics | Snapchat confirmed in logs | Instagram / TikTok webviews, file pickers, localStorage persistence untested | **Unverified**; only Snapchat appears in logs |
 | Q17 | School-verified → Otto timings | live-funnel gives medians | Inferred from users-row PATCH pairs (heartbeats and handle writes also PATCH) | Low confidence; there are no `school_verified_at` / `onboarded_at` columns |
-| Q18 | Deliverability of school verification email to IU (M365) | handoffs: DMARC `p=none`, first test in Gmail spam | 2.2 sends per verification suggests delay or loss | **Unverified**; Resend delivery logs not read |
+| Q18 | Deliverability of school verification email to IU (M365) | handoffs: DMARC `p=none`, first test in Gmail spam | more sends than verifications suggests delay or loss | **Unverified**; Resend delivery logs not read |
 | Q19 | Server-side failure rates for school-email, password-reset, onboarding-complete, profile-upload | — | — | **Not covered:** Vercel function logs weren't available to any reader |
 | Q20 | `NEXT_PUBLIC_SHOW_GLOBAL_FEED` in prod; prod `NEXT_PUBLIC_SITE_URL` | first-run: unchecked | auth-entry: edge logs show www `redirect_to`, consistent | Flag unverified; site URL consistent |
 | Q21 | Should Purdue-in-Indianapolis (@purdue.edu) students be in scope? | — | — | Product decision (S20) |
@@ -532,11 +497,11 @@ Checked read-only against HEAD 917775f. No repo files or databases were touched.
 - **Same effect:** every repeat signup from that browser, including the "no-op" `user_repeated_signup` for an already-confirmed address.
 - **Extra detail:** `_exchangeCodeForSession` deletes the verifier after *any* attempt, success or failure (`GoTrueClient.js:1483,1501`).
 - **Correction to S1:** it is not only a "different browser" problem.
-- **Plausible touch:** `d09cf6a8` (429 ×2), `2c9552eb` (one 429), and `cf123541`, whose 12:28 signup 429 would explain its failed exchange even if the browser matched (Q1 lists the browser as unknown).
+- **Plausible touch:** anyone whose second tap gets a 429. That can break the link even when the browser matches (Q1).
 - **Add to C5 / S1:** disable the button after success, and don't call `signUp` again from a browser that is waiting on a link.
 
-**K2. S12's touch is overstated. Today's duplicate pairs block nobody.**
-- The 409 lookup only reads `users.school_email` (`src/app/api/auth/school-email/request/route.ts:141-145`; `confirm/route.ts:105-109`). It never reads the other account's *login* email. That is how `d09cf6a8` (login email x@iu.edu) and `0fa3c2d9` (`school_email` x@iu.edu) coexist.
+**K2. S12's touch is overstated. Duplicate accounts don't always block anyone.**
+- The 409 lookup only reads `users.school_email` (`src/app/api/auth/school-email/request/route.ts:141-145`; `confirm/route.ts:105-109`). It never reads the other account's *login* email. That's how one account can use an address to log in while another has it as its verified `school_email`.
 - The stranded duplicates never got a session, so they never stored a school email.
 - **It bites in reverse:** if the stranded account's owner later gets in (for example via password reset) and enters the IU address their second account already verified, they hit the 409 dead end.
 
@@ -589,7 +554,7 @@ Routes with no consent, verified or Otto gate:
   - the phone profile uses login with `next` (`ProfileMobile.tsx:559`)
 - The verified and Otto gates then drop `next` as well (already in the map).
 - **Result:** a student recruited through a friend's Snapchat-shared post or profile never lands back on it.
-- **Plausible touch:** the Sept 14 in-person cohort, who were mostly in Snapchat.
+- **Plausible touch:** people who sign up in person, often in Snapchat.
 
 **M3. The school-email tab stays stuck after verifying elsewhere.**
 - A student who verified in the Outlook webview goes back to the original tab and taps Send again with the same address.
@@ -618,7 +583,7 @@ Routes with no consent, verified or Otto gate:
 
 **M7. Password reset may be an unintended "resend" for never-confirmed accounts (unverified).**
 - `password-reset/route.ts:68-72` creates a recovery link without checking `email_confirmed_at`. Recovery uses hash tokens, so it works in any browser (`update-password/page.tsx:22-43`).
-- If Supabase's recovery verify confirms an unconfirmed address (GoTrue behavior, not in this repo), then "Forgot?" is today's only working escape for S4 (`2c9552eb`) and for the confirmed accounts with 0 sessions.
+- If Supabase's recovery verify confirms an unconfirmed address (GoTrue behavior, not in this repo), then "Forgot?" is today's only working escape for S4 and for the confirmed accounts with 0 sessions.
 - **To verify:** try it on a throwaway unconfirmed account.
 
 **M8. In-app browsers may lose the signup form when the Terms link opens (unverified).**
@@ -653,7 +618,7 @@ Routes with no consent, verified or Otto gate:
 | # | Update |
 |---|---|
 | Q3 | Superseded by K1: the harm of a double-tap is the overwritten verifier, not an extra email. |
-| Q4 | Add a likely cause for the 8 `/verify` 403s: a resend replaces the per-user confirmation token server-side (GoTrue keeps one `confirmation_token` per user in `auth.users`), so older emails 403. This is separate from K1, which breaks the *exchange* after a successful `/verify`. |
-| Q1 | `cf123541`'s failure may be K1 (its own 12:28 429) rather than a browser switch. |
+| Q4 | Add a likely cause for the `/verify` 403s: a resend replaces the per-user confirmation token server-side (GoTrue keeps one `confirmation_token` per user in `auth.users`), so older emails 403. This is separate from K1, which breaks the *exchange* after a successful `/verify`. |
+| Q1 | A failed exchange after a 429 may be K1 rather than a browser switch. |
 | Q22 (new) | Does a Supabase recovery link confirm an unconfirmed email and sign the student in (M7)? |
 | Q23 (new) | Do Snapchat and Instagram webviews open `target=_blank` legal links in place, wiping the signup form (M8)? |

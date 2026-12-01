@@ -54,15 +54,15 @@ const {
 const PEPPER = "x".repeat(MIN_RESTRICTION_PEPPER_LENGTH);
 
 test("a school address folds to one identity however it is typed", () => {
-  const expected = "fracazar@iu.edu";
+  const expected = "student@iu.edu";
   for (const typed of [
-    "fracazar@iu.edu",
-    "FraCazar@IU.EDU",
-    "  fracazar@iu.edu  ",
-    "fracazar+2@iu.edu",
-    "fracazar+anything+else@iu.edu",
-    "fracazar@mail.iu.edu",
-    "FraCazar+2@Mail.IU.edu.",
+    "student@iu.edu",
+    "Student@IU.EDU",
+    "  student@iu.edu  ",
+    "student+2@iu.edu",
+    "student+anything+else@iu.edu",
+    "student@mail.iu.edu",
+    "Student+2@Mail.IU.edu.",
   ]) {
     assert.equal(canonicalSchoolIdentity(typed), expected, typed);
   }
@@ -78,12 +78,12 @@ test("each school domain folds only into itself", () => {
 
 test("a non-school address is not a school identity", () => {
   for (const address of [
-    "fgcazares04@gmail.com",
+    "friend@gmail.com",
     "someone@example.com",
     // Retired IU domains stopped delivering, so nothing can ever be verified
     // on one and nothing should be keyed on one.
-    "fracazar@iupui.edu",
-    "fracazar@mail.iupui.edu",
+    "student@iupui.edu",
+    "student@mail.iupui.edu",
   ]) {
     assert.equal(canonicalSchoolIdentity(address), null, address);
   }
@@ -109,8 +109,8 @@ test("a malformed address has no identity", () => {
 });
 
 test("the identity key is stable and reveals nothing", () => {
-  const canonical = canonicalSchoolIdentity("FraCazar+2@mail.iu.edu");
-  assert.equal(canonical, "fracazar@iu.edu");
+  const canonical = canonicalSchoolIdentity("Student+2@mail.iu.edu");
+  assert.equal(canonical, "student@iu.edu");
   const key = restrictionIdentityKeyWith(PEPPER, canonical as string);
 
   assert.match(key, /^[0-9a-f]{64}$/);
@@ -119,7 +119,7 @@ test("the identity key is stable and reveals nothing", () => {
     key,
     createHmac("sha256", PEPPER).update(`${IDENTITY_KEY_LABEL}${canonical}`).digest("hex"),
   );
-  assert.ok(!key.includes("fracazar"));
+  assert.ok(!key.includes("student"));
 
   // A different pepper or a different address is a different key.
   assert.notEqual(key, restrictionIdentityKeyWith("y".repeat(40), canonical as string));
@@ -127,7 +127,7 @@ test("the identity key is stable and reveals nothing", () => {
 });
 
 test("no pepper is a typed error, not a weak key", () => {
-  const canonical = "fracazar@iu.edu";
+  const canonical = "student@iu.edu";
   for (const pepper of [undefined, null, "", "   ", "short", "x".repeat(MIN_RESTRICTION_PEPPER_LENGTH - 1)]) {
     assert.equal(isUsablePepper(pepper), false, String(pepper));
     assert.throws(() => restrictionIdentityKeyWith(pepper, canonical), RestrictionPepperError);

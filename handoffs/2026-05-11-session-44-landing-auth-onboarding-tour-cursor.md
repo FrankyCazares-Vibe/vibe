@@ -194,7 +194,7 @@ End of session 44 — sketched + locked with the user. Direction picked: **"Otto
                 ─── N nudges · N reminders · N unread ───
 
                 ─── Otto saw ────────────────────────────
-                ● Tyler reposted your clip                  2h
+                ● casey reposted your clip                  2h
                 ● Sara liked your #midterms post            5h
                 ● 3 new mutuals joined Astro Club           1d
                 ● Maya mentioned you in CS chat             1d

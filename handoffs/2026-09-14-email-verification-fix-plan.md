@@ -14,24 +14,24 @@ Tapping "Confirm your Vibe account" does confirm the account right away. The tro
 
 | # | Cause | Verdict | Reach (2026-09-14) | Evidence |
 |---|---|---|---|---|
-| 1 | **Double code exchange in the signup browser.** The browser client exchanges `?code=` automatically on creation, then the page exchanges the same code again. The second exchange fails because the verifier was deleted, and the page redirects to the error. | Confirmed | 3 of 3 same-browser taps: signed in, then shown the error anyway | `callback/page.tsx:98` creates the client. `@supabase/ssr` forces `flowType:"pkce"` and `detectSessionInUrl` (`node_modules/@supabase/ssr/dist/main/createBrowserClient.js:37,39`). `initialize()` auto-exchanges (`GoTrueClient.js:293-304`) and deletes the verifier (`:1483`). The page's own exchange at `callback/page.tsx:107` waits on init (`GoTrueClient.js:1123`), throws "verifier missing" (`:1472-1473`), and redirects at `callback/page.tsx:108-110`. |
-| 2 | **PKCE ties the link to the signup browser.** Opening it in the Gmail/Google app webview, Chrome for iOS, or a laptop leaves no verifier. | Confirmed | 5 of 9 confirmations; 1 of them (`1b25c91e`) never signed in | `_isPKCECallback` requires the verifier cookie (`GoTrueClient.js:3131-3133`). The template has only `{{ .ConfirmationURL }}` (live config). There is no `verifyOtp` or `token_hash` path in `src`. |
-| 3 | **One message for every outcome, and nothing says "you're confirmed".** It also says "sign up again", which sends no email to a confirmed account but still shows "Check this inbox". | Confirmed | 9 of 9 confirmations saw the error; 2 accounts confirmed but never signed in | All failure branches go to one URL (`callback/page.tsx:91,109,120,127`). The page never reads `error_code`. Copy is at `login/page.tsx:112-116`. The banner shows whenever there is no session (`signup/page.tsx:69-76`). |
-| 4 | **Link scanner pre-fetch** (Microsoft Defender Safe Links). A plain GET on `{{ .ConfirmationURL }}` burns the token. | Confirmed | 1 of 9 (`d09cf6a8`, the only iu.edu account email; never signed in) | A GET 303 from AS "Microsoft Corporation" at 02:55:06.624 was followed by `email_confirmed_at` 02:55:06.862. The student's taps then got "One-time token not found". |
-| 5 | **No resend control, raw rate-limit text, misleading repeat-signup banner.** | Plausible (friction, not rejection) | 6 raw "only request this after N seconds" errors; 9-10 `user_repeated_signup` with no email | No `auth.resend` in `src`. The raw error is shown at `signup/page.tsx:65-67`. |
-| - | B bound to session / domain rejects (H5), host mismatch (H6), deliverability (H7) | Refuted as causes | 0 B rejections; all hosts www; confirm latency 12.7-99.8s | See section 2B for the B friction that is still fixed. |
+| 1 | **Double code exchange in the signup browser.** The browser client exchanges `?code=` automatically on creation, then the page exchanges the same code again. The second exchange fails because the verifier was deleted, and the page redirects to the error. | Confirmed | Every same-browser tap we checked: signed in, then shown the error anyway | `callback/page.tsx:98` creates the client. `@supabase/ssr` forces `flowType:"pkce"` and `detectSessionInUrl` (`node_modules/@supabase/ssr/dist/main/createBrowserClient.js:37,39`). `initialize()` auto-exchanges (`GoTrueClient.js:293-304`) and deletes the verifier (`:1483`). The page's own exchange at `callback/page.tsx:107` waits on init (`GoTrueClient.js:1123`), throws "verifier missing" (`:1472-1473`), and redirects at `callback/page.tsx:108-110`. |
+| 2 | **PKCE ties the link to the signup browser.** Opening it in the Gmail/Google app webview, Chrome for iOS, or a laptop leaves no verifier. | Confirmed | The most common failure; some people never signed in | `_isPKCECallback` requires the verifier cookie (`GoTrueClient.js:3131-3133`). The template has only `{{ .ConfirmationURL }}` (live config). There is no `verifyOtp` or `token_hash` path in `src`. |
+| 3 | **One message for every outcome, and nothing says "you're confirmed".** It also says "sign up again", which sends no email to a confirmed account but still shows "Check this inbox". | Confirmed | Every confirmation we checked showed the error; some accounts were confirmed but never signed in | All failure branches go to one URL (`callback/page.tsx:91,109,120,127`). The page never reads `error_code`. Copy is at `login/page.tsx:112-116`. The banner shows whenever there is no session (`signup/page.tsx:69-76`). |
+| 4 | **Link scanner pre-fetch** (Microsoft Defender Safe Links). A plain GET on `{{ .ConfirmationURL }}` burns the token. | Confirmed | Plausible for school inboxes | The logs can show a GET from a Microsoft network, then the email being confirmed. The student's own taps then get "One-time token not found". |
+| 5 | **No resend control, raw rate-limit text, misleading repeat-signup banner.** | Plausible (friction, not rejection) | Raw "only request this after N seconds" errors, and `user_repeated_signup` with no email | No `auth.resend` in `src`. The raw error is shown at `signup/page.tsx:65-67`. |
+| - | B bound to session / domain rejects (H5), host mismatch (H6), deliverability (H7) | Refuted as causes | No B rejections; all hosts www; confirmation usually took a couple of minutes at most | See section 2B for the B friction that is still fixed. |
 
 **Data behind the table** (Supabase, read-only):
 
 - **Unexchanged codes.** `select left(f.user_id::text,8), f.authentication_method, (f.auth_code_issued_at is not null), f.created_at, f.auth_code_issued_at, u.email_confirmed_at, u.last_sign_in_at, (select min(created_at) from auth.sessions s where s.user_id=f.user_id), split_part(lower(u.email),'@',2) from auth.flow_state f left join auth.users u on u.id=f.user_id`
-  - Six rows from 2026-09-14 have a code issued that was never exchanged: 5 cross-browser plus 1 scanner.
+  - Some rows have a code that was issued but never exchanged, mostly because the link opened in another browser.
 - **Confirmed but never signed in.** `select split_part(lower(email),'@',2), email_confirmed_at is not null, last_sign_in_at is not null, count(*) from auth.users group by 1,2,3`
-  - 2 confirmed accounts have never signed in: 1 gmail.com, 1 iu.edu.
+  - Some confirmed accounts have never signed in.
 - **Auth logs, last 24h.** `select log_attributes['path'], log_attributes['grant_type'], log_attributes['status'], log_attributes['error_code'], count() from logs where source='auth_logs' and log_attributes['path'] in ('/token','/verify') group by 1,2,3,4`
-  - `/verify` returned 303 18 times, but only 3 PKCE `/token` calls returned 200.
+  - `/verify` returned 303 much more often than PKCE `/token` calls returned 200.
   - Missing-verifier failures never reach the server.
 - **Same-browser race.** `select left(s.user_id::text,8), u.email_confirmed_at, s.created_at, extract(epoch from (s.created_at-u.email_confirmed_at)), (select string_agg(m.authentication_method,',') from auth.mfa_amr_claims m where m.session_id=s.id), left(s.user_agent,40) from auth.sessions s join auth.users u on u.id=s.user_id where u.created_at > now()-interval '1 day'`
-  - `b80adedc` and `6b037104` each have an `email/signup` session 0.5s after confirming, then a `password` session about 4s later.
+  - The pattern is an `email/signup` session right after confirming, then a `password` session a few seconds later.
 
 ---
 
@@ -647,7 +647,7 @@ select count(*) filter (where u.school_verified) as verified, count(*) as total
 from public.users u join auth.users a on a.id=u.id where a.created_at > 'DEPLOY_TS';
 ```
 - In the Vercel dashboard, go to Logs, filter `/api/auth/school-email/confirm-code`, and check the status mix (200 vs 400 `code_invalid` vs 429).
-- Two students are already stuck: `1b25c91e` (gmail) and `d09cf6a8` (iu.edu) are confirmed but have never signed in, and `2c9552eb` never confirmed. Once A is live, a personal "your account is confirmed, just sign in" note would recover them. That is Franky's call; nothing is sent automatically.
+- Some students may already be stuck: confirmed but never signed in, or never confirmed. Once part A is live, a personal "your account is confirmed, just sign in" note would help. That is Franky's call; nothing is sent automatically, and who they are is never written down here.
 
 ---
 
@@ -659,4 +659,4 @@ from public.users u join auth.users a on a.id=u.id where a.created_at > 'DEPLOY_
 
 ---
 
-**Not in scope, flagged:** password-reset links have the same one-time GET weakness. 3 of the 8 "One-time token not found" errors were on `/auth/update-password` (`generateLink` at `password-reset/route.ts:68`; hash handling at `update-password/page.tsx:19-45`). The same fix applies there: `hashed_token`, an `/auth/update-password?token_hash=…&type=recovery` link, and a tap-to-continue button.
+**Not in scope, flagged:** password-reset links have the same one-time GET weakness. Some "One-time token not found" errors were on `/auth/update-password` (`generateLink` at `password-reset/route.ts:68`; hash handling at `update-password/page.tsx:19-45`). The same fix applies there: `hashed_token`, an `/auth/update-password?token_hash=…&type=recovery` link, and a tap-to-continue button.

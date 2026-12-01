@@ -18,7 +18,7 @@ The direction is right. Most of the citations check out. But the headline piece,
 - *True:* in this width range the right column holds a folded "Your clubs" strip above Tonight (FeedSideLayout.tsx:48-59; feed-side.css:161-169).
   - Beat 12 grows both of them as "Tonight".
   - Beat 13 then says "Find your clubs… Orgs has every club", while a club-link guest's club is already showing in that strip.
-  - Parker's "end on clubs" is lost for most laptops.
+  - [IU mentor]'s "end on clubs" is lost for most laptops.
 - *Fix:* hold the strip and the Tonight panel separately. Beat 12 points at the Tonight panel. Beat 13 points at `.tonight-fold` when it has size (it is empty with no clubs, YourClubsPanel.tsx:130); otherwise it points at the tabs.
 
 **4. Cutting "Showing my work" changes what gets saved, and breaks a test.**

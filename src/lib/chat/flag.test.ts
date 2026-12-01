@@ -55,7 +55,7 @@ function desk(values: Record<string, string | undefined>): NodeJS.ProcessEnv {
   return env({ CHAT_DESKTOP_ENABLED: "true", ...values });
 }
 
-const ALICE = "df5ab44e-0000-4000-8000-000000000001";
+const ALICE = "a11ce000-0000-4000-8000-000000000001";
 const BOB = "0b0b0b0b-0000-4000-8000-000000000002";
 const SAE = "5ae5ae5a-0000-4000-8000-00000000000a";
 const SALSA = "5a15a5a1-0000-4000-8000-00000000000b";

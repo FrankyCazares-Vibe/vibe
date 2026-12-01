@@ -59,7 +59,7 @@
 
 - **Keep:** Hello (Otto first), Campus (required, one tap), Name and handle, Clubs.
 - **Merge:** the profile step becomes name and handle. The seven optional fields fold away now and leave in week 1; they live in the profile editor, and several are LinkedIn-era (StepProfile.tsx:58-89).
-- **Move later:** Photo, asked after the first follow (pay before asking, Eli). People, after the first club, on Network and the checklist. The phone QR, to the checklist.
+- **Move later:** Photo, asked after the first follow (pay before asking, [founder mentor]). People, after the first club, on Network and the checklist. The phone QR, to the checklist.
 - **Cut:** the old agent settings saved into otto_answers (onboarding.html:2538-2546), after checking what still reads them.
 - **Keep six steps until week 1.** The step number is hard-wired in the phone flow (OnboardingMobile.tsx:957-1069), draft.ts:64 and onboarding.html:1774, so before the freeze only words and the fold change.
 
@@ -120,4 +120,4 @@ Stretch: the new-club rise and first-row pop in YourClubsPanel.tsx (2 h). The "M
 - Tour engine house rules: Escape, focus, a label, reduced-motion scroll, tokens. 4 h
 - Stop saving the old agent settings. 1 h
 
-**How we'll know it works (Eli's 30-day test):** the share of new accounts that follow a club in their first session, as a count only, if Franky says yes.
+**How we'll know it works ([founder mentor]'s 30-day test):** the share of new accounts that follow a club in their first session, as a count only, if Franky says yes.

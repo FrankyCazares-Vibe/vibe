@@ -20,12 +20,12 @@ Docs, each with file:line evidence and measured SQL:
 
 | Commit | What |
 |---|---|
-| `b3f23df` | **Post views stop counting the author.** `record_post_view` never got the self-view guard `record_profile_view` has: 71 of 149 ledger rows are authors refreshing their own posts, 54 of them Franky's. Every read path now counts from the ledger excluding the author, through one paged helper. `posts.view_count` is left alone and nothing displays it any more. |
+| `b3f23df` | **Post views stop counting the author.** `record_post_view` never got the self-view guard `record_profile_view` has: 71 of 149 ledger rows are authors refreshing their own posts. Every read path now counts from the ledger excluding the author, through one paged helper. `posts.view_count` is left alone and nothing displays it any more. |
 | `1b4dc62` | **A profile setting was an IP beacon.** `users.banner_gradient` was free-text CSS a student could write straight through PostgREST, bypassing the route validator, rendered raw as a CSS background at six sites including other students' screens, with no CSP. It is now a validated preset key resolved from a fixed table. `avatar_url` and `banner_url` were the same hole without needing CSS; both are now pinned to our own Supabase host on write. |
 | `14af735` | **Viewer identities went behind Vibe+, honestly.** A free account gets exact counts and no identities — the response has no viewer key at all and the free branch never joins `users`, so no name enters the process. One server-side helper owns the check. `/plus` states what's included, the price, and that it isn't purchasable yet. |
-| `7f31f66` | **"N mutual" says what it means** ("you both follow" — the math was never strict mutuals: 2 versus 1 against @james), and **phones record profile views** at last; the whole 25-row ledger was desktop-only. |
+| `7f31f66` | **"N mutual" says what it means** ("you both follow" — the math was never strict mutuals: it can say 2 when the strict count is 1), and **phones record profile views** at last; the whole 25-row ledger was desktop-only. |
 
-**Numbers after the view fix**, measured: frankycazares all-time 70 → 19, 7d and 30d both **0** — every view on his posts last month was his own. That 0 is honest and the screens render it as a real zero state.
+**After the view fix**, all-time totals drop, and 7d and 30d can be **0** when every recent view was the author's own. That 0 is honest and the screens render it as a real zero state.
 
 ## §3 — Migrations
 
@@ -38,7 +38,7 @@ Docs, each with file:line evidence and measured SQL:
 
 **All four are applied and recorded.** Verified live afterwards:
 - `has_column_privilege('authenticated', …, 'UPDATE')` is now **false** for `banner_gradient`, `avatar_url` and `banner_url` — the database is the boundary, not the route.
-- The one live gradient survived the migration as a key (`tyler` → `ember-night`); nothing was silently dropped.
+- The one live gradient survived the migration as a key; nothing was silently dropped.
 - `record_post_view` carries the self-view guard; `public.entitlements` exists.
 
 **The identity lock, verified on production** with the founder's own (free) account: `/api/me/profile-views` returns `ok`, `counts`, `premium`, `viewer_identities`, `locked_count` — and **no viewer key at all**. No handle or avatar string appears anywhere in the body. The names never leave the server, rather than being hidden by the client.

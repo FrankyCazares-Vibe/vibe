@@ -7,8 +7,8 @@
    `git branch -r | grep claude/`: every `claude/*` branch was on main on Oct 23.
 2. Read this file, then the records it points to. The club's view has its own folder:
    `handoffs/2026-10-20-club-view/` (DECISIONS, BUILD-ORDER) and one handoff per wave (below).
-3. **Waiting from Franky:** his notes from the **Eli Serrano** meeting. Save them as
-   `handoffs/2026-10-2X-eli-serrano-meeting-notes.md` (like the Parker notes) and fold their asks into the
+3. **Waiting from Franky:** his notes from the **[founder mentor]** meeting. Save them as
+   `handoffs/2026-10-2X-founder-meeting-notes.md` (like the [IU mentor] notes) and fold their asks into the
    priorities below. Don't guess their content.
 4. **Event photos** were being built when this was written (see "In flight").
 
@@ -53,12 +53,12 @@ File versions are numbers, not ship dates (all went on Oct 21 to 23). Fingerprin
   the same day. If it isn't live when S81 starts, ask that session (or Franky) where it stands before touching
   event files.
 
-## The CS club (new, Oct 23)
-Franky talked with the **president of the computer science club**, who thought what we built was amazing.
+## The first club (new, Oct 23)
+Franky talked with a **club president** who liked what we built.
 Franky plans to onboard that club first and to work with its president to take Vibe "to the next level".
 - **Onboarding:** a setup link from Admin › Clubs, then the club's members' link. **Gate:** no club link goes out
   before Franky's dashboard steps and live sign-up test (P0 below).
-- **Call for Franky: how involved the president gets.** Recommendation: a club owner, one of Parker's two
+- **Call for Franky: how involved the president gets.** Recommendation: a club owner, one of [IU mentor]'s two
   club-owner user tests, and a regular feedback partner, with **no code, data or admin access** for now. The repo
   is private; Privacy Policy section 1 names the three founders as the Vibe team (anyone else with admin,
   moderation or data access needs the policy changed first); no equity language anywhere; if they ever write
@@ -92,7 +92,7 @@ Dates: **Wed Oct 28** review day (no building), freeze that night. **Thu Oct 29*
 - *A session:* finish event photos; fix `npm test` skipping `src/app/orgs/[handle]/` tests (brackets read as a
   glob in `package.json`); point desktop Messages' "Manage club" at Club tools (`ClubPanel.tsx:418`,
   `ClubPane.tsx:606`); the counting-only upload sweep (rate limits wave 4, deletes nothing); the **pipeline
-  tracker** (a small shared page with its own database, the CS club as the first row) once Eli's notes arrive.
+  tracker** (a small shared page with its own database, that club as the first row) once [founder mentor]'s notes arrive.
 - *Into the Oct 28 freeze build:* `TRENDING_MIN_AUTHORS` 1 → 2 (`src/lib/trending/count-tags.ts:30` and its
   test; launch night has no deploys); reword the two "new Terms in October" promises
   (`src/app/legal/terms/page.tsx:27`, Privacy Policy section 13) since Terms v3 can't land before launch.
@@ -116,7 +116,7 @@ Apple accepts.
 ## Open calls (each with a recommendation)
 | Call | Recommendation |
 |---|---|
-| How involved the CS club president gets | Club owner + user test + feedback partner; no code, data or admin access |
+| How involved the first club's president gets | Club owner + user test + feedback partner; no code, data or admin access |
 | `signup_open` on Oct 29 or Oct 31 | Sat Oct 31 morning; launch-night guests come by club links and codes |
 | Fresh members' link after the 3 weeks end | Yes, new 3 weeks and 150; decide after launch week |
 | The "unchecked" setup-link toggle | Leave it on for the first 20 |

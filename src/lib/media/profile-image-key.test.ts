@@ -8,7 +8,7 @@ const specifier = "./profile-image-key.ts";
 const { ownProfileImageKey } = (await import(specifier)) as typeof import("./profile-image-key");
 
 const PROJECT = "https://abcd1234.supabase.co";
-const OWNER = "df5ab44e-1111-4222-8333-944445555666";
+const OWNER = "a11ce000-1111-4222-8333-944445555666";
 const VICTIM = "0a1b2c3d-1111-4222-8333-944445555666";
 const UUID = "9f8e7d6c-1111-4222-8333-944445555666";
 const pub = (path: string, origin = PROJECT) => `${origin}/storage/v1/object/public/profiles/${path}`;

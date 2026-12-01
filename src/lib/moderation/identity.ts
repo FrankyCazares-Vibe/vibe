@@ -61,7 +61,7 @@ export function isUsablePepper(pepper: string | null | undefined): boolean {
  *
  * For a SCHOOL address (the host folds into a school domain): lowercase, trim,
  * drop everything from the first `+` in the local part, and fold the host into
- * its school domain. `Fra.Cazar+2@MAIL.IU.EDU` → `fra.cazar@iu.edu`. That is
+ * its school domain. `Some.Student+2@MAIL.IU.EDU` → `some.student@iu.edu`. That is
  * what makes "one student, one school email" true — today `x+1@iu.edu` and
  * `x@iu.edu` are two legal rows (users_school_email_key is a plain unique index
  * on the text), which is the `+2` loophole the bans research map found.

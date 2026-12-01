@@ -43,7 +43,7 @@ const PROD = { VERCEL_ENV: "production", NODE_ENV: "production" };
 const DEV = { NODE_ENV: "development" };
 const PREVIEW = { VERCEL_ENV: "preview", NODE_ENV: "production" };
 
-const ALICE = "df5ab44e-0000-4000-8000-000000000001";
+const ALICE = "a11ce000-0000-4000-8000-000000000001";
 const BOB = "0b0b0b0b-0000-4000-8000-000000000002";
 
 // ---------------------------------------------------------------------------

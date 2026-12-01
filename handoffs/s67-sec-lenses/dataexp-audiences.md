@@ -25,7 +25,7 @@
 - users/[handle]/bootstrap/route.ts:28-40 selects bio,work_experience,skills,current_on,resume_url,resume_docs (service role, anon allowed) with no strip on layout.hidden; build-vibe-user-v1.ts:166-177 just forwards hidden ids.
 - /api/resume/[...path] never reads profile_layout -> hidden resume downloadable by any signed-in user.
 - Direct PostgREST: authenticated SELECT on users.work_experience, skills = true.
-- Live: 1 user has hidden resume + experience today (count only).
+- Live: hidden resume + experience is possible today (count only).
 
 ## FINDING C (Medium): mute-diff oracle turns the count-only savers/viewers totals into a who-saved / who-viewed list
 - /savers total = distinct savers minus blocked+muted (savers/route.ts:76-91, post-audience.ts:330-334); /viewers free total same (viewers/route.ts:112-131).

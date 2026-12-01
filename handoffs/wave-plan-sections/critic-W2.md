@@ -117,7 +117,7 @@ None found.
 - Fix: "→ exactly the two `generateMetadata` lines (select + description fallback)".
 
 **Low 7. §12 S0's criteria for B leave out the fact F3's followers list filters on.**
-- Evidence: followers mode keeps only `isDiscoverableAccount(row) && !isTriggerDefaultHandle(row.handle)` (F3 step 3). `isDiscoverableAccount` = `school_verified` AND non-empty `otto_answers` (`community-scope.ts:95-99`, `post-login.ts:7-10`). S0 lists four facts and not onboarding. Read-only SQL shows `ec07943e` does qualify (verified, onboarded, non-default handle).
+- Evidence: followers mode keeps only `isDiscoverableAccount(row) && !isTriggerDefaultHandle(row.handle)` (F3 step 3). `isDiscoverableAccount` = `school_verified` AND non-empty `otto_answers` (`community-scope.ts:95-99`, `post-login.ts:7-10`). S0 lists four facts and not onboarding. The account Franky picks must be verified and onboarded, with its own handle.
 - Fix: add "Otto onboarding complete, handle not the `u<32hex>` default" to S0. Otherwise §11 W2 item 3's "exactly one user, B" and S2's "invite B from Followers" silently find nobody.
 
 **Low 8. E1 adds `edited_at` to three read routes, but other own-post surfaces never get it.**

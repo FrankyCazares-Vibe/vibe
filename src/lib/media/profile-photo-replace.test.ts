@@ -40,7 +40,7 @@ const { ownProfilePhotoPath, newProfilePhotoPaths, staleProfilePhotoPaths } = aw
 );
 
 const PROJECT = "https://abcd1234.supabase.co";
-const ME = "df5ab44e-1111-4222-8333-944445555666";
+const ME = "a11ce000-1111-4222-8333-944445555666";
 const OTHER = "0a1b2c3d-1111-4222-8333-944445555666";
 const url = (path: string) => `${PROJECT}/storage/v1/object/public/profiles/${path}`;
 

@@ -1,6 +1,6 @@
 # Research briefs for James and Rylan (drafted Oct 13, 2026; widened the same day)
 
-Two research jobs that came out of Franky's meeting with Kaki. One each, and
+Two research jobs that came out of Franky's meeting with [startup mentor]. One each, and
 each one is that person's to own from start to finish. The aim is a full
 picture of a competitor, worked backwards: how they decided who their ideal
 customer is, what that customer wants, what people will actually pay for, how
@@ -48,14 +48,14 @@ SAE or on IFC has used it, and whether any IU or Purdue chapter is on it.
 
 ## Rylan: Rally, and the other IU Innovates startup
 
-Caroline Kramer is building Rally through IU Innovates in Bloomington, with an
-event-booking and Greek-life angle. Kaki offered to introduce us. There is at
+[A student founder] is building Rally through IU Innovates in Bloomington, with an
+event-booking and Greek-life angle. [startup mentor] offered to introduce us. There is at
 least one more similar startup inside IU Innovates: find out what it is and
 answer the same questions for it as far as you can. Two extras:
 - Ask five students on campus what they use now to find events and run their
   club or floor (Instagram, GroupMe, something else), and what annoys them.
-- Is a founder-to-founder talk with Caroline worth taking? What three
-  questions would we ask her?
+- Is a founder-to-founder talk with them worth taking? What three
+  questions would we ask them?
 
 ## For both
 

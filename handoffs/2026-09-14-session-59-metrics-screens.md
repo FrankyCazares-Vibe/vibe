@@ -28,17 +28,17 @@ Read-only, from the signed-in page context:
 | `GET /api/me/creator-stats` | `totals.saves`, `by_window.*.saves`, `top_posts[].save_count` present; views 19 (the honest S58 number) |
 | `GET /api/me/posts/<own>/viewers` | `{ ok, premium:false, viewer_identities:"locked", total: 4 }` — no `users` |
 | `GET /api/me/posts/<own>/savers` | same shape, `total: 0` |
-| `GET /api/me/posts/<james's post>/viewers` | **404** `Post not found` (not-owner) |
+| `GET /api/me/posts/<someone else's post>/viewers` | **404** `Post not found` (not-owner) |
 | `GET /api/me/posts/not-a-uuid/viewers` | **404** (not a 500) |
 | `GET /api/posts/<own>` | `is_owner: true`, `counts: { likes 2, comments 1, views 7, reposts 2, saves 0 }` |
-| `GET /api/users/james/mutuals` | `total: 2`, 2 UserCardData rows — equals the bootstrap pill count `"2"` |
+| `GET /api/users/<handle>/mutuals` | `total: 2`, 2 UserCardData rows — equals the bootstrap pill count `"2"` |
 | `GET /api/users/nobody-here-xyz/mutuals` | **404** `User not found` |
 
 Screens, by screenshot (in the session scratchpad, not committed):
 - **Desktop `/otto?tab=stats`**: profile views 0/0/0/4, post views 3/3/19, likes 3 · comments 3 · reposts 2 · **saves 0**, the 7d/30d rows, top posts with a saves figure. No teaser (nobody looked this week) — correct.
 - **Phone Stats pane**: same tiles in two columns, saves present.
-- **Desktop `/profile/james`**: pill "2 you both follow" beside Message; click → connections modal on "You both follow" with Jamari Shepard and Rylan Conaway. Four tabs on one row after `78bc4e5`.
-- **Phone `/profile/james`**: pill above "Connected ✓"; tap → "You both follow" sheet with the same two rows.
+- **Desktop `/profile/<handle>`**: pill "2 you both follow" beside Message; click → connections modal on "You both follow" with the two people in common. Four tabs on one row after `78bc4e5`.
+- **Phone `/profile/<handle>`**: pill above "Connected ✓"; tap → "You both follow" sheet with the same two rows.
 - **Phone `/posts/<own>`**: bar shows ♥2 · 💬1 · Repost · 👁7 · Save; no saves count (it is 0). Tap 👁 → sheet "Who saw this — 4 people saw this. Vibe+ shows you who. [See Vibe+]".
 - **Desktop `/campus`**: the Views chip on Franky's post (aria "See who saw this — 7 views") → modal with the same lock body, positioned against the viewport.
 - **Static twin** (`/profile/frankycazares` → `openPostViewer`): 👁 7 in the bar, saves count hidden at 0, button "Who saw this" enabled → "4 / people saw this / Vibe+ shows you who. [See Vibe+]".
@@ -50,9 +50,9 @@ Screens, by screenshot (in the session scratchpad, not committed):
 No account holds an `entitlements` row, so `recent`, `/api/me/profile-viewers`, the paid `users` arrays of the audience routes, and the "Who viewed you" / grouped-by-day lists have only been proven by adversarial review and by the contracts. **Franky's call, not mine** (it is a production write): one comp row lets him see every paid screen before Stripe exists.
 
 ```sql
--- Founder comp entitlement (reversible: DELETE FROM public.entitlements WHERE user_id = 'df5ab44e-174f-4c53-a8bc-261c1c67e10b';)
+-- Founder comp entitlement (reversible: DELETE FROM public.entitlements WHERE user_id = '<founder account id>';)
 INSERT INTO public.entitlements (user_id, tier, status, source)
-VALUES ('df5ab44e-174f-4c53-a8bc-261c1c67e10b', 'plus', 'active', 'comp');
+VALUES ('<founder account id>', 'plus', 'active', 'comp');
 ```
 
 Apply with the management-API curl recipe from the migration headers (the MCP is read-only). No `schema_migrations` row — it is data, not schema.

@@ -12,13 +12,12 @@ import {
  * Why not `posts.view_count`: `record_post_view` had no self-view guard
  * until 20260912100500_post_views_self_guard.sql, so the denormalized
  * counter (and the ledger rows behind it) include authors refreshing their
- * own posts. Measured on the live DB 2026-09-12: 71 of 149 ledger rows are
- * self-views, 54 of them on one account whose screens therefore said 74
- * where the honest number is 20. The migration stops new self-views; these
- * helpers make the numbers already on screen honest. The stored counter is
- * deliberately left alone — rewriting it is a production write and a
- * separate decision — so anything still reading `posts.view_count` will
- * disagree with these figures until it is backfilled.
+ * own posts. That can be most of an account's total, so its screens showed
+ * far more views than other people gave. The migration stops new
+ * self-views; these helpers make the numbers already on screen honest. The
+ * stored counter is deliberately left alone — rewriting it is a production
+ * write and a separate decision — so anything still reading
+ * `posts.view_count` will disagree with these figures until it is backfilled.
  *
  * Why the service role: `post_views` has RLS enabled with zero SELECT
  * policies (20260508110000_post_views.sql), so a cookie client reads zero

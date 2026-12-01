@@ -66,16 +66,9 @@ Meanwhile:
 
 `record_post_view` (`supabase/migrations/20260508110000_post_views.sql`) has no self-view check. `record_profile_view` (`20260513000000_…`) explicitly skips self (`IF v_viewer = p_profile_user_id THEN RETURN false`). The post one was never given the same guard.
 
-Measured, per account, from the ledger:
+Measured from the ledger: authors looking at their own posts can make up a big share of the views, and sometimes most of them.
 
-| handle | views excl. self | views by the author | real distinct viewers |
-|---|---|---|---|
-| vibecqo | 36 | 6 | 3 |
-| james | 21 | 10 | 3 |
-| frankycazares | **20** | **54** | 3 |
-| henryodie | 1 | 1 | 1 |
-
-`posts.view_count` (which is what `creator-stats` returns as `totals.views`, route line 73, and what `MetricsBlock` prints as "Post views", `OttoSidePanel.tsx:654`) includes all of it. **Franky's screen says 74; the truth is 20.**
+`posts.view_count` (which is what `creator-stats` returns as `totals.views`, route line 73, and what `MetricsBlock` prints as "Post views", `OttoSidePanel.tsx:654`) includes all of it. **So a screen can show far more views than other people really gave.**
 
 Fix forward, don't rewrite history: compute the metrics-screen number from the ledger excluding self, and add the self-guard to the RPC for future rows. Backfilling `posts.view_count` is a production write and should be a deliberate, separate decision.
 
@@ -134,7 +127,7 @@ The modal behind the "N mutual" pill. **Free, not paid**: the follow graph is al
 ## 6. The nearest shippable step, end to end
 
 ### The definition problem, first
-`getMutualCount` (`src/lib/connections/queries.ts:128-152`) counts *people the target follows who the viewer also follows* — a directed-follow intersection. Everywhere else in the product "mutual" means a reciprocal pair (`getCountsFor`, lines 79-90). Measured for Franky: vs `james` the pill says **2**, strict both-sides-connected is **1**; vs `vibecqo`, 2 vs 1.
+`getMutualCount` (`src/lib/connections/queries.ts:128-152`) counts *people the target follows who the viewer also follows* — a directed-follow intersection. Everywhere else in the product "mutual" means a reciprocal pair (`getCountsFor`, lines 79-90). On real accounts, the pill can say **2** when strict both-sides-connected is **1**.
 
 The count and the list must come from **one query**, or the pill will say 2 and the modal will show 1 person. Extract `getMutualIds(supabase, viewerId, targetId): Promise<string[]>` and redefine `getMutualCount` as its length. Then label the modal for what the math is: **"People you both follow."**
 

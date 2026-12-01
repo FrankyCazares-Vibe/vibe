@@ -111,7 +111,7 @@ Custom colours come after launch, if clubs ask:
 - The server clamps their brightness and builds the CSS from a fixed template.
 - The same contrast test runs on save.
 - "Match my logo" would pick two suggestions from the uploaded logo in the browser and pass them through the same clamp.
-- A national Greek organisation setting every chapter's colours could be part of a later paid tier (the Kaki meeting's possible payers).
+- A national Greek organisation setting every chapter's colours could be part of a later paid tier (the [startup mentor] meeting's possible payers).
 
 **Readability: I measured it.** I rendered each gradient at 390×844 and 1440×900 and found the brightest spot. The script is in `/private/tmp/claude-501/-Users-franciscocazares-vibe--claude-worktrees-club-page-in-shell-0b76e3/ef7d1d74-d09d-41a1-a60b-cbc03e98815a/scratchpad/contrast.py`.
 
@@ -197,7 +197,7 @@ In the tables, "When" is Before launch, After, or Not for Vibe. "DB" is whether 
 | Accent colour | Missing | Discord role colours | Not for Vibe: coral is the app's action colour; the background carries identity | — |
 | Bio, links, when you meet, philanthropy | Have it (Edit page 228–276) | All | Done | — |
 | Category or tags | `orgs.tags` exists, no UI, not in PATCH | Discover filters (Engage, CampusGroups, Instagram category) | After: week 2–3, once there are more than 20 clubs | No for tags; yes for a fixed list |
-| National org or chapter name | Missing | Greek chapters; Kaki's possible payers | After | Yes |
+| National org or chapter name | Missing | Greek chapters; [startup mentor]'s possible payers | After | Yes |
 
 ### Joining and membership
 | Setting | Today | Why (who has it) | When | DB |

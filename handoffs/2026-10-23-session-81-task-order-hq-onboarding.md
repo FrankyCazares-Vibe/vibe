@@ -1,7 +1,7 @@
 # Session 81: task order, Vibe HQ, the club pipeline, onboarding review (Oct 23, 2026)
 
 **S82 starts here.** Previous close: `2026-10-23-session-80-club-view-shipped-and-launch-priorities.md` (its
-priorities still hold; this file reorders them with Eli's notes folded in).
+priorities still hold; this file reorders them with [founder mentor]'s notes folded in).
 
 **Update Sat Oct 24:** Franky is going solo: nothing is assigned to James or Rylan any more, in this file, the S80
 close (its "James's lawyer file" is now Franky's lawyer list) or anywhere else. Deploy A, first light (Deploy B) and
@@ -31,14 +31,14 @@ question).
   - club view wave 1 session (local_83f2da9b): "put the journal back as it was, or keep its Session 80 entry and
     leave `DOCS/` and the journal's next-steps panel for the next session?" Recommendation: keep the entry; a
     session in `~/vibe` does `DOCS/` and the panel.
-- **Eli Serrano's notes** filed: `handoffs/2026-10-23-eli-serrano-meeting-notes.md` (with what they change).
+- **[founder mentor]'s notes** filed: `handoffs/2026-10-23-founder-meeting-notes.md` (with what they change).
 - **Vibe HQ** (dashboard): https://claude.ai/artifact/3Qow3D8VFKHHSDgqK8EgvL. Launch scorecard (North Star, active,
   confirmed, clubs live, events, RSVPs, check-ins, Board posts, waiting requests), the sign-up funnel, 12 weeks of
-  activity, founder work, Eli's 30-day test, and Money (burn now / launch-ready / one-time, cost by kind, the
+  activity, founder work, [founder mentor]'s 30-day test, and Money (burn now / launch-ready / one-time, cost by kind, the
   decisions, every cost). Data are attached files (counts only), refreshed by Claude every Monday; sources live in
   `~/vibe/vibe-hq/data/` (kept out of git through `.git/info/exclude`). Goals are suggestions for Franky to change.
 - **Club Pipeline** (shared page with its own database): https://claude.ai/artifact/W9NNdByF55Cjmypa8RY52B. Clubs by
-  stage (CS club: Met; SAE: On Vibe), Mom Test interviews (Eli's questions are the form), user tests (Parker's 2 + 2).
+  stage (SAE: On Vibe), Mom Test interviews ([founder mentor]'s questions are the form), user tests ([IU mentor]'s 2 + 2).
   Page source `~/vibe/vibe-hq/club-pipeline.html`. (Oct 24: the "who's on it", "asked by" and "run by" fields came
   out when Franky went solo.)
 - **Finance sheet:** `DOCS/FINANCES.csv` replaced with the rebuilt ledger (old one kept as
@@ -64,7 +64,7 @@ Day; **Sat Oct 31** public launch.
 3. Then the CS club's setup link and SAE's members' link. Log both in the Club Pipeline.
 4. Money calls that touch launch: Supabase Pro (backups), Vercel Pro (commercial use), Resend paid plan + the
    40-an-hour cap. All three are in Vibe HQ › Money with a recommendation.
-5. Start the interviews (Parker's 10+ at a general campus event, asked Eli's way) and log them in the pipeline.
+5. Start the interviews ([IU mentor]'s 10+ at a general campus event, asked [founder mentor]'s way) and log them in the pipeline.
 
 **By Tue Oct 27**
 - Franky: the rest of P1 from the S80 close (Vibe Test Club link then hide it, the officer phone checks, the two upload
@@ -83,7 +83,7 @@ his yes. The 30-day test's group starts confirming on Thursday.
 
 **Week 1 (Nov 2 to 8):** first Monday snapshot (Nov 2); the week-1 onboarding items; event pages, story cards,
 notices, the hand-over; the retention tally (a counts-only database change, his yes, live before Nov 26); first two
-user tests (the CS club president as a club owner); read "The Cold Start Problem"; a short Luma / Eventbrite /
+user tests (a club president as a club owner); read "The Cold Start Problem"; a short Luma / Eventbrite /
 Partiful study (how they make money, where they started).
 
 **Weeks 2 to 4:** members' link renewal, Insights, Board pictures; Monday snapshots; Nov 30 first retention look;

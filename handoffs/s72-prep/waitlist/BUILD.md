@@ -544,7 +544,7 @@ ask James or Rylan). Watch Vercel's runtime logs throughout.
    create the account, confirm it from Supabase's email, carry on to the school-email step. The row says "Joined".
 6. The review account still signs in (the hook never runs at sign-in).
 7. An anonymous sign-up with no code gets 403: `curl -s -X POST "https://<ref>.supabase.co/auth/v1/signup" -H "apikey:
-   <publishable key>" -H "Content-Type: application/json" -d '{"email":"fgcazares04+gatecheck@gmail.com","password":
+   <publishable key>" -H "Content-Type: application/json" -d '{"email":"<your own test address>","password":
    "<random 20 chars>"}'` answers 403 with `[vibe:access_code_required]` and makes no account.
 8. The cron: Vercel > Settings > Cron Jobs > `/api/cron/waitlist-purge` > Run. Its log shows 200
    `{"ok":true,"deleted":0}`. A 401 means `CRON_SECRET` is missing or the deploy predates it (redeploy after setting

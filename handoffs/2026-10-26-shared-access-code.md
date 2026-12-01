@@ -1,6 +1,6 @@
 # The shared access code (Sun Oct 25 to Mon Oct 26, 2026)
 
-Franky, Oct 25, after an invite to Arash was slow to arrive: "build a mastr code, it tok a very long time to send".
+Franky, Oct 25, after an invite was slow to arrive: "build a mastr code, it tok a very long time to send".
 Then: "Yes: apply the shared-code migration to production, push the app and the Privacy Policy, then make the code
 (25 places, ends Oct 31 midnight) and give it to me."
 
@@ -73,7 +73,6 @@ select m.label, m.max_uses, m.approvals, m.expires_at, m.off_at,
   friend's sign-up is that test; read `places_taken` after it (query below).
 
 ## Owed
-- Franky: text the code to friends; Arash can use it or his invite code (his invite went out Oct 25 at 5:48 PM; no
-  sign-up had reached Supabase by then).
+- Franky: text the code to friends.
 - After the first friend signs up: `places_taken` should read 1 (and their verification email arrives: Inbox and Junk).
 - On launch weekend: if places run out early, raise `max_uses` (one line above) rather than making a second code.
