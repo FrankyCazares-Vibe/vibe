@@ -144,11 +144,13 @@ their access code won't accept. "Add someone" and existing entries haven't chang
 be late or land in Junk. The support page, the store review notes, `ARCHITECTURE.md`, `QA_CHECKLIST.md` and
 `.env.example` match the school-email rule.
 
-**8. Privacy Policy:** section 2 (making an account, and what counts as a school email), section 11 (the allowlist,
-and people a founder adds), and "Kept in your browser" (what a tab keeps while it waits for a code; "a screen that
-adds a school email", because there are two). For a new address, it says the part before the @ has to be in the
-school's username form, and that some shared addresses are refused. The allowlist is for review and team accounts, and
-any exception a founder approves. The delete-account page and `ARCHITECTURE.md` say the same. The date is `<SHIP DAY>`
+**8. Privacy Policy:** section 2 (making an account, and what counts as a school email), section 3a (what a personal
+email changes), section 11 (the allowlist, and people a founder adds), and "Kept in your browser" (what a tab keeps
+while it waits for a code; "a screen that adds a school email", because there are two). For a new address, it says the
+part before the @ has to be in the school's username form, and that some shared addresses are refused. While a
+personal email is on the account, the yearly check-in is skipped. Sign-in and password resets still use the same
+email, as Settings says. The allowlist is for review and team accounts, and any exception a founder approves. The
+delete-account page and `ARCHITECTURE.md` say the same about the allowlist. The date is `<SHIP DAY>`
 in both copies, because it has to be the day this goes live. **A production build stops until it's a real date.** The
 Terms version is the same, so nobody has to accept again.
 
@@ -158,7 +160,7 @@ it.** Until then, Supabase's email stays as it is.
 
 ## Checked
 
-- **All 4,315 tests pass,** 78 more than `main` (`ce9ad58a`), where all 4,237 pass. Types are clean. **Full lint fails
+- **All 4,316 tests pass,** 79 more than `main` (`ce9ad58a`), where all 4,237 pass. Types are clean. **Full lint fails
   with 32 errors and 78 warnings, the same as `main`.** None of the errors are new or in files this PR changes.
 - **The message, form and waitlist tests catch the bugs they're for:** putting each of 29 old bugs back in a copy made a
   test fail.
@@ -236,7 +238,10 @@ it.** Until then, Supabase's email stays as it is.
   - The two legal pages, and both kinds of club link.
 - **Fixed along the way:** focus now goes to the code box after "I already have a code", and there's space under the
   late-code line.
-- **Privacy Policy:** the page and the text match, 1,330 of 1,330 sentences.
+- **Privacy Policy:** the page and the text match, 1,332 of 1,332 sentences. The checker can't tell if both copies point
+  to the wrong section. So a test looks up where the yearly check-in is explained, and checks that section 3a points
+  there. In Chromium, 48 of 48 checks on that paragraph and its link, at 390, 320 and 1,280 px, in light and dark
+  (with the browser's own fonts, because the test blocked outside requests).
 
 **Not checked:**
 - production, the live site, real email, or the live human check (off in these tests)

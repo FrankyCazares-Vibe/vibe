@@ -1,9 +1,9 @@
-PRIVACY POLICY, PAGE AGAINST TEXT  (Tue Dec 01 2026 05:35:52)
+PRIVACY POLICY, PAGE AGAINST TEXT  (Tue Dec 01 2026 07:30:59)
 page: http://localhost:3105/legal/privacy
 text: /Users/franciscocazares/vibe/.claude/worktrees/signup-easier/handoffs/legal-2026-10-04-privacy-v3/privacy-policy-final.md
-sentences: 1330 in the text, 1330 on the page, 1330 the same and in the same order
+sentences: 1332 in the text, 1332 on the page, 1332 the same and in the same order
 blocks: 492 in the text, 492 on the page; tables: 5 / 5
 date at the top (page.tsx EFFECTIVE_DATE): <SHIP DAY>
-dates on the page: {"October 5, 2026":8,"October 8, 2026":2,"October 12, 2026":2,"October 7, 2026":1,"October 4, 2026":1}; "section N" mentions: 113 on the page, 113 of them links
+dates on the page: {"October 5, 2026":8,"October 8, 2026":2,"October 12, 2026":2,"October 7, 2026":1,"October 4, 2026":1}; "section N" mentions: 114 on the page, 114 of them links
 left out of the page text on purpose: contents list: On this page1. Who runs Vibe, and who there can see my infor
 RESULT: PASS, the page and the text are the same

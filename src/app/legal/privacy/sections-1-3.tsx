@@ -163,10 +163,11 @@ export function Sections1To3() {
         </li>
         <li>
           <strong>Personal email.</strong> Optional. After sign-up you can add
-          a personal email, so that your account stays yours when your school
-          closes your school inbox. We email it a code first, and store it once
-          you type the code. It is shown to you in Settings, where you can
-          remove it. No other user is shown it.
+          a personal email. While it is on your account, we skip the yearly
+          school check-in (<Sec to="9">section 9</Sec>). Adding it does not
+          change the email you use to sign in or reset your password. We email
+          it a code first, and store it once you type the code. It is shown to
+          you in Settings, where you can remove it. No other user is shown it.
         </li>
         <li>
           <strong>Proof that you agreed</strong> (<Sec to="13">section 13</Sec>)
