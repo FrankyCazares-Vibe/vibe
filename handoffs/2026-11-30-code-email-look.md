@@ -4,7 +4,7 @@ Franky, Nov 30: "lets make the verification email look a lot nicer and cleaner. 
 things out."
 
 **This builds on PR 21** (`claude/signup-easier`), because both change the sign-up email and its pages. Its base is
-PR 21's branch, and it has everything in PR 21 up to `95ffff50`.
+PR 21's branch, and it has everything in PR 21 up to `751d82f7`.
 
 ## What changed
 
@@ -26,6 +26,8 @@ PR 21's branch, and it has everything in PR 21 up to `95ffff50`.
   too. "Never share this code. Vibe will never ask you for it." stays in both.
 - **"Type it" is now "Type this code"** in the sign-up, school and personal emails, in the HTML and the plain text. So
   it's clear even when the picture doesn't show. The yearly check-in already said "this code".
+- **The cookie notice** also steps aside for the sign-in forms' error messages (`src/lib/legal/cookie-notice.ts`). It
+  could cover one on a first visit, so it looked like nothing had happened.
 - Otherwise the words are PR 21's, with "vibe." added on top and "Your Vibe code is:" now "Your Vibe code." in the HTML.
   Every time limit and subject line stays the same.
 
@@ -61,9 +63,9 @@ A nicer email isn't proof of faster delivery or fewer trips to Junk. Judge those
 1. **Paste the sign-up email (5 minutes).** This changes a production setting, so it's yours to do. In Supabase >
    Authentication > Emails > Confirm signup, first copy today's whole body into a file on your Mac. That's your way
    back, so don't use "Reset template". Then replace the whole body with `supabase/templates/confirmation.html` from
-   **this** PR. This is the only sign-up email to paste. Nobody should paste PR 21's. Keep the subject: `{{ .Token }} is your Vibe code`. The paste
-   and the merges can go in any order: the code, its 1-hour life and the subject don't change. If you already pasted
-   an earlier version, paste this one too: "Type it" is now "Type this code".
+   **this** PR. This is the only sign-up email to paste. Nobody should paste PR 21's. Keep the subject: `{{ .Token }} is
+   your Vibe code`. The paste and the merges can go in any order: the code, its 1-hour life and the subject don't
+   change. If you already pasted an earlier version, paste this one too: "Type it" is now "Type this code".
 2. **Merge on your yes,** following every step of "Before this goes live" in `handoffs/2026-11-28-signup-easier.md`, in
    order. Squash-merge each PR with a title and message you write yourself. Never use GitHub's pre-filled text, a merge
    commit or a rebase merge. The school, personal and yearly check-in emails change when this reaches `main`, picture
@@ -113,9 +115,9 @@ so both are in one picture that travels inside the email.
    `unexpected_failure`, `hook_timeout` and `hook_timeout_after_retry`. **A lost connection keeps its old words.** Then
    Supabase may have finished, so the new code works and the last one doesn't (checked with the real Auth server).
    - **Sign-up:** "We couldn't finish signing you up. Sign up again in a minute. If a code from this try arrives, it
-     won't work." If an account was already waiting, its earlier code still works. So until a later try works, the
-     8-digit-code line says: "Did an earlier try say 'Check your email'? Type its code here first. If it doesn't work,
-     sign up again."
+     won't work." If an account was already waiting, its earlier code still works. So until a later try works, or the
+     page is reloaded, the 8-digit-code line says: "Did an earlier try say 'Check your email'? Type its code here
+     first. If it doesn't work, sign up again."
    - **"Send a new email":** "Couldn't send a new code. If an email from this try still arrives, skip it, even though
      it's the newest. An earlier code may still work, or try again in a minute." The screens and the email itself say
      only the newest code works, so this one says which to skip. It's gone after a reload, and then the next send that
@@ -308,19 +310,38 @@ time, on the same day:
 
 ### Checked
 
-All of this was rerun after three reviews and their fixes, on the final code.
+`0f1c292a` is the last commit that changes how the app works. Later ones change only the Privacy Policy's words,
+comments, tests and handoffs. From `4bde2cad` on, only comments changed in the email and hook code.
 
-- All 4,404 tests pass, 157 of them new in this PR. Typecheck is clean, and so is lint on the changed files. The app
-  builds with made-up settings and no internet. The picture and the hook aren't in any file a browser downloads.
-- **It fits PR 21.** In a scratch copy, it applied to PR 21's newest commit (7254fd35) with no conflicts, and the
-  typecheck passed. So did every test except two that need a git folder, which the copy isn't. Both pass here.
-- **The "text" version didn't change.** It's still byte for byte the same as before this part, for 509 different inputs.
-  In `confirmation.html`, one line changed: "Type this code".
-- **The tests catch real mistakes.** 89 bugs were planted one at a time in a copy, 31 of them in the reviews' fixes. The
-  tests caught all 89.
-- **End to end: 211 checks, all passed.** Supabase's real Auth server (v2.196.0) called the real route, in a production
-  build that could only reach this Mac. A stand-in took Resend's place, so nothing was sent. Each case had its own new
-  account. The checks covered:
+- **All 4,480 tests pass,** 164 more than PR 21, and the typecheck is clean. Full lint fails with 32 errors and 78
+  warnings, the same as `main`, and none of the errors are in files these PRs change.
+- **A production build (`0f1c292a`)** works with made-up settings, no internet and a made-up policy date. With the date
+  placeholder it stops, on purpose. The picture, its content ID, the hook's code and its secret's name aren't in any
+  file a browser downloads.
+- **PR 21 is merged in** up to `751d82f7`, with normal merges, no conflicts and no hand edits.
+- **The "text" version didn't change.** Before PR 21 was merged in, it was still byte for byte the same as before this
+  part, for 509 different inputs. In `confirmation.html`, one line changed: "Type this code".
+- **The tests catch real mistakes.** 89 bugs were planted one at a time in the email and hook code, before PR 21 was
+  merged in, and the tests caught all 89. At `0f1c292a`, 76 more were planted in the newest changes to both PRs, and the
+  tests caught 63. Seven of the 13 they missed could have hurt someone. New checks now catch all seven.
+- **The sign-up pages, clicked through (`0f1c292a`):** Supabase's real Auth server (v2.196.0), Vibe's real sign-up gate
+  with PR 21's migration, and a production build in Chromium, at 390px and on desktop, in light and dark. Resend and
+  SMTP were stand-ins.
+  - Sign-ups whose email failed: 52 of 52 checks with the hook on, and 52 of 52 with it off. Following the page led to an
+    account in every case that was followed to the end.
+  - Resends that failed, on all three screens: 96 of 96 with the hook on, and 96 of 96 with it off. The message was true
+    each time, and each case ended with a code that worked.
+  - After a failed email, signing up again with the same address worked right away with an invite code, a shared code, a
+    setup link and a members' link (checked at `61d2ae85`; the gate hasn't changed since).
+  - The cookie notice covered no error and no main button after 250 button presses, on several screens at five window
+    sizes. While sign-up is open, it never shows on the sign-up page in some tall phone windows. That happens on `main`
+    too, starting in shorter windows. Keyboard focus still brings it back.
+- **PR 21's browser checks on both PRs together (`0f1c292a`):** 612 of 612. First, 13 checks needed the new words, and
+  16 needed the link ID that a saved screen now keeps.
+- **End to end: 211 checks, all passed,** and so did 38 checks of the sign-up email's drawings (both at `0f1c292a`, with
+  a made-up policy date). Supabase's real Auth server (v2.196.0) called the real route, in a production build that could
+  only reach this Mac. A stand-in took Resend's place, so nothing was sent. Each case had its own new account. The
+  checks covered:
   - sign-up, a wrong code, and a resend (the old code stopped and the new one worked)
   - all three notices, with Secure email change on and off, and for an account with no email
   - every failure in the table, except missing Resend settings (a unit test covers those) and something blocking
@@ -356,5 +377,5 @@ All of this was rerun after three reviews and their fixes, on the final code.
   unsigned requests look for slow starts and some blocks, but they come from your Mac and never contact Resend.
 - The real Resend, and how long it keeps a connection open. The stand-in follows Resend's published rules for repeated
   keys.
-- Real mail apps in this public file, a screen reader (only what Chromium gives one was read), and the error messages on
-  the sign-up page. The new messages in item 2 of the production checks aren't written yet.
+- Real mail apps in this public file, real phones, and a screen reader (only what Chromium gives one was read).
+- Cloudflare's real "are you a person" box. The cookie notice and the tokens were checked with a stand-in for it.

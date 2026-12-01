@@ -134,8 +134,9 @@ test("each resend starts clean, and only one that worked counts as a newer email
 });
 
 test("the form works again after every try, and the cookie notice never covers its error", () => {
-  assert.match(SIGNUP, /\} finally \{ submitting\.current = false; setLoading\(false\);/);
-  assert.match(RESEND, /\} finally \{ setSending\(false\);/);
+  // A human-check token works once, so both get a new check after every try.
+  assert.match(SIGNUP, /\} finally \{ submitting\.current = false; setLoading\(false\);[^}]*humanBox\.current\?\.reset\(\); \}/);
+  assert.match(RESEND, /\} finally \{ setSending\(false\);[^}]*humanBox\.current\?\.reset\(\); \}/);
   // Both errors have the class the notice steps aside for.
   assert.match(SIGNUP, /\{error \? <p role="alert" className="vibe-auth-error">\{error\}<\/p> : null\}/);
   assert.match(RESEND, /<p role="alert" className="vibe-auth-error"> \{error\} <\/p>/);
