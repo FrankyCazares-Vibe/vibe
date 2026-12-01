@@ -4,7 +4,7 @@ Franky, Nov 30: "lets make the verification email look a lot nicer and cleaner. 
 things out."
 
 **This builds on PR 21** (`claude/signup-easier`), because both change the sign-up email and its pages. Its base is
-PR 21's branch, and it has everything in PR 21 up to `751d82f7`.
+PR 21's branch, and it has everything in PR 21 up to `02710393`.
 
 ## What changed
 
@@ -314,12 +314,12 @@ time, on the same day:
 `0f1c292a` is the last commit that changes how the app works. Later ones change only the Privacy Policy's words,
 comments, tests and handoffs. From `4bde2cad` on, only comments changed in the email and hook code.
 
-- **All 4,480 tests pass,** 164 more than PR 21, and the typecheck is clean. Full lint fails with 32 errors and 78
+- **All 4,481 tests pass,** 164 more than PR 21, and the typecheck is clean. Full lint fails with 32 errors and 78
   warnings, the same as `main`, and none of the errors are in files these PRs change.
 - **A production build (`0f1c292a`)** works with made-up settings, no internet and a made-up policy date. With the date
   placeholder it stops, on purpose. The picture, its content ID, the hook's code and its secret's name aren't in any
   file a browser downloads.
-- **PR 21 is merged in** up to `751d82f7`, with normal merges, no conflicts and no hand edits.
+- **PR 21 is merged in** up to `02710393`, with normal merges, no conflicts and no hand edits.
 - **The "text" version didn't change.** Before PR 21 was merged in, it was still byte for byte the same as before this
   part, for 509 different inputs. In `confirmation.html`, one line changed: "Type this code".
 - **The tests catch real mistakes.** 89 bugs were planted one at a time in the email and hook code, before PR 21 was
