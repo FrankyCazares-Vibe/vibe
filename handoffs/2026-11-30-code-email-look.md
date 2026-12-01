@@ -40,15 +40,21 @@ background and its text. The page with no card disappeared in one forced dark mo
 - **Known limits:** a mail app that changes only the background or only the text can still make text hard to read.
   Today's email has the same limit. Mail apps that add their own links can still turn the code blue if they drop the
   style block. Classic Outlook for Windows may show a square panel.
-- **Not checked:** the personal and first check-in emails drawn in the browser (the tests cover their words), a screen
-  reader, and the email as Supabase itself sends it. Results from a real inbox go to Franky, not in this public file.
+- **The sign-up email through Supabase's real Auth server** (v2.196.0, in a throwaway local setup with a mail catcher;
+  nothing was sent anywhere). The email it sent matched this file with only the code filled in: our notes were
+  removed, the dark mode styles were kept, and there were no links. The subject and From line were right. A wrong code
+  was refused. After a resend, the old code stopped working and the newest one signed in, but only once. Supabase
+  sends HTML only, with no text version. Production may run a different version.
+- **Not checked:** the personal and first check-in emails drawn in the browser (the tests cover their words), and a
+  screen reader. Results from a real inbox go to Franky, not in this public file.
 
 A nicer email isn't proof of faster delivery or fewer trips to Junk. Judge those by real results.
 
 ## Franky's steps
 
-1. **Paste the sign-up email (2 minutes).** This changes a production setting, so it's yours to do. In Supabase >
-   Authentication > Emails > Confirm signup, replace the whole body with `supabase/templates/confirmation.html` from
+1. **Paste the sign-up email (5 minutes).** This changes a production setting, so it's yours to do. In Supabase >
+   Authentication > Emails > Confirm signup, first copy today's whole body into a file on your Mac. That's your way
+   back, so don't use "Reset template". Then replace the whole body with `supabase/templates/confirmation.html` from
    **this** PR. It replaces PR 21's step 3, so paste once. Keep the subject: `{{ .Token }} is your Vibe code`. The paste
    and the merges can go in any order: the code, its 1-hour life and the subject don't change.
 2. **Merge on your yes:** PR 21 first, then this one, after checking that its base is `main`. The school, personal and
@@ -57,5 +63,5 @@ A nicer email isn't proof of faster delivery or fewer trips to Junk. Judge those
 ## Deploy notes
 
 - No database, DNS or environment changes. One Supabase email, by hand (step 1).
-- **To undo:** revert this PR. For the sign-up email, paste the previous file back:
-  `git show ce9ad58a:supabase/templates/confirmation.html`.
+- **To undo:** revert this PR. For the sign-up email, paste back the copy you saved in step 1. Don't use Supabase's
+  "Reset template" button: its default email has a link and no code.
