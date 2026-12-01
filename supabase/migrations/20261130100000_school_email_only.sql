@@ -51,6 +51,17 @@
 -- them on production too, and they must equal the local ones (the connector
 -- once dropped comments inside function bodies, Oct 21).
 --
+-- APPLYING IT WITH SUPABASE'S CONNECTOR (apply_migration): send this file
+-- without its outer `begin;` and `commit;`, in one call. The connector saves
+-- the history row under its own timestamp, and the rollback below needs this
+-- file's version, so find the row by name and rename it. It must say UPDATE 1:
+--   update supabase_migrations.schema_migrations
+--      set version = '20261130100000', name = 'school_email_only'
+--    where name = 'school_email_only';
+-- However it was applied, read both md5s and compare them with the handoff:
+--   select md5(pg_get_functiondef('auth_hooks.hook_waitlist_gate(jsonb)'::regprocedure)) as gate,
+--          md5(pg_get_functiondef('auth_hooks.is_new_school_email(text)'::regprocedure)) as rule;
+--
 -- ORDER: the app deploy first, then this file soon after. Either order is
 -- safe:
 --   new app, old hook   the page and the server already ask for a school
@@ -67,6 +78,10 @@
 -- create or replace, with its comment), then
 --   drop function auth_hooks.is_new_school_email(text);
 --   delete from supabase_migrations.schema_migrations where version = '20261130100000';
+-- Check that the delete says DELETE 1 (0 means the history row still has
+-- another version: find it by name), and that the gate's md5 is
+-- 8a0d16a7d7027252def84901f0e24555 again:
+--   select md5(pg_get_functiondef('auth_hooks.hook_waitlist_gate(jsonb)'::regprocedure));
 -- The database then lets any address sign up again whenever sign-up is open.
 -- The page and the server keep their own checks.
 -- ---------------------------------------------------------------------------
