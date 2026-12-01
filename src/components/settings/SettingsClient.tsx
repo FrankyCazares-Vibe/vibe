@@ -490,8 +490,9 @@ function AccountCard({ profile }: { profile: Profile }) {
             )
           }
         />
-        {/* School email first (S75): the address that outlives a closed
-            school inbox. Renders nothing until the step exists. */}
+        {/* School email first (S75): an optional personal address, which ends
+            the yearly check-in and changes nothing about signing in. Renders
+            nothing until the step exists. */}
         <PersonalEmailRow labelStyle={ROW_LABEL} />
         {/* Campus deliberately isn't mirrored here — it's editable in the
             card directly below, and a read-only copy rendered from the

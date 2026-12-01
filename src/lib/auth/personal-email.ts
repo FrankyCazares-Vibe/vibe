@@ -6,8 +6,8 @@ import { isSchoolEmail } from "@/lib/auth/school-email-domains";
 
 /**
  * The personal email an account can add after sign-up (school email first,
- * S75): "so you keep your account after you graduate". Proven with an
- * 8-digit code sent to it, the same stateless scheme as the school code
+ * S75). It ends the yearly school check-in; sign-in and password resets stay
+ * on the sign-in email. Proven with an 8-digit code sent to it, the same stateless scheme as the school code
  * (school-email-token.ts): HMAC over the account, the address and a
  * 30-minute window, checked for the current window and the one before. A
  * resend inside a window repeats the code; guesses are bounded by the

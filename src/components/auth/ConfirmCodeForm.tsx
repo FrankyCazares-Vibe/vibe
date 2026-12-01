@@ -7,38 +7,17 @@ import { POST_EMAIL_CONFIRM_PATH } from "@/lib/auth/email-confirm-redirect";
 import {
   EMAIL_LINK_COPY,
   classifyEmailLinkProblem,
-  type EmailLinkProblem,
+  codeErrorMessage,
+  isSameEmail,
 } from "@/lib/auth/email-link-errors";
 import { isSafeRelativePath } from "@/lib/auth/login-next";
 import { clearPendingSignup } from "@/lib/auth/pending-signup";
+import { useWaitingRaw } from "@/lib/auth/use-waiting-code";
+import { parseWaiting, saveWaiting, type WaitingScreen } from "@/lib/auth/waiting-code";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 const CODE_LENGTH = 8;
-// Supabase makes a new code on every resend and the old one stops working. A
-// late first email after a resend carries a dead code, and sending yet another
-// would cancel the one still on its way. So this says to wait for the newest
-// before it points at the resend.
-const CODE_DIDNT_WORK =
-  "That code didn't work. It may be mistyped, already used, or older than an hour. If you asked for a new code, only the newest email's code works. Give that one time to arrive before you send a new email below.";
 const ENTER_EMAIL = "Enter the email you signed up with.";
-const SOMETHING_WRONG = "Something went wrong. Try again in a minute.";
-
-/**
- * Only a spent or wrong code says "mistyped / already used": a GoTrue 500 or
- * a malformed address is not the student's code, and saying so sends them
- * back to their inbox for nothing.
- */
-function codeErrorMessage(
-  problem: EmailLinkProblem,
-  errorCode: string | undefined,
-): string {
-  if (problem === "link_used_or_expired") return CODE_DIDNT_WORK;
-  if (problem === "too_many_tries" || problem === "offline") {
-    return EMAIL_LINK_COPY[problem].body;
-  }
-  if (errorCode === "email_address_invalid") return ENTER_EMAIL;
-  return SOMETHING_WRONG;
-}
 
 /**
  * Where the page goes once the code has signed this browser in. The parent's
@@ -73,6 +52,11 @@ async function destinationAfterConfirm(
  * one address field for this form and the resend under it. Otherwise the
  * field shows, prefilled when an address is known.
  *
+ * With `screen`, what is typed here is kept for this tab (waiting-code.ts),
+ * so a phone that reloads the page while the student is in their inbox
+ * brings it back. Digits come back only beside the address they were typed
+ * for.
+ *
  * Renders no <form> (it can sit inside the login form); Enter confirms
  * without submitting the outer form, and `form=""` detaches the inputs from
  * any outer form so a half-typed address here can't block its submit.
@@ -81,11 +65,13 @@ export function ConfirmCodeForm({
   initialEmail,
   askEmail,
   hideEmailField,
+  screen,
   onConfirmed,
 }: {
   initialEmail?: string | null;
   askEmail?: boolean;
   hideEmailField?: boolean;
+  screen?: WaitingScreen;
   /**
    * Runs once the code has signed this browser in, before the page moves on.
    * The sign-up page and the login code box use it to put back the password
@@ -100,10 +86,14 @@ export function ConfirmCodeForm({
   const seedEmail = initialEmail?.trim() ?? "";
   const askForEmail =
     hideEmailField !== true && (askEmail === true || !seedEmail);
+  // Editable here, or in the parent's one field for both actions.
+  const emailEditable = askForEmail || hideEmailField === true;
   const [email, setEmail] = useState(seedEmail);
   const [touched, setTouched] = useState(false);
   const [seenSeed, setSeenSeed] = useState(seedEmail);
   const [code, setCode] = useState("");
+  const [codeTouched, setCodeTouched] = useState(false);
+  const [emailRestored, setEmailRestored] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const inFlight = useRef(false);
@@ -113,6 +103,25 @@ export function ConfirmCodeForm({
     setSeenSeed(seedEmail);
     if (!touched) setEmail(seedEmail);
   }
+
+  // Back after a reload: the address they had typed here, if this form asks
+  // for it, then the digits typed for that address.
+  const saved = parseWaiting(useWaitingRaw(screen));
+  if (!emailRestored && saved !== null) {
+    setEmailRestored(true);
+    if (askForEmail && !touched && saved.email) {
+      setTouched(true);
+      setEmail(saved.email);
+    }
+  }
+  const target = (askForEmail ? email : seedEmail).trim();
+  if (!codeTouched && code === "" && saved?.code && isSameEmail(saved.email, target)) {
+    setCode(saved.code);
+  }
+  useEffect(() => {
+    if (!screen || (!codeTouched && !touched)) return;
+    saveWaiting(screen, { email: target, code });
+  }, [screen, target, code, codeTouched, touched]);
 
   // The button stays disabled while the page navigates away. If iOS Safari
   // or an in-app browser restores this page from the back/forward cache
@@ -129,7 +138,6 @@ export function ConfirmCodeForm({
 
   async function onConfirm() {
     if (inFlight.current) return;
-    const target = (askForEmail ? email : seedEmail).trim();
     setError(null);
     if (!target.includes("@")) {
       setError(ENTER_EMAIL);
@@ -187,7 +195,7 @@ export function ConfirmCodeForm({
           status: verifyErr.status,
           networkError,
         });
-        setError(codeErrorMessage(problem, verifyErr.code));
+        setError(codeErrorMessage(problem, verifyErr, emailEditable));
         return;
       }
       leaving = true;
@@ -261,9 +269,10 @@ export function ConfirmCodeForm({
           pattern="[0-9]*"
           spellCheck={false}
           value={code}
-          onChange={(e) =>
-            setCode(e.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH))
-          }
+          onChange={(e) => {
+            setCodeTouched(true);
+            setCode(e.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH));
+          }}
           onKeyDown={onEnter}
           className="vibe-auth-input vibe-auth-code-input"
         />

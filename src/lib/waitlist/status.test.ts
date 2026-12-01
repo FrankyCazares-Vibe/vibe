@@ -56,8 +56,8 @@ test("deriveWaitlistStatus: an officer added by hand is invited before confirmin
   assert.equal(deriveWaitlistStatus({ ...BASE, code_hash: HASH }, NOW), "expired");
 });
 
-test("parseGateRefusal: the fourteen reasons (seven access code, seven club link), only on a 403 with the tag", () => {
-  assert.equal(GATE_REFUSALS.length, 14);
+test("parseGateRefusal: the fifteen reasons (school email, seven access code, seven club link), only on a 403 with the tag", () => {
+  assert.equal(GATE_REFUSALS.length, 15);
   for (const reason of GATE_REFUSALS) {
     assert.equal(parseGateRefusal({ status: 403, message: `[vibe:${reason}] Some sentence.` }), reason);
   }

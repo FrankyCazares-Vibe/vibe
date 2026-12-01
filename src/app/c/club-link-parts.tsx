@@ -91,8 +91,7 @@ export function ClubLinkHeader({
           </>
         ) : (
           <>
-            Sign up with your <strong>school email</strong>, the one ending in{" "}
-            <code className="vibe-auth-code">.edu</code>. Then you can join {name}.
+            Sign up with your <strong>school email</strong>. Then you can join {name}.
           </>
         )}
       </p>

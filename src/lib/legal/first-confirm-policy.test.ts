@@ -53,11 +53,12 @@ function pageCopy(): string {
 // password typed there again right after the code (and the sign-up page
 // records its own tick); every other confirmation meets the "Choose your
 // password" screen or /auth/terms, which ask for the tick again.
-// Nov 28, 2026: sign-up takes any email the person can open now, so the
-// school email's one-step line names its case and the other email gets its own.
+// Nov 30, 2026: sign-up is school email only, so typing its code is always
+// both steps. Accounts that sign in another way keep a school step.
 const SECTION_2 = [
-  "If it is your school email, typing the code confirms your account and verifies your school email in one step.",
-  "If it is another email, typing the code confirms your account, and Vibe then asks for your school email and emails it a code of its own.",
+  "Sign-up asks for your IU or Purdue school email, a password and the checkbox.",
+  "We email a code to your school email. Typing it confirms your account and verifies your school email in one step.",
+  "they verify a school email in a step of its own, with its own code.",
   "The password that works is the one chosen by the person who types the code, so confirming removes any password set for your address before then.",
   "If you type the code on the page where you just typed your password (the sign-up page or Log in), Vibe sets that password again at once.",
   "If you confirm anywhere else, Vibe asks you to choose a password.",
@@ -79,8 +80,11 @@ const OLD = [
   "a password set for your address before you confirmed it stops working",
   "If your account is confirmed before it has a password",
   "and which screen you accepted on",
-  // Before Nov 28, 2026: sign-up asked for the school email only.
+  // Words from before sign-up was school email only.
   "Sign-up asks for your school email, a password",
+  "another one you can open right away",
+  "If it is another email, typing the code",
+  "addresses that can sign up without an access code",
 ] as const;
 
 /** The text between two markers, folded onto one line. */
@@ -156,4 +160,33 @@ test("the page and the text file carry the same effective date", () => {
   assert.ok(page, "page.tsx has no EFFECTIVE_DATE");
   assert.equal(text, page);
   assert.ok(page === "<SHIP DAY>" || REAL_DAY.test(page), `EFFECTIVE_DATE "${page}" is not a date`);
+});
+
+// The new address rule (new-school-email.ts) and who can be on the allowlist
+// (signup_allowlist's reasons: review, founder, manual). Phrases with no
+// apostrophe and no link, as above.
+test("the policy says what the address rule does, and no more, in both copies", () => {
+  for (const [name, copy] of [["text", oneLine(readRoot(TEXT_FILE))], ["page", oneLine(pageCopy())]] as const) {
+    for (const phrase of [
+      "For a new address, we also check the part before the @. It has to be in the form each school uses for its usernames.",
+      "We also refuse some shared addresses, such as info@.",
+    ]) {
+      assert.ok(copy.includes(phrase), `${name}: ${phrase}`);
+    }
+    // It isn't every shared address, and older verified ones aren't checked again.
+    assert.ok(!copy.includes("so we refuse added tags and shared addresses"), name);
+  }
+});
+
+test("everywhere that says who is on the allowlist says the same", () => {
+  const WHO = "review and team accounts, and any exception a founder approves";
+  for (const [name, copy, times] of [
+    ["the policy text", oneLine(readRoot(TEXT_FILE)), 2],
+    ["the policy page", oneLine(pageCopy()), 2],
+    ["the delete-account page", oneLine(readRoot("src/app/legal/delete-account/page.tsx")), 1],
+    ["ARCHITECTURE.md", oneLine(readRoot("ARCHITECTURE.md")), 2],
+  ] as const) {
+    assert.equal(copy.split(WHO).length - 1, times, name);
+    assert.doesNotMatch(copy, /for review and team accounts|\(review and team accounts\)/, name);
+  }
 });

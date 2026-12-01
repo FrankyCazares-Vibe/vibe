@@ -143,10 +143,11 @@ export default function SupportPage() {
       <LegalH2>Trouble signing in</LegalH2>
       <LegalP>
         On the log-in screen, tap <strong>Forgot?</strong> next to the password
-        box and we&apos;ll email you a link to set a new one. Vibe also needs a
-        school email to verify your campus. If yours won&apos;t verify, or
-        you&apos;re still stuck, email <HelpEmail /> from the address you
-        signed up with.
+        box and we&apos;ll email you a link to set a new one. New accounts need
+        an IU or Purdue school email. An older account that signs in with
+        another email needs to verify a school email too. If yours won&apos;t
+        verify, or you&apos;re still stuck, email <HelpEmail /> from the address
+        you signed up with.
       </LegalP>
 
       <LegalH2>Delete your account</LegalH2>

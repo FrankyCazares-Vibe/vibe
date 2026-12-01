@@ -237,6 +237,7 @@ const STUBS: Record<string, string> = {
   ),
   "@/lib/auth/school-email-apply": dataModule("export async function schoolIdentityRestrictionGate() { return null; }"),
   "@/lib/auth/school-email-domains": dataModule("export const schoolEmailRejection = () => null;"),
+  "@/lib/auth/new-school-email": dataModule("export const newSchoolEmailRejection = () => null;"),
   "@/lib/auth/school-email-token": dataModule(
     "export const isSchoolVerifySecretConfigured = () => true;\n" +
       "export const normalizeSchoolEmail = (s) => s.trim().toLowerCase();\n" +
@@ -384,14 +385,23 @@ test("school-email request: a limiter that couldn't count says so on either limi
   }
 });
 
-test("school-email request: a spent count keeps its own line", async () => {
+test("school-email request: a spent count says nothing was sent and when to try again, and no more", async () => {
   const perUser = await askForCode([SPENT]);
   assert.equal(perUser.res.status, 429);
-  assert.match(perUser.res.body.error ?? "", /^You've asked for 3 emails this hour\./);
+  assert.match(perUser.res.body.error ?? "", /^No new email was sent\. You can try again in (a minute|\d+ minutes)\.$/);
   assert.equal(perUser.state.keys.length, 1, "the network count is never spent on an account over its own");
+  assert.deepEqual(perUser.state.sent, []);
   const perNetwork = await askForCode([ALLOWED, SPENT]);
-  assert.match(perNetwork.res.body.error ?? "", /^Lots of verification emails from this network/);
+  assert.match(
+    perNetwork.res.body.error ?? "",
+    /^No new email was sent\. There have been a lot of tries from this network\. Try again in (a minute|\d+ minutes)\.$/,
+  );
   assert.deepEqual(perNetwork.state.sent, []);
+  // A refused try counts and sends nothing, so no line may count emails,
+  // point at "the newest one" or say why an earlier try was refused.
+  for (const { res } of [perUser, perNetwork]) {
+    assert.doesNotMatch(res.body.error ?? "", /asked for|emails|newest|taken|linked|restricted/i);
+  }
 });
 
 // ---------------------------------------------------------------------------
@@ -432,7 +442,13 @@ const CALLS: Call[] = [
     method: "POST",
     body: { email: "ann@gmail.com" },
     keys: ["personal-email-send:u-1", "personal-email-send-net"],
-    lines: ["You've asked for a few codes. Try again in an hour.", "Lots of requests from this network. Try again later.", SEND_DOWN],
+    // A try that sent nothing counts too, so both say this one sent nothing,
+    // and the wait that's really left (61 s and 1200 s here).
+    lines: [
+      "No new email was sent. You can try again in 2 minutes.",
+      "No new email was sent. There have been a lot of requests from this network. Try again in 20 minutes.",
+      SEND_DOWN,
+    ],
     through: 200,
   },
   {

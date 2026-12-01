@@ -87,12 +87,18 @@ test("gateRefusalCopy: a sentence for every reason, none naming the hook", () =>
     seen.add(copy);
   }
   assert.equal(seen.size, types.GATE_REFUSALS.length);
+  assert.match(gateRefusalCopy("school_email_only"), /IU or Purdue school email.*personal email in Settings/);
   assert.match(gateRefusalCopy("access_code_required"), /opening in waves/);
   // The gate can't tell a typo from a code whose entry was deleted: both words.
   assert.match(gateRefusalCopy("access_code_invalid"), /don't recognise.*or it has expired/);
   assert.match(gateRefusalCopy("access_code_expired"), /expired/);
   assert.match(gateRefusalCopy("access_code_used"), /already been used/);
   assert.match(gateRefusalCopy("access_code_in_use"), /15 minutes/);
+  // A setup link's one place can be held for a day, so waiting isn't the fix.
+  assert.equal(
+    gateRefusalCopy("club_link_in_use"),
+    "That setup link is already being used with a different email. If you typed the wrong address, ask Vibe for a new link.",
+  );
   assert.match(gateRefusalCopy("access_code_full"), /as many times/);
   assert.match(gateRefusalCopy("access_code_school_email"), /iu\.edu or purdue\.edu/);
 });

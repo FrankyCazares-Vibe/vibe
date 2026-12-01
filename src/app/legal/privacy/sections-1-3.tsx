@@ -83,25 +83,25 @@ export function Sections1To3() {
         do not ask for a date of birth or check age any other way.
       </LegalP>
       <LegalP>
-        <strong>Making an account.</strong> Sign-up asks for an email, a
-        password and the checkbox. The email can be your school email or
-        another one you can open right away. While we let people in one group at a time
-        (a wave), it also asks for an access code: the one we emailed you, or
-        a shared one a cofounder gave you. Signing up
-        through a club link needs no access code (
-        <Sec to="11">section 11</Sec>). We email a code to the email you signed
-        up with. If it is your school email, typing the code confirms your
-        account and verifies your school email in one step. If it is another
-        email, typing the code confirms your account, and Vibe then asks for
-        your school email and emails it a code of its own. The password that works is the one
-        chosen by the person who types the code, so confirming removes any
+        <strong>Making an account.</strong> Sign-up asks for your IU or Purdue
+        school email, a password and the checkbox. While we let people in one
+        group at a time (a wave), it also asks for an access code: the one we
+        emailed you, or a shared one a cofounder gave you. Signing up through a
+        club link needs no access code (<Sec to="11">section 11</Sec>). We email
+        a code to your school email. Typing it confirms your account and
+        verifies your school email in one step. The password that works is the
+        one chosen by the person who types the code, so confirming removes any
         password set for your address before then. If you type the code on
         the page where you just typed your password (the sign-up page or Log
         in), Vibe sets that password again at once. If you confirm anywhere
         else, Vibe asks you to choose a password. Unless you confirm on the
         sign-up page, Vibe also asks you to check the box again. You then set
-        up a profile. Some older accounts, and a few that we add ourselves,
-        also sign in with a different email.
+        up a profile. After that, you can add a personal email in Settings if
+        you want one (<Sec to="3a">section 3a</Sec>). Some older accounts sign
+        in with a different email, and so can review and team accounts, and any
+        exception a founder approves (<Sec to="11">section 11</Sec>). Apart from
+        the test accounts below, they verify a school email in a step of its
+        own, with its own code.
       </LegalP>
       <LegalP>
         <strong>What &ldquo;verified&rdquo; means.</strong> We send a
@@ -109,8 +109,11 @@ export function Sections1To3() {
         proves you could read mail at that address at that moment. It does not
         prove that you are enrolled, employed or admitted, or that you are who
         your profile says. A school email here means an address whose part after
-        the @ is iu.edu or purdue.edu, or ends in .iu.edu or .purdue.edu.
-        University staff and faculty have these addresses too. We do not contact
+        the @ is iu.edu or purdue.edu. An address verified before this version
+        of the policy may instead end in .iu.edu or .purdue.edu. For a new
+        address, we also check the part before the @. It has to be in the form
+        each school uses for its usernames. We also refuse some shared
+        addresses, such as info@. University staff and faculty have these addresses too. We do not contact
         the university. One school email is meant to verify one account. Your
         campus is your own choice, and we do not check it.
       </LegalP>

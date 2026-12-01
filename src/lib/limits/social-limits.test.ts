@@ -95,7 +95,7 @@ const STUBS: Record<string, string> = {
   ),
 };
 /** The only "@/" modules that load for real. */
-const REAL = new Set(["@/lib/limits/budgets", "@/lib/pgrest", "@/lib/db/missing-column"]);
+const REAL = new Set(["@/lib/limits/budgets", "@/lib/pgrest", "@/lib/db/missing-column", "@/lib/auth/personal-email-lines"]);
 registerHooks({
   resolve(specifier, context, nextResolve) {
     const stub = STUBS[specifier];

@@ -62,9 +62,9 @@ App Store Connect / Play Console. The seed script reads them from your shell, ne
 
 ## Notes for the reviewer (paste, then fill the placeholders)
 
-> Vibe is a social app for students at IU Indianapolis and Purdue Indianapolis. New accounts must
-> verify an @iu.edu or @purdue.edu school email before they can see the campus, so we have provided
-> a demo account that is already verified. Sign in with email and password; there is no code or 2FA.
+> Vibe is a social app for students at IU Indianapolis and Purdue Indianapolis. A new account can
+> only be made with an @iu.edu or @purdue.edu school email, so we have provided a demo account that
+> is already verified. Sign in with email and password; there is no code or 2FA.
 >
 > **Vibe is opening in waves.** Sign-up is closed for now: a new visitor joins a waitlist with their
 > school email and later receives an access code by email. "Create your account" without a code is
@@ -103,7 +103,7 @@ App Store Connect / Play Console. The seed script reads them from your shell, ne
 >
 > **Delete account** (Guideline 5.1.1(v)): Profile → gear icon (Settings) → **Delete account…** →
 > type your handle (@{{REVIEW_HANDLE_1, default vibe_review}}) → **Permanently delete**.
-> {{Once S1C is live: A new account that hasn't verified a school email can delete itself from the
+> {{Once S1C is live: An account that hasn't verified a school email can delete itself from the
 > "Verify your campus" screen.}} The same steps, and what is kept, are at
 > https://www.connectvibe.app/legal/delete-account. If you delete the demo account we re-create it
 > before the next submission.

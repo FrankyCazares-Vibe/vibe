@@ -30,6 +30,7 @@ export const WAITLIST_CODE_MIN_LEFT_HOURS = 24;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const REFUSAL_COPY: Record<GateRefusal, string> = {
+  school_email_only: "Use your own IU or Purdue school email to sign up. You can add a personal email in Settings once you're in.",
   access_code_required: "Vibe is opening in waves. Enter the access code from your invite email.",
   // The gate can't tell a typo from a code whose entry was deleted (within
   // 40 days; both are unknown to it), so this covers both.
@@ -48,7 +49,7 @@ const REFUSAL_COPY: Record<GateRefusal, string> = {
   club_link_off: "That link has been turned off. Ask the club for a new one.",
   club_link_full: "That link is full. Ask the club for another way in.",
   club_link_in_use:
-    "That setup link is being used with a different email right now. Use the same email, or try again in 15 minutes.",
+    "That setup link is already being used with a different email. If you typed the wrong address, ask Vibe for a new link.",
   club_link_school_email: "Use your school email (the one ending in iu.edu or purdue.edu) for this link.",
 };
 
