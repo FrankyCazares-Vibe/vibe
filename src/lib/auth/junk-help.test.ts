@@ -3,9 +3,11 @@
  *
  *  - the link is one fixed address with nothing about the person in it, and
  *    opens in a new tab that can't see this one;
- *  - the words say where to look and promise nothing: not that the email is
- *    there, not how fast it comes. They blame nobody and never ask anyone to
- *    change a filter;
+ *  - the words say where to look, and that the code can be used from there.
+ *    They promise nothing (not that the email is there, not how fast it
+ *    comes), give no cause, blame nobody, and never ask anyone to change a
+ *    filter, move the email, load its pictures or trust its sender;
+ *  - written steps always show under the link, in case it doesn't get there;
  *  - every screen that waits for a school code shows it from the start,
  *    above the code box and above "Send a new email";
  *  - it is only on our pages: no email carries the link.
@@ -71,12 +73,14 @@ test("nobody else spells the address out, and no email carries it", () => {
   }
 });
 
-test("the words: Junk first, then Other, then Quarantine, with Microsoft's steps for the phone app", () => {
-  assert.equal(`${JUNK_HELP.first} ${JUNK_HELP.why}`, "Check Junk first. School email can put new senders there.");
+test("the words: Junk first, then Other, then Quarantine, with Microsoft's steps for Outlook and its phone app", () => {
+  assert.equal(`${JUNK_HELP.first} ${JUNK_HELP.use}`, "Check Junk first. You can use the code from there.");
+  assert.equal(`${OTHER_INBOX_HELP.first} ${OTHER_INBOX_HELP.use}`, "Check Spam or Junk first. You can use the code from there.");
   assert.equal(JUNK_HELP.link, "Open Junk in Outlook");
+  assert.equal(JUNK_HELP.steps, "Or open Outlook and select Junk Email in the folder list.");
   assert.equal(
-    JUNK_HELP.app,
-    "In the Outlook app: tap the icon at the top left, open your school account's folders, then tap Junk Email.",
+    JUNK_HELP.appSteps,
+    "Or in the Outlook app: tap the icon at the top left, open your school account's folders, then tap Junk Email.",
   );
   assert.ok(JUNK_HELP.next.indexOf("Other tab") > 0);
   assert.ok(JUNK_HELP.next.indexOf("Quarantine") > JUNK_HELP.next.indexOf("Other tab"));
@@ -84,13 +88,17 @@ test("the words: Junk first, then Other, then Quarantine, with Microsoft's steps
   assert.doesNotMatch(Object.values(OTHER_INBOX_HELP).join(" "), /outlook|school|quarantine/i);
 });
 
-test("the words promise nothing, blame nobody, and never ask anyone to change a filter", () => {
+test("the words promise nothing, give no cause, blame nobody, and never ask anyone to change a filter", () => {
   for (const words of WORDS) {
-    assert.ok(words.length <= 110, `short: ${words}`);
+    assert.ok(words.length <= 115, `short: ${words}`);
     // Not that the email is there, and not how fast it comes.
     assert.doesNotMatch(words, /\b(?:is|will be|it's|probably|definitely|always|usually|often|every)\b (?:there|in (?:your )?junk)/i, words);
     assert.doesNotMatch(words, /\b(?:second|minute|hour)s?\b|\bfast|\bquick|\binstant|\bright away/i, words);
     assert.doesNotMatch(words, /\bIU\b|Purdue|Microsoft|spam filter|blocked|fault|wrongly|mistake/i, words);
+    // No cause: nobody has confirmed one.
+    assert.doesNotMatch(words, /sender|because|school email|\b(?:puts?|sends?|moves?|lands?|arrives?)\b|\blate\b/i, words);
+    // The code works from Junk as it is.
+    assert.doesNotMatch(words, /\bmove|pictures?|images?|\btrust|download|reply/i, words);
     assert.doesNotMatch(words, /safe senders|not junk|whitelist|allow ?list|turn off|disable|mark (?:it|as)|report/i, words);
     assert.doesNotMatch(words, /!|\bmust\b|urgent|warning/i, `calm: ${words}`);
   }
@@ -141,17 +149,26 @@ test("every waiting screen shows it from the start, above the code box and above
   assert.match(resend, /junkHelp = true,/);
   order("components/auth/ResendConfirmation.tsx", "return (", [
     "{junkHelp ? <JunkHelp email={hideEmailField ? null : seedEmail} /> : null}",
-    "A new one cancels its code.",
+    "Still waiting? Check Junk first, and give the last email time. A new code cancels the old one.",
     'className="vibe-auth-secondary"',
   ]);
 });
 
-test("the phone app's steps show on touch screens and narrow windows, by CSS alone", () => {
-  const css = read("app/globals.css");
-  assert.match(css, /\.vibe-auth-junk \.vibe-auth-junk-app \{ display: none; \}/);
+test("one set of written steps always shows next to the link, by CSS alone", () => {
+  const help = read("components/auth/JunkHelp.tsx");
+  // Both are always in the page, straight after the link, with no condition.
   assert.match(
-    css,
-    /@media \(pointer: coarse\), \(max-width: 640px\) \{ \.vibe-auth-junk \.vibe-auth-junk-app \{ display: block; \} \}/,
+    help,
+    /<\/a> <p className="vibe-auth-junk-steps">\{JUNK_HELP\.steps\}<\/p> <p className="vibe-auth-junk-app">\{JUNK_HELP\.appSteps\}<\/p>/,
   );
-  assert.doesNotMatch(read("components/auth/JunkHelp.tsx"), /useIsMobile|usePlatform|userAgent/);
+  assert.doesNotMatch(help, /useIsMobile|usePlatform|userAgent/);
+  // Without the media query: the folder list. On touch screens: the app's.
+  const css = read("app/globals.css");
+  const hideApp = ".vibe-auth-junk .vibe-auth-junk-app { display: none; }";
+  const touch =
+    "@media (pointer: coarse) { .vibe-auth-junk .vibe-auth-junk-app { display: block; } .vibe-auth-junk .vibe-auth-junk-steps { display: none; } }";
+  assert.ok(css.includes(`${hideApp} ${touch}`));
+  // Nothing else hides either one.
+  assert.equal(css.split("vibe-auth-junk-app").length - 1, 2);
+  assert.equal(css.split("vibe-auth-junk-steps").length - 1, 1);
 });

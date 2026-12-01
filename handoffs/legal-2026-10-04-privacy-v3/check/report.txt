@@ -1,4 +1,4 @@
-PRIVACY POLICY, PAGE AGAINST TEXT  (Tue Dec 01 2026 02:05:00)
+PRIVACY POLICY, PAGE AGAINST TEXT  (Tue Dec 01 2026 02:15:50)
 page: http://127.0.0.1:3055/legal/privacy
 text: /Users/franciscocazares/vibe/.claude/worktrees/signup-easier/handoffs/legal-2026-10-04-privacy-v3/privacy-policy-final.md
 sentences: 1329 in the text, 1329 on the page, 1329 the same and in the same order

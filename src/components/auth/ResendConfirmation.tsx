@@ -267,13 +267,15 @@ export function ResendConfirmation({
         </p>
       ) : null}
 
-      {/* Supabase makes a new code on every send and the old one stops
-          working. A school email can arrive after the cooldown, so say what
-          a resend costs before the tap, not only after it. */}
+      {/* Supabase makes a new sign-up code on every send and the old one
+          stops working. The last email can still arrive after the cooldown,
+          so say to look in Junk first, and why, before the tap and not only
+          after it. Sign-up codes only: the school step's codes don't cancel
+          each other, and it doesn't use this. */}
       {isSchoolEmail(hideEmailField ? seedEmail : email) ? (
         <p className="vibe-auth-tip">
-          Still waiting? Give the last email time first. A new one cancels its
-          code.
+          Still waiting? Check Junk first, and give the last email time. A new
+          code cancels the old one.
         </p>
       ) : null}
 

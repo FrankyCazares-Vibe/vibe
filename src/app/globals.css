@@ -1146,14 +1146,19 @@ a.vibe-auth-secondary {
 .vibe-auth-embed > .vibe-auth-junk {
   margin: 0;
 }
-/* The steps for Outlook's phone app: touch screens and narrow windows only.
-   CSS, not a device check, so nothing moves once the page hydrates. */
+/* Written steps always show under the link, one set at a time: the Outlook
+   app's on touch screens, the folder list everywhere else (a narrow window on
+   a computer included). CSS, not a device check, so nothing moves once the
+   page hydrates. */
 .vibe-auth-junk .vibe-auth-junk-app {
   display: none;
 }
-@media (pointer: coarse), (max-width: 640px) {
+@media (pointer: coarse) {
   .vibe-auth-junk .vibe-auth-junk-app {
     display: block;
+  }
+  .vibe-auth-junk .vibe-auth-junk-steps {
+    display: none;
   }
 }
 /* Longer sentence headlines on the email-link cards. */

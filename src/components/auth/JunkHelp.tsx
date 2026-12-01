@@ -24,7 +24,7 @@ export function JunkHelp({ email }: { email?: string | null }): JSX.Element {
     return (
       <div className="vibe-auth-junk">
         <p>
-          <strong>{OTHER_INBOX_HELP.first}</strong> {OTHER_INBOX_HELP.why}
+          <strong>{OTHER_INBOX_HELP.first}</strong> {OTHER_INBOX_HELP.use}
         </p>
       </div>
     );
@@ -32,7 +32,7 @@ export function JunkHelp({ email }: { email?: string | null }): JSX.Element {
   return (
     <div className="vibe-auth-junk">
       <p>
-        <strong>{JUNK_HELP.first}</strong> {JUNK_HELP.why}
+        <strong>{JUNK_HELP.first}</strong> {JUNK_HELP.use}
       </p>
       <a
         href={OUTLOOK_JUNK_URL}
@@ -46,7 +46,9 @@ export function JunkHelp({ email }: { email?: string | null }): JSX.Element {
         </span>
         <span className="sr-only"> {JUNK_HELP.linkNote}</span>
       </a>
-      <p className="vibe-auth-junk-app">{JUNK_HELP.app}</p>
+      {/* Always one of these two, in case the link doesn't get there. */}
+      <p className="vibe-auth-junk-steps">{JUNK_HELP.steps}</p>
+      <p className="vibe-auth-junk-app">{JUNK_HELP.appSteps}</p>
       <p>{JUNK_HELP.next}</p>
     </div>
   );

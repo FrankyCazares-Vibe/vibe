@@ -762,13 +762,12 @@ function SchoolEmailInner() {
                 Opened the email on your phone? Just type the code here.
               </p>
             )}
-            {/* A school email can be late (school-code-life.ts), so say the
-                code outlives the wait and that a resend never cancels an
-                earlier one. */}
+            {/* An email can be late (school-code-life.ts), so say the code
+                outlives the wait and that a resend never cancels an earlier
+                one. */}
             <p className="vibe-auth-tip">
-              School emails can arrive late or land in Junk. The code works for
-              at least {SCHOOL_CODE_LIFE_WORDS}, and sending again never cancels
-              the first email, so a late one still works.
+              The code works for at least {SCHOOL_CODE_LIFE_WORDS}, and sending
+              again never cancels the first email, so a late one still works.
             </p>
           </form>
         ) : (

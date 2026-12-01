@@ -106,7 +106,7 @@ const RESEND = "components/auth/ResendConfirmation.tsx";
 test("late mail: both pages say a late code still works, and neither promises the next email", () => {
   // Where to look is "Check Junk first" (junk-help.test.ts).
   assert.match(page(SIGNUP), /a late one can still work\./);
-  assert.match(page(SCHOOL_STEP), /School emails can arrive late or land in Junk\. The code works for at least/);
+  assert.match(page(SCHOOL_STEP), /The code works for at least \{SCHOOL_CODE_LIFE_WORDS\}, and sending again never cancels the first email, so a late one still works\./);
   for (const file of [SIGNUP, SCHOOL_STEP, RESEND, "lib/auth/email-link-errors.ts", "lib/auth/junk-help.ts"]) {
     assert.doesNotMatch(page(file), /lands in your Inbox|Safe senders|hold (?:email|mail) from new apps/i, file);
   }
@@ -127,10 +127,15 @@ test("nobody waiting is told to send again first, and they see what a resend cos
   assert.doesNotMatch(note, /send (?:a|another) new|send (?:it )?again|personal/i);
   // The line sits above the button, shown before the tap, not only after it.
   const resend = page(RESEND);
-  const cost = resend.indexOf("Give the last email time first. A new one cancels its code.");
+  const cost = resend.indexOf("Still waiting? Check Junk first, and give the last email time. A new code cancels the old one.");
   assert.ok(resend.lastIndexOf("{isSchoolEmail(hideEmailField ? seedEmail : email) ? (", cost) > 0);
   assert.ok(cost > 0 && cost < resend.indexOf('className="vibe-auth-secondary"'), "above the button");
   assert.ok(resend.includes("Only the newest email works."), "and after a send");
+  // Sign-up codes only. A school-step code is never cancelled by sending
+  // again, so that page neither uses this resend nor says it is.
+  const school = page(SCHOOL_STEP);
+  assert.doesNotMatch(school, /ResendConfirmation|cancels the old|only the newest/i);
+  assert.match(school, /sending again never cancels/);
 });
 
 test("signing up again within a minute says this try sent nothing, never 'We sent'", () => {
