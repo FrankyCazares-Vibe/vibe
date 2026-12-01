@@ -258,6 +258,49 @@ export const SIGNED_OUT_COPY = {
 export const SIGN_OUT_FAILED =
   "Couldn't sign out. Check your connection and try again.";
 
+// ── A sign-up email that couldn't be sent ─────────────────────────────────
+
+/**
+ * Supabase's error codes when it couldn't send a sign-up email: its own mail
+ * failed, or our Send Email Hook refused or was too slow (send-email-hook.ts).
+ * A new sign-up that fails another way can say `unexpected_failure` too.
+ */
+const NOT_SENT_CODES = new Set([
+  "unexpected_failure",
+  "hook_timeout",
+  "hook_timeout_after_retry",
+]);
+
+/**
+ * Supabase stopped and threw this try's code away, but its email can still
+ * arrive. The words below say that code won't work.
+ *
+ * Never for a lost connection (auth-js's AuthRetryableFetchError, which has
+ * no code). Supabase may have finished, and then the new code is the one
+ * that works and the last one doesn't.
+ */
+export function isNotSentError(code: string | null | undefined): boolean {
+  return NOT_SENT_CODES.has(code ?? "");
+}
+
+/**
+ * A new sign-up is undone completely, so only signing up again can work. An
+ * account that was already waiting stays, and its earlier code still works.
+ * Supabase answers both the same way, so the page can't tell them apart.
+ */
+export const SIGN_UP_NOT_SENT =
+  "We couldn't finish signing you up. Sign up again in a minute. If a code from this try arrives, it won't work.";
+
+/**
+ * The code from the last send that worked still works. The email from this
+ * try is the newest, and it says only the newest works, as the screens do, so
+ * this says which one to skip. "An earlier code": several tries can fail in a
+ * row, and the last good code can be over an hour old. "This try", never any
+ * failed one: after a lost reply, the new code can be the one that works.
+ */
+export const RESEND_NOT_SENT =
+  "Couldn't send a new code. If an email from this try still arrives, skip it, even though it's the newest. An earlier code may still work, or try again in a minute.";
+
 // ── The typed code (components/auth/ConfirmCodeForm.tsx) ──────────────────
 
 // Supabase makes a new code on every resend and the old one stops working. A

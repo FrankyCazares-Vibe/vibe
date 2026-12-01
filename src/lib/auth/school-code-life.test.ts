@@ -211,7 +211,7 @@ test("a badly formed address says to check the email, whichever way it's refused
   assert.equal(codeErrorMessage("unknown", { code: "unexpected_failure" }, true), "Something went wrong. Try again in a minute.");
   const resend = page(RESEND);
   const failed = resend.slice(resend.indexOf("if (sendErr) {"), resend.indexOf("rememberPendingSignup(target);"));
-  assert.match(failed, /else if \(isBadEmailError\(sendErr\.code, sendErr\.message\)\) \{ if \(!hideEmailField && !fixedEmail\) setEditing\(true\); setError\(BAD_EMAIL\); \} else setError\(SEND_FAILED\);/);
+  assert.match(failed, /else if \(isBadEmailError\(sendErr\.code, sendErr\.message\)\) \{ if \(!hideEmailField && !fixedEmail\) setEditing\(true\); setError\(BAD_EMAIL\); \} else setError\(isNotSentError\(sendErr\.code\) \? RESEND_NOT_SENT : SEND_FAILED\);/);
 });
 
 test("a failed code says to check the email too, only where it can be edited", () => {

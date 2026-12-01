@@ -80,9 +80,9 @@ function close() {
  * Privacy Policy section 7 describes it).
  *
  * Fixed to the bottom, so it moves nothing. Whenever a main button, a form's
- * submit button or the human-check box is under its place, it fades out and
- * lets taps through, then comes back once they have scrolled clear; keyboard
- * focus inside it always brings it back.
+ * submit button or error message, or the human-check box is under its place,
+ * it fades out and lets taps through, then comes back once they have scrolled
+ * clear; keyboard focus inside it always brings it back.
  *
  * `tone="night"` is for the landing and the waitlist, which are Night in
  * either app theme.

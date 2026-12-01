@@ -83,7 +83,7 @@ Routes are folders under `src/app/`. API routes are `src/app/api/**/route.ts`. "
 | Each phone tab keeping its own scroll place | `src/components/mobile/use-tab-scroll-memory.ts`, `tab-scroll-memory.ts` |
 | The moving coral glow | `src/components/bloom/VibeBloom.tsx` + the `vibe-bloom-*` block at the end of `globals.css` |
 | The animated "vibe." wordmark | `src/components/brand/KineticWordmark.tsx` + the `vibe-kinetic` block in `globals.css` |
-| Email text and sending | `src/lib/resend.ts`, `src/lib/email/`, `src/lib/waitlist/email-content.ts`, `supabase/templates/` |
+| Email text and sending | `src/lib/resend.ts`, `src/lib/email/`, `src/lib/waitlist/email-content.ts`, `supabase/templates/`. Supabase's Send Email Hook (off by default): `src/lib/auth/send-email-hook.ts`, `src/lib/auth/send-email-hook-signature.ts`, `src/lib/auth/auth-emails.ts`, `src/app/api/hooks/send-email/` |
 | Rate limits | `src/lib/rate-limit.ts` (database-backed) |
 | Schools, campuses, majors | `src/lib/iu/`, `src/app/api/campuses/`, `public/html/_iu-majors.js` |
 | Installable app (service worker, offline page, icons) | `public/sw.js`, `public/offline.html`, `src/app/manifest.ts`, `src/lib/pwa/`, `src/components/pwa/`, `scripts/check-pwa.mjs` |
@@ -238,7 +238,7 @@ The database stores storage keys, not public URLs. "Clips" in code names means v
 
 ## 6. Sign-up and sign-in
 
-Sign-in is Supabase Auth with email and password. The browser talks to Supabase Auth directly with the public key (`src/app/auth/login/page.tsx`, `src/app/auth/signup/signup-form.tsx`). That one fact shapes the rest of this section: **no Vibe route sees an account being created**, so anything that must stop a sign-up has to live in Supabase.
+Sign-in is Supabase Auth with email and password. The browser talks to Supabase Auth directly with the public key (`src/app/auth/login/page.tsx`, `src/app/auth/signup/signup-form.tsx`). That one fact shapes the rest of this section: **no Vibe route sees an account being created**, so anything that must stop a sign-up has to live in Supabase. The one exception is Supabase's Send Email Hook, off by default. While it's on, every sign-up email depends on `/api/hooks/send-email`, so always turn it off before a rollback (`handoffs/2026-11-30-code-email-look.md`).
 
 ### The waitlist switch and access codes
 

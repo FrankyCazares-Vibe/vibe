@@ -1,6 +1,8 @@
 import "server-only";
 import { createResendClient } from "@/lib/resend";
 import { SCHOOL_CODE_LIFE_WORDS } from "@/lib/auth/school-code-life";
+import { CODE_HEADER_ATTACHMENT } from "@/lib/email/code-email-header";
+import { codeEmailHtml } from "@/lib/email/code-email-html";
 import { signinHintEmail } from "@/lib/auth/signin-hint";
 import { getSiteUrl } from "@/lib/auth/site-url";
 import { sendLogged } from "@/lib/email/send-log";
@@ -30,7 +32,8 @@ function getFrom(): string {
 // Georgia / system sans. Oct 19, 2026: the head link asks for Fraunces
 // 700..900 with SOFT 100 (the app's soft titles; the file is no bigger), and
 // the wordmark is 900, its one weight everywhere. The soft "vibe." cut itself
-// can't travel in email without an image.
+// can't travel in email without an image; only the code emails have one
+// (code-email-header.ts).
 const CREAM = "#FAF7F2";
 const CHARCOAL = "#1C1C1E";
 const BODY = "#5A564F";
@@ -43,6 +46,11 @@ const ACCENT_INK = "#B83A1A";
 const SERIF = "'Fraunces',Georgia,'Times New Roman',serif";
 const SANS = "'DM Sans',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif";
 const MONO = "ui-monospace,'SF Mono',Menlo,Consolas,'Courier New',monospace";
+// The safety line under every code (code-email-html.ts has the look). The
+// yearly check-in leaves out "ignore this email": Vibe starts that one, and
+// ignoring it can end with the account deleted.
+const CODE_SAFETY = "Never share this code. Vibe will never ask you for it.";
+const CODE_SAFETY_OR_IGNORE = `${CODE_SAFETY} If you didn't start this, ignore this email.`;
 // Invisible filler after the preheader so inbox previews stop there instead of
 // reading on into the body.
 const PREHEADER_PAD = "&#847;&zwnj;&nbsp;".repeat(90);
@@ -243,26 +251,28 @@ export async function sendSchoolVerificationEmail(
   if (!/^\d+$/.test(code)) {
     throw new Error("School verification code must be digits only.");
   }
-  // A code and nothing to tap, on purpose (S75): IU and Purdue student mail
-  // is Microsoft 365, which opens and scans every link in a message from a
-  // small sender before it delivers, and that is where the minutes went. So:
-  // no link, no button, no web font, no image, no footer link; the code in
-  // the subject. `verifyUrl` is no longer sent (the link route still answers
-  // older emails). Keep this message this small.
+  // A code and nothing to tap, on purpose (S75): a school's mail system can
+  // open the links in an email to check them, and here there's nothing to
+  // open. So: no link, no button, no web font, no footer link and nothing to
+  // fetch; the code in the subject. The one picture (Nov 30, 2026) travels
+  // inside the email. `verifyUrl` is no longer sent (the link route still
+  // answers older emails). Keep this message this small.
   void verifyUrl;
-  const line = `Type it on the Vibe page where you asked for this email. It works for at least ${SCHOOL_CODE_LIFE_WORDS}.`;
+  const life = `at least ${SCHOOL_CODE_LIFE_WORDS}`;
+  const line = `Type this code on the Vibe page where you asked for this email. It works for ${life}.`;
   const outcome = await sendLogged("school_verification", to, userId, () =>
     createResendClient().emails.send({
       from: getFrom(),
       to: [to],
       subject: `${code} is your Vibe code`,
-      html: codeOnlyEmailHtml(code, line),
+      html: codeEmailHtml({ code, line, bold: [life], small: CODE_SAFETY_OR_IGNORE, header: "image" }),
+      attachments: [CODE_HEADER_ATTACHMENT],
       text: [
         `Your Vibe code is: ${code}`,
         "",
         line,
         "",
-        "Never share this code. Vibe will never ask you for it. If you didn't start this, ignore this email.",
+        CODE_SAFETY_OR_IGNORE,
         "Questions: help@connectvibe.app",
       ].join("\n"),
     }),
@@ -285,19 +295,20 @@ export async function sendPersonalEmailCodeEmail(
   if (!/^\d+$/.test(code)) {
     throw new Error("Personal email code must be digits only.");
   }
-  const line = "Type it in Vibe to add this address to your account. It works for 30 minutes.";
+  const line = "Type this code in Vibe to add this address to your account. It works for 30 minutes.";
   const outcome = await sendLogged("personal_email_code", to, userId, () =>
     createResendClient().emails.send({
       from: getFrom(),
       to: [to],
       subject: `${code} is your Vibe code`,
-      html: codeOnlyEmailHtml(code, line),
+      html: codeEmailHtml({ code, line, bold: ["30 minutes"], small: CODE_SAFETY_OR_IGNORE, header: "image" }),
+      attachments: [CODE_HEADER_ATTACHMENT],
       text: [
         `Your Vibe code is: ${code}`,
         "",
         line,
         "",
-        "Never share this code. Vibe will never ask you for it. If you didn't start this, ignore this email.",
+        CODE_SAFETY_OR_IGNORE,
         "Questions: help@connectvibe.app",
       ].join("\n"),
     }),
@@ -327,9 +338,11 @@ export async function sendSchoolCheckinEmail(
   if (!/^\d+$/.test(code)) {
     throw new Error("School check-in code must be digits only.");
   }
+  const by = `by ${deadline ?? "the date shown in Vibe"}`;
+  const loss = "your Vibe account and everything in it will be deleted then";
   const line =
     moment === "countdown"
-      ? `We asked whether you still have this school inbox and didn't hear back. Type this code in Vibe, or add a personal email in Settings, by ${deadline ?? "the date shown in Vibe"}. If you do neither, your Vibe account and everything in it will be deleted then.`
+      ? `We asked whether you still have this school inbox and didn't hear back. Type this code in Vibe, or add a personal email in Settings, ${by}. If you do neither, ${loss}.`
       : "Once a year we check that you still have this school inbox. Open Vibe and type this code. Or add a personal email in Settings and we won't ask again.";
   const subject = moment === "countdown" ? `Keep your Vibe account: your code is ${code}` : `${code} is your Vibe check-in code`;
   const outcome = await sendLogged("school_checkin", to, userId, () =>
@@ -337,13 +350,14 @@ export async function sendSchoolCheckinEmail(
       from: getFrom(),
       to: [to],
       subject,
-      html: codeOnlyEmailHtml(code, line),
+      html: codeEmailHtml({ code, line, bold: moment === "countdown" ? [by, loss] : [], small: CODE_SAFETY, header: "image" }),
+      attachments: [CODE_HEADER_ATTACHMENT],
       text: [
         `Your Vibe code is: ${code}`,
         "",
         line,
         "",
-        "Never share this code. Vibe will never ask you for it.",
+        CODE_SAFETY,
         "Questions: help@connectvibe.app",
       ].join("\n"),
     }),
@@ -384,24 +398,6 @@ export async function sendSigninHintEmail(
   if (!outcome.ok) {
     throw new Error(outcome.errorMessage || outcome.errorCode);
   }
-}
-
-/**
- * The whole HTML of a code email: a few lines of system-font text. Nothing
- * is fetched and nothing can be tapped (the twin of
- * supabase/templates/confirmation.html). `code` is digits only (the caller
- * checks); `line` is fixed copy.
- */
-function codeOnlyEmailHtml(code: string, line: string): string {
-  return (
-    `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Your Vibe code</title></head>` +
-    `<body style="margin:0;padding:24px;background:#ffffff;font-family:-apple-system,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:24px;color:#1c1c1e;">` +
-    `<p style="margin:0 0 16px;">Your Vibe code is:</p>` +
-    `<p style="margin:0 0 16px;font-family:ui-monospace,Menlo,Consolas,'Courier New',monospace;font-size:30px;line-height:36px;font-weight:700;letter-spacing:4px;">${code}</p>` +
-    `<p style="margin:0 0 16px;">${line}</p>` +
-    `<p style="margin:0;color:#5a564f;font-size:14px;line-height:21px;">Never share this code. Vibe will never ask you for it. If you didn't start this, ignore this email. Questions: help@connectvibe.app</p>` +
-    `</body></html>`
-  );
 }
 
 // ---------------------------------------------------------------------------

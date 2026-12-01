@@ -31,7 +31,7 @@ import {
   EMAIL_CONFIRM_PAGE_PATH,
   POST_EMAIL_CONFIRM_PATH,
 } from "@/lib/auth/email-confirm-redirect";
-import { parseRetryAfterSeconds } from "@/lib/auth/email-link-errors";
+import { isNotSentError, parseRetryAfterSeconds, SIGN_UP_NOT_SENT } from "@/lib/auth/email-link-errors";
 import { newSchoolEmailRejection } from "@/lib/auth/new-school-email";
 import {
   isPasswordTooLongError,
@@ -142,6 +142,7 @@ function signUpErrorMessage(err: AuthError, human: HumanCheck): string {
   if (err.status === 429 || err.code === "over_request_rate_limit") {
     return TOO_MANY_TRIES;
   }
+  if (isNotSentError(err.code)) return SIGN_UP_NOT_SENT;
   return SOMETHING_WENT_WRONG;
 }
 
@@ -275,6 +276,13 @@ export function SignupForm({
   const [focusEmail, setFocusEmail] = useState(0);
   // The address has been left or submitted once: its problem may show.
   const [emailChecked, setEmailChecked] = useState(false);
+  // The last try couldn't send its code, so one that arrives anyway is dead.
+  // A code from before it can still work: an account that was already waiting
+  // stays. So the 8-digit-code line asks only people who saw "Check your
+  // email", until a try works. No other error puts the usual line back: it
+  // would lead to the dead code, and after a lost connection signing up again
+  // works at once.
+  const [codeIsDead, setCodeIsDead] = useState(false);
   // The pending view (by its `since`) whose "Nothing yet?" help is showing.
   const [nothingYetFor, setNothingYetFor] = useState<number | null>(null);
   // The "are you a person" box (TurnstileBox). With no site key it is "off"
@@ -355,6 +363,7 @@ export function SignupForm({
   /** Opens the "Check your email" view, and keeps it for this tab. */
   function waitForCode(address: string, cooldownSec: number, sentNow: boolean) {
     const since = Date.now();
+    setCodeIsDead(false);
     rememberPendingSignup(address);
     saveWaiting(waitingScreen, { email: address, code: "", since, sentNow, resent: false, codeTied, link: waitingLink });
     setWaitingRead(true);
@@ -479,7 +488,9 @@ export function SignupForm({
           setMaybeExisting(true);
           return;
         }
-        setError(signUpErrorMessage(signErr, human));
+        const message = signUpErrorMessage(signErr, human);
+        if (message === SIGN_UP_NOT_SENT) setCodeIsDead(true);
+        setError(message);
         return;
       }
       if (data.session) {
@@ -724,16 +735,29 @@ export function SignupForm({
         {/* Coming back with a late code: this form is empty again, and
             signing up again would cancel it. "8-digit" because an access
             code is asked for below while sign-up is closed. */}
-        <p className="vibe-auth-tip" style={{ marginBottom: 18 }}>
-          <strong>Already have an 8-digit code?</strong>{" "}
-          <Link
-            href={EMAIL_CONFIRM_PAGE_PATH}
-            className="vibe-auth-link vibe-auth-link--tap"
-          >
-            Type it here
-          </Link>{" "}
-          instead. Signing up again cancels a code that&apos;s still on its way.
-        </p>
+        {codeIsDead ? (
+          <p className="vibe-auth-tip" style={{ marginBottom: 18 }}>
+            <strong>Did an earlier try say &ldquo;Check your email&rdquo;?</strong>{" "}
+            <Link
+              href={EMAIL_CONFIRM_PAGE_PATH}
+              className="vibe-auth-link vibe-auth-link--tap"
+            >
+              Type its code here
+            </Link>{" "}
+            first. If it doesn&apos;t work, sign up again.
+          </p>
+        ) : (
+          <p className="vibe-auth-tip" style={{ marginBottom: 18 }}>
+            <strong>Already have an 8-digit code?</strong>{" "}
+            <Link
+              href={EMAIL_CONFIRM_PAGE_PATH}
+              className="vibe-auth-link vibe-auth-link--tap"
+            >
+              Type it here
+            </Link>{" "}
+            instead. Signing up again cancels a code that&apos;s still on its way.
+          </p>
+        )}
 
         <div className="vibe-auth-steps" aria-hidden>
           <div className="vibe-auth-step vibe-auth-step--active">

@@ -108,7 +108,8 @@ const FORBIDDEN: ReadonlyArray<readonly [string, RegExp]> = [
 /** The body of the email, with the HTML comment and tags taken out. */
 function visibleText(html: string): string {
   const body = html.replace(/<!--[\s\S]*?-->/g, "").replace(/^[\s\S]*<body[^>]*>/i, "").replace(/<\/body>[\s\S]*$/i, "");
-  return oneLine(body.replace(/<[^>]+>/g, " ")).trim();
+  // Tags inside a sentence go without a space, so "vibe." and "1 hour," stay whole.
+  return oneLine(body.replace(/<\/?(?:span|strong)\b[^>]*>/gi, "").replace(/<[^>]+>/g, " ")).trim();
 }
 
 /** One [auth.email.template.<key>] table's lines, up to the next table. */
@@ -164,10 +165,12 @@ test("the confirmation email says only what the code needs", () => {
   assert.equal(
     visibleText(readRoot("supabase/templates/confirmation.html")),
     [
-      "Your Vibe code is:",
+      "vibe.",
+      "Your Vibe code.",
       "{{ .Token }}",
-      "Type it on the Vibe sign-up page to finish signing up. It works for 1 hour, and only the newest code works.",
-      "Didn't sign up for Vibe? Ignore this email and nothing happens. Questions: help@connectvibe.app",
+      "Type this code on the Vibe sign-up page to finish signing up. It works for 1 hour, and only the newest code works.",
+      "Didn't sign up for Vibe? Ignore this email and nothing happens.",
+      "Questions: help@connectvibe.app",
     ].join(" "),
   );
 });
