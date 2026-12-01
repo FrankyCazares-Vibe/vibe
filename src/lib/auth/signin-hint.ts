@@ -236,17 +236,14 @@ function escapeHtml(text: string): string {
 /**
  * The whole email, for a school inbox or a personal one.
  *
- * School inboxes are Microsoft 365, which holds a message from a small
- * sender for minutes when it has anything to open (S75). So this is the
- * shape of the code emails: a few lines of system-font text, nothing to tap,
- * nothing fetched, and no address in it but the masked one. Keep it this
- * small.
+ * A mail system can open the links in an email to check them, so this note
+ * has nothing to open (S75): a few lines of system-font text, nothing to tap,
+ * no picture, nothing fetched, and no address in it but the masked one. Keep
+ * it this small.
  *
- * THE WORDS (Oct 13 2026). The first wording said "reset the password" twice,
- * and Outlook filed the note under Junk in a school inbox within a minute of
- * its first real send. A partly hidden address beside the word "password" is
- * what a phishing email looks like, so the note now says what it is for
- * (signing in) and never says "password". `signin-hint.test.ts` pins that.
+ * THE WORDS (Oct 13 2026). A partly hidden address beside the word "password"
+ * can look like phishing, so the note says what it is for (signing in) and
+ * never says "password". `signin-hint.test.ts` pins that.
  *
  * Throws when `masked` is not a masked address: a programming error, the
  * same as a code email given something that is not digits.

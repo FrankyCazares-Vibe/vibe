@@ -1,14 +1,24 @@
 /**
- * The one look for every Vibe email that carries a code (Nov 30, 2026): the
- * school code, a personal email's code and the yearly school check-in.
- * supabase/templates/confirmation.html, the sign-up code Supabase sends, is
- * this function's output too; code-email-html.test.ts fails if they differ.
- * Change the look here, copy the output into that file, then paste that file
- * into the Supabase dashboard.
+ * The one look for Vibe's code emails (Nov 30, 2026): the sign-up code, the
+ * school code, a personal email's code and the yearly school check-in. (Not
+ * the waitlist's access code: that email has its own look.)
  *
- * A code and nothing to tap, on purpose (S75): no link, image, web font,
- * tracking or hidden text, so nothing is fetched and a mail scanner has
- * nothing to open. Keep it this small.
+ * Two versions, and only the top differs:
+ * - "image": the real "vibe." wordmark and the headline, as one picture that
+ *   travels inside the email (src/lib/email/code-email-header.ts). The
+ *   school, personal and yearly check-in emails use it, and so does the
+ *   sign-up code while Supabase's Send Email Hook is on
+ *   (src/lib/auth/send-email-hook.ts). Each one must attach that picture.
+ * - "text": the same words in Georgia. supabase/templates/confirmation.html
+ *   is this version. It's the sign-up email while the hook is off, because
+ *   Supabase's own email can't attach a file. code-email-html.test.ts fails
+ *   if they differ: change the look here, copy the output into that file,
+ *   then paste that file into the Supabase dashboard.
+ *
+ * A code and nothing to tap, on purpose (S75): no link, web address, web
+ * font, tracking or hidden text. Nothing is fetched (the picture comes with
+ * the email), so a mail scanner has nothing to open. The code and every
+ * instruction are always text. Keep it this small.
  *
  * - A background and its text color always sit in the same style, so a mail
  *   app keeps, drops or changes them together. Never set one alone.
@@ -19,8 +29,13 @@
  * - The panel's left padding is 3px wider than its right, to balance the
  *   letter spacing after the last digit. Change one and change the other.
  * - The code is one unbroken piece of text, so copying it gives 8 digits.
- * - The wordmark's full stop is the only coral. Vibe's own fonts can't travel
- *   in an email, so Georgia stands in.
+ * - In "text", the wordmark's full stop is the only coral, and Georgia stands
+ *   in for Vibe's own fonts, which can't travel in an email. In "image", all
+ *   the coral is inside the picture.
+ * - The picture sets no background and no text color. When a mail app
+ *   doesn't show it, its words (the alt text) use its cell's, like every
+ *   other word here, so they can be read even in an app that drops
+ *   backgrounds or has its own dark mode.
  *
  * Pure, so the test can load it: no imports.
  */
@@ -40,9 +55,26 @@ export type CodeEmail = {
   bold?: readonly string[];
   /** The safety line, in smaller type. Fixed copy. */
   small: string;
+  /** The top. "image" is only for an email that attaches CODE_HEADER_ATTACHMENT (code-email-header.ts). */
+  header?: "text" | "image";
 };
 
-export function codeEmailHtml({ code, line, bold = [], small }: CodeEmail): string {
+/** One cell each, and the only difference between the two versions. */
+const HEADERS = {
+  text: [
+    `<tr><td class="pg" align="left" style="padding:0 0 16px;${PAGE};font-family:${SERIF};text-align:left;word-break:break-word;">`,
+    `<p style="margin:0;font-size:22px;line-height:1.2;font-weight:700;letter-spacing:0;">vibe<span style="color:#FF5C35;">.</span></p>`,
+    `<h1 style="margin:28px 0 0;font-size:26px;line-height:1.2;font-weight:700;letter-spacing:-.3px;">Your Vibe code.</h1>`,
+    `</td></tr>`,
+  ],
+  image: [
+    `<tr><td class="pg" align="left" style="padding:0 0 12px;${PAGE};text-align:left;">`,
+    `<h1 style="margin:0;"><img src="cid:vibe-code-header" width="480" height="160" alt="vibe. Your Vibe code." style="display:block;width:100%;max-width:480px;height:auto;border-radius:16px;font-family:${SERIF};font-size:24px;line-height:1.3;font-weight:700;"></h1>`,
+    `</td></tr>`,
+  ],
+} as const;
+
+export function codeEmailHtml({ code, line, bold = [], small, header = "text" }: CodeEmail): string {
   let words = line;
   for (const phrase of bold) {
     // A programming error: the bold phrase and the line have drifted apart.
@@ -82,10 +114,7 @@ export function codeEmailHtml({ code, line, bold = [], small }: CodeEmail): stri
     `<table role="presentation" lang="en" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;table-layout:fixed;">`,
     `<tr><td class="pg" align="center" style="padding:24px 16px 40px;${PAGE};">`,
     `<table role="presentation" width="480" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:480px;margin:0 auto;table-layout:fixed;">`,
-    `<tr><td class="pg" align="left" style="padding:0 0 16px;${PAGE};font-family:${SERIF};text-align:left;word-break:break-word;">`,
-    `<p style="margin:0;font-size:22px;line-height:1.2;font-weight:700;letter-spacing:0;">vibe<span style="color:#FF5C35;">.</span></p>`,
-    `<h1 style="margin:28px 0 0;font-size:26px;line-height:1.2;font-weight:700;letter-spacing:-.3px;">Your Vibe code.</h1>`,
-    `</td></tr>`,
+    ...HEADERS[header],
     `<tr><td class="bx" align="center" style="padding:24px 4px 24px 7px;${PANEL};border-radius:16px;font-family:${MONO};text-align:center;word-break:break-all;">`,
     `<p style="margin:0;font-size:42px;line-height:1.2;font-weight:700;letter-spacing:3px;">${code}</p>`,
     `</td></tr>`,

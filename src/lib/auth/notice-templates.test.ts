@@ -168,7 +168,7 @@ test("the confirmation email says only what the code needs", () => {
       "vibe.",
       "Your Vibe code.",
       "{{ .Token }}",
-      "Type it on the Vibe sign-up page to finish signing up. It works for 1 hour, and only the newest code works.",
+      "Type this code on the Vibe sign-up page to finish signing up. It works for 1 hour, and only the newest code works.",
       "Didn't sign up for Vibe? Ignore this email and nothing happens.",
       "Questions: help@connectvibe.app",
     ].join(" "),

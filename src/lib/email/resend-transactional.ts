@@ -1,6 +1,7 @@
 import "server-only";
 import { createResendClient } from "@/lib/resend";
 import { SCHOOL_CODE_LIFE_WORDS } from "@/lib/auth/school-code-life";
+import { CODE_HEADER_ATTACHMENT } from "@/lib/email/code-email-header";
 import { codeEmailHtml } from "@/lib/email/code-email-html";
 import { signinHintEmail } from "@/lib/auth/signin-hint";
 import { getSiteUrl } from "@/lib/auth/site-url";
@@ -31,7 +32,8 @@ function getFrom(): string {
 // Georgia / system sans. Oct 19, 2026: the head link asks for Fraunces
 // 700..900 with SOFT 100 (the app's soft titles; the file is no bigger), and
 // the wordmark is 900, its one weight everywhere. The soft "vibe." cut itself
-// can't travel in email without an image.
+// can't travel in email without an image; only the code emails have one
+// (code-email-header.ts).
 const CREAM = "#FAF7F2";
 const CHARCOAL = "#1C1C1E";
 const BODY = "#5A564F";
@@ -249,21 +251,22 @@ export async function sendSchoolVerificationEmail(
   if (!/^\d+$/.test(code)) {
     throw new Error("School verification code must be digits only.");
   }
-  // A code and nothing to tap, on purpose (S75): IU and Purdue student mail
-  // is Microsoft 365, which opens and scans every link in a message from a
-  // small sender before it delivers, and that is where the minutes went. So:
-  // no link, no button, no web font, no image, no footer link; the code in
-  // the subject. `verifyUrl` is no longer sent (the link route still answers
-  // older emails). Keep this message this small.
+  // A code and nothing to tap, on purpose (S75): a school's mail system can
+  // open the links in an email to check them, and here there's nothing to
+  // open. So: no link, no button, no web font, no footer link and nothing to
+  // fetch; the code in the subject. The one picture (Nov 30, 2026) travels
+  // inside the email. `verifyUrl` is no longer sent (the link route still
+  // answers older emails). Keep this message this small.
   void verifyUrl;
   const life = `at least ${SCHOOL_CODE_LIFE_WORDS}`;
-  const line = `Type it on the Vibe page where you asked for this email. It works for ${life}.`;
+  const line = `Type this code on the Vibe page where you asked for this email. It works for ${life}.`;
   const outcome = await sendLogged("school_verification", to, userId, () =>
     createResendClient().emails.send({
       from: getFrom(),
       to: [to],
       subject: `${code} is your Vibe code`,
-      html: codeEmailHtml({ code, line, bold: [life], small: CODE_SAFETY_OR_IGNORE }),
+      html: codeEmailHtml({ code, line, bold: [life], small: CODE_SAFETY_OR_IGNORE, header: "image" }),
+      attachments: [CODE_HEADER_ATTACHMENT],
       text: [
         `Your Vibe code is: ${code}`,
         "",
@@ -292,13 +295,14 @@ export async function sendPersonalEmailCodeEmail(
   if (!/^\d+$/.test(code)) {
     throw new Error("Personal email code must be digits only.");
   }
-  const line = "Type it in Vibe to add this address to your account. It works for 30 minutes.";
+  const line = "Type this code in Vibe to add this address to your account. It works for 30 minutes.";
   const outcome = await sendLogged("personal_email_code", to, userId, () =>
     createResendClient().emails.send({
       from: getFrom(),
       to: [to],
       subject: `${code} is your Vibe code`,
-      html: codeEmailHtml({ code, line, bold: ["30 minutes"], small: CODE_SAFETY_OR_IGNORE }),
+      html: codeEmailHtml({ code, line, bold: ["30 minutes"], small: CODE_SAFETY_OR_IGNORE, header: "image" }),
+      attachments: [CODE_HEADER_ATTACHMENT],
       text: [
         `Your Vibe code is: ${code}`,
         "",
@@ -346,7 +350,8 @@ export async function sendSchoolCheckinEmail(
       from: getFrom(),
       to: [to],
       subject,
-      html: codeEmailHtml({ code, line, bold: moment === "countdown" ? [by, loss] : [], small: CODE_SAFETY }),
+      html: codeEmailHtml({ code, line, bold: moment === "countdown" ? [by, loss] : [], small: CODE_SAFETY, header: "image" }),
+      attachments: [CODE_HEADER_ATTACHMENT],
       text: [
         `Your Vibe code is: ${code}`,
         "",
