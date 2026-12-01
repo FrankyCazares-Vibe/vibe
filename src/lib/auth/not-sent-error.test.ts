@@ -78,27 +78,33 @@ test("the sign-up form says to sign up again, after every error that has its own
   assert.match(SIGNUP, /\} catch \{ \/\/ Thrown[^}]*setError\(SOMETHING_WENT_WRONG\); \}/);
 });
 
-test("the form's 8-digit-code line goes while that code is dead, and comes back with a live one", () => {
-  // Shown, it would say signing up again cancels a code on its way.
+test("after a failed send, the form still links to an earlier code, and never says signing up again cancels one", () => {
+  // An account that was already waiting keeps its code, and this is the app's
+  // only link to where it's typed. It asks only people who saw that screen,
+  // so it can't send someone whose tries all failed to a dead code.
   assert.match(
     SIGNUP,
-    /\{codeIsDead \? null : \( <p className="vibe-auth-tip"[^>]*> <strong>Already have an 8-digit code\?<\/strong>/,
+    /\{codeIsDead \? \( <p className="vibe-auth-tip"[^>]*> <strong>Did an earlier try say &ldquo;Check your email&rdquo;\?<\/strong>\{" "\} <Link href=\{EMAIL_CONFIRM_PAGE_PATH\}[^>]*> Type its code here <\/Link>\{" "\} first\. If it doesn&apos;t work, sign up again\. <\/p> \) : \( <p className="vibe-auth-tip"[^>]*> <strong>Already have an 8-digit code\?<\/strong>/,
   );
+  assert.match(SIGNUP, /Check your email<span className="vibe-auth-dot">/, "the words it asks about");
   assert.match(SIGNUP, /const \[codeIsDead, setCodeIsDead\] = useState\(false\);/);
   assert.match(
     SIGNUP,
     /const message = signUpErrorMessage\(signErr, human\); if \(message === SIGN_UP_NOT_SENT\) setCodeIsDead\(true\); setError\(message\); return;/,
   );
-  // It stays gone while they try again. Only a try that sends a code (or that
-  // Supabase says sent one a moment ago) brings it back.
+  // The usual line comes back only with a try that sends a code (or that
+  // Supabase says sent one a moment ago). After any other error it would
+  // lead to the dead code.
   assert.match(SIGNUP, /function waitForCode\([^)]*\) \{ const since = Date\.now\(\); setCodeIsDead\(false\);/);
   assert.equal(SIGNUP.split("setCodeIsDead(").length - 1, 2);
+  assert.equal(SIGNUP.split("codeIsDead").length - 1, 2);
 });
 
-test("a failed resend points to the last code, and a lost connection keeps the plain line", () => {
+test("a failed resend says to skip that email, and a lost connection keeps the plain line", () => {
+  // The screens and the email itself say only the newest code works.
   assert.equal(
     RESEND_NOT_SENT,
-    "Couldn't send right now. If a code from this try arrives, it won't work. Use your last one, or try again in a minute.",
+    "Couldn't send a new code. If an email from this try still arrives, skip it, even though it's the newest. An earlier code may still work, or try again in a minute.",
   );
   assert.match(RESEND, /else setError\(isNotSentError\(sendErr\.code\) \? RESEND_NOT_SENT : SEND_FAILED\);/);
   assert.match(RESEND, /const SEND_FAILED = "Couldn't send right now\. Try again in a minute\.";/);
@@ -114,7 +120,24 @@ test("after a resend, where there may be no account, it says when to sign up aga
       'Only the newest email works. {fixedEmail ? null : " Nothing after a while, even in Junk? There may be no account yet, so sign up again."}',
     ),
   );
-  // The two screens that know there's an account waiting don't say it.
+  // The two screens that know there's an account waiting don't say it. "Enter
+  // your code" and the link pages don't know, so they must.
   assert.match(SIGNUP, /<ResendConfirmation [^/]*fixedEmail /);
   assert.match(page("app/auth/login/page.tsx"), /initialEmail=\{unconfirmedEmail\} fixedEmail /);
+  assert.doesNotMatch(page("components/auth/EmailLinkProblem.tsx"), /fixedEmail/);
+});
+
+test("each resend starts clean, and only one that worked counts as a newer email", () => {
+  assert.match(RESEND, /setError\(null\); setSentTo\(null\); setRateLimited\(false\);/);
+  assert.match(RESEND, /return; \} rememberPendingSignup\(target\); noteResend\(target\);/);
+  assert.equal(RESEND.split("noteResend(").length - 1, 1);
+});
+
+test("the form works again after every try, and the cookie notice never covers its error", () => {
+  assert.match(SIGNUP, /\} finally \{ submitting\.current = false; setLoading\(false\);/);
+  assert.match(RESEND, /\} finally \{ setSending\(false\);/);
+  // Both errors have the class the notice steps aside for.
+  assert.match(SIGNUP, /\{error \? <p role="alert" className="vibe-auth-error">\{error\}<\/p> : null\}/);
+  assert.match(RESEND, /<p role="alert" className="vibe-auth-error"> \{error\} <\/p>/);
+  assert.match(page("lib/legal/cookie-notice.ts"), /COOKIE_NOTICE_KEEP_CLEAR = "[^"]*\.vibe-auth-error,/);
 });

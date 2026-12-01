@@ -283,13 +283,23 @@ export function isNotSentError(code: string | null | undefined): boolean {
   return NOT_SENT_CODES.has(code ?? "");
 }
 
-/** A new sign-up is undone completely, so only signing up again can work. */
+/**
+ * A new sign-up is undone completely, so only signing up again can work. An
+ * account that was already waiting stays, and its earlier code still works.
+ * Supabase answers both the same way, so the page can't tell them apart.
+ */
 export const SIGN_UP_NOT_SENT =
   "We couldn't finish signing you up. Sign up again in a minute. If a code from this try arrives, it won't work.";
 
-/** After "Send a new email" the last email's code still works, whatever the new email says. */
+/**
+ * The code from the last send that worked still works. The email from this
+ * try is the newest, and it says only the newest works, as the screens do, so
+ * this says which one to skip. "An earlier code": several tries can fail in a
+ * row, and the last good code can be over an hour old. "This try", never any
+ * failed one: after a lost reply, the new code can be the one that works.
+ */
 export const RESEND_NOT_SENT =
-  "Couldn't send right now. If a code from this try arrives, it won't work. Use your last one, or try again in a minute.";
+  "Couldn't send a new code. If an email from this try still arrives, skip it, even though it's the newest. An earlier code may still work, or try again in a minute.";
 
 // ── The typed code (components/auth/ConfirmCodeForm.tsx) ──────────────────
 

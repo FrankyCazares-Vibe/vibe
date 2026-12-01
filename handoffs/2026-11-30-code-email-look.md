@@ -4,7 +4,7 @@ Franky, Nov 30: "lets make the verification email look a lot nicer and cleaner. 
 things out."
 
 **This builds on PR 21** (`claude/signup-easier`), because both change the sign-up email and its pages. Its base is
-PR 21's branch, and it has everything in PR 21 up to `7254fd35`.
+PR 21's branch, and it has everything in PR 21 up to `95ffff50`.
 
 ## What changed
 
@@ -61,12 +61,14 @@ A nicer email isn't proof of faster delivery or fewer trips to Junk. Judge those
 1. **Paste the sign-up email (5 minutes).** This changes a production setting, so it's yours to do. In Supabase >
    Authentication > Emails > Confirm signup, first copy today's whole body into a file on your Mac. That's your way
    back, so don't use "Reset template". Then replace the whole body with `supabase/templates/confirmation.html` from
-   **this** PR. It replaces PR 21's step 3, so paste once. Keep the subject: `{{ .Token }} is your Vibe code`. The paste
+   **this** PR. This is the only sign-up email to paste. Nobody should paste PR 21's. Keep the subject: `{{ .Token }} is your Vibe code`. The paste
    and the merges can go in any order: the code, its 1-hour life and the subject don't change. If you already pasted
    an earlier version, paste this one too: "Type it" is now "Type this code".
-2. **Merge on your yes:** PR 21 first, then this one, after checking that its base is `main`. The school, personal and
-   yearly check-in emails change when this reaches `main`, picture included. The sign-up email changes only with step 1.
-   It gets the picture only if you turn the hook on later (below). Merging doesn't turn it on.
+2. **Merge on your yes,** following every step of "Before this goes live" in `handoffs/2026-11-28-signup-easier.md`, in
+   order. Squash-merge each PR with a title and message you write yourself. Never use GitHub's pre-filled text, a merge
+   commit or a rebase merge. The school, personal and yearly check-in emails change when this reaches `main`, picture
+   included. The sign-up email changes only with step 1. It gets the picture only if you turn the hook on later
+   (below). Merging doesn't turn it on.
 
 ## Deploy notes
 
@@ -111,9 +113,13 @@ so both are in one picture that travels inside the email.
    `unexpected_failure`, `hook_timeout` and `hook_timeout_after_retry`. **A lost connection keeps its old words.** Then
    Supabase may have finished, so the new code works and the last one doesn't (checked with the real Auth server).
    - **Sign-up:** "We couldn't finish signing you up. Sign up again in a minute. If a code from this try arrives, it
-     won't work." The "Already have an 8-digit code?" line stays hidden until a later try works.
-   - **"Send a new email":** "Couldn't send right now. If a code from this try arrives, it won't work. Use your last
-     one, or try again in a minute."
+     won't work." If an account was already waiting, its earlier code still works. So until a later try works, the
+     8-digit-code line says: "Did an earlier try say 'Check your email'? Type its code here first. If it doesn't work,
+     sign up again."
+   - **"Send a new email":** "Couldn't send a new code. If an email from this try still arrives, skip it, even though
+     it's the newest. An earlier code may still work, or try again in a minute." The screens and the email itself say
+     only the newest code works, so this one says which to skip. It's gone after a reload, and then the next send that
+     works fixes it.
    - **After "Send a new email" works,** where the page can't know there's an account ("Enter your code", the link pages
      and Log in's "Need a new confirmation email?"): "Nothing after a while, even in Junk? There may be no account yet,
      so sign up again." Junk and time come first, because signing up again also cancels a code that's only slow.
@@ -148,9 +154,9 @@ The Supabase button names here come from its public dashboard code, so check the
 
 1. **Deploy this code** with the hook off. Do step 1 of "Franky's steps" too, because that email is the way back.
 2. **Check the picture in a real inbox.** The sign-up email will use the same one. If your own account has no personal
-   email, go to Settings > Personal email, enter one you can open and press "Send code". Nothing changes unless you type
-   the code in. **If you already have one, don't remove it for this.** Check the next school, personal or yearly
-   check-in code you get instead. (Resend's preview doesn't show pictures attached this way.)
+   email, go to Settings > Account info > Personal email, enter one you can open and press "Send code". Nothing changes
+   unless you type the code in. **If you already have one, don't remove it for this.** Check the next school, personal
+   or yearly check-in code you get instead. (Resend's preview doesn't show pictures attached this way.)
 3. **Make the secret** on your Mac. This copies it without showing it. Save it in your password manager. Never put it in
    a chat, an email or a screenshot, and never type one yourself:
    `echo "v1,whsec_$(openssl rand -base64 32)" | tr -d '\n' | pbcopy`
@@ -249,9 +255,12 @@ and a security notification isn't part of signing up.
 
 - **A dead code can still arrive** when Resend is too slow, our answer is too late, or the connection fails and the
   second try doesn't work either. Resend may have the email, but Supabase has thrown its code away. After a new sign-up,
-  the person must **sign up again**: there's no account yet, so "Send a new email" sends nothing. After "Send a new
-  email", the last code still works, even though the new email says only the newest one does. The next code that's sent
-  normally works.
+  the person must **sign up again**: there's no account yet, so "Send a new email" sends nothing. If an earlier sign-up
+  already sent them a code, that one still works. **The same address can sign up again right away,** with an invite code,
+  a shared code, a setup link or a members' link. While sign-up is closed, a different address is refused for 15
+  minutes with an invite code, a setup link, or the last place on a members' link. After "Send a new email", the code
+  from the last send that worked still works, even though the new email says only the newest one does. The next code
+  that's sent normally works.
 - **Slow replies work today, but not with the hook.** Through a test mail server on today's path, replies after 3 and
   6 seconds worked, and one that never came failed after 10. With the hook, a reply after 2.5 seconds is an error, and
   an email with a dead code can still arrive. Supabase waits only 5 seconds in all, so don't raise the limit without

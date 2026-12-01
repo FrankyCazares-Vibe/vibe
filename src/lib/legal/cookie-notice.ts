@@ -25,11 +25,12 @@ export const COOKIE_NOTICE_COPY = {
 
 /**
  * What the notice must never sit on top of: the landing's and the waitlist's
- * buttons, the sign-in forms' submit button, and the box that checks you are
- * a person (TurnstileBox carries the attribute). While one of them is under
- * the notice's place, the notice steps out of the way.
+ * buttons, the sign-in forms' submit button and error messages (a covered one
+ * looks like nothing happened), and the box that checks you are a person
+ * (TurnstileBox carries the attribute). While one of them is under the
+ * notice's place, the notice steps out of the way.
  */
-export const COOKIE_NOTICE_KEEP_CLEAR = ".vln-btn, .vibe-auth-submit, [data-keep-clear]";
+export const COOKIE_NOTICE_KEEP_CLEAR = ".vln-btn, .vibe-auth-submit, .vibe-auth-error, [data-keep-clear]";
 
 /** Clear space kept around those, in px. */
 export const COOKIE_NOTICE_GAP = 8;
