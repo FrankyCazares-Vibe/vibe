@@ -152,10 +152,10 @@ and "Kept in your browser" (what a tab keeps while it waits for a code; "a scree
 there are two). For a new address, it says the part before the @ has to be in the school's username form, and that some
 shared addresses are refused. While a personal email is on the account, the yearly check-in is skipped. If it's removed,
 the check-in can come back, so section 9 no longer says an account that added one is never checked. Sign-in and
-password resets still use the same email, as Settings says. The allowlist is for review and team accounts, and any exception a founder approves. The
-delete-account page and `ARCHITECTURE.md` say the same about the allowlist. The date is `<SHIP DAY>`
-in both copies, because it has to be the day this goes live. **A production build stops until it's a real date.** The
-Terms version is the same, so nobody has to accept again.
+password resets still use the same email, as Settings says. The allowlist is for review and team accounts, and any
+exception a founder approves. The delete-account page and `ARCHITECTURE.md` say the same about the allowlist. **Both
+copies are dated December 1, 2026,** the day Franky said to make this live. A production build stops without a real
+date. The Terms version is the same, so nobody has to accept again.
 
 **9. The sign-up email.** This PR also updates the repo copy of the sign-up email
 (`supabase/templates/confirmation.html`). **Don't paste it into Supabase, because the code email PR (PR 22) replaces
