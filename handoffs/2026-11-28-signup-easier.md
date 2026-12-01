@@ -1,170 +1,142 @@
-# Easier sign-up, and why the school code is slow (Sat Nov 28, 2026; updated Nov 29)
+# Sign-up is school email only, and a late code still works (Nov 28 to 30, 2026)
 
-Franky, Nov 28: "the signup process is way to hard for people. and it takes EXTREMELY long for the sign up
-verification email to go through… is there anyway we can have people sign up with their phone number and school
-email instead… or how can we make this work while keeping the integrity of peoples accounts but making it a lottttt
-easier." He has tried to get about 10 people signed up; they get the email about 30 minutes later.
+Franky, Nov 28: sign-up is too hard, and the verification email can take about 30 minutes.
 
-Sign-up is still open (since Nov 9, no access code). Nothing here changes that.
+Franky, Nov 30: "Have students sign up with their school email only. Then later on once they have made their profile
+they can choose to add personal emails. But lets see if we can fix this time delay."
 
-## What the logs say (production, read only, counts only)
+**The Nov 30 decision replaces this branch's first version,** which let people start with any inbox. Nothing here is
+live: no merge, no migration on production, no settings changed.
 
-- **Supabase is not the slow part.** A sign-up hands its email to Resend in about a second: the two `/signup`
-  requests in the logs took 0.97 s and 1.20 s, and Supabase only answers after the email is handed over. The
-  account's "email sent" time is 0.1 to 0.2 s after the account. Supabase's own mailer isn't used: the SMTP is
-  `smtp.resend.com`, from hello@connectvibe.app, capped at 40 auth emails an hour. No rate-limit refusals in the
-  logs (kept back to Nov 12).
-- **Personal inboxes are fast.** Every code sent to a personal inbox was typed within 2 minutes of sign-up: 14 of 14
-  (median 24 s, 9 in 10 within a minute, slowest 1.7 min). Since the code-only email began on Oct 8: 3 of 3, at
-  23 s, 45 s and 67 s.
-- **School inboxes are where it breaks.** Since Oct 8, 0 of 3 codes sent to an iu.edu inbox were used: sign-ups on
-  Oct 25 (5:52 pm) and Nov 17 (7:50 pm), and a school-step code on Nov 20 (1:56 pm), all Indianapolis time. Resend
-  accepted all three. Both schools' mail goes to Microsoft 365 (MX `*.mail.protection.outlook.com`).
-- **The funnel since Nov 12:** 12 sign-up page opens, 4 sign-ups sent (3 personal, 1 school), 3 confirmed (all
-  personal). 8 opens never sent the form; nothing on the form records why.
-- **Code lifetimes made a late email worse.** The sign-up code lasts 1 hour and the school code lasted 30 to 60
-  minutes. A school email held for 30 minutes could arrive with a dead code, and "Send again" only queued another
-  slow one.
-- **A cause on our side, found Nov 29: "Send again" cancels the first sign-up code.** Supabase makes a new code on every
-  resend and writes it over the old one, so the old one stops working (`sendConfirmation` in
-  [supabase/auth's mail.go](https://github.com/supabase/auth/blob/master/internal/api/mail.go); the same in v2.189.0,
-  which our local stack runs). A first email that arrives 30 minutes late after a resend carries a dead code. Worse,
-  the old error then said "send a new email below", and doing that cancels the code still on its way. The school
-  step isn't affected: its earlier codes keep working. How many students this hit isn't measured.
-- **Not measured: the time between Resend and the student's inbox.** Our Resend key can only send, so Resend's
-  delivery log (its "Delivered" or "Delivery delayed" times) needs Franky's dashboard. The 30 minutes is Franky's
-  own observation.
+## What we know about the delay
 
-**Root cause.** Microsoft 365 at IU and Purdue holds or junks mail from connectvibe.app, a domain registered in May
-2026 that sends a few emails a week through Resend's shared servers. The records are fine (Nov 9 note, and checked
-again Nov 29 by the landing-page session: SPF, DKIM and DMARC pass, no blocklists), so the likely cause is the
-sender's reputation, which builds with time and steady sending. That is inferred, not seen in Microsoft's logs. The
-S75 change (no links, code in the subject) already removed what Microsoft scans; school codes still went unused after
-it. Supabase's resend rule (above) makes a late email worse.
+**The cause isn't proven.** A mail service accepting an email doesn't show when it reached the person, or in which
+folder. This branch doesn't claim to make email faster. It makes a late code usable, and makes each message true about
+what just happened.
 
-**What a student can do (Nov 29).** The two linked Microsoft pages were re-read for this PR. The IU steps and the
-"Other" tab come from the landing-page session's checked notes (IU KB0024995 and Microsoft Support):
+One cause of a *dead* code is certain: **asking for a new sign-up code cancels the one before it**
+([Supabase's code](https://github.com/supabase/auth/blob/master/internal/api/mail.go)). The school step's codes don't
+work that way.
 
-- **"Not junk" doesn't promise anything about the next email.** It
-  [reports that message and moves it to the Inbox](https://learn.microsoft.com/en-us/defender-office-365/submissions-outlook-report-messages).
-  The Nov 9 note and our pages said more than that.
-- **Safe senders does help with Junk.** Mail from an exact address on the list
-  [isn't moved to Junk](https://learn.microsoft.com/en-us/defender-office-365/create-safe-sender-lists-in-office-365).
-  It usually isn't quarantined either, unless Microsoft calls it malware or high-confidence phishing, or the school
-  has blocked the address. In Outlook on the web: Settings > Mail > Junk email. Microsoft doesn't say it speeds up
-  mail that is being held.
-- **Outlook's "Other" tab** (Focused Inbox) can hold a first email without a phone notification.
+## What changed
 
-## The options, compared
+**1. A new account needs an IU or Purdue school email.**
+- **The page:** one "School email" field. The problem shows under it once you leave the field or try to sign up. The
+  cursor goes back to it, and the password, ticked box and any access code stay. After sign-up, "Wrong address? Go
+  back and fix it" does the same.
+- **The database:** `supabase/migrations/20261130100000_school_email_only.sql` adds one step to the sign-up gate, before
+  every other step. It covers open sign-up, access codes, shared codes and club links. A refused sign-up claims no code
+  and no club place. Addresses on `public.signup_allowlist` (review and team accounts) are the only way past.
+- **One rule for new addresses,** used by the page, the gate, code requests, code checks, old links and confirmed school
+  sign-ins. It lives in `src/lib/auth/new-school-email.ts` and in `auth_hooks.is_new_school_email`. One shared table of
+  invented addresses (`new-school-email.cases.json`) checks both. `isSchoolEmail` (the yearly check-in, and what counts
+  as a personal email) and how restrictions are matched haven't changed.
+- **Existing accounts aren't touched.** The gate runs only when an account is made. An address an account has already
+  verified is never judged again. Accounts that sign in with a personal email can still sign in, reset their password
+  and do the school step.
+- **Two things to know:** an allowlisted personal address can't use the public form. Those accounts are made by a
+  script, as they are today. And someone a founder adds with a personal address can still use their access code, but
+  signs up with their school email. "Add someone" now says so.
 
-| Option | For the student | Fixes the school inbox? | Integrity | Cost and setup |
-|---|---|---|---|---|
-| 6-digit code to the school email, proper sender | Already live: an 8-digit code since Oct 8, Resend since Sep | No: same inbox, same hold | Same | 6 digits instead of 8 saves two keystrokes; not worth a change |
-| Phone number + SMS code | Code in seconds | No: a phone isn't a student, so the school email is still needed for campus | Weaker on its own | About $0.058 a code (Twilio Verify), an account and a card; SMS-pumping fraud to guard |
-| Google sign-in | One tap | No: mostly personal Gmail | Doesn't prove a student | Free |
-| **Microsoft sign-in with the IU or Purdue login** | One tap and their school login; **no email at all** | **Yes** | **Stronger**: the school's own login proves the account, and our existing rule (`verifySchoolFromSignInEmail`) already accepts a confirmed school sign-in email | Free. Needs a Microsoft Entra app, maybe publisher verification, and a Supabase setting. **Unknown: whether IU and Purdue let students approve a new app themselves.** Many universities ask for admin approval, sometimes for months |
-| **Any inbox first, school email next** (this PR) | Account in under a minute; school email after | Partly: nobody is lost at the first wall, and a late school code still works | Same: campus still needs a verified school email | Free, works today |
+**2. A personal email comes later, if they want it.** It was already built (Settings > Account info). The last step of
+setting up a profile now says "You can add a personal email later, in Settings. It's optional." It's only text, on
+phone and desktop. A personal email never counts as school proof and never changes how the account signs in.
 
-The sign-up form itself has nothing spare: an email, a password (needed so signing in later doesn't depend on
-email), and the age-and-Terms box (the legal record). The waiting is what to cut.
+**3. Messages that are true about this try.**
+- **After sign-up:** "Change" beside "Send a new email" is gone from this screen. It never moved the account, and
+  Supabase answers success but sends nothing to an address with no account. The Log in and email-link pages keep it.
+- **School-step limit:** it says no new email was sent and when to try again. The code box opens only if you say you
+  already have a code. Every limit is the same.
+- **Signing up again within a minute:** "No new email was sent this time", and to use the one sent a moment ago.
+- Nothing new says whether an address has an account, or why an earlier try was refused. The "already used" answer
+  hasn't changed.
 
-## Recommendation (one)
+**4. A late code still works.**
+- The sign-up page says "Already have an 8-digit code? Type it here", and warns that signing up again cancels a code
+  that's still on its way. `/auth/confirm` with no link is now "Enter your code". A link that really was cut short
+  still says "This link is incomplete". From there: choose a password if needed, accept the Terms, then set up a
+  profile. No password is stored on the device.
+- School-step codes work for at least 6 hours (they were 30 to 60 minutes), and sending again doesn't cancel them.
+- **The sign-up code still lasts 1 hour. Recommendation: keep it.** Supabase
+  [advises 1 hour or less](https://supabase.com/docs/guides/deployment/going-into-prod). The same setting also covers
+  [password reset, email change, magic links and invites](https://supabase.com/docs/guides/auth/auth-email-passwordless).
+  Look again only if timing from real school inboxes shows codes often arriving after an hour.
 
-**Prove "who you are" and "that you're a student" separately, each over a channel that is fast for it.**
+**5. Wording.** The Safe senders tip is gone. The pages say school emails can arrive late or land in Junk, and to check
+Junk, Outlook's Other tab and the school's Quarantine. The support page, the store review notes, `ARCHITECTURE.md`,
+`QA_CHECKLIST.md` and `.env.example` match.
 
-1. **Now (this PR):** the account on an email the person can open now. If a school code hasn't come in a minute,
-   one tap moves them to another email. The school email stays required for campus, and its code now works for at
-   least 6 hours, so a late email still works.
-2. **Next:** "Continue with Microsoft" as the school check, once Franky's 15-minute test with his own IU login shows
-   students can approve the app themselves. Until then the school step stays the email code.
-
-## What's in the PR
-
-- **Sign-up page:** "Use your school email to confirm you're a student in one step. Or use any email you can open
-  right now, and add your school email next." The field is "Email · school or personal". A personal address gets
-  "That works. Next you'll add your IU or Purdue email, which is what lets you into campus." instead of a warning.
-  Club links still ask for the school email only.
-- **"Check your email" view:** after a minute, "Nothing yet?" For a school address: look in Junk, or "Use another
-  email", which goes back to the form with the address empty and focused and the password and box kept. A school
-  address that can't switch (a club link or a typed access code) is told a late code can still work. Neither is told
-  to send again. Other addresses: look in Junk or Spam, wait another minute, then send a new email.
-- **Sending again (Nov 29):** for a school address, a line above the button says "Still waiting? Give the last email
-  time first. A new one cancels its code." It shows everywhere that button is used: sign-up, Log in and the
-  email-link pages. A rejected code now says "If you asked for a new code, only the newest email's code works. Give
-  that one time to arrive before you send a new email below." "Only the newest email works" still shows after a send.
-- **Junk advice (Nov 29), on sign-up and the school step:** look in Junk and Outlook's Other tab (the school step
-  also says Quarantine). Found it in Junk? Choose "Not junk" and add hello@connectvibe.app to Safe senders. The
-  promise that the next one lands in the Inbox is gone. So is "School inboxes can take a minute", since some take
-  far longer.
-- **Code email (Nov 29):** `supabase/templates/confirmation.html` says "to finish signing up" instead of repeating
-  the student's address, and drops the line about what Vibe is, which named IU and Purdue. Supabase's
-  [SMTP guide](https://supabase.com/docs/guides/auth/auth-smtp) says spam filters can read that kind of line as
-  marketing. A test now pins every word. **Live only once Franky pastes it into Supabase** (step 3 below). The
-  file's comment also names the schools, but it never goes out: Supabase builds the email with Go's `html/template`,
-  which drops comments (Go's own test covers this).
-- **School code:** works for at least 6 hours (was 30 to 60 minutes), in one file (`src/lib/auth/school-code-life.ts`)
-  that the server, the page and the email all read. The school step adds: "School inboxes can hold mail from new
-  apps for a while. The code works for at least 6 hours, and sending again never cancels the first email, so a
-  late one still works." Guessing odds don't change: 5 tries a quarter hour per account, and only two codes are
-  live at any time, whatever the window.
-- **Privacy Policy, dated Nov 28:** section 2, "Making an account", now says sign-up takes your school email or
-  another one you can open right away, and what each path does. Nothing new is collected: a personal sign-in email
-  was always possible (the form only hinted against it). Page and text match: 1,321 of 1,321 sentences (checker
-  report updated). The Terms version is unchanged, so nobody is asked to accept again.
+**6. Privacy Policy:** section 2 (making an account, and what counts as a school email) and section 11 (the allowlist,
+and people a founder adds). The delete-account page's allowlist line matches. The date is `<SHIP DAY>` in both
+copies, because it has to be the day this goes live. **A production build stops until it's a real date.** The Terms
+version is the same, so nobody has to accept again.
 
 ## Checked
 
-- 4,247 of 4,247 tests pass (10 new: 9 in `src/lib/auth/school-code-life.test.ts`, 1 in
-  `notice-templates.test.ts`). Typecheck clean; lint clean on changed files (one existing warning in the school-email
-  page, not from this change).
-- **Nov 29 wording, in a browser at 375 px** (a local stand-in for Supabase, invented addresses, nothing sent): the
-  first view (code box visible without scrolling), a rejected code, the one-minute note for three cases (school
-  address, school address with an access code, personal address), the line above the button, the message after a
-  resend, and the school step's code panel. Nothing ran off the side. A club link shows the same note as the access
-  code case but wasn't opened itself. This also caught the "Nothing yet?" box touching the Confirm button (from
-  Nov 28), now 20 px apart.
-- **Local, end to end, timed, on Nov 28, before the Nov 29 wording** (local Supabase with confirmations turned on
-  for the run, Mailpit as the inbox, a local stand-in for Resend; nothing was sent anywhere):
-  - School address, one step: submit to inbox 0.66 s; code typed, then onboarding 1.2 s later.
-  - School address, no code typed: no help at 6 s; "Nothing yet?" showing by 72 s. "Use another email": form back,
-    address empty and focused, password and box kept.
-  - Then a personal address: submit to inbox 0.36 s; confirmed; school step code captured 8.7 s after "Send my code"
-    (first compile of that route in dev); code typed, then onboarding 2.8 s later. The abandoned school sign-up
-    stayed unconfirmed and didn't block verifying the same school address.
-  - Afterwards: test accounts deleted, local sign-up closed again, local config back as it was.
-- **Not checked:** real delivery to an iu.edu inbox (needs Franky), the new code email as Supabase really sends it
-  (after the paste), whether Safe senders helps a real IU inbox, and the live site (after merge).
+- **All 4,265 tests pass** (18 more than before this change). Types are clean. Lint has no errors, only warnings that
+  were already there.
+- **The migration, on a throwaway database** (same Postgres version and language settings as local, copied structure,
+  no accounts, removed afterwards). Its own checks pass with sign-up open and closed, and it leaves nothing behind. Five
+  deliberately broken versions were refused, open and closed. The rollback brings back the old gate exactly, and a
+  second run is refused. `scripts/sql/waitlist-gate-check.sql`: 259 of 259, in 24 runs out of 24. That script used to
+  pass or fail by chance, even with the old gate (it picked a random account). Now it makes its own.
+- **After the migration, these md5s must match:** `hook_waitlist_gate` `492991f27510d602b0ea7dedacfa207a`,
+  `is_new_school_email` `e168d3c6797ec7f30835de4a4ae3aabb`.
+- **The two copies of the rule** agree on the shared table (93 addresses) and on 40,000 made-up random ones. The
+  database's own language settings would have let a look-alike letter through. That's why it compares plain characters.
+- **Direct calls to Supabase's own Auth server:** 75 of 75 checks pass on both v2.189.0 and v2.196.0. They cover
+  personal, school and allowlisted addresses with sign-up open and closed, and with an access code, a shared code, a club
+  link and the probe. They also cover sign-in codes, magic links, invites, anonymous and phone sign-up, and that a
+  refusal claims nothing. Existing accounts can still sign in, stay signed in, reset a password and ask for a code.
+  `scripts/waitlist-gate-e2e.mjs`: 38 of 38.
+- **Both deploy orders:** the live app's own code reads the new refusal as unknown, so it shows its generic line. With
+  the old gate, a school address can still sign up.
+- **In a browser, from start to finish** (made-up addresses, local services, nothing sent), at 390 px in dark and light
+  and on desktop in dark, mostly by keyboard. A personal address, a typo and the way back, the gate's refusal (a stand-in
+  response), signing up again within a minute, a resend that cancelled the first code, and a wrong code. Then a late code
+  after leaving the page, a new password, the Terms and the whole profile. Then a personal email in Settings: it can't
+  sign in, prove a school or replace the sign-in email. An older account did the school step, hit its limit and asked
+  for a password reset. Focus, alert and status roles are right, and nothing runs off the side at 390 px.
+- **Fixed along the way:** focus now goes to the code box after "I already have a code", and there's space under the
+  late-code line.
+- **Privacy Policy:** the page and the text match, 1,325 of 1,325 sentences.
 
-## Franky's steps (recommendations, in order)
+**Not checked:**
+- production, the live site, real email, or the live human check (off in these tests)
+- a real screen reader, a real phone, or the store apps
+- in a browser: closed sign-up (tested directly against Auth), a club link's page, and "Add someone". On desktop, the
+  last profile step was shown directly, not reached by going through all six.
+- `club-links-e2e.mjs` and `prereg-e2e.mjs`. They write straight to the shared local database, so they weren't run. The
+  first one's addresses and the refusal it expects are updated. Run both once the migration is on the local stack.
 
-1. **5 minutes, read only: Resend > Emails. Do this by Dec 16.** Resend keeps 30 days of logs
-   ([pricing page](https://resend.com/pricing)), so the Oct 25 email's record is already gone. Find the other two
-   iu.edu emails (Nov 17 7:50 pm and Nov 20 1:56 pm). For each, note the Sent and Delivered times, or "Delivery
-   delayed" or "Bounced". That is the one number we don't have: whether Microsoft takes the mail and holds it, or
-   turns it away for a while.
-2. **Merge this PR on your yes**, then check the live sign-up page.
-3. **Paste the new code email, 2 minutes.** This changes a production setting, so it's yours to do. In Supabase >
-   Authentication > Emails > Confirm signup, replace the whole body with `supabase/templates/confirmation.html` from
-   this PR. Keep the subject as it is: `{{ .Token }} is your Vibe code`. Save, then sign up once with a new email of
-   your own. The email should say "to finish signing up", with no line about IU and Purdue.
-4. **Microsoft sign-in test** (free, about an hour, needs your OK to create the app): make a Microsoft Entra app
-   registration for "accounts in any organizational directory", redirect URI
-   `https://rqopjkimxbjkwdkpkbfq.supabase.co/auth/v1/callback`, with the `xms_edov` optional claim (Supabase's
-   Azure guide). Sign in to it with your own IU account. A consent screen means students can approve it; "Need
-   admin approval" means IU must (ask UITS). Ask one Purdue friend to try too. If it passes, a small PR adds the
-   button and Supabase's Azure provider goes on.
-5. **Ask friends to add hello@connectvibe.app to Safe senders, before they sign up if they can.** In Outlook on the
-   web: Settings > Mail > Junk email. Microsoft says this keeps our mail out of their Junk, but it won't speed up an
-   email that is being held. Ask them to check the Other tab too. "Not junk" still rescues the email they found;
-   just don't count on it for the next one. (This replaces the Nov 28 advice, which said "Not junk" was the only
-   thing that teaches Microsoft.)
+## Before this goes live (each needs Franky's yes)
 
-## Deploy notes
+1. **The private checks first.** Read-only counts on production come before release, and their results could change the
+   address rule. They're described privately, not in this repo. Don't merge or run the migration before them.
+2. **Set the Privacy Policy date** in `src/app/legal/privacy/page.tsx` and line 3 of the policy text, to the day it goes
+   live. Then run the checker again.
+3. **Merge, and wait for the deploy.** Then check the live sign-up page without making a second account (the Terms
+   allow one).
+4. **Run the migration soon after,** the same day if possible. Check both md5s it prints against the ones under
+   "Checked".
 
-- Changing the school code's window changes every code: a school code emailed in the minutes before the deploy stops
-  working; sending again gives one that lasts 6 hours. Almost no traffic today.
-- No database changes. **One Supabase setting, by hand:** merging doesn't change the live code email. It changes only
-  when Franky pastes `supabase/templates/confirmation.html` (step 3). The paste and the merge can go in either
-  order: the code, its 1-hour life and the subject stay the same.
-- Rollback: revert the PR. The policy text and date go back with it. For the email, paste the previous
-  `confirmation.html` back (`git show ce9ad58a:supabase/templates/confirmation.html`).
+**Why the app goes first.** Both orders are safe:
+- **New app, old gate:** the page and server already ask for a school email. A direct request can still make an account
+  with another email, as it can today, but it can't get school proof with one.
+- **Old app, new gate:** refusals are right, but the old page says "Something went wrong. Try again in a minute."
+
+**Roll back:** the migration's header has the steps (tested on a throwaway database). To roll back the app, revert the
+PR. Update the Privacy Policy text and date if that changes what's true.
+
+**One thing at deploy time:** a school-step code emailed just before the deploy stops working. Sending again gives a
+new one.
+
+## For Franky or a lawyer to decide
+
+- **The Terms** (nothing changed here) ask for a ".edu" address from any accredited U.S. college, not IU or Purdue. The
+  child-safety page says the Terms ask for IU or Purdue. Those two pages already disagreed. Fixing the Terms means
+  raising the version, so everyone has to accept again.
+- **Telling people.** The policy says we aim to tell account holders about changes that matter. Decide if this is one.
+- **Out of date already:** the Terms and section 13 say new Terms are coming in October.
+
+Not changed: how long sign-up codes last, every limit, and the "already used" answers.

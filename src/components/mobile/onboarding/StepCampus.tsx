@@ -235,7 +235,7 @@ function PurdueSwitch(p: {
     setSending(false);
     onBusy(false);
     if (!r.ok) {
-      // A 429 carries its own line in `error` ("You've asked for 3 emails…").
+      // A 429 carries its own line in `error` ("No new email was sent…").
       setPanelError(r.error ?? r.message);
       return;
     }

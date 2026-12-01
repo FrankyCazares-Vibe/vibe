@@ -8,6 +8,7 @@ import { ResendConfirmation } from "@/components/auth/ResendConfirmation";
 import {
   EMAIL_LINK_COPY,
   EMAIL_SLOT,
+  ENTER_CODE_COPY,
   SIGNED_IN_BY_LINK_COPY,
   SIGNED_IN_NO_EMAIL_BODY,
   SIGNED_OUT_COPY,
@@ -139,6 +140,9 @@ function useContinuing() {
  * only once the code disclosure is open; there the field sits under the
  * disclosure so opening it doesn't move the button. On the cards the field
  * leads the section.
+ *
+ * With no `codeLabel` (the "Enter your code" page) the code box is the point
+ * of the page: it is always open, with nothing to open it.
  */
 export function ConfirmRecovery({
   rememberedEmail,
@@ -147,12 +151,12 @@ export function ConfirmRecovery({
   resendWithCodeOnly = false,
 }: {
   rememberedEmail?: string | null;
-  codeLabel: string;
+  codeLabel?: string;
   codeInitiallyOpen?: boolean;
   resendWithCodeOnly?: boolean;
 }): JSX.Element {
   const remembered = rememberedEmail?.trim() || null;
-  const [codeOpen, setCodeOpen] = useState(codeInitiallyOpen);
+  const [codeOpen, setCodeOpen] = useState(codeInitiallyOpen || !codeLabel);
   const [typedEmail, setTypedEmail] = useState("");
   const showResend = codeOpen || !resendWithCodeOnly;
   const sharedField = !remembered && showResend;
@@ -189,14 +193,16 @@ export function ConfirmRecovery({
       {resendWithCodeOnly ? null : field}
 
       <div>
-        <button
-          type="button"
-          className="vibe-auth-disclosure"
-          aria-expanded={codeOpen}
-          onClick={() => setCodeOpen((open) => !open)}
-        >
-          {codeLabel}
-        </button>
+        {codeLabel ? (
+          <button
+            type="button"
+            className="vibe-auth-disclosure"
+            aria-expanded={codeOpen}
+            onClick={() => setCodeOpen((open) => !open)}
+          >
+            {codeLabel}
+          </button>
+        ) : null}
         {codeOpen ? (
           resendWithCodeOnly && field ? (
             <div className="vibe-auth-form">
@@ -216,6 +222,42 @@ export function ConfirmRecovery({
           <ResendConfirmation initialEmail={typedEmail} hideEmailField />
         )
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * /auth/confirm opened with no link: someone coming back to type a code
+ * (ENTER_CODE_COPY). The address is the one this browser remembers signing
+ * up with, or they type it; a password is never kept, so the next screens
+ * ask for one (and the Terms) if the account needs them.
+ */
+export function EnterCodeCard({ email }: { email?: string | null }): JSX.Element {
+  return (
+    <div className="vibe-auth-card">
+      <CardHead title={ENTER_CODE_COPY.title} />
+      <p className="vibe-auth-sub">{ENTER_CODE_COPY.body}</p>
+      <ConfirmRecovery rememberedEmail={email} />
+      <p className="vibe-auth-tail">
+        Already confirmed?{" "}
+        <Link
+          href="/auth/login"
+          className="vibe-auth-link vibe-auth-link--tap"
+          style={{ whiteSpace: "nowrap" }}
+        >
+          Sign in
+        </Link>
+      </p>
+      <p className="vibe-auth-tail" style={{ marginTop: 8 }}>
+        Haven&apos;t signed up?{" "}
+        <Link
+          href="/auth/signup"
+          className="vibe-auth-link vibe-auth-link--tap"
+          style={{ whiteSpace: "nowrap" }}
+        >
+          Create your account
+        </Link>
+      </p>
     </div>
   );
 }

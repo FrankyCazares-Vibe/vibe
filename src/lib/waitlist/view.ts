@@ -30,6 +30,7 @@ export const WAITLIST_CODE_MIN_LEFT_HOURS = 24;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const REFUSAL_COPY: Record<GateRefusal, string> = {
+  school_email_only: "Use your own IU or Purdue school email to sign up. You can add a personal email in Settings once you're in.",
   access_code_required: "Vibe is opening in waves. Enter the access code from your invite email.",
   // The gate can't tell a typo from a code whose entry was deleted (within
   // 40 days; both are unknown to it), so this covers both.

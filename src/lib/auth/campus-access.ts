@@ -55,7 +55,8 @@ export async function enforceCampusAccess(currentPath: string): Promise<{ userId
 }
 
 /**
- * School email step: before Otto for new users; skip if already verified (then continue flow).
+ * School email step, for an account that isn't verified yet (one that signs in with a personal
+ * email, usually); skip if already verified (then continue flow).
  * Consent comes first (S53 A4): the request API 403s `terms_required`, so a
  * legacy unverified user must see the /auth/terms interstitial before this
  * page or they would be stuck with an inline error and no way forward.

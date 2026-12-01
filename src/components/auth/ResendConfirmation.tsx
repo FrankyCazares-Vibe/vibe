@@ -39,6 +39,11 @@ const SEND_FAILED = "Couldn't send right now. Try again in a minute.";
  * the code box above): no field or "Sending to" line here, and a send uses
  * `initialEmail` as it is at the tap.
  *
+ * With `fixedEmail` (the screen right after sign-up) the address is shown
+ * with no "Change". Changing it never moved the account, and Supabase
+ * answers success but sends nothing when the new address has no account
+ * waiting, so it could only promise an email that isn't coming.
+ *
  * /resend is one of the doors Supabase's captcha switch guards, so this has
  * its own "are you a person" box (TurnstileBox), above the button. With no
  * site key there is no box and a send is the request it always was.
@@ -47,10 +52,12 @@ export function ResendConfirmation({
   initialEmail,
   autoStartCooldownSec,
   hideEmailField,
+  fixedEmail,
 }: {
   initialEmail?: string | null;
   autoStartCooldownSec?: number;
   hideEmailField?: boolean;
+  fixedEmail?: boolean;
 }): JSX.Element {
   const seedEmail = initialEmail?.trim() ?? "";
   const [email, setEmail] = useState(seedEmail);
@@ -212,17 +219,22 @@ export function ResendConfirmation({
         </label>
       ) : (
         <p className="vibe-auth-tip">
-          Sending to <strong>{email}</strong>{" "}
-          <button
-            type="button"
-            className="vibe-auth-disclosure"
-            onClick={() => {
-              setTouched(true);
-              setEditing(true);
-            }}
-          >
-            Change
-          </button>
+          Sending to <strong>{email}</strong>
+          {fixedEmail ? null : (
+            <>
+              {" "}
+              <button
+                type="button"
+                className="vibe-auth-disclosure"
+                onClick={() => {
+                  setTouched(true);
+                  setEditing(true);
+                }}
+              >
+                Change
+              </button>
+            </>
+          )}
         </p>
       )}
 
@@ -236,7 +248,8 @@ export function ResendConfirmation({
       ) : null}
       {rateLimited && cooling ? (
         <div role="status" className="vibe-auth-banner vibe-auth-banner--info">
-          We just sent one. You can ask again in {secondsLeft}s.
+          No new email was sent. We sent one a moment ago, so use that. You can
+          ask again in {secondsLeft}s.
         </div>
       ) : null}
       {error ? (
@@ -246,8 +259,8 @@ export function ResendConfirmation({
       ) : null}
 
       {/* Supabase makes a new code on every send and the old one stops
-          working. A school inbox can hold the first email past the cooldown,
-          so say what a resend costs before the tap, not only after it. */}
+          working. A school email can arrive after the cooldown, so say what
+          a resend costs before the tap, not only after it. */}
       {isSchoolEmail(hideEmailField ? seedEmail : email) ? (
         <p className="vibe-auth-tip">
           Still waiting? Give the last email time first. A new one cancels its

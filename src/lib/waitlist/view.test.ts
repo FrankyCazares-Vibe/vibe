@@ -87,6 +87,7 @@ test("gateRefusalCopy: a sentence for every reason, none naming the hook", () =>
     seen.add(copy);
   }
   assert.equal(seen.size, types.GATE_REFUSALS.length);
+  assert.match(gateRefusalCopy("school_email_only"), /IU or Purdue school email.*personal email in Settings/);
   assert.match(gateRefusalCopy("access_code_required"), /opening in waves/);
   // The gate can't tell a typo from a code whose entry was deleted: both words.
   assert.match(gateRefusalCopy("access_code_invalid"), /don't recognise.*or it has expired/);

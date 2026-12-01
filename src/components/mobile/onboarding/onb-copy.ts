@@ -160,6 +160,7 @@ export const ONB_COPY = freezeDeep({
     loadFailed: "Couldn't load people.",
     followFailed: "Couldn't follow this person.",
     unfollowFailed: "Couldn't unfollow this person.",
+    personalEmail: "You can add a personal email later, in Settings. It's optional.",
     finish: "Finish →",
     finishing: "Saving…",
     finishFailed: "Couldn't finish setting up.",

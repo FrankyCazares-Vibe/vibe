@@ -95,7 +95,8 @@ export function Section11Waitlist() {
         <strong>If a cofounder adds you</strong> because you asked us, you
         checked no boxes. We store the address you gave us, your name, your
         clubs, whether you help run one, your wave and who added you. Your first
-        email from us is the access code. The same 40 days apply.
+        email from us is the access code. You still sign up with your school
+        email. The same 40 days apply.
       </LegalP>
 
       <LegalP>
@@ -212,8 +213,8 @@ export function Section11Waitlist() {
         Your waitlist answers are not copied into your profile.
       </LegalP>
       <LegalP>
-        We keep a short list of addresses that can sign up without an access
-        code. For each one the list holds the address, the reason, an optional
+        We keep a short list of addresses, for review and team accounts, that
+        can sign up without a school email or an access code. For each one the list holds the address, the reason, an optional
         short note and the date. Deleting your account in Settings takes your
         address off the list. If we delete your account for you, we take it off
         by hand.

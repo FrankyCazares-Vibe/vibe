@@ -27,9 +27,11 @@ import { choosePasswordHref } from "@/lib/auth/choose-password-path";
 import {
   getAuthEmailCallbackUrl,
   getBrowserSiteOrigin,
+  EMAIL_CONFIRM_PAGE_PATH,
   POST_EMAIL_CONFIRM_PATH,
 } from "@/lib/auth/email-confirm-redirect";
-import { FOUND_IN_JUNK_TIP, parseRetryAfterSeconds } from "@/lib/auth/email-link-errors";
+import { parseRetryAfterSeconds } from "@/lib/auth/email-link-errors";
+import { newSchoolEmailRejection } from "@/lib/auth/new-school-email";
 import {
   isPasswordTooLongError,
   MIN_PASSWORD_LENGTH,
@@ -41,7 +43,7 @@ import {
   clearPendingSignup,
   rememberPendingSignup,
 } from "@/lib/auth/pending-signup";
-import { isSchoolEmail } from "@/lib/auth/school-email-domains";
+import { SCHOOL_DOMAINS_HEADLINE_LABEL } from "@/lib/auth/school-email-domains";
 import {
   MIN_AGE,
   TERMS_METADATA_KEYS,
@@ -66,12 +68,9 @@ import { gateRefusalCopy } from "@/lib/waitlist/view";
 const RESEND_COOLDOWN_SEC = 60;
 
 /**
- * When the "Nothing yet?" help appears under the code box. Measured Nov 28,
- * 2026 on production: every code sent to a personal inbox was typed within
- * 2 minutes of sign-up (median 24 seconds, 9 in 10 within a minute), while
- * no code sent to a school inbox since Oct 8 was typed at all (0 of 3), and
- * Franky saw school emails land about 30 minutes late. A minute is past the
- * usual wait, so the help only shows to someone who is really waiting.
+ * When the "Nothing yet?" help appears under the code box. Most codes that
+ * were typed came within a minute of sign-up (Nov 28, 2026), so it only
+ * shows to someone who is really waiting.
  */
 const NOTHING_YET_AFTER_MS = 60_000;
 
@@ -160,14 +159,14 @@ function openLegalInApp(e: React.MouseEvent<HTMLAnchorElement>) {
 
 /**
  * The "Check your email" view shown after signUp sends (or recently sent) a
- * confirmation email. `rateLimitedUntil` (epoch ms) is set when this submit
- * hit the per-address cooldown instead of sending. `since` (epoch ms) is when
- * the view opened, for the "Nothing yet?" help.
+ * confirmation email. `sentNow` is false when this submit hit the per-address
+ * cooldown and sent nothing. `since` (epoch ms) is when the view opened, for
+ * the "Nothing yet?" help.
  */
 type PendingSignup = {
   email: string;
   cooldownSec: number;
-  rateLimitedUntil: number | null;
+  sentNow: boolean;
   since: number;
 };
 
@@ -235,6 +234,8 @@ export function SignupForm({
   const emailInput = useRef<HTMLInputElement>(null);
   const [focusCode, setFocusCode] = useState(0);
   const [focusEmail, setFocusEmail] = useState(0);
+  // The address has been left or submitted once: its problem may show.
+  const [emailChecked, setEmailChecked] = useState(false);
   // The pending view (by its `since`) whose "Nothing yet?" help is showing.
   const [nothingYetFor, setNothingYetFor] = useState<number | null>(null);
   // The "are you a person" box (TurnstileBox). With no site key it is "off"
@@ -264,17 +265,25 @@ export function SignupForm({
     el.setSelectionRange(el.value.length, el.value.length);
   }, [focusCode]);
 
-  // "Use another email" emptied the address: the cursor goes there, once the
-  // form is back on screen.
+  // The address needs a look (it isn't one sign-up takes, or the person came
+  // back to fix it): the cursor goes there, once the form is on screen.
   useEffect(() => {
     if (!focusEmail) return;
     emailInput.current?.focus();
   }, [focusEmail]);
 
+  // "Check your email" replaced the form, so a screen reader has lost its
+  // place: start it on the new headline. Not on the code box, which would
+  // bring up a phone's keyboard over the text.
+  const pendingHeadline = useRef<HTMLHeadingElement>(null);
+
   // The "Nothing yet?" help, a minute after the pending view opened. Checked
   // against the deadline on return too: iOS pauses timers while the student
   // is off in their mail app, and that is exactly when the minute passes.
   const pendingSince = pending?.since ?? null;
+  useEffect(() => {
+    if (pendingSince !== null) pendingHeadline.current?.focus();
+  }, [pendingSince]);
   useEffect(() => {
     if (pendingSince === null) return;
     const due = pendingSince + NOTHING_YET_AFTER_MS;
@@ -291,44 +300,18 @@ export function SignupForm({
   }, [pendingSince]);
   const nothingYet = pendingSince !== null && nothingYetFor === pendingSince;
 
-  // School email first (S75), and since Nov 28, 2026 any email the person can
-  // open now: the tip is for an address that is complete and is NOT a school
-  // one, and it says what comes next rather than warning. A club link still
-  // needs the school address (the gate checks it), so there it stays a
-  // heads-up.
+  // School email only (Franky, Nov 30, 2026). Said once the person has left
+  // the field (or tried to sign up), then kept up to date while they fix it,
+  // so nobody is told off half way through typing. The database has the same
+  // rule (20261130100000_school_email_only.sql) and decides.
   const typedEmail = email.trim();
-  const otherEmailTyped = /^[^@\s]+@[^@\s]+\.[^@\s]{2,}$/.test(typedEmail) && !isSchoolEmail(typedEmail);
+  const emailProblem =
+    emailChecked && typedEmail ? (newSchoolEmailRejection(typedEmail)?.error ?? null) : null;
   // While sign-up is closed, an invite email's code is now spent: starting
   // over with another address would only meet "already used" (a founder
   // sends a new code; the database allows that while the first account is
   // unconfirmed). A shared code works again, so the pending view says both.
   const codeTied = codeShown && readTypedAccessCode(accessCode.trim()) !== null;
-  const rateLimitedUntil = pending?.rateLimitedUntil ?? null;
-
-  // "We just sent an email" points at the resend countdown below, so it goes
-  // when that countdown ends. Checked against the deadline on return too:
-  // iOS pauses timers while the student is off in their mail app.
-  useEffect(() => {
-    if (rateLimitedUntil === null) return;
-    const clear = () =>
-      setPending((p) =>
-        p && p.rateLimitedUntil === rateLimitedUntil
-          ? { ...p, rateLimitedUntil: null }
-          : p,
-      );
-    const onVisible = () => {
-      if (Date.now() >= rateLimitedUntil) clear();
-    };
-    const id = window.setTimeout(
-      clear,
-      Math.max(0, rateLimitedUntil - Date.now()),
-    );
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      window.clearTimeout(id);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, [rateLimitedUntil]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -368,12 +351,12 @@ export function SignupForm({
       setFocusCode((n) => n + 1);
       return;
     }
+    // The address's own line says what's wrong with it, right under the
+    // field, and nothing else typed here is lost.
     const address = email.trim();
-    // A club link lets only a school address in (the gate checks it too):
-    // said here, before a sign-up the gate would refuse, or, with sign-up
-    // open, let in without the club.
-    if (club && !isSchoolEmail(address)) {
-      setError("Use your school email (the one ending in iu.edu or purdue.edu) for this link.");
+    if (newSchoolEmailRejection(address)) {
+      setEmailChecked(true);
+      setFocusEmail((n) => n + 1);
       return;
     }
     submitting.current = true;
@@ -411,9 +394,9 @@ export function SignupForm({
           setError(signUpErrorMessage(signErr, human));
           return;
         }
-        if (refusal === "access_code_school_email") {
-          // A shared code with a personal address: the code is fine, the
-          // address is what to change.
+        if (refusal === "school_email_only" || refusal === "access_code_school_email") {
+          // The database wants a school address: whatever else they brought
+          // is fine (and unused), the address is what to change.
           setError(signUpErrorMessage(signErr, human));
           emailInput.current?.focus();
           emailInput.current?.select();
@@ -429,15 +412,16 @@ export function SignupForm({
         if (signErr.code === "over_email_send_rate_limit") {
           const retryAfter = parseRetryAfterSeconds(signErr.message);
           if (retryAfter !== null) {
-            // "…only request this after 57 seconds": this address got a
-            // confirmation email in the last minute, so show the pending
-            // view for it. GoTrue truncates, so it can say 0; clamp to 1.
+            // "…only request this after 57 seconds": this address was sent
+            // an email in the last minute, and THIS try sent nothing. Show
+            // the pending view, which says so. GoTrue truncates, so it can
+            // say 0; clamp to 1.
             const sec = Math.max(1, retryAfter);
             rememberPendingSignup(address);
             setPending({
               email: address,
               cooldownSec: sec,
-              rateLimitedUntil: Date.now() + sec * 1000,
+              sentNow: false,
               since: Date.now(),
             });
             return;
@@ -474,7 +458,7 @@ export function SignupForm({
       setPending({
         email: address,
         cooldownSec: RESEND_COOLDOWN_SEC,
-        rateLimitedUntil: null,
+        sentNow: true,
         since: Date.now(),
       });
     } catch {
@@ -490,21 +474,13 @@ export function SignupForm({
     }
   }
 
-  // Back to the form with its values kept, so a typo is a one-field fix.
-  function onStartOver() {
+  // Back to the form with everything kept (the address, the password and the
+  // ticked box) and the cursor in the address, so a typo is a one-field fix.
+  function onFixAddress() {
     clearPendingSignup();
     setPending(null);
     setError(null);
     setMaybeExisting(false);
-  }
-
-  // The school inbox is holding the code: back to the form with the password
-  // and the ticked box kept and the address empty, for one the person can
-  // open now. The code sent to the school address stays valid for its hour;
-  // the school email is checked on the next screen either way.
-  function onUseAnotherEmail() {
-    onStartOver();
-    setEmail("");
     setFocusEmail((n) => n + 1);
   }
 
@@ -524,30 +500,34 @@ export function SignupForm({
             <KineticWordmark dotClassName="vibe-auth-dot" />
           </div>
 
-          <h1 className="vibe-auth-headline">
+          <h1
+            ref={pendingHeadline}
+            tabIndex={-1}
+            className="vibe-auth-headline"
+            style={{ outline: "none" }}
+          >
             Check your email<span className="vibe-auth-dot">.</span>
           </h1>
           {/* School email first (S75): the email is a code and nothing to
               tap, for everyone, so a university's mail system has no link to
-              scan before it delivers. */}
+              scan before it delivers. `sentNow` keeps this true about this
+              try: signing up again within a minute sends nothing. No number
+              here either way: the resend button below counts down live. */}
           <p className="vibe-auth-sub" style={{ overflowWrap: "anywhere" }}>
-            We sent an 8-digit code to <strong>{pending.email}</strong> from
-            hello@connectvibe.app. Type it below to confirm your account.
-            Not in your Inbox? Look in Junk, and in Outlook&apos;s Other tab.{" "}
-            {FOUND_IN_JUNK_TIP}
+            {pending.sentNow ? (
+              <>
+                We sent an 8-digit code to <strong>{pending.email}</strong> from
+                hello@connectvibe.app. Type it below to confirm your account.
+              </>
+            ) : (
+              <>
+                <strong>No new email was sent this time.</strong> Use the
+                8-digit code we sent to <strong>{pending.email}</strong> a
+                moment ago, from hello@connectvibe.app.
+              </>
+            )}{" "}
+            School emails can arrive late or land in Junk.
           </p>
-
-          {/* No number here: the resend button below counts down live, and
-              a second, static count would disagree with it. */}
-          {rateLimitedUntil !== null ? (
-            <div
-              role="status"
-              className="vibe-auth-banner vibe-auth-banner--info"
-            >
-              We just sent an email to this address. You can ask for another in
-              a moment — see the countdown below.
-            </div>
-          ) : null}
 
           <ConfirmCodeForm
             initialEmail={pending.email}
@@ -589,57 +569,30 @@ export function SignupForm({
             }}
           />
 
-          {/* A minute on this view (NOTHING_YET_AFTER_MS). For a
-              school address, the way out is an email the person can open now:
-              the school email is checked on the next screen either way. A
-              club link needs the school address and a code from an invite
-              email is tied to it, so those only get the inbox advice.
-              A school address is never told to send again here: the first
-              email may still be on its way, and a new one cancels its code
-              (ResendConfirmation says so above its button). */}
+          {/* A minute on this view (NOTHING_YET_AFTER_MS). Never "send it
+              again" here: the first email may still be on its way, and a new
+              one cancels its code (ResendConfirmation says so above its
+              button). */}
           {nothingYet ? (
             <div
               role="status"
               className="vibe-auth-banner vibe-auth-banner--info"
               style={{ overflowWrap: "anywhere", marginTop: 20 }}
             >
-              <strong>Nothing yet?</strong>{" "}
-              {!club && !codeTied && isSchoolEmail(pending.email) ? (
-                <>
-                  School inboxes can hold email from new apps like Vibe for a
-                  while. Look in Junk first. Or use an email you can open right
-                  now: a personal one usually gets its code in under a minute,
-                  and you&apos;ll add your school email next.
-                  <span style={{ display: "block", marginTop: 8 }}>
-                    <button
-                      type="button"
-                      className="vibe-auth-disclosure"
-                      onClick={onUseAnotherEmail}
-                    >
-                      Use another email
-                    </button>
-                  </span>
-                </>
-              ) : isSchoolEmail(pending.email) ? (
-                <>
-                  School inboxes can hold email from new apps like Vibe for a
-                  while. Look in Junk, and in Outlook&apos;s Other tab. The code
-                  works for an hour after we send it, so a late one can still
-                  work.
-                </>
-              ) : (
-                <>
-                  Look in Junk or Spam. Still nothing after another minute? Send
-                  a new email below.
-                </>
-              )}
+              <strong>Nothing yet?</strong> Check the address above. Then look
+              in Junk, Outlook&apos;s Other tab and your school&apos;s
+              Quarantine. The code works for an hour after we send it, so a
+              late one can still work.
             </div>
           ) : null}
 
           <div className="vibe-auth-recovery">
+            {/* The account was made with this address and a resend can't
+                move it, so it has no "Change" here: to fix a typo, go back. */}
             <ResendConfirmation
               initialEmail={pending.email}
               autoStartCooldownSec={pending.cooldownSec}
+              fixedEmail
             />
             {club?.kind === "setup" ? (
               // A setup link works once, so the address matters.
@@ -661,7 +614,7 @@ export function SignupForm({
                 <button
                   type="button"
                   className="vibe-auth-disclosure"
-                  onClick={onStartOver}
+                  onClick={onFixAddress}
                 >
                   Start over
                 </button>
@@ -671,9 +624,9 @@ export function SignupForm({
                 <button
                   type="button"
                   className="vibe-auth-disclosure"
-                  onClick={onStartOver}
+                  onClick={onFixAddress}
                 >
-                  Wrong address? Start over
+                  Wrong address? Go back and fix it
                 </button>
               </div>
             )}
@@ -710,16 +663,26 @@ export function SignupForm({
             <h1 className="vibe-auth-headline">
               Create your account<span className="vibe-auth-dot">.</span>
             </h1>
-            {/* Nov 28, 2026: school inboxes were holding the code (see
-                NOTHING_YET_AFTER_MS), so any email the person can open now is
-                welcome. A school one still does it in one step. */}
+            {/* School email only (Franky, Nov 30, 2026). */}
             <p className="vibe-auth-sub">
-              Use your <strong>school email</strong> to confirm you&apos;re a
-              student in one step. Or use any email you can open right now,
-              and add your school email next.
+              Use your <strong>school email</strong>, and we&apos;ll send it a
+              code. You can add a personal email later, in Settings.
             </p>
           </>
         )}
+        {/* Coming back with a late code: this form is empty again, and
+            signing up again would cancel it. "8-digit" because an access
+            code is asked for below while sign-up is closed. */}
+        <p className="vibe-auth-tip" style={{ marginBottom: 18 }}>
+          <strong>Already have an 8-digit code?</strong>{" "}
+          <Link
+            href={EMAIL_CONFIRM_PAGE_PATH}
+            className="vibe-auth-link vibe-auth-link--tap"
+          >
+            Type it here
+          </Link>{" "}
+          instead. Signing up again cancels a code that&apos;s still on its way.
+        </p>
 
         <div className="vibe-auth-steps" aria-hidden>
           <div className="vibe-auth-step vibe-auth-step--active">
@@ -778,9 +741,9 @@ export function SignupForm({
 
           <label className="vibe-auth-field">
             <span className="vibe-auth-label-row">
-              <span className="vibe-auth-label">{club ? "School email" : "Email"}</span>
+              <span className="vibe-auth-label">School email</span>
               <span className="vibe-auth-label-hint">
-                {club ? "your .edu" : "school or personal"}
+                {SCHOOL_DOMAINS_HEADLINE_LABEL}
               </span>
             </span>
             <input
@@ -794,31 +757,20 @@ export function SignupForm({
                 setEmail(e.target.value);
                 setMaybeExisting(false);
               }}
-              aria-describedby={
-                otherEmailTyped ? "signup-email-tip" : undefined
-              }
+              onBlur={() => setEmailChecked(true)}
+              aria-invalid={emailProblem ? true : undefined}
+              aria-describedby={emailProblem ? "signup-email-problem" : undefined}
               className="vibe-auth-input"
             />
           </label>
-          {/* A hint, not a block (see otherEmailTyped). */}
-          {otherEmailTyped ? (
+          {emailProblem ? (
             <p
-              id="signup-email-tip"
-              className="vibe-auth-tip"
+              id="signup-email-problem"
+              role="alert"
+              className="vibe-auth-error"
               style={{ marginTop: -8 }}
             >
-              {club ? (
-                <>
-                  Heads up: that isn&apos;t an IU or Purdue email. Use your
-                  school email here — you can add a personal one once
-                  you&apos;re in.
-                </>
-              ) : (
-                <>
-                  That works. Next you&apos;ll add your IU or Purdue email,
-                  which is what lets you into campus.
-                </>
-              )}
+              {emailProblem}
             </p>
           ) : null}
 

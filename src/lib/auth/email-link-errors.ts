@@ -138,17 +138,18 @@ export function parseRetryAfterSeconds(
 }
 
 export const INBOX_TIP =
-  "Not there after a minute? Check Spam or Junk. On your school's Outlook, also check Quarantine.";
+  "Not there after a minute? Check Spam or Junk. In your school's Outlook, also check the Other tab and Quarantine.";
 
 /**
- * The sign-up page and the school-email step both say this. Microsoft says
- * "Not junk" moves and reports that one message, nothing about the next one.
- * It does say mail from an address on your Safe senders list isn't moved to
- * Junk. So this must name the address Vibe's email really comes from: the
- * sender set in Supabase, and RESEND_FROM.
+ * /auth/confirm with no link in its address: someone coming back with a late
+ * code (the sign-up page points here). Nothing went wrong, so it isn't an
+ * {@link EmailLinkProblem}. Confirming here removes a password chosen before
+ * the inbox was proven, hence the last sentence.
  */
-export const FOUND_IN_JUNK_TIP =
-  "Found it in Junk? Choose “Not junk”, and add hello@connectvibe.app to your Safe senders so the next one skips Junk.";
+export const ENTER_CODE_COPY = {
+  title: "Enter your code.",
+  body: "Type the 8-digit code from your Vibe email. Only the newest email's code works, for an hour after we sent it. Next, you may be asked to choose your password again.",
+} as const;
 
 /** Where a copy string puts the account's address (rendered in bold). */
 export const EMAIL_SLOT = "{email}";
