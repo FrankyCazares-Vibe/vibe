@@ -63,9 +63,10 @@ A nicer email isn't proof of faster delivery or fewer trips to Junk. Judge those
 1. **Paste the sign-up email (5 minutes).** This changes a production setting, so it's yours to do. In Supabase >
    Authentication > Emails > Confirm signup, first copy today's whole body into a file on your Mac. That's your way
    back, so don't use "Reset template". Then replace the whole body with `supabase/templates/confirmation.html` from
-   **this** PR. This is the only sign-up email to paste. Nobody should paste PR 21's. Keep the subject: `{{ .Token }} is
-   your Vibe code`. The paste and the merges can go in any order: the code, its 1-hour life and the subject don't
-   change. If you already pasted an earlier version, paste this one too: "Type it" is now "Type this code".
+   **this** PR. This is the only sign-up email to paste. Nobody should paste PR 21's. Keep the subject:
+   `{{ .Token }} is your Vibe code`. The paste and the merges can go in any order: the code, its 1-hour life and the
+   subject don't change. If you already pasted an earlier version, paste this one too: "Type it" is now "Type this
+   code".
 2. **Merge on your yes,** following every step of "Before this goes live" in `handoffs/2026-11-28-signup-easier.md`, in
    order. Squash-merge each PR with a title and message you write yourself. Never use GitHub's pre-filled text, a merge
    commit or a rebase merge. The school, personal and yearly check-in emails change when this reaches `main`, picture
