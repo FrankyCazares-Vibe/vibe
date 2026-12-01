@@ -3,7 +3,8 @@
 Franky, Nov 30: "lets make the verification email look a lot nicer and cleaner. and then use my [IU email] to test
 things out."
 
-**This builds on PR 21** (`claude/signup-easier`), because both change the sign-up email. Its base is PR 21's branch.
+**This builds on PR 21** (`claude/signup-easier`), because both change the sign-up email and its pages. Its base is
+PR 21's branch, and it has everything in PR 21 up to `7254fd35`.
 
 ## What changed
 
@@ -103,21 +104,19 @@ so both are in one picture that travels inside the email.
 
 1. **PR 21's school-email rule is live,** in the app and in the database. With the hook on, Supabase's own check for
    mistyped or made-up email domains doesn't run. That rule covers sign-ups instead. Watch for bounces in Resend too.
-2. **The sign-up pages explain a failed send.** This is for PR 21's pages, and **this PR doesn't change them. Don't turn
-   the hook on until this is live.** After a failed send, the email can still arrive with a code that never works (see
-   "What each failure looks like"). If that was a new sign-up, there's no account, so "Send a new email" sends nothing,
-   and only signing up again works. Today the page says "Something went wrong", and PR 21's tip under it says signing up
-   again cancels a code that's still on its way. Suggested changes:
-   - **Sign-up,** only for the errors `unexpected_failure`, `hook_timeout` and `hook_timeout_after_retry`: "We couldn't
-     finish sending your code. Sign up again in a minute. If a code from this try arrives, it won't work." Hide the
-     "Already have an 8-digit code?" tip while that message shows.
-   - **"Send a new email",** only for the same three errors: "Couldn't send right now. If a code from this try arrives,
-     it won't work. Use your last one, or try again in a minute." **Don't use these words when the browser loses its
-     connection.** Then Supabase may have finished, so the new code works and the last one doesn't (checked with the
-     real Auth server).
-   - **After "Send a new email" works,** say what to do if nothing ever comes: there may be no account, so sign up
-     again. Keep "check Junk first, and give it time" before it, because signing up again also cancels a code that's
-     only slow.
+2. **The sign-up pages explain a failed send.** This PR adds that (Dec 1). **Make sure it's live before the hook goes
+   on.** After a failed send, the email can still arrive with a code that never works (see "What each failure looks
+   like"). If that was a new sign-up, there's no account, so "Send a new email" sends nothing, and only signing up again
+   works. The first two use `isNotSentError` in `src/lib/auth/email-link-errors.ts`: only the errors
+   `unexpected_failure`, `hook_timeout` and `hook_timeout_after_retry`. **A lost connection keeps its old words.** Then
+   Supabase may have finished, so the new code works and the last one doesn't (checked with the real Auth server).
+   - **Sign-up:** "We couldn't finish signing you up. Sign up again in a minute. If a code from this try arrives, it
+     won't work." The "Already have an 8-digit code?" line stays hidden until a later try works.
+   - **"Send a new email":** "Couldn't send right now. If a code from this try arrives, it won't work. Use your last
+     one, or try again in a minute."
+   - **After "Send a new email" works,** where the page can't know there's an account ("Enter your code", the link pages
+     and Log in's "Need a new confirmation email?"): "Nothing after a while, even in Junk? There may be no account yet,
+     so sign up again." Junk and time come first, because signing up again also cancels a code that's only slow.
 3. **Security notifications:** in Supabase > Authentication > Emails, all seven are off (password, email or phone
    changed, sign-in method linked or unlinked, two-step sign-in added or removed). **If one is on, stop.** With the hook
    on, that email would stop and nobody would be told.
@@ -226,10 +225,10 @@ it on again, do the count in step 7 again.
 
 ### What each failure looks like
 
-When one of these stops the sign-up email, the sign-up page says "Something went wrong. Try again in a minute." until
-the change in item 2 above (from its code; not clicked through). No half-made account is left. If "Send a new email"
-fails, it says "Couldn't send right now. Try again in a minute." and the last code still works. Once the problem is
-fixed, trying again works as long as Supabase's hourly email limit has room.
+When one of these stops a sign-up email, the pages say what item 2 above says. No half-made account is left after a new
+sign-up, and after "Send a new email" the last code still works. Once the problem is fixed, trying again works as long
+as Supabase's hourly email limit has room. The last two rows are different: "too many emails" has its own words (below),
+and a security notification isn't part of signing up.
 
 | What happened | How long it takes | `[send-email-hook]` line in Vercel's log |
 |---|---|---|

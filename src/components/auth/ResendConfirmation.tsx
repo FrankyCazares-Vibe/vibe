@@ -19,7 +19,9 @@ import {
 import {
   BAD_EMAIL,
   isBadEmailError,
+  isNotSentError,
   parseRetryAfterSeconds,
+  RESEND_NOT_SENT,
 } from "@/lib/auth/email-link-errors";
 import { rememberPendingSignup } from "@/lib/auth/pending-signup";
 import { isSchoolEmail } from "@/lib/auth/school-email-domains";
@@ -33,8 +35,11 @@ const SEND_FAILED = "Couldn't send right now. Try again in a minute.";
  * "Send a new email" for an account that still needs confirming.
  *
  * GoTrue's /resend answers 200 for unknown and already-confirmed addresses
- * alike, so the copy never claims an email went out. The Supabase client is
- * only created on tap: the confirm page must make no auth call on load.
+ * alike, so the copy never claims an email went out. Where there may be no
+ * account (no `fixedEmail`), it also says what to do if nothing comes: a
+ * sign-up whose email failed leaves no account, and only signing up again
+ * works. The Supabase client is only created on tap: the confirm page must
+ * make no auth call on load.
  *
  * Renders no <form> (it sits inside the login form); Enter in the email
  * field sends without submitting the outer form, and `form=""` detaches the
@@ -189,7 +194,7 @@ export function ResendConfirmation({
           else if (isBadEmailError(sendErr.code, sendErr.message)) {
             if (!hideEmailField && !fixedEmail) setEditing(true);
             setError(BAD_EMAIL);
-          } else setError(SEND_FAILED);
+          } else setError(isNotSentError(sendErr.code) ? RESEND_NOT_SENT : SEND_FAILED);
           if (sendErr.code === "over_email_send_rate_limit") {
             startCooldown(DEFAULT_COOLDOWN_SEC);
           }
@@ -271,6 +276,9 @@ export function ResendConfirmation({
         <div role="status" className="vibe-auth-banner vibe-auth-banner--info">
           If {sentTo} has an account that still needs confirming, a new email
           is on its way. Only the newest email works.
+          {fixedEmail
+            ? null
+            : " Nothing after a while, even in Junk? There may be no account yet, so sign up again."}
         </div>
       ) : null}
       {rateLimited && cooling ? (

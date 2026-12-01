@@ -30,12 +30,13 @@
  * Supabase stops at once. (It tries a 429 or 503 again straight away, with no
  * wait, if that header is there.) What Supabase does then, read in v2.196.0
  * internal/api/mail.go and seen with the real server:
- *   - It throws the new code away and gives the person an error (the sign-up
- *     page says "Something went wrong. Try again in a minute."). A new
- *     sign-up is undone completely, so no half-made account is left and the
- *     person can sign up again. After "Send a new email", the code from the
- *     last email that worked still works, and the failure doesn't start a new
- *     wait before they can ask again.
+ *   - It throws the new code away and gives the person an error. The pages
+ *     say a code from that try won't work (isNotSentError in
+ *     email-link-errors.ts). A new sign-up is undone completely, so no
+ *     half-made account is left and the person can sign up again. After
+ *     "Send a new email", the code from the last email that worked still
+ *     works, and the failure doesn't start a new wait before they can ask
+ *     again.
  *   - The next try makes a new code, so it's a new email with a new key.
  *   - Every try counts toward its hourly email limit, failed ones too, since
  *     it checks that limit before it calls us. Trying again works only while

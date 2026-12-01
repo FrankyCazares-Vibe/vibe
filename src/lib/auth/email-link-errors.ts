@@ -258,6 +258,39 @@ export const SIGNED_OUT_COPY = {
 export const SIGN_OUT_FAILED =
   "Couldn't sign out. Check your connection and try again.";
 
+// ── A sign-up email that couldn't be sent ─────────────────────────────────
+
+/**
+ * Supabase's error codes when it couldn't send a sign-up email: its own mail
+ * failed, or our Send Email Hook refused or was too slow (send-email-hook.ts).
+ * A new sign-up that fails another way can say `unexpected_failure` too.
+ */
+const NOT_SENT_CODES = new Set([
+  "unexpected_failure",
+  "hook_timeout",
+  "hook_timeout_after_retry",
+]);
+
+/**
+ * Supabase stopped and threw this try's code away, but its email can still
+ * arrive. The words below say that code won't work.
+ *
+ * Never for a lost connection (auth-js's AuthRetryableFetchError, which has
+ * no code). Supabase may have finished, and then the new code is the one
+ * that works and the last one doesn't.
+ */
+export function isNotSentError(code: string | null | undefined): boolean {
+  return NOT_SENT_CODES.has(code ?? "");
+}
+
+/** A new sign-up is undone completely, so only signing up again can work. */
+export const SIGN_UP_NOT_SENT =
+  "We couldn't finish signing you up. Sign up again in a minute. If a code from this try arrives, it won't work.";
+
+/** After "Send a new email" the last email's code still works, whatever the new email says. */
+export const RESEND_NOT_SENT =
+  "Couldn't send right now. If a code from this try arrives, it won't work. Use your last one, or try again in a minute.";
+
 // ── The typed code (components/auth/ConfirmCodeForm.tsx) ──────────────────
 
 // Supabase makes a new code on every resend and the old one stops working. A
