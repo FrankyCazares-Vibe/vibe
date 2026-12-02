@@ -3202,10 +3202,21 @@ function showProfileFieldError(r) {
   return field;
 }
 
-/** A profile refusal that isn't about one field. */
+/**
+ * A profile refusal that isn't about one field. Its toast keeps its id
+ * (window.vibeToast) so the next good profile save can close it
+ * (closeProfileToast): Continue, Finish and Save & skip. A newer toast stays.
+ */
+let profileToastId = 0;
 function toastProfileFailure(r) {
-  if (r.code === 'profile_invalid') window.vibeToast(r.error || r.message, { tone: 'error' });
-  else toastFailure(r);
+  profileToastId = r.code === 'profile_invalid'
+    ? window.vibeToast(r.error || r.message, { tone: 'error' })
+    : window.vibeToast(r.message, { tone: 'error', action: r.action });
+}
+function closeProfileToast() {
+  const id = profileToastId;
+  profileToastId = 0;
+  if (id) window.vibeToastClose(id);
 }
 
 function onProfileInput(key) {
@@ -3243,6 +3254,7 @@ async function continueProfile() {
   const r = await postProfile();
   setBusy('savingProfile', false);
   if (r.ok) {
+    closeProfileToast();
     onb.identitySaved = true;
     onb.profileDirty = false;
     goForward(4);
@@ -4094,6 +4106,7 @@ async function finish() {
       else toastProfileFailure(rp);
       return;
     }
+    closeProfileToast();
     onb.identitySaved = true;
     onb.profileDirty = false;
   }
@@ -4245,6 +4258,7 @@ async function runSkip() {
       stop();
       return;
     }
+    closeProfileToast();
     onb.identitySaved = true;
     onb.profileDirty = false;
   }
