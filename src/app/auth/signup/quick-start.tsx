@@ -571,7 +571,7 @@ export function QuickStart({
                           className="vibe-auth-input"
                         />
                       </label>
-                      <p id="quick-password-note" className="vibe-auth-consent-note" style={{ marginTop: 6 }}>
+                      <p id="quick-password-note" className="vibe-auth-consent-note">
                         {PASSWORD_HINT}. Save it: until you confirm an email, we can&apos;t send you a reset.{" "}
                         <Link href={BACKUP_EMAIL_HREF} className="vibe-auth-link">
                           Add a backup email in Settings
@@ -641,7 +641,7 @@ export function QuickStart({
 function Rise({ reduced, index, children }: { reduced: boolean; index: number; children: React.ReactNode }) {
   const m = riseIn(reduced, index);
   return (
-    <motion.div initial={m.initial} animate={m.animate} transition={m.transition}>
+    <motion.div className="qs-rise" initial={m.initial} animate={m.animate} transition={m.transition}>
       {children}
     </motion.div>
   );

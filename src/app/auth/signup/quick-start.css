@@ -40,6 +40,14 @@
   pointer-events: none;
 }
 
+/* A part of the account form rising in: laid out like the form itself, so
+   the button still stretches and the parts keep their spacing. */
+.qs-rise {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 /* The email field, and the coral dot that lands in it when the address is whole. */
 .qs-input-wrap {
   position: relative;
