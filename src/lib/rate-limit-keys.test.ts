@@ -232,6 +232,7 @@ const STUBS: Record<string, string> = {
       "export const isSchoolAddress = (s) => /@iu\\.edu$/.test(s);\n" +
       "export const personalEmailCode = () => '12345678';\nexport const verifyPersonalEmailCode = () => false;",
   ),
+  "@/lib/auth/signin-id-lookup": dataModule("export async function findByConfirmedEmail() { return null; }"),
   "@/lib/auth/school-checkin": dataModule(
     "export const checkinStage = () => 'waiting';\nexport const checkinCode = () => '12345678';\nexport const verifyCheckinCode = () => false;",
   ),

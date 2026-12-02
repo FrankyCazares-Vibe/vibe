@@ -566,7 +566,8 @@ export function OnboardingMobile({
   /**
    * A profile refusal that isn't about one field. Its toast keeps its id
    * (profile-toast.ts) and closes when the next profile save works or the
-   * step changes, so it never sits over the next step.
+   * student steps forward, so it never sits over the next step. Back keeps
+   * it: it says what to fix on the way back.
    */
   const [refusalToast] = useState(profileToast);
   const toastProfileFailure = (r: VibeFailure) => {
@@ -578,7 +579,7 @@ export function OnboardingMobile({
   };
 
   useEffect(() => {
-    refusalToast.close();
+    refusalToast.atStep(step);
   }, [step, refusalToast]);
 
   // ── Field handlers ───────────────────────────────────────────────────────

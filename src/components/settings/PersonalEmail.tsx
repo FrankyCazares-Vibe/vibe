@@ -31,12 +31,13 @@ import { useIsMobile } from "@/lib/use-is-mobile";
  * Nothing here may say or suggest that it keeps the account.
  *
  * Remove asks first when the address is the account's only way to get a
- * password reset: a sign-in ID and no confirmed school email
- * (`removeAsksFirst`). Every other account removes it at once.
+ * password reset: the route says whether a reset would still reach the
+ * account without it (`reset_without_personal`, `removeAsksFirst`). Every
+ * other account removes it at once.
  */
 
 type Account = { schoolSignIn: boolean; signinId: boolean };
-type State = Account & { available: boolean; personal: string | null; suggested: boolean };
+type State = Account & { available: boolean; personal: string | null; suggested: boolean; resetWithoutPersonal: boolean };
 type Loaded = State | null;
 
 const WHY = "Once a year we check that you can still open your school email. Add a personal email and we won't need to.";
@@ -59,12 +60,46 @@ export function personalEmailRowLine(account: Account, added: boolean): string {
 export const REMOVE_ASK = "This is your only way to reset your password. Remove it anyway?";
 
 /**
- * True when Remove must ask first: the account signs in with a sign-in ID and
- * has no confirmed school email, so a password reset can go only to this
- * address (api/auth/password-reset). False for every other account.
+ * True when Remove must ask first: without this address no password reset
+ * would reach the account (api/auth/password-reset). The route answers that
+ * by the reset's own rule (`reset_without_personal`); a missing answer asks.
  */
-export function removeAsksFirst(account: Pick<Account, "signinId">, schoolConfirmed: boolean): boolean {
-  return account.signinId && !schoolConfirmed;
+export function removeAsksFirst(account: Pick<State, "resetWithoutPersonal">): boolean {
+  return account.resetWithoutPersonal !== true;
+}
+
+/**
+ * How far the phone tab bar covers the bottom of the window, in px: 0 when
+ * there's no bar or it is hidden. `barTop` is the bar's top edge, or null.
+ */
+export function tabBarCover(barTop: number | null, windowHeight: number): number {
+  return barTop === null ? 0 : Math.max(0, Math.round(windowHeight - barTop));
+}
+
+/** The space kept between the question and the tab bar or the window's edge, in px. */
+const CLEAR_GAP = 12;
+
+/**
+ * How the question must scroll to sit in view and clear of the tab bar:
+ * "end" when its bottom is under the bar or below the window, "start" when
+ * it is above the window or too tall for the space, null when it is in view.
+ */
+export function tabBarScroll(box: { top: number; bottom: number }, windowHeight: number, cover: number): "start" | "end" | null {
+  const floor = windowHeight - cover - CLEAR_GAP;
+  if (box.bottom - box.top > floor - CLEAR_GAP || box.top < 0) return "start";
+  return box.bottom > floor ? "end" : null;
+}
+
+/** Scrolls `el` into view, clear of the phone tab bar (globals.css, .vibe-mobile-tabbar). */
+function scrollClearOfTabBar(el: HTMLElement) {
+  const bar = document.querySelector<HTMLElement>(".vibe-mobile-tabbar");
+  const barTop = bar && bar.getClientRects().length > 0 ? bar.getBoundingClientRect().top : null;
+  const cover = tabBarCover(barTop, window.innerHeight);
+  const block = tabBarScroll(el.getBoundingClientRect(), window.innerHeight, cover);
+  if (!block) return;
+  el.style.scrollMarginTop = `${CLEAR_GAP}px`;
+  el.style.scrollMarginBottom = `${cover + CLEAR_GAP}px`;
+  el.scrollIntoView({ block });
 }
 
 function usePersonalEmail(): { state: Loaded; setPersonal: (email: string | null) => void } {
@@ -77,6 +112,7 @@ function usePersonalEmail(): { state: Loaded; setPersonal: (email: string | null
       suggested?: boolean;
       school_sign_in?: boolean;
       signin_id?: boolean;
+      reset_without_personal?: boolean;
     }>("/api/me/personal-email", {
       cache: "no-store",
       quiet: true,
@@ -89,6 +125,7 @@ function usePersonalEmail(): { state: Loaded; setPersonal: (email: string | null
         suggested: r.data.suggested === true,
         schoolSignIn: r.data.school_sign_in === true,
         signinId: r.data.signin_id === true,
+        resetWithoutPersonal: r.data.reset_without_personal === true,
       });
     });
     return () => {
@@ -155,16 +192,31 @@ const danger = (busy: boolean): React.CSSProperties => ({
 /**
  * Remove's question (REMOVE_ASK) under the address, in place of the Remove
  * link. "Keep it" is the safe answer: it has focus when the question opens,
- * and Escape picks it too (not while the removal is out).
+ * and Escape picks it too (not while the removal is out). When it opens, the
+ * question scrolls into view above the phone tab bar. `removeRef` is its
+ * Remove button, so the row can put focus back there after a failed removal.
  */
-export function RemoveAsk({ busy, onRemove, onKeep }: { busy: boolean; onRemove: () => void; onKeep: () => void }) {
+export function RemoveAsk({
+  busy,
+  onRemove,
+  onKeep,
+  removeRef,
+}: {
+  busy: boolean;
+  onRemove: () => void;
+  onKeep: () => void;
+  removeRef?: React.Ref<HTMLButtonElement>;
+}) {
   const questionId = useId();
+  const groupRef = useRef<HTMLDivElement | null>(null);
   const keepRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
-    keepRef.current?.focus();
+    keepRef.current?.focus({ preventScroll: true });
+    if (groupRef.current) scrollClearOfTabBar(groupRef.current);
   }, []);
   return (
     <div
+      ref={groupRef}
       role="group"
       aria-labelledby={questionId}
       onKeyDown={(e) => {
@@ -189,7 +241,7 @@ export function RemoveAsk({ busy, onRemove, onKeep }: { busy: boolean; onRemove:
         <button ref={keepRef} type="button" onClick={onKeep} disabled={busy} style={primary(busy)}>
           Keep it
         </button>
-        <button type="button" onClick={onRemove} disabled={busy} style={danger(busy)}>
+        <button ref={removeRef} type="button" onClick={onRemove} disabled={busy} style={danger(busy)}>
           {busy ? "Removing…" : "Remove"}
         </button>
       </div>
@@ -321,22 +373,32 @@ function AddPersonalEmail({ onAdded }: { onAdded: (email: string) => void }) {
  * the step exists. On a phone both take the whole row: beside the 140px
  * labels there's only room for a few letters of the address.
  *
- * `schoolConfirmed`: the account has a confirmed school email. Without one,
- * Remove on a sign-in ID account asks first (removeAsksFirst, RemoveAsk).
+ * Remove asks first when the route says no reset would reach the account
+ * without this address (removeAsksFirst, RemoveAsk). `schoolConfirmed` is not
+ * read: the route's answer covers it.
  */
-export function PersonalEmailRow({ labelStyle, schoolConfirmed }: { labelStyle: React.CSSProperties; schoolConfirmed: boolean }) {
+export function PersonalEmailRow({ labelStyle }: { labelStyle: React.CSSProperties; schoolConfirmed?: boolean }) {
   const { state, setPersonal } = usePersonalEmail();
   const isMobile = useIsMobile();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
+  /** The Remove link, and the question's own Remove button. */
   const removeRef = useRef<HTMLButtonElement | null>(null);
-  /** Set by "Keep it": focus goes back to Remove once it is drawn again. */
-  const refocusRemove = useRef(false);
+  const askRemoveRef = useRef<HTMLButtonElement | null>(null);
+  /**
+   * Where focus goes once the row is drawn again: the Remove link after
+   * "Keep it" or a failed removal from the link, the question's Remove after
+   * a failed removal from the question.
+   */
+  const focusNext = useRef<"link" | "ask" | null>(null);
   useEffect(() => {
-    if (asking || !refocusRemove.current) return;
-    refocusRemove.current = false;
-    removeRef.current?.focus();
-  }, [asking]);
+    const target = focusNext.current;
+    if (busy || !target) return;
+    const button = target === "ask" ? (asking ? askRemoveRef.current : null) : asking ? null : removeRef.current;
+    if (!button) return;
+    focusNext.current = null;
+    button.focus();
+  }, [busy, asking]);
   if (!state || !state.available) return null;
   const wholeRow: React.CSSProperties = isMobile ? { gridColumn: "1 / -1" } : {};
 
@@ -344,18 +406,20 @@ export function PersonalEmailRow({ labelStyle, schoolConfirmed }: { labelStyle: 
     if (busy) return;
     setBusy(true);
     const r = await vibeRequest("/api/me/personal-email", { method: "DELETE", failure: "Couldn't remove that email." });
-    setBusy(false);
     if (r.ok) {
       setAsking(false);
       setPersonal(null);
+    } else {
+      focusNext.current = asking ? "ask" : "link";
     }
+    setBusy(false);
   };
   const pressRemove = () => {
-    if (removeAsksFirst(state, schoolConfirmed)) setAsking(true);
+    if (removeAsksFirst(state)) setAsking(true);
     else void remove();
   };
   const keep = () => {
-    refocusRemove.current = true;
+    focusNext.current = "link";
     setAsking(false);
   };
 
@@ -374,7 +438,7 @@ export function PersonalEmailRow({ labelStyle, schoolConfirmed }: { labelStyle: 
                 </button>
               )}
             </p>
-            {asking ? <RemoveAsk busy={busy} onRemove={() => void remove()} onKeep={keep} /> : null}
+            {asking ? <RemoveAsk busy={busy} onRemove={() => void remove()} onKeep={keep} removeRef={askRemoveRef} /> : null}
           </>
         ) : (
           <>

@@ -172,6 +172,8 @@ function _vibeTopHere() {
 // vibeRequest + <ToastHost />; the static pages get the same helpers here:
 //   window.vibeToast(message, { tone: 'info'|'error', action: { label, href } | { label, onPress }, durationMs })
 //     (onPress: a button that acts on this page, e.g. Undo; href: one that leaves it)
+//     → the id of the toast on screen for it (0 when nothing shows)
+//   window.vibeToastClose(id) closes that toast if it is still the one on screen
 //   window.vibeRequest(url, { method, json, body, headers, failure, success, quiet })
 //     → Promise<{ ok: true, status, data } | { ok: false, status, code, error, message, action?, field? }>
 //     Never throws; branch on r.ok. `failure` is the caller's own line.
@@ -298,9 +300,12 @@ function _vibeTopHere() {
   let clearT = 0;
   let lastMsg = '';
   let lastAt = 0;
+  let lastId = 0;   // the newest toast's id
+  let showingId = 0; // the id on screen now, or 0
 
   function hide() {
     clearTimeout(hideT);
+    showingId = 0;
     if (!el) return;
     el.style.opacity = '0';
     el.style.transform = 'translate(-50%,8px)';
@@ -333,9 +338,10 @@ function _vibeTopHere() {
 
   window.vibeToast = function(message, opts) {
     const msg = String(message == null ? '' : message).trim();
-    if (!msg) return;
+    if (!msg) return 0;
     const now = Date.now();
-    if (msg === lastMsg && now - lastAt < DEDUPE_MS) return;
+    // Dropped as a repeat: the toast on screen, if any, is this one.
+    if (msg === lastMsg && now - lastAt < DEDUPE_MS) return showingId;
     lastMsg = msg;
     lastAt = now;
     const o = opts || {};
@@ -385,6 +391,14 @@ function _vibeTopHere() {
     t.style.pointerEvents = 'auto';
     clearTimeout(hideT);
     hideT = setTimeout(hide, o.durationMs || (isError ? (action ? 8000 : 5000) : 2400));
+    showingId = ++lastId;
+    return showingId;
+  };
+
+  // Closes the toast `id` names, only while it is the one on screen, so a
+  // newer toast stays.
+  window.vibeToastClose = function(id) {
+    if (id && id === showingId) hide();
   };
 
   // ── Request: same result shape as src/lib/feedback/request.ts ──
