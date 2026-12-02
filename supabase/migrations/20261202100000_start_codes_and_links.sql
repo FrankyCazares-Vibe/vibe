@@ -331,10 +331,13 @@ declare
   bad     text := '';
   claim   regprocedure := 'public.start_claim(uuid,text,text,boolean)'::regprocedure;
   release regprocedure := 'public.start_release(uuid)'::regprocedure;
-  invite  constant text := 'VIBE-TEST-STA1';
-  shared  constant text := 'VIBE-TEST-STA2';
-  members constant text := 'TESTSTART0MEMBER';
-  setup   constant text := 'TESTSTART00SETAP';
+  -- Random codes, so the test rows can never meet a real code.
+  alphabet constant text := '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
+  raw     bytea := extensions.gen_random_bytes(48);
+  invite  text := 'VIBE-' || (select string_agg(substr(alphabet, 1 + get_byte(raw, i) % 32, 1), '' order by i) from generate_series(0, 7) i);
+  shared  text := 'VIBE-' || (select string_agg(substr(alphabet, 1 + get_byte(raw, i) % 32, 1), '' order by i) from generate_series(8, 15) i);
+  members text := (select string_agg(substr(alphabet, 1 + get_byte(raw, i) % 32, 1), '' order by i) from generate_series(16, 31) i);
+  setup   text := (select string_agg(substr(alphabet, 1 + get_byte(raw, i) % 32, 1), '' order by i) from generate_series(32, 47) i);
   a uuid := gen_random_uuid();
   b uuid := gen_random_uuid();
   c uuid := gen_random_uuid();
