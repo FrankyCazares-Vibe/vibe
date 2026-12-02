@@ -84,3 +84,35 @@ export function isHandleTakenError(error: { code?: string | null; message?: stri
   if (!error) return false;
   return error.code === "23505" || /duplicate key|unique constraint|username_held/i.test(error.message ?? "");
 }
+
+/** The purge gives up after this, so it can't hold the cron to its maxDuration. */
+const PURGE_TIMEOUT_MS = 10_000;
+
+/**
+ * For the daily purge (GET /api/cron/waitlist-purge): deletes the holds whose
+ * 90 days are over (held_until before now), and only those. Answers how many
+ * went, or null when it failed or the table isn't there yet (before
+ * 20261202120000 is applied). Never throws, and never reads a username: the
+ * answer is a count.
+ */
+export async function purgeExpiredHandleHolds(service: SupabaseClient): Promise<number | null> {
+  try {
+    const { count, error } = await service
+      .from("username_holds")
+      .delete({ count: "exact" })
+      .lt("held_until", new Date().toISOString())
+      .abortSignal(AbortSignal.timeout(PURGE_TIMEOUT_MS));
+    if (error) {
+      if (error.code === "PGRST205" || error.code === "42P01") {
+        console.warn("[handle-hold] purge skipped: no holds table yet");
+      } else {
+        console.error("[handle-hold] purge", error.code || "no code", error.message.slice(0, 120));
+      }
+      return null;
+    }
+    return typeof count === "number" ? count : null;
+  } catch (err) {
+    console.error("[handle-hold] purge", err instanceof Error ? err.message.slice(0, 120) : "failed");
+    return null;
+  }
+}

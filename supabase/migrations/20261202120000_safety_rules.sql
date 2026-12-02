@@ -18,8 +18,9 @@
 --      Saving the name already on an account always works.
 --   2. USERNAMES. public.username_holds: an old @username waits 90 days
 --      before anyone else can take it. Private: no browser role can read or
---      write it; the service role may only read it. The triggers make the
---      holds:
+--      write it; the service role may read it and delete from it (the daily
+--      purge, GET /api/cron/waitlist-purge, deletes holds that ended). Only
+--      the triggers add or change holds:
 --        - an account changes its username after setup: the old one is held
 --          for that account, which can take it back;
 --        - an account that finished setup is deleted: its username is held
@@ -283,8 +284,10 @@ create index if not exists username_holds_held_until_idx on public.username_hold
 alter table public.username_holds enable row level security;
 revoke all on table public.username_holds from public, anon, authenticated, service_role;
 grant select on table public.username_holds to service_role;
+-- The daily purge (GET /api/cron/waitlist-purge) deletes holds that ended.
+grant delete on table public.username_holds to service_role;
 comment on table public.username_holds is
-  'Old @usernames, held 90 days after a change or after the account is deleted (20261202120000). Private: the service role may only read it.';
+  'Old @usernames, held 90 days after a change or after the account is deleted (20261202120000). Private: the service role may read it and delete holds that ended; only the triggers add them.';
 
 -- Before a username is written: one change at a time per username (sorted,
 -- so two people swapping can't wait on each other), expired holds go, a
@@ -722,7 +725,9 @@ begin
     end if;
   end loop;
   if not has_table_privilege('service_role', 'public.username_holds', 'select')
+     or not has_table_privilege('service_role', 'public.username_holds', 'delete')
      or has_table_privilege('service_role', 'public.username_holds', 'insert')
+     or has_table_privilege('service_role', 'public.username_holds', 'update')
      or has_table_privilege('service_role', 'public.signup_code_uses', 'delete')
      or has_table_privilege('service_role', 'public.signup_code_pending', 'select')
      or has_table_privilege('authenticated', 'public.signup_code_pending', 'select') then
