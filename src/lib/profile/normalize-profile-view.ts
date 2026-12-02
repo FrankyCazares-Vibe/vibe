@@ -41,7 +41,8 @@ export function normalizeProfileView(row: Record<string, unknown>): ProfileViewW
 
   return {
     id: ownerId,
-    email: String(row.email ?? ""),
+    // No `email`, even when the row has one: this goes to the browser, and
+    // a sign-in email may be a sign-in ID that no screen shows.
     name: String(row.name ?? ""),
     handle: String(row.handle ?? ""),
     // Self-declared campus label. Kept RAW on purpose: `users.school` is

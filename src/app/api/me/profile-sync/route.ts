@@ -57,7 +57,7 @@ import { createSupabaseServiceClient } from "@/lib/supabase/service";
 
 /** The profile echoed back to the client, without the campus columns. */
 const SYNC_PROFILE_SELECT =
-  "id,email,name,handle,school,school_email,school_verified,year,major,department,bio,tagline,website,headline,location_text,banner_gradient,avatar_url,banner_url,resume_url,resume_docs,interests,skills,looking_for,work_experience,work_order_manual,current_on,resume_redactions";
+  "id,name,handle,school,school_email,school_verified,year,major,department,bio,tagline,website,headline,location_text,banner_gradient,avatar_url,banner_url,resume_url,resume_docs,interests,skills,looking_for,work_experience,work_order_manual,current_on,resume_redactions";
 
 type ProfileRowRead = {
   data: Record<string, unknown> | null;
@@ -928,8 +928,9 @@ export async function POST(req: Request) {
     }
   }
 
-  // email / school_email are private columns (no RLS read); self-read via
-  // the service role scoped to the caller's id. The campus columns are asked
+  // school_email is a private column (no RLS read); self-read via the
+  // service role scoped to the caller's id. Never `email` (SYNC_PROFILE_SELECT):
+  // for an account made with a username it is a sign-in ID. The campus columns are asked
   // for too, so the echoed `profile` reports the campus this request just
   // wrote instead of a flat null (normalizeProfileView always emits both
   // fields), and so is `profile_layout` (S67 wave 2), so the echo carries the

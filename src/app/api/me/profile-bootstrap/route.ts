@@ -21,9 +21,10 @@ import { createSupabaseServiceClient } from "@/lib/supabase/service";
 //
 // `school_email` is deliberately NOT selected: this route never returns it
 // (plan wave 2 B6), and the campus fields below replace what it was once
-// needed for.
+// needed for. Nor is `email`: for an account made with a username it is a
+// sign-in ID, which no screen shows.
 const BASE_PROFILE_SELECT =
-  "id,email,name,handle,handle_changed_at,school,school_verified,year,major,department,bio,tagline,website,headline,location_text,banner_gradient,avatar_url,banner_url,resume_url,resume_docs,interests,skills,looking_for,work_experience,work_order_manual,current_on,resume_redactions,terms_accepted_at,terms_version,age_attested_at";
+  "id,name,handle,handle_changed_at,school,school_verified,year,major,department,bio,tagline,website,headline,location_text,banner_gradient,avatar_url,banner_url,resume_url,resume_docs,interests,skills,looking_for,work_experience,work_order_manual,current_on,resume_redactions,terms_accepted_at,terms_version,age_attested_at";
 
 /**
  * The OPTIONAL first-tier columns: the campus columns arrive with migration
@@ -59,8 +60,8 @@ export async function GET() {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 
-  // PROFILE_SELECT includes email and `campus_set_at`, which are private
-  // columns (no RLS read). Self-read via the service role scoped to the
+  // PROFILE_SELECT includes `campus_set_at` and the consent columns, which
+  // are private (no RLS read). Self-read via the service role scoped to the
   // signed-in user's id. Before migration M1 the campus columns don't exist,
   // and before 20260926100000 `profile_layout` doesn't; a 404 here would lock
   // the user out of their own profile — so a missing-column error naming one
