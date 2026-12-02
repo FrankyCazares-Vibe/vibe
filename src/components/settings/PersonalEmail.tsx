@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import { knownLine } from "@/lib/auth/personal-email-lines";
 import { vibeRequest } from "@/lib/feedback/request";
@@ -29,6 +29,10 @@ import { useIsMobile } from "@/lib/use-is-mobile";
  *     (api/auth/username-login, api/auth/password-reset);
  *   - any other email (older accounts): sign-in and resets stay on it.
  * Nothing here may say or suggest that it keeps the account.
+ *
+ * Remove asks first when the address is the account's only way to get a
+ * password reset: a sign-in ID and no confirmed school email
+ * (`removeAsksFirst`). Every other account removes it at once.
  */
 
 type Account = { schoolSignIn: boolean; signinId: boolean };
@@ -49,6 +53,18 @@ export function personalEmailRowLine(account: Account, added: boolean): string {
   if (account.signinId) return `${added ? SIGNIN_ID_ADDED : SIGNIN_ID_ADD} ${ONLY_YOU}`;
   if (account.schoolSignIn) return `${added ? "Confirmed, so there's no yearly check." : WHY} ${SIGN_IN_SCHOOL} ${ONLY_YOU}`;
   return `${added ? "Confirmed." : "It's optional."} ${SIGN_IN_SAME} ${ONLY_YOU}`;
+}
+
+/** What Remove asks when the address is the only way to get a password reset. */
+export const REMOVE_ASK = "This is your only way to reset your password. Remove it anyway?";
+
+/**
+ * True when Remove must ask first: the account signs in with a sign-in ID and
+ * has no confirmed school email, so a password reset can go only to this
+ * address (api/auth/password-reset). False for every other account.
+ */
+export function removeAsksFirst(account: Pick<Account, "signinId">, schoolConfirmed: boolean): boolean {
+  return account.signinId && !schoolConfirmed;
 }
 
 function usePersonalEmail(): { state: Loaded; setPersonal: (email: string | null) => void } {
@@ -128,6 +144,58 @@ const quiet: React.CSSProperties = {
   textUnderlineOffset: 3,
 };
 const small: React.CSSProperties = { fontFamily: "DM Sans, sans-serif", fontSize: 12.5, lineHeight: 1.5, color: "var(--ink-muted)", margin: 0 };
+/** Remove, once it has asked: outlined in the theme's danger ink. */
+const danger = (busy: boolean): React.CSSProperties => ({
+  ...primary(busy),
+  border: "1px solid var(--danger-ink)",
+  background: "transparent",
+  color: "var(--danger-ink)",
+});
+
+/**
+ * Remove's question (REMOVE_ASK) under the address, in place of the Remove
+ * link. "Keep it" is the safe answer: it has focus when the question opens,
+ * and Escape picks it too (not while the removal is out).
+ */
+export function RemoveAsk({ busy, onRemove, onKeep }: { busy: boolean; onRemove: () => void; onKeep: () => void }) {
+  const questionId = useId();
+  const keepRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    keepRef.current?.focus();
+  }, []);
+  return (
+    <div
+      role="group"
+      aria-labelledby={questionId}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || busy) return;
+        e.preventDefault();
+        onKeep();
+      }}
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 10,
+        padding: 12,
+        borderRadius: 10,
+        border: "1px solid var(--hairline)",
+        background: "rgba(var(--scrim-rgb),0.04)",
+      }}
+    >
+      <p id={questionId} style={{ ...small, color: "var(--charcoal)", fontSize: 13.5, fontWeight: 700 }}>
+        {REMOVE_ASK}
+      </p>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+        <button ref={keepRef} type="button" onClick={onKeep} disabled={busy} style={primary(busy)}>
+          Keep it
+        </button>
+        <button type="button" onClick={onRemove} disabled={busy} style={danger(busy)}>
+          {busy ? "Removing…" : "Remove"}
+        </button>
+      </div>
+    </div>
+  );
+}
 
 /**
  * The line for a failed send or check: the route's own sentence when it's one
@@ -252,11 +320,23 @@ function AddPersonalEmail({ onAdded }: { onAdded: (email: string) => void }) {
  * The two grid cells of Settings > Account info (label, value). Nothing until
  * the step exists. On a phone both take the whole row: beside the 140px
  * labels there's only room for a few letters of the address.
+ *
+ * `schoolConfirmed`: the account has a confirmed school email. Without one,
+ * Remove on a sign-in ID account asks first (removeAsksFirst, RemoveAsk).
  */
-export function PersonalEmailRow({ labelStyle }: { labelStyle: React.CSSProperties }) {
+export function PersonalEmailRow({ labelStyle, schoolConfirmed }: { labelStyle: React.CSSProperties; schoolConfirmed: boolean }) {
   const { state, setPersonal } = usePersonalEmail();
   const isMobile = useIsMobile();
   const [busy, setBusy] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const removeRef = useRef<HTMLButtonElement | null>(null);
+  /** Set by "Keep it": focus goes back to Remove once it is drawn again. */
+  const refocusRemove = useRef(false);
+  useEffect(() => {
+    if (asking || !refocusRemove.current) return;
+    refocusRemove.current = false;
+    removeRef.current?.focus();
+  }, [asking]);
   if (!state || !state.available) return null;
   const wholeRow: React.CSSProperties = isMobile ? { gridColumn: "1 / -1" } : {};
 
@@ -265,7 +345,18 @@ export function PersonalEmailRow({ labelStyle }: { labelStyle: React.CSSProperti
     setBusy(true);
     const r = await vibeRequest("/api/me/personal-email", { method: "DELETE", failure: "Couldn't remove that email." });
     setBusy(false);
-    if (r.ok) setPersonal(null);
+    if (r.ok) {
+      setAsking(false);
+      setPersonal(null);
+    }
+  };
+  const pressRemove = () => {
+    if (removeAsksFirst(state, schoolConfirmed)) setAsking(true);
+    else void remove();
+  };
+  const keep = () => {
+    refocusRemove.current = true;
+    setAsking(false);
   };
 
   return (
@@ -277,10 +368,13 @@ export function PersonalEmailRow({ labelStyle }: { labelStyle: React.CSSProperti
             <div style={{ fontFamily: "DM Sans, sans-serif", fontSize: 14, color: "var(--charcoal)", wordBreak: "break-word" }}>{state.personal}</div>
             <p style={small}>
               {personalEmailRowLine(state, true)}{" "}
-              <button type="button" style={quiet} onClick={() => void remove()} disabled={busy}>
-                {busy ? "Removing…" : "Remove"}
-              </button>
+              {asking ? null : (
+                <button ref={removeRef} type="button" style={quiet} onClick={pressRemove} disabled={busy}>
+                  {busy ? "Removing…" : "Remove"}
+                </button>
+              )}
             </p>
+            {asking ? <RemoveAsk busy={busy} onRemove={() => void remove()} onKeep={keep} /> : null}
           </>
         ) : (
           <>

@@ -2007,9 +2007,14 @@ function identityProblem(f, keep) {
   return null;
 }
 
-/** Which step-3 field a refusal belongs to, by code (the static twin carries no `field`). */
+/**
+ * Which step-3 field a refusal belongs to, by code (the static twin carries
+ * no `field`). A name the name rule refuses (`name_not_allowed`) goes under
+ * the name field, like a missing one, not into a toast. Twin of
+ * profileFieldForCode in StepProfile.tsx; change both together.
+ */
 function profileFieldForCode(code) {
-  if (code === "name_required") return "name";
+  if (code === "name_required" || code === "name_not_allowed") return "name";
   if (
     code === "handle_required" ||
     code === "handle_invalid" ||
