@@ -4,23 +4,49 @@ import { normalizePersonalEmail } from "@/lib/auth/personal-email";
 import { normalizeSchoolEmail } from "@/lib/auth/school-email-domains";
 import { isSigninId, typedUsername } from "@/lib/auth/signin-id";
 import { recipientRateKey } from "@/lib/email/send-log-core";
-import { clientNetworkCode, rateLimit, tooManyRequests } from "@/lib/rate-limit";
+import { clientNetworkCode, clientWideNetworkCode, rateLimit, type RateLimitResult } from "@/lib/rate-limit";
 import { isSameOriginJson } from "@/lib/security/same-origin-json";
 import { createSupabaseServiceClient, isSupabaseServiceConfigured } from "@/lib/supabase/service";
 
 export const dynamic = "force-dynamic";
 
-function refuse(status: number, code: string, error: string) {
-  return NextResponse.json({ ok: false, code, error }, { status, headers: { "cache-control": "no-store" } });
+const TRY_AGAIN = "Something went wrong. Try again in a minute.";
+const NO_MATCH = "That didn't match. Check your password, or try your @username.";
+const TOO_MANY_FROM_NETWORK = "Too many tries from this network. Wait a few minutes, then try again.";
+const TOO_MANY_FOR_ACCOUNT = "Too many tries for this account. Wait a few minutes, then try again.";
+
+/** Every limit here counts in 5-minute windows. */
+const WINDOW_SEC = 300;
+/** Tries from one network: an IPv4 address, or an IPv6 /64. */
+const PER_NETWORK = 20;
+/** Tries from one IPv6 /48, which holds 65,536 /64s. */
+const PER_WIDE_NETWORK = 60;
+/** Tries at one account from one network, right or wrong. */
+const PER_ACCOUNT_ON_NETWORK = 8;
+/** Wrong passwords for one account, from every network together. */
+const PER_ACCOUNT = 30;
+/** Password comparisons in the database, for everyone together. */
+const COMPARISONS = 1200;
+const COMPARISONS_KEY = "username-login:comparisons";
+
+function refuse(status: number, code: string, error: string, retryAfterSec?: number) {
+  const headers: Record<string, string> = { "cache-control": "no-store" };
+  if (retryAfterSec) headers["retry-after"] = String(Math.max(1, retryAfterSec));
+  return NextResponse.json({ ok: false, code, error }, { status, headers });
 }
 
-const TRY_AGAIN = "Something went wrong. Try again in a minute.";
-const NO_MATCH = "That didn't match. Check your username and password.";
+/** A limit said no: 429 when its count is spent, 503 when it couldn't count. */
+function refused(result: RateLimitResult, code: string, error: string) {
+  return result.reason === "limited"
+    ? refuse(429, code, error, result.retryAfterSec)
+    : refuse(503, "unavailable", TRY_AGAIN);
+}
 
 /**
  * The address Supabase knows this account by: from its @username, or from a
- * school or personal email it has confirmed, for an account with a sign-in ID
- * (src/lib/auth/signin-id.ts). An email nobody has confirmed never finds one.
+ * school or personal email it has confirmed, for an account with a sign-in
+ * ID (src/lib/auth/signin-id.ts). An email nobody has confirmed never finds
+ * one.
  */
 async function signInAddress(
   admin: ReturnType<typeof createSupabaseServiceClient>,
@@ -64,18 +90,35 @@ async function signInAddress(
  * /api/auth/start gives, and the browser trades it for its session itself
  * (username-login-client.ts). A wrong password and an account that isn't
  * there get the same answer, in about the same time: the database compares
- * a password either way. Each network, and each account on each network,
- * has its own limit, and there is no limit shared by everyone.
+ * a password either way, for an @username as for an email.
+ *
+ * Limits, each over 5 minutes:
+ *   - each network (an IPv4 address or an IPv6 /64), and each IPv6 /48;
+ *   - each account on each network, every try;
+ *   - each account from every network together, wrong passwords only: the
+ *     try is counted before the check and given back when the password was
+ *     right or nothing was checked. It is keyed on the account the
+ *     identifier finds, so its @username and its emails share it, or on what
+ *     was typed when it finds none, so both answer alike. At worst a
+ *     stranger slows down the one account they aim at, never everyone;
+ *   - every password comparison the database makes, for everyone together,
+ *     so its work stays bounded. Over it the answer is "try again".
  */
 export async function POST(req: Request) {
   if (!isSameOriginJson(req)) return refuse(403, "bad_request", TRY_AGAIN);
 
   const perNetwork = await rateLimit(clientNetworkCode(req, "username-login-net"), {
-    limit: 20,
-    windowSec: 300,
+    limit: PER_NETWORK,
+    windowSec: WINDOW_SEC,
     failClosed: true,
   });
-  if (!perNetwork.allowed) return tooManyRequests(perNetwork);
+  if (!perNetwork.allowed) return refused(perNetwork, "too_many_network", TOO_MANY_FROM_NETWORK);
+  // Null on IPv4, which has no wider network to count.
+  const wideNetwork = clientWideNetworkCode(req, "username-login-wide");
+  if (wideNetwork !== null) {
+    const perWide = await rateLimit(wideNetwork, { limit: PER_WIDE_NETWORK, windowSec: WINDOW_SEC, failClosed: true });
+    if (!perWide.allowed) return refused(perWide, "too_many_network", TOO_MANY_FROM_NETWORK);
+  }
 
   let body: Record<string, unknown>;
   try {
@@ -93,26 +136,57 @@ export async function POST(req: Request) {
 
   // Per account and network together, so a stranger's wrong guesses don't
   // lock out the person whose account it is.
-  const who = recipientRateKey(typedUsername(identifier) ?? identifier, process.env.SCHOOL_EMAIL_VERIFY_SECRET);
+  const secret = process.env.SCHOOL_EMAIL_VERIFY_SECRET;
+  const typed = typedUsername(identifier) ?? identifier;
+  const who = recipientRateKey(typed, secret);
   const net = clientNetworkCode(req, "username-login-acct");
-  const perAccount = await rateLimit(who && net ? `username-login:${who}:${net}` : null, {
-    limit: 8,
-    windowSec: 300,
+  const perAccountOnNetwork = await rateLimit(who && net ? `username-login:${who}:${net}` : null, {
+    limit: PER_ACCOUNT_ON_NETWORK,
+    windowSec: WINDOW_SEC,
     failClosed: true,
   });
-  if (!perAccount.allowed) return tooManyRequests(perAccount);
+  if (!perAccountOnNetwork.allowed) return refused(perAccountOnNetwork, "too_many_network", TOO_MANY_FROM_NETWORK);
 
   try {
     const admin = createSupabaseServiceClient();
     const address = await signInAddress(admin, identifier);
+
+    const accountKey = `username-login-acct:${recipientRateKey(address ?? typed, secret)}`;
+    const perAccount = await rateLimit(accountKey, { limit: PER_ACCOUNT, windowSec: WINDOW_SEC, failClosed: true });
+    if (!perAccount.allowed) return refused(perAccount, "too_many_account", TOO_MANY_FOR_ACCOUNT);
+    // Only a wrong password stays counted against the account. Never throws.
+    const giveBack = async () => {
+      try {
+        const back = await admin.rpc("rate_limit_refund", { p_key: accountKey, p_window_seconds: WINDOW_SEC });
+        if (back.error) console.error("[auth/username-login] give back", back.error.code ?? "");
+      } catch {
+        console.error("[auth/username-login] give back failed");
+      }
+    };
+
+    // Counted last, just before the database compares: nothing refused above
+    // uses it up.
+    const comparisons = await rateLimit(COMPARISONS_KEY, {
+      limit: COMPARISONS,
+      windowSec: WINDOW_SEC,
+      failClosed: true,
+      hotKey: true,
+    });
+    if (!comparisons.allowed) {
+      await giveBack();
+      return refuse(503, "unavailable", TRY_AGAIN);
+    }
+
     // Asked even when no account was found: the check then compares the
     // password with one nobody knows, so both answers take as long.
     const checked = await admin.rpc("username_login_check", { p_sign_in: address, p_password: password });
     if (checked.error) {
       console.error("[auth/username-login] check", checked.error.code ?? "");
+      await giveBack();
       return refuse(503, "unavailable", TRY_AGAIN);
     }
     if (checked.data !== true || !address) return refuse(401, "no_match", NO_MATCH);
+    await giveBack();
     const link = await admin.auth.admin.generateLink({ type: "magiclink", email: address });
     const token = link.data?.properties?.hashed_token;
     // Only a sign-in link for the account that was checked: never one that
