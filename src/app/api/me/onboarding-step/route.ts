@@ -261,6 +261,9 @@ async function saveProfileStep(service: ServiceClient, userId: string, body: Rec
     if (claim.status === 409) {
       return fail(409, "handle_taken", ONBOARDING_STEP_ERROR_COPY.handle_taken, { field: "handle" });
     }
+    if (claim.status === 400 && claim.code === "reserved") {
+      return fail(400, "handle_reserved", ONBOARDING_STEP_ERROR_COPY.handle_reserved, { field: "handle" });
+    }
     if (claim.status === 400) {
       return fail(400, "handle_invalid", ONBOARDING_STEP_ERROR_COPY.handle_invalid, { field: "handle" });
     }
