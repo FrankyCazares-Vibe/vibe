@@ -284,8 +284,10 @@ async function cases() {
     JSON.stringify(r7.error ?? r7.data));
   if (org7) {
     const o = must(await admin.from("orgs").select("handle, owner_id, verified, campus_id").eq("id", org7).single(), "read club");
-    check("C7 ... the club: owner = C1, verified = the link's checked, the handle the link named",
-      o.owner_id === id1 && o.verified === link1.checked && o.handle === `${TAG}-s1` && o.handle === r7.data.handle
+    // A setup link never checks its club (20261202120000), even one saved as
+    // checked: a founder taps Verify club after checking it.
+    check("C7 ... the club: owner = C1, unchecked though the link says checked, the handle the link named",
+      o.owner_id === id1 && link1.checked === true && o.verified === false && o.handle === `${TAG}-s1` && o.handle === r7.data.handle
         && o.campus_id === "indianapolis", JSON.stringify(o));
     const m = must(await admin.from("org_members").select("user_id, role").eq("org_id", org7), "read members");
     check("C7 ... its one member row: C1 as owner", m.length === 1 && m[0].user_id === id1 && m[0].role === "owner", JSON.stringify(m));

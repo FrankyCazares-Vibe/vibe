@@ -2,7 +2,6 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { logModerationAction } from "@/lib/auth/require-platform-admin";
 import { allowedCampusId, isSchoolSystem, legacyLabel } from "@/lib/iu/campuses";
 import { audienceAllows, type OrgAudience } from "@/lib/orgs/join-state";
 import { admitMember, loadViewerOrgContext } from "@/lib/orgs/membership";
@@ -99,18 +98,9 @@ async function redeemSetup(service: SupabaseClient, link: ClubLinkRow, userId: s
     school: legacyLabel(campusId, system),
   });
   if (result.ok) {
-    // The club is checked because a founder said so when making the link:
-    // verification is a public claim, so it goes in the moderators' log
-    // under that founder, as the Verify button's does.
-    if (!result.already && link.checked && link.created_by) {
-      await logModerationAction(service, {
-        actorId: link.created_by,
-        action: "org_verify",
-        targetType: "org",
-        targetId: result.orgId,
-        meta: { handle: result.handle, via: "setup_link" },
-      });
-    }
+    // The club starts unchecked (20261202120000): nothing is verified here,
+    // so nothing goes in the moderators' log. A founder checks the club and
+    // taps Verify club in Admin, which logs who did it and when.
     return { ok: true, kind: "setup", handle: result.handle, already: result.already };
   }
   switch (result.reason) {
