@@ -17,7 +17,9 @@ export const metadata: Metadata = { title: "Your club · Vibe", robots: { index:
 
 /**
  * Where a sign-up a club link let in lands when onboarding finishes (POST
- * /api/me/onboarding-complete): "Set up <club>?" with Make me the owner and
+ * /api/me/onboarding-complete), and again while it has no answer: after
+ * each sign-in, and when the account opens the link itself
+ * (clubLinkQuestionPath). "Set up <club>?" with Make me the owner and
  * Not me (a setup link), or "Join <club>?" with Join and Not now (a members'
  * link). Asked, never done for them (Privacy Policy, section 11): nothing is
  * made or joined until they tap. Until then the place their sign-up took on

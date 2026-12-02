@@ -208,10 +208,32 @@ export async function clubLinkNextAfterOnboarding(
   service: SupabaseClient,
   userId: string,
 ): Promise<string | null> {
+  return clubLinkQuestionPath(service, userId);
+}
+
+/**
+ * The welcome page while this account still has a club link's question open
+ * (its sign-up came through the link, and it has tapped neither answer),
+ * else null. With `linkId`, only when that link is the one waiting.
+ *
+ * Three places send the person back to the question this way, so walking
+ * away from it never loses the place their sign-up took: the end of
+ * onboarding, the link's own page opened signed in (even after the link has
+ * ended or filled), and the page after each sign-in. Each only shows the
+ * question: nothing is made or joined until they tap. Never throws.
+ */
+export async function clubLinkQuestionPath(
+  service: SupabaseClient,
+  userId: string,
+  opts: { linkId?: string } = {},
+): Promise<string | null> {
   try {
-    return (await pendingClubLink(service, userId)) ? CLUB_LINK_WELCOME_PATH : null;
+    const pending = await pendingClubLink(service, userId);
+    if (!pending) return null;
+    if (opts.linkId !== undefined && pending.linkId !== opts.linkId) return null;
+    return CLUB_LINK_WELCOME_PATH;
   } catch (e) {
-    console.error("[club-links] after onboarding", e);
+    console.error("[club-links] question waiting", e);
     return null;
   }
 }

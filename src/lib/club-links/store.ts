@@ -312,6 +312,39 @@ export async function pendingClubLink(service: SupabaseClient, userId: string): 
   return null;
 }
 
+/**
+ * The link this account's welcome-page buttons answer about: the one
+ * club_link_pending names, or else the newest link its sign-up still holds
+ * an unanswered place on (from the last 30 days, not joined, not waved off)
+ * that has been turned off since. The second is there so a tap on the
+ * question after the link was turned off says so, instead of that nothing
+ * is waiting; a turned-off link never joins or makes anything (the redeem
+ * refuses it), and a no on it still stops the question. Null when there is
+ * none, or when the lookup fails.
+ */
+export async function clubLinkAskedAbout(service: SupabaseClient, userId: string): Promise<ClubLinkRow | null> {
+  const pending = await pendingClubLink(service, userId);
+  if (pending) return findClubLinkById(service, pending.linkId);
+  const { data, error } = await service
+    .from("club_link_uses")
+    .select("link_id")
+    .eq("user_id", userId)
+    .gt("claimed_at", new Date(Date.now() - 30 * DAY_MS).toISOString())
+    .is("joined_at", null)
+    .is("dismissed_at", null)
+    .order("claimed_at", { ascending: false })
+    .limit(5);
+  if (error) {
+    console.error("[club-links] asked about", error.message);
+    return null;
+  }
+  for (const place of (data ?? []) as { link_id: string }[]) {
+    const link = await findClubLinkById(service, place.link_id);
+    if (link?.off_at && !(link.kind === "setup" && link.used_at)) return link;
+  }
+  return null;
+}
+
 export type RedeemSetupResult =
   | { ok: true; handle: string; orgId: string; already: boolean }
   | { ok: false; reason: "invalid" | "used" | "off" | "expired" | "in_use" | "handle_taken" | "failed" };
