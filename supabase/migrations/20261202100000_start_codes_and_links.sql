@@ -20,17 +20,24 @@
 --        then an open sign-up lets everyone in (an invite code is still
 --          marked used by this account when nobody claimed it, as today);
 --        then, closed, an invite code is claimed AND marked used by this
---          account in one statement, or a shared code counts this account
---          as one of its places. Places are accounts, as the gate counts
---          them, and two accounts at once are ordered by when they were
---          made, so only one can take the last place.
+--          account in one statement;
+--        or a shared code: its places are counted in one place for every
+--          way in, public.signup_code_uses, the same count the sign-up
+--          gate uses. public.signup_code_claim takes a place for this
+--          account under the code's row lock, so two sign-ups at once (the
+--          quick start, the old form, or both) can't take the last place
+--          twice, and asking again for the same account is still one place.
+--          The account never carries the code: nothing else counts it.
 --      p_probe makes it act closed (the dev-only ?signup=closed); it can
---      only make it stricter.
+--      only make it stricter. For a shared code a probe only checks: it
+--      asks the same claim, then takes it back, so it never holds a place.
 --   2. public.start_release(p_user): undoes what start_claim did for an
 --      account that is about to be deleted because a later step failed: its
---      club places go, and an invite code it used is free again. (Deleting
---      the account alone would delete the invite's whole waitlist entry, so
---      the server calls this first.)
+--      club places go, an invite code it used is free again, and its
+--      shared-code place goes back. (Deleting the account alone would delete
+--      the invite's whole waitlist entry, and would keep the shared-code
+--      place, so the server calls this first.) Deleting an account any other
+--      way still keeps its shared-code place.
 --
 -- Both take only accounts with a sign-in ID ("<32 hex>@signin.vibe.invalid",
 -- src/lib/auth/signin-id.ts). Service role only: anon and authenticated are
@@ -38,9 +45,16 @@
 -- function reachable over REST). Nothing else changes: the gate, the club
 -- link functions and the old sign-up form work as they did.
 --
--- ORDER: this file first, then the app. Until the app calls them, nothing
--- calls them. Safe to apply twice: each function is replaced only when it is
--- still the one this file made (fingerprints below).
+-- SHARED CODES NEED 20261202120000. That file makes public.signup_code_uses
+-- and public.signup_code_claim. Until it is applied, the quick start can't
+-- take a shared code and answers "unavailable" (the server says try again),
+-- and the undo has no shared-code place to give back. Its post-check tests
+-- the shared-code step from end to end.
+--
+-- ORDER: this file, then 20261202110000 and 20261202120000, then the app.
+-- Until the app calls them, nothing calls them. Safe to apply twice: each
+-- function is replaced only when it is still the one this file made
+-- (fingerprints below).
 --
 -- ROLLBACK (after the app stops calling them):
 --   drop function public.start_claim(uuid, text, text, boolean);
@@ -73,11 +87,11 @@ begin
     raise exception 'start-claims: the waitlist, shared code or club link files are missing';
   end if;
   -- A second run replaces only what this file made.
-  if claim is not null and md5(pg_get_functiondef(claim)) is distinct from '7007d168e63b2074d8b9b18d67c89f9b' then
+  if claim is not null and md5(pg_get_functiondef(claim)) is distinct from '3ce47e0048cbfcfa919428ddadd18235' then
     raise exception 'start-claims: public.start_claim was changed (md5 %); read it before replacing it',
       md5(pg_get_functiondef(claim));
   end if;
-  if release is not null and md5(pg_get_functiondef(release)) is distinct from '80cd4ced12e2825fef1a25688d9f9406' then
+  if release is not null and md5(pg_get_functiondef(release)) is distinct from '0a13b38c795bce3d97ac85c9aaf999a6' then
     raise exception 'start-claims: public.start_release was changed (md5 %); read it before replacing it',
       md5(pg_get_functiondef(release));
   end if;
@@ -94,17 +108,14 @@ set search_path = ''
 as $$
 declare
   v_sid   text;
-  v_made  timestamptz;
-  v_meta  text;
   v_open  boolean;
   v_club  text := nullif(btrim(coalesce(p_club_code, '')), '');
   v_code  text := nullif(btrim(coalesce(p_access_code, '')), '');
   v_why   text;
   v_hash  text;
-  v_taken bigint;
+  v_said  text;
   n       integer;
   l       public.club_links%rowtype;
-  mc      record;
   r       record;
 begin
   if current_setting('role', true) in ('anon', 'authenticated') then
@@ -112,8 +123,7 @@ begin
   end if;
 
   -- The account POST /api/auth/start made a moment ago, with its sign-in ID.
-  select lower(u.email), u.created_at, u.raw_user_meta_data ->> 'access_code_hash'
-    into v_sid, v_made, v_meta
+  select lower(u.email) into v_sid
     from auth.users u where u.id = p_user;
   if not found or coalesce(v_sid, '') !~ '^[0-9a-f]{32}@signin[.]vibe[.]invalid$'
      or not exists (select 1 from public.users pu where pu.id = p_user) then
@@ -235,34 +245,33 @@ begin
     return jsonb_build_object('ok', true, 'via', 'code');
   end if;
 
-  -- 4b. A shared code (20261029100000): a place is an account holding the
-  -- code's hash, confirmed or under a day old. This account must hold it
-  -- too (the server makes it with the code), so the gate counts it as well.
-  -- Accounts made before this one come first, so of two made at once only
-  -- the first can take the last place.
-  select m.id, m.max_uses, m.expires_at, m.off_at into mc
-    from public.signup_master_codes m where m.code_hash = v_hash
-     for update;
-  if found then
-    if mc.off_at is not null or mc.expires_at <= now() then
-      return jsonb_build_object('ok', false, 'why', 'access_code_invalid');
+  -- 4b. A shared code (20261029100000). Its places are counted where the
+  -- sign-up gate counts them (public.signup_code_uses), and
+  -- public.signup_code_claim takes one for this account under the code's
+  -- row lock: 'ok' (also when this account already holds one), 'full', or
+  -- 'invalid' (turned off or ended), with nothing written unless 'ok'. Both
+  -- come from 20261202120000; before it, a shared code can't be taken here.
+  -- A probe asks the same claim and then takes it back: it only checks.
+  if exists (select 1 from public.signup_master_codes m where m.code_hash = v_hash) then
+    if to_regprocedure('public.signup_code_claim(text,uuid)') is null then
+      return jsonb_build_object('ok', false, 'why', 'unavailable');
     end if;
-    if v_meta is distinct from v_hash then
-      return jsonb_build_object('ok', false, 'why', 'account');
+    if coalesce(p_probe, false) then
+      begin
+        v_said := public.signup_code_claim(v_code, p_user);
+        raise exception using errcode = 'VB003', message = 'start_claim: a probe keeps nothing';
+      exception when sqlstate 'VB003' then
+        null;
+      end;
+    else
+      v_said := public.signup_code_claim(v_code, p_user);
     end if;
-    select count(*) into v_taken
-      from auth.users u
-     where u.raw_user_meta_data ->> 'access_code_hash' = v_hash
-       and u.id <> p_user
-       and (u.email_confirmed_at is not null or u.created_at > now() - interval '1 day')
-       and (u.created_at, u.id) < (v_made, p_user);
-    if v_taken >= mc.max_uses then
+    if v_said = 'ok' then
+      return jsonb_build_object('ok', true, 'via', 'shared');
+    elsif v_said = 'full' then
       return jsonb_build_object('ok', false, 'why', 'access_code_full');
     end if;
-    update public.signup_master_codes m
-       set approvals = m.approvals + 1
-     where m.id = mc.id;
-    return jsonb_build_object('ok', true, 'via', 'shared');
+    return jsonb_build_object('ok', false, 'why', 'access_code_invalid');
   end if;
 
   -- 5. Why not (the gate's step 5).
@@ -283,8 +292,8 @@ end;
 $$;
 
 comment on function public.start_claim(uuid, text, text, boolean) is
-  'The quick start''s sign-up gate (20261202100000): a club link, open sign-up, an invite code or a shared code, '
-  'held by the new account (never a typed email). Service role only.';
+  'The quick start''s sign-up gate (20261202100000): a club link, open sign-up, an invite code or a shared code '
+  '(through public.signup_code_claim), held by the new account (never a typed email). Service role only.';
 
 -- 3. THE UNDO ------------------------------------------------------------------
 create or replace function public.start_release(p_user uuid)
@@ -312,12 +321,21 @@ begin
      set redeemed_at = null, redeemed_user_id = null,
          code_claimed_email = null, code_claimed_at = null, updated_at = now()
    where w.redeemed_user_id = p_user and w.code_claimed_email = v_sid;
-  -- A shared code's place is the account itself: it goes with the account.
+  -- A shared-code place it took goes back, and the code's tally of yeses
+  -- with it. (Deleting an account any other way keeps its place.) The table
+  -- comes from 20261202120000; before it, no place was ever taken here.
+  if to_regclass('public.signup_code_uses') is not null then
+    with gone as (
+      delete from public.signup_code_uses x where x.user_id = p_user returning x.code_id)
+    update public.signup_master_codes m
+       set approvals = greatest(m.approvals - 1, 0)
+     where m.id in (select g.code_id from gone g);
+  end if;
 end;
 $$;
 
 comment on function public.start_release(uuid) is
-  'Undoes start_claim for an account the quick start is about to delete (20261202100000). Service role only.';
+  'Undoes start_claim for an account the quick start is about to delete, shared-code place included (20261202100000). Service role only.';
 
 -- 4. GRANTS (the standing rule's shape) ---------------------------------------------
 revoke all on function public.start_claim(uuid, text, text, boolean) from public;
@@ -365,15 +383,14 @@ begin
     end;
     reset role;
 
-    -- Three new accounts with sign-in IDs (handle_new_user makes their rows),
-    -- made one after another, all holding the shared code.
+    -- Three new accounts with sign-in IDs (handle_new_user makes their rows).
+    -- Like the quick start's, they carry no code.
     insert into auth.users (id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
                             raw_app_meta_data, raw_user_meta_data, created_at, updated_at)
     select x.id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
            encode(extensions.gen_random_bytes(16), 'hex') || '@signin.vibe.invalid', '', now(),
-           '{}', jsonb_build_object('access_code_hash', public.waitlist_code_hash(shared)),
-           now() + (x.k * interval '1 second'), now()
-      from (values (a, 1), (b, 2), (c, 3)) as x(id, k);
+           '{}', '{}', now(), now()
+      from (values (a), (b), (c)) as x(id);
 
     insert into public.orgs (handle, name, owner_id, school, verified)
     values ('start-postcheck', 'Start Postcheck', a, 'IU', true) returning id into org;
@@ -435,12 +452,16 @@ begin
     got := public.start_claim(b, invite, null, true);
     if got ->> 'via' is distinct from 'code' then bad := bad || format(' the freed invite code for b gave %s;', got); end if;
 
-    -- A shared code with 1 place, asked out of order: c (made last) first,
-    -- then a. Only a, the earliest, gets it.
-    got := public.start_claim(c, shared, null, true);
-    if got ->> 'why' is distinct from 'access_code_full' then bad := bad || format(' shared c gave %s;', got); end if;
-    got := public.start_claim(a, shared, null, true);
-    if got ->> 'via' is distinct from 'shared' then bad := bad || format(' shared a gave %s;', got); end if;
+    -- A shared code is counted by 20261202120000's claim, and that file's
+    -- post-check tests it here end to end. Before that file, the quick start
+    -- can't take one and says try again, with nothing taken.
+    if to_regprocedure('public.signup_code_claim(text,uuid)') is null then
+      got := public.start_claim(c, shared, null, true);
+      if got ->> 'why' is distinct from 'unavailable'
+         or (select m.approvals from public.signup_master_codes m where m.id = mc_id) <> 0 then
+        bad := bad || format(' a shared code before its claim existed gave %s;', got);
+      end if;
+    end if;
 
     -- Not a sign-in ID: nothing.
     got := public.start_claim(gen_random_uuid(), invite, null, true);

@@ -43,11 +43,13 @@ function reasonsInMigration(): string[] {
   return [...new Set([...direct, ...club.map((why) => `club_link_${why}`)])].sort();
 }
 
-test("every reason the database gives has words here, except a broken account, which is a plain try again", () => {
+test("every reason the database gives has words here, except a broken account or a missing step, which are a plain try again", () => {
   const reasons = reasonsInMigration();
   assert.ok(reasons.length >= 10, JSON.stringify(reasons));
+  // "unavailable": a shared code before 20261202120000 is applied.
+  for (const tryAgain of ["account", "unavailable"]) assert.ok(reasons.includes(tryAgain), tryAgain);
   for (const reason of reasons) {
-    if (reason === "account") {
+    if (reason === "account" || reason === "unavailable") {
       assert.equal(copy.isStartRefusal(reason), false);
       continue;
     }

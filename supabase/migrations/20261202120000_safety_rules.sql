@@ -37,7 +37,9 @@
 --      account that used it. Private, and with no link to the account, so
 --      deleting the account doesn't give the place back. The trigger
 --      signup_code_record adds the row when Auth makes an account that
---      carried a shared code. auth_hooks.hook_waitlist_gate step 4b now
+--      carried a shared code through the old sign-up form; an account with a
+--      sign-in ID (the quick start) never gets a row from it.
+--      auth_hooks.hook_waitlist_gate step 4b now
 --      counts these rows instead of the accounts' own details. Auth runs the
 --      gate outside the transaction that makes the account, so a yes also
 --      holds the place for that address for 15 minutes
@@ -49,8 +51,15 @@
 --      yes are replaced in place; the other steps are byte for byte the same.
 --      public.signup_code_claim(code, account): for an account the server
 --      made itself, claims a place on a shared code under the code's row
---      lock. Service role only.
---   5. POST-CHECK by behaviour, in a block that always rolls back.
+--      lock, with the gate's count, so the quick start and the old form share
+--      one count. public.start_claim (20261202100000) asks it; its undo,
+--      public.start_release, gives that place back. Service role only:
+--      browser roles are refused inside, and keep EXECUTE by the standing
+--      rule of 20260922090000 (a missing EXECUTE on a public function stops
+--      the database on this Postgres image).
+--   5. POST-CHECK by behaviour, in a block that always rolls back. It also
+--      runs the quick start's shared-code step (start_claim, start_release)
+--      end to end, so 20261202100000 must be applied first.
 --
 -- PRE-FLIGHT FINGERPRINTS (the newest definitions, from a database built from
 -- this repo; production matches the repo):
@@ -60,7 +69,8 @@
 --
 -- SAFE TO APPLY TWICE: every step checks whether it is already done.
 --
--- ORDER: this file first, then the app. Before the app deploys, the old app
+-- ORDER: 20261202100000 and 20261202110000, then this file, then the app.
+-- Before the app deploys, the old app
 -- keeps working: names and usernames it saves still save (a refused name or
 -- a held username answers as an error it already handles), and new setup
 -- links make unchecked clubs, which the old Admin already lets a founder
@@ -78,6 +88,9 @@
 --   In public.club_link_redeem_setup, put "p_campus, l.checked)" back in the
 --   insert into public.orgs; its md5 is then e6a95bcf20308f8704a6d4e47e1e262e.
 --   drop function public.signup_code_claim(text, uuid);
+--     (public.start_claim then answers "unavailable" for a shared code, and
+--     the quick start says try again; drop it after the app stops sending
+--     shared codes, or roll back 20261202100000 too.)
 --   delete from supabase_migrations.schema_migrations where version = '20261202120000';
 -- To remove the data too: drop table public.username_holds,
 -- public.signup_code_uses, public.signup_code_pending; drop the auth_hooks
@@ -99,6 +112,11 @@ begin
   end if;
   if to_regclass('public.club_links') is null then
     raise exception 'safety-rules: club links (20261021110000) are missing';
+  end if;
+  -- The quick start's claim asks signup_code_claim; the post-check tests both.
+  if to_regprocedure('public.start_claim(uuid,text,text,boolean)') is null
+     or to_regprocedure('public.start_release(uuid)') is null then
+    raise exception 'safety-rules: apply 20261202100000_start_codes_and_links.sql first';
   end if;
   def := pg_get_functiondef('auth_hooks.hook_waitlist_gate(jsonb)'::regprocedure);
   if position('public.signup_code_uses' in def) = 0
@@ -406,7 +424,10 @@ select m.id, u.id, coalesce(u.created_at, now())
 on conflict do nothing;
 
 -- Auth made an account that carried a shared code: record the use. Never
--- blocks the account: a failure here is only a WARNING.
+-- blocks the account: a failure here is only a WARNING. An account with a
+-- sign-in ID (the quick start, POST /api/auth/start) never gets a row here:
+-- its place is taken only by public.signup_code_claim, under the code's row
+-- lock, after the count says there is one.
 create or replace function auth_hooks.signup_code_record()
 returns trigger
 language plpgsql
@@ -416,7 +437,8 @@ as $$
 declare
   v_hash text := new.raw_user_meta_data ->> 'access_code_hash';
 begin
-  if v_hash ~ '^[0-9a-f]{64}$' then
+  if v_hash ~ '^[0-9a-f]{64}$'
+     and lower(coalesce(new.email, '')) !~ '^[0-9a-f]{32}@signin[.]vibe[.]invalid$' then
     begin
       insert into public.signup_code_uses (code_id, user_id)
       select m.id, new.id from public.signup_master_codes m where m.code_hash = v_hash
@@ -497,12 +519,17 @@ begin
 end $$;
 
 -- For an account the server made itself (POST /api/auth/start, where Auth's
--- gate doesn't run): claim a place on a shared code, under the code's row
--- lock, so two sign-ups at once can't both take the last place. The account
--- must be under an hour old. Answers 'ok' (also when this account already
--- holds a place), 'full' or 'invalid' (no such code, turned off, ended, or no
--- such new account). Service role only: anon and authenticated are refused
--- inside.
+-- gate doesn't run; public.start_claim asks it): claim a place on a shared
+-- code, under the code's row lock, so two sign-ups at once can't both take
+-- the last place. The count is the gate's: recorded uses and places held in
+-- the last 15 minutes. The account must be under an hour old. Answers 'ok'
+-- (also when this account already holds a place), 'full' or 'invalid' (no
+-- such code, turned off, ended, or no such new account); nothing is written
+-- unless the answer is 'ok'. Service role only: anon and authenticated are
+-- refused inside. Their EXECUTE stays granted, by the standing rule of
+-- 20260922090000: on this Postgres image a call to a public function the
+-- caller has no EXECUTE on stops the whole database, so the refusal lives
+-- inside the function.
 create or replace function public.signup_code_claim(p_code text, p_user uuid)
 returns text
 language plpgsql
@@ -681,6 +708,11 @@ declare
   one   uuid := 'a0000000-0000-4000-8000-00000000c001';
   two   uuid := 'a0000000-0000-4000-8000-00000000c002';
   three uuid := 'a0000000-0000-4000-8000-00000000c003';
+  four  uuid := 'a0000000-0000-4000-8000-00000000c004';
+  five  uuid := 'a0000000-0000-4000-8000-00000000c005';
+  quick_code constant text := 'VIBE-TEST-QSTR';
+  quick_id uuid;
+  switch_before jsonb := (select s.value from public.app_settings s where s.key = 'signup_open');
 begin
   -- Grants: nothing for browser roles; the service role only reads.
   foreach role_name in array array['anon', 'authenticated'] loop
@@ -701,6 +733,15 @@ begin
       bad := bad || format(' %s can run the name rule;', role_name);
     end if;
   end loop;
+  -- The claim: the standing rule's shape (every API role holds EXECUTE, the
+  -- browser roles are refused inside), never PUBLIC.
+  if exists (select 1 from pg_proc p, aclexplode(p.proacl) x
+              where p.oid = 'public.signup_code_claim(text,uuid)'::regprocedure and x.grantee = 0)
+     or not has_function_privilege('anon', 'public.signup_code_claim(text,uuid)', 'execute')
+     or not has_function_privilege('authenticated', 'public.signup_code_claim(text,uuid)', 'execute')
+     or not has_function_privilege('service_role', 'public.signup_code_claim(text,uuid)', 'execute') then
+    bad := bad || ' signup_code_claim''s grants are not the standing rule;';
+  end if;
 
   -- The shared name table. A failure names the check, never the name.
   if jsonb_array_length(cases) < 50 then
@@ -829,6 +870,77 @@ begin
       execute 'reset role';
     end;
 
+    -- The quick start (public.start_claim, 20261202100000), with sign-up
+    -- closed: the same count, through the claim. A sign-in ID account that
+    -- carries a code gets no row from the trigger; only the claim takes one.
+    insert into public.app_settings (key, value) values ('signup_open', 'false')
+    on conflict (key) do update set value = 'false';
+    insert into public.signup_master_codes (code_hash, label, max_uses, expires_at)
+    values (public.waitlist_code_hash(quick_code), 'post-check', 1, now() + interval '1 hour')
+    returning id into quick_id;
+    insert into auth.users (id, email, raw_user_meta_data, created_at, updated_at)
+    values (four, encode(extensions.gen_random_bytes(16), 'hex') || '@signin.vibe.invalid',
+            jsonb_build_object('access_code', quick_code), now(), now()),
+           (five, encode(extensions.gen_random_bytes(16), 'hex') || '@signin.vibe.invalid', '{}', now(), now());
+    if exists (select 1 from public.signup_code_uses x where x.user_id = four) then
+      bad := bad || ' a sign-in ID account got a place from the trigger;';
+    end if;
+    -- A probe only checks: the same answer, and nothing kept.
+    got := public.start_claim(four, quick_code, null, true);
+    if got ->> 'via' is distinct from 'shared'
+       or exists (select 1 from public.signup_code_uses x where x.code_id = quick_id)
+       or (select m.approvals from public.signup_master_codes m where m.id = quick_id) <> 0 then
+      bad := bad || format(' a probe took a place (%s);', got);
+    end if;
+    -- The one place, taken once, even when asked again.
+    said := public.start_claim(four, quick_code, null, false) ->> 'via';
+    said := said || ' ' || (public.start_claim(four, quick_code, null, false) ->> 'via');
+    if said is distinct from 'shared shared'
+       or (select count(*) from public.signup_code_uses x where x.code_id = quick_id) <> 1
+       or (select m.approvals from public.signup_master_codes m where m.id = quick_id) <> 1 then
+      bad := bad || ' the quick start did not take one place, once;';
+    end if;
+    -- Full: refused, and nothing written.
+    got := public.start_claim(five, quick_code, null, false);
+    if got ->> 'why' is distinct from 'access_code_full'
+       or (select count(*) from public.signup_code_uses x where x.code_id = quick_id) <> 1
+       or (select m.approvals from public.signup_master_codes m where m.id = quick_id) <> 1 then
+      bad := bad || format(' a full code gave %s;', got);
+    end if;
+    -- The undo gives the place and the tally back, so the next one gets it.
+    perform public.start_release(four);
+    if exists (select 1 from public.signup_code_uses x where x.code_id = quick_id)
+       or (select m.approvals from public.signup_master_codes m where m.id = quick_id) <> 0 then
+      bad := bad || ' start_release kept a shared-code place;';
+    end if;
+    got := public.start_claim(five, quick_code, null, false);
+    if got ->> 'via' is distinct from 'shared' then
+      bad := bad || format(' a place given back could not be taken (%s);', got);
+    end if;
+    -- Deleting the account any other way keeps its place.
+    delete from auth.users where id = five;
+    if not exists (select 1 from public.signup_code_uses x where x.code_id = quick_id and x.user_id = five) then
+      bad := bad || ' deleting a quick-start account gave its place back;';
+    end if;
+    -- A place the gate is holding for a school address counts here too.
+    update public.signup_master_codes set max_uses = 2 where id = quick_id;
+    got := auth_hooks.hook_waitlist_gate(jsonb_build_object('user', jsonb_build_object(
+      'email', 'pcquick@iu.edu', 'user_metadata', probe || jsonb_build_object('access_code', quick_code))));
+    if got is distinct from '{}'::jsonb then
+      bad := bad || format(' the gate refused a free place (%s);', got);
+    end if;
+    got := public.start_claim(four, quick_code, null, false);
+    if got ->> 'why' is distinct from 'access_code_full' then
+      bad := bad || format(' the quick start took a place the gate was holding (%s);', got);
+    end if;
+    -- Turned off: not one we know, and nothing written.
+    update public.signup_master_codes set max_uses = 5, off_at = now() where id = quick_id;
+    got := public.start_claim(four, quick_code, null, false);
+    if got ->> 'why' is distinct from 'access_code_invalid'
+       or exists (select 1 from public.signup_code_uses x where x.user_id = four) then
+      bad := bad || format(' a turned-off code gave %s;', got);
+    end if;
+
     raise exception using errcode = 'VB002', message = 'safety-rules: undo the test rows';
   exception when sqlstate 'VB002' then
     null;
@@ -838,7 +950,10 @@ begin
   if bad <> '' then
     raise exception 'safety-rules post-check failed:%', bad;
   end if;
-  if exists (select 1 from auth.users where id in (one, two, three))
+  if (select s.value from public.app_settings s where s.key = 'signup_open') is distinct from switch_before then
+    raise exception 'safety-rules: the post-check changed the sign-up switch';
+  end if;
+  if exists (select 1 from auth.users where id in (one, two, three, four, five))
      or exists (select 1 from public.signup_master_codes where label = 'post-check')
      or exists (select 1 from public.username_holds where handle like 'post_check_%') then
     raise exception 'safety-rules: a test row was left behind';
