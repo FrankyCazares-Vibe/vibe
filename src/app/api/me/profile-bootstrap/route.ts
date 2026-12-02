@@ -4,6 +4,7 @@ import { getCountsFor } from "@/lib/connections/queries";
 import { M1_USER_COLUMNS, isMissingColumnError } from "@/lib/db/missing-column";
 import { termsRequiredResponse } from "@/lib/legal/require-terms";
 import { hasRecordedConsent } from "@/lib/legal/terms";
+import { showSchoolCheckRow } from "@/lib/profile/badge-marks";
 import { buildVibeUserV1FromProfile } from "@/lib/profile/build-vibe-user-v1";
 import { normalizeProfileView } from "@/lib/profile/normalize-profile-view";
 import {
@@ -137,8 +138,26 @@ export async function GET() {
     /* column may not exist yet; treat as not-admin */
   }
 
+  // The one quiet "Add a school email check" row on your own profile
+  // (src/lib/profile/badge-marks.ts): only without the check, and only until
+  // "Not now" saved `school_check_row: "hidden"` in otto_settings, a private
+  // column read here with the service role for this user alone. Owner only:
+  // the public bootstrap never carries it. A failed read shows the row.
+  let ottoSettings: unknown = null;
+  try {
+    const { data: settingsRow } = await service
+      .from("users")
+      .select("otto_settings")
+      .eq("id", user.id)
+      .maybeSingle();
+    ottoSettings = settingsRow?.otto_settings ?? null;
+  } catch {
+    /* treat as nothing saved */
+  }
+
   const profile = normalizeProfileView(row as Record<string, unknown>);
   const vibeUser = buildVibeUserV1FromProfile(profile, { appShell: true });
+  const schoolCheckRow = showSchoolCheckRow({ schoolVerified: profile.school_verified, ottoSettings });
   vibeUser.counts = {
     followers: String(counts.followers),
     following: String(counts.following),
@@ -185,5 +204,6 @@ export async function GET() {
     isPlatformAdmin,
     termsAccepted,
     termsVersion,
+    showSchoolCheckRow: schoolCheckRow,
   });
 }
