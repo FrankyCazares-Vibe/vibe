@@ -94,7 +94,10 @@ const SECTIONS: ReadonlyArray<{ name: string; md: [string, string]; page: [strin
       "Some of these counts slow down wrong passwords at sign-in.",
       // A count can be spent again each window, so not "briefly".
       "That can slow sign-in to one account for a few minutes at a time.",
-      "The browser where you last logged in to it through Vibe's own sign-in, with your @username or an email you've confirmed, or where you made it with the quick sign-up, is spared for 90 days, as long as the password hasn't changed (section 7).",
+      "A browser where you logged in to it through Vibe's own sign-in, with your @username or an email you've confirmed, or where you made it with the quick sign-up, is spared from wrong passwords tried on other networks for 90 days.",
+      // Each browser with the cookie is spared, not only the last one; the
+      // network limits still apply; and the device's own count can end it.
+      "That ends sooner if another account logs in there, if the password changes, or if that browser types many wrong passwords itself (section 7).",
       "When sign-in is under very heavy load, sign-in from other browsers can pause for a few minutes.",
     ],
   },
@@ -125,6 +128,7 @@ test("neither copy still says the sign-in cookies are the only ones, or the cook
       // Only one browser is spared, and only for a while.
       "That can briefly slow sign-in to one account",
       "but not on a browser that has logged in to it in the last 90 days",
+      "The browser where you last logged in to it",
       "logging in on a new browser can pause",
     ]) {
       assert.ok(!text.includes(old), `the ${where} still says "${old}"`);
@@ -175,7 +179,7 @@ test("section 7's name and 90 days are the sign-in code's, and the cookie goes o
     between(readRoot(TEXT_FILE), threeD.md[0], threeD.md[1], TEXT_FILE),
     between(readRoot(PAGE_DIR + threeD.page[0]), threeD.page[1], threeD.page[2], threeD.page[0]),
   ]) {
-    assert.ok(text.includes(`is spared for ${days} days`), `section 3d doesn't spare the browser for the code's ${days} days`);
+    assert.ok(text.includes(`tried on other networks for ${days} days`), `section 3d doesn't spare the browser for the code's ${days} days`);
   }
   // Sent only to the sign-in routes: section 7 calls it a security cookie, and
   // the cookie notice says no trackers.

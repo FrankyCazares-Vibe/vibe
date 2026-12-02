@@ -90,11 +90,13 @@ export function Section3d() {
           page or a post&apos;s share link, in an hour and in a day. They do
           not say which page was opened. Some of these counts slow down wrong
           passwords at sign-in. That can slow sign-in to one account for a few
-          minutes at a time. The browser where you last logged in to it
-          through Vibe&apos;s own sign-in, with your @username or an email
-          you&apos;ve confirmed, or where you made it with the quick sign-up,
-          is spared for 90 days, as long as the password hasn&apos;t changed
-          (<Sec to="7">section 7</Sec>). When sign-in is under very heavy load,
+          minutes at a time. A browser where you logged in to it through
+          Vibe&apos;s own sign-in, with your @username or an email you&apos;ve
+          confirmed, or where you made it with the quick sign-up, is spared
+          from wrong passwords tried on other networks for 90 days. That ends
+          sooner if another account logs in there, if the password changes, or
+          if that browser types many wrong passwords itself (<Sec to="7">section
+          7</Sec>). When sign-in is under very heavy load,
           sign-in from other browsers can pause for a few minutes. We delete
           each count within three days. The parts of the database that we built hold no IP address.
         </li>

@@ -190,7 +190,22 @@ test("5e's caveat: dm_start reads the switch only when the two aren't connected"
   const otherwise = start.indexOf(" else ", connected);
   const theSwitch = start.indexOf("where p.user_id = p_target and not p.requests_on");
   assert.ok(connected >= 0 && otherwise > connected, "dm_start no longer asks whether the two are connected: update 5e");
-  assert.ok(theSwitch > otherwise, "dm_start reads the switch for connected people too: update 5e's \"and you aren't connected\"");
+  // The "end if;" that closes "if v_connected then ... else ...", counting
+  // the ifs nested inside it.
+  let depth = 0;
+  let closes = -1;
+  for (const m of start.slice(connected).matchAll(/\bend if;|\belsif\b|\bif\b/g)) {
+    if (m[0] === "end if;") depth -= 1;
+    else if (m[0] === "if") depth += 1;
+    if (depth === 0) {
+      closes = connected + (m.index ?? 0);
+      break;
+    }
+  }
+  assert.ok(
+    theSwitch > otherwise && closes > theSwitch,
+    "dm_start reads the switch for connected people too: update 5e's \"and you aren't connected\"",
+  );
   assert.equal(start.split("not p.requests_on").length - 1, 1, "dm_start reads the switch in one place");
   for (const [where, text] of [
     ["text", plain(readRoot(TEXT_FILE))],

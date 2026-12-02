@@ -66,7 +66,8 @@ const PHRASES = [
   // 30 days club_link_pending looks back, while the link is on and not
   // replaced; a replaced link closes its questions like a Not now (see the
   // test below).
-  "If you sign up through a club link, you are asked its question until you answer, for up to 30 days after you sign up, unless the link is turned off or replaced first.",
+  "If you sign up through a club link, you are asked its question until you answer, for up to 30 days after you sign up, unless the link is replaced first.",
+  "While the link is turned off, or its club is hidden or not checked, you aren",
   "When a club replaces its members",
   "link with a new one, the old link",
   "unanswered questions are closed, and we record that the same way as",
@@ -169,7 +170,8 @@ test("the page and the text file carry the same effective date", () => {
 });
 
 // Section 11: "asked its question until you answer, for up to 30 days after
-// you sign up, unless the link is turned off or replaced first". The question
+// you sign up, unless the link is replaced first. While the link is turned
+// off, or its club is hidden or not checked, you aren't asked". The question
 // is open while club_link_pending finds the place: taken in the last 30 days,
 // not answered yet (joined_at and dismissed_at are empty), on a link that is
 // on (off_at is empty). A new code for a members' link (New link) stamps the
@@ -193,7 +195,7 @@ test("section 11's question lasts as long as the code keeps asking", () => {
     "x.claimed_at > now() - interval '30 days'",
     "and x.joined_at is null",
     "and x.dismissed_at is null",
-    // "unless the link is turned off".
+    // "While the link is turned off ... you aren't asked".
     "and k.off_at is null",
   ]) {
     assert.ok(body.includes(rule), `club_link_pending no longer says "${rule}": update section 11`);
