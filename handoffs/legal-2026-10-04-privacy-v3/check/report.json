@@ -1,12 +1,12 @@
 {
   "pass": true,
-  "url": "http://127.0.0.1:3385/legal/privacy",
+  "url": "http://127.0.0.1:3395/legal/privacy",
   "md": "../privacy-policy-final.md",
   "counts": {
-    "mdSentences": 1428,
-    "pageSentences": 1428,
-    "same": 1428,
-    "mentions": 136,
+    "mdSentences": 1436,
+    "pageSentences": 1436,
+    "same": 1436,
+    "mentions": 137,
     "dates": {
       "October 5, 2026": 8,
       "October 8, 2026": 2,

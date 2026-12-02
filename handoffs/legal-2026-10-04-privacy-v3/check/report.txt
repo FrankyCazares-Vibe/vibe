@@ -1,9 +1,9 @@
-PRIVACY POLICY, PAGE AGAINST TEXT  (Wed Dec 02 2026 12:44:33)
-page: http://127.0.0.1:3385/legal/privacy
+PRIVACY POLICY, PAGE AGAINST TEXT  (Wed Dec 02 2026 13:33:35)
+page: http://127.0.0.1:3395/legal/privacy
 text: ../privacy-policy-final.md
-sentences: 1428 in the text, 1428 on the page, 1428 the same and in the same order
+sentences: 1436 in the text, 1436 on the page, 1436 the same and in the same order
 blocks: 504 in the text, 504 on the page; tables: 5 / 5
 date at the top (page.tsx EFFECTIVE_DATE): <SHIP DAY>
-dates on the page: {"October 5, 2026":8,"October 8, 2026":2,"October 12, 2026":2,"October 7, 2026":1,"October 4, 2026":1}; "section N" mentions: 136 on the page, 136 of them links
+dates on the page: {"October 5, 2026":8,"October 8, 2026":2,"October 12, 2026":2,"October 7, 2026":1,"October 4, 2026":1}; "section N" mentions: 137 on the page, 137 of them links
 left out of the page text on purpose: contents list: On this page1. Who runs Vibe, and who there can see my infor
 RESULT: PASS, the page and the text are the same

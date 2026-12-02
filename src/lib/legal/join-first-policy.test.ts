@@ -467,6 +467,11 @@ test("the reset route sends nothing to a sign-in ID, and the reset for one goes 
   // Support's log-in line is the login page's own (src/app/auth/login/page.tsx).
   const login = plain(readRoot("src/app/auth/login/page.tsx")).replace(/<\/?strong>/g, "");
   assert.ok(login.includes("Log in with your @username or your email."), "the login page's lead line changed: update Support");
+  // Support's second sentence is the hint under the login page's first box.
+  assert.ok(
+    login.includes("Joined with a username? Use it, or an email you've confirmed in Settings."),
+    "the login page's hint under the first box changed: update Support",
+  );
   for (const old of [
     "Log in with your @username and your password. If your account signs in with an email, you can use that instead.",
   ]) {
