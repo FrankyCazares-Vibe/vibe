@@ -496,9 +496,10 @@ function AccountCard({ profile }: { profile: Profile }) {
             )
           }
         />
-        {/* School email first (S75): an optional personal address, which ends
-            the yearly check-in and changes nothing about signing in. Renders
-            nothing until the step exists. */}
+        {/* School email first (S75): an optional personal address. For an
+            account with a sign-in ID it is a way to log in and to get password
+            resets; for one that signs in with a school email it ends the
+            yearly check-in. Renders nothing until the step exists. */}
         <PersonalEmailRow labelStyle={ROW_LABEL} />
         {/* Campus deliberately isn't mirrored here — it's editable in the
             card directly below, and a read-only copy rendered from the
