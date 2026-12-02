@@ -77,7 +77,9 @@
 -- links make unchecked clubs, which the old Admin already lets a founder
 -- verify. The new app needs this file for the holds table.
 --
--- ROLLBACK (keeps the data; nothing reads it once the functions are back):
+-- ROLLBACK (keeps the data). The new app reads public.username_holds on every
+-- quick-start sign-up and every username change, and can do neither without
+-- it, so keep the tables while the new app is deployed:
 --   drop trigger users_name_rule on public.users;
 --   drop trigger users_handle_hold on public.users;
 --   drop trigger users_handle_hold_on_delete on public.users;
@@ -93,7 +95,8 @@
 --     the quick start says try again; drop it after the app stops sending
 --     shared codes, or roll back 20261202100000 too.)
 --   delete from supabase_migrations.schema_migrations where version = '20261202120000';
--- To remove the data too: drop table public.username_holds,
+-- To remove the data too, only after the app from before this file is back
+-- (roll the app back first): drop table public.username_holds,
 -- public.signup_code_uses, public.signup_code_pending; drop the auth_hooks
 -- functions this file made.
 -- ---------------------------------------------------------------------------

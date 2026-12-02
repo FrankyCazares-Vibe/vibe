@@ -13,17 +13,21 @@
 --      person asked (the primary key is the unique rule): one open request per
 --      person. Until the other person accepts or replies, the sender can send
 --      one text, with no files. A decline is kept for 30 days: the sender can't
---      ask again until then, but the person who declined can still start a
---      chat. Accepting or replying ends the request. People who follow each
---      other have no limit. Club rooms and group chats keep their own rules.
+--      ask again until then, even if the two follow each other since, but the
+--      person who declined can still start a chat. Accepting or replying ends
+--      the request. People who follow each other have no limit. Club rooms
+--      and group chats keep their own rules.
 --   2. NEW MESSAGE REQUESTS SWITCH (public.message_request_prefs, private). On
 --      unless the person turns it off. Off: people they're not connected with
---      can't start a chat with them. Chats and requests they have stay.
+--      can't start a chat with them, and a chat one of them opened earlier
+--      but never wrote in can't get its first text. Chats and requests they
+--      have stay.
 --   3. public.dm_start(actor, target): starts or finds a one-to-one chat for
 --      the server. A lock on the pair means two tries at once make one chat.
---      An existing chat is always returned, as today. A new chat with someone
---      you're not connected with follows rule 1 and rule 2, and a block either
---      way stops it. Server only: browser roles are refused inside.
+--      An existing chat is always returned, as today. A block either way or a
+--      decline (rule 1) stops a new chat. A new chat with someone you're not
+--      connected with also follows rule 2. Server only: browser roles are
+--      refused inside.
 --   4. public.dm_request_state(channel): 'first', 'waiting' or 'none' for the
 --      signed-in sender, so the screens can show the one-text line. A declined
 --      request reads 'waiting', the same as one still open.
@@ -57,7 +61,7 @@
 -- ORDER: this file first, then the app.
 -- SAFE TO APPLY TWICE: every step checks what is there first.
 --
--- ROLLBACK (one transaction; the private tables can stay or go):
+-- ROLLBACK (one transaction):
 --   begin;
 --   drop trigger if exists dm_requests_message_sent on public.messages;
 --   drop trigger if exists dm_requests_member_added on public.channel_members;
@@ -76,8 +80,15 @@
 --   drop table if exists public.message_request_prefs;
 --   notify pgrst, 'reload schema';
 --   commit;
--- The app keeps working after a rollback: it starts chats the old way when
--- dm_start is missing, and the switch reads as on.
+-- What happens after this rollback while the new app is still deployed:
+--   - Chats still start and send. The app starts them the old way when
+--     dm_start is missing, and reads a missing dm_request_state as no limit.
+--   - The Messages card in Settings can't load or save. GET and PUT
+--     /api/me/message-requests answer 500, and the card shows "Couldn't load
+--     your message settings." with Try again. That is honest: with dm_start
+--     and the triggers gone, the switch controls nothing.
+--   - Everyone's switch choice is gone. If this file is applied again, every
+--     switch starts on.
 -- ---------------------------------------------------------------------------
 
 begin;
@@ -358,6 +369,12 @@ begin
   if r.state = 'declined' or r.text_sent_at is not null or r.channel_id <> new.channel_id then
     raise exception using errcode = 'P0001', message = 'request_one_text';
   end if;
+  -- The first text of a request: the person's switch, as it is now. A chat
+  -- opened before they turned it off stays empty.
+  if exists (select 1 from public.message_request_prefs p
+              where p.user_id = r.recipient_id and not p.requests_on) then
+    raise exception using errcode = 'P0001', message = 'chat_unavailable';
+  end if;
   if new.media_url is not null or new.media_kind is not null
      or new.attachment_id is not null or new.attachment_kind is not null
      or btrim(coalesce(new.content, '')) = '' then
@@ -467,17 +484,26 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'unavailable');
   end if;
 
+  -- A decline lasts 30 days, even if the two follow each other since.
+  delete from public.dm_requests q
+   where q.sender_id = p_actor and q.recipient_id = p_target
+     and q.state = 'declined' and q.closed_at <= v_now - interval '30 days';
+  if exists (select 1 from public.dm_requests q
+              where q.sender_id = p_actor and q.recipient_id = p_target
+                and q.state = 'declined') then
+    return jsonb_build_object('ok', false, 'reason', 'unavailable');
+  end if;
+
   v_connected := exists (select 1 from public.connections a
                           where a.follower_id = p_actor and a.following_id = p_target)
              and exists (select 1 from public.connections b
                           where b.follower_id = p_target and b.following_id = p_actor);
 
   if v_connected then
-    delete from public.dm_requests q where q.sender_id = p_actor and q.recipient_id = p_target;
-  else
+    -- An open request from before they followed each other is over.
     delete from public.dm_requests q
-     where q.sender_id = p_actor and q.recipient_id = p_target
-       and q.state = 'declined' and q.closed_at <= v_now - interval '30 days';
+     where q.sender_id = p_actor and q.recipient_id = p_target and q.state = 'open';
+  else
     if exists (select 1 from public.dm_requests q
                 where q.sender_id = p_actor and q.recipient_id = p_target)
        or exists (select 1 from public.message_request_prefs p
