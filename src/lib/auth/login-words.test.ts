@@ -7,7 +7,8 @@
  *     email it CONFIRMED; the school email typed there logs in to nothing.
  * So the pages lead with the @username, which works for everyone, and never
  * promise that any confirmed email logs in, nor send anyone back to "the
- * email you signed up with". Forgot password promises a way back in only for
+ * email you signed up with". Log in's hint names the email someone confirmed
+ * in Settings, and its "didn't match" line depends only on what was typed. Forgot password promises a way back in only for
  * the email someone logs in with or one they confirmed, and its answer is
  * the same for every address.
  *
@@ -25,6 +26,7 @@ const login = page("app/auth/login/page.tsx");
 const forgot = page("app/auth/forgot-password/page.tsx");
 const verifySchool = page("app/auth/verify-school/page.tsx");
 const route = page("app/api/auth/username-login/route.ts");
+const client = page("lib/auth/username-login-client.ts");
 const copySpecifier = "./password-reset-copy.ts";
 const { FORGOT_COPY } = (await import(copySpecifier)) as typeof import("./password-reset-copy");
 
@@ -33,21 +35,33 @@ const UNTRUE = /an email you've confirmed on Vibe|email you signed up with|sign-
 
 test("Log in leads with the @username, and never promises a confirmed email logs in", () => {
   assert.match(login, /Log in with your <strong>@username<\/strong> or your email\./);
+  assert.match(login, /placeholder="@username or email"/);
+  assert.doesNotMatch(login, /you@iu\.edu/);
+  assert.match(login, /aria-describedby="login-id-note"/);
+  assert.match(login, /<p id="login-id-note" className="vibe-auth-consent-note"> Joined with a username\? Use it, or an email you've confirmed in Settings\. <\/p>/);
   assert.match(login, /<strong>Campus email verified\.<\/strong> Log in to keep going\./);
   assert.match(login, /Log in to finish verifying your school email\./);
   assert.doesNotMatch(login, UNTRUE);
 });
 
-test("a wrong password, or an email that doesn't log in, gets the same true line, on the page and from the server", () => {
-  const line = "That didn't match. Check your password, or try your @username.";
-  assert.equal(/const WRONG_CREDENTIALS = "([^"]+)";/.exec(login)?.[1], line);
-  assert.equal(/const NO_MATCH = "([^"]+)";/.exec(route)?.[1], line);
+test("the 'didn't match' line depends only on what was typed: an email or a username", async () => {
+  const clientSpecifier = "./username-login-client.ts";
+  const { noMatchLine, NO_MATCH_EMAIL, NO_MATCH_USERNAME } = (await import(clientSpecifier)) as typeof import("./username-login-client");
+  assert.equal(NO_MATCH_EMAIL, "That didn't match. Try your @username, or check your password.");
+  assert.equal(NO_MATCH_USERNAME, "That didn't match. Check your username and password.");
+  for (const typed of ["mrod@iu.edu", " MRod@IU.edu ", "older@example.com"]) assert.equal(noMatchLine(typed), NO_MATCH_EMAIL, typed);
+  for (const typed of ["maya_rod", "@maya_rod", "@maya.rod", "maya", ""]) assert.equal(noMatchLine(typed), NO_MATCH_USERNAME, typed);
+  // Log in and the server both use it, and nothing else says "didn't match".
+  assert.match(login, /if \(err\.code === "invalid_credentials"\) return noMatchLine\(typed\);/);
+  assert.match(route, /refuse\(401, "no_match", noMatchLine\(identifier\)\)/);
+  assert.match(client, /if \(res\.status === 401\) return \{ ok: false, status: 401, error: noMatchLine\(identifier\) \};/);
+  for (const text of [login, route]) assert.doesNotMatch(text, /"That didn't match/);
   assert.doesNotMatch(route, UNTRUE);
 });
 
 test("when the server can't check the email (a limit, or trouble), Log in says that, not 'didn't match'", () => {
   assert.match(login, /if \(byEmail\.status !== 401\) notChecked = byEmail\.error;/);
-  assert.match(login, /setError\(notChecked \?\? signInErrorMessage\(signErr, human\)\);/);
+  assert.match(login, /setError\(notChecked \?\? signInErrorMessage\(signErr, human, address\)\);/);
 });
 
 test("Forgot password promises a way back in only for the email you log in with or one you confirmed", () => {

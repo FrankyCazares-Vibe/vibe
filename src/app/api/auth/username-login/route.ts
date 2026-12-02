@@ -1,8 +1,15 @@
 import { NextResponse } from "next/server";
 
+import {
+  knownDeviceAccount,
+  knownDeviceFrom,
+  knownDeviceSetCookie,
+  knownDeviceValue,
+} from "@/lib/auth/known-device";
 import { normalizePersonalEmail } from "@/lib/auth/personal-email";
 import { normalizeSchoolEmail } from "@/lib/auth/school-email-domains";
 import { isSigninId, typedUsername } from "@/lib/auth/signin-id";
+import { noMatchLine } from "@/lib/auth/username-login-client";
 import { recipientRateKey } from "@/lib/email/send-log-core";
 import { clientNetworkCode, clientWideNetworkCode, rateLimit, type RateLimitResult } from "@/lib/rate-limit";
 import { isSameOriginJson } from "@/lib/security/same-origin-json";
@@ -11,22 +18,22 @@ import { createSupabaseServiceClient, isSupabaseServiceConfigured } from "@/lib/
 export const dynamic = "force-dynamic";
 
 const TRY_AGAIN = "Something went wrong. Try again in a minute.";
-const NO_MATCH = "That didn't match. Check your password, or try your @username.";
+const BUSY = "Log-in is busy right now. Try again in a few minutes.";
 const TOO_MANY_FROM_NETWORK = "Too many tries from this network. Wait a few minutes, then try again.";
 const TOO_MANY_FOR_ACCOUNT = "Too many tries for this account. Wait a few minutes, then try again.";
 
 /** Every limit here counts in 5-minute windows. */
 const WINDOW_SEC = 300;
-/** Tries from one network: an IPv4 address, or an IPv6 /64. */
+/** 1. Tries from one network: an IPv4 address, or an IPv6 /64. */
 const PER_NETWORK = 20;
-/** Tries from one IPv6 /48, which holds 65,536 /64s. */
-const PER_WIDE_NETWORK = 60;
-/** Tries at one account from one network, right or wrong. */
+/** 2. Wrong passwords from one IPv6 /48, which holds 65,536 /64s. */
+const PER_WIDE_NETWORK = 100;
+/** 3. Wrong passwords for what was typed (one @username, or one email), from every network together. */
+const PER_TYPED = 30;
+/** 4. Tries for what was typed from one network, right or wrong. */
 const PER_ACCOUNT_ON_NETWORK = 8;
-/** Wrong passwords for one account, from every network together. */
-const PER_ACCOUNT = 30;
-/** Password comparisons in the database, for everyone together. */
-const COMPARISONS = 1200;
+/** 6. Password comparisons in the database, for everyone together. */
+const COMPARISONS = 3000;
 const COMPARISONS_KEY = "username-login:comparisons";
 
 function refuse(status: number, code: string, error: string, retryAfterSec?: number) {
@@ -42,44 +49,50 @@ function refused(result: RateLimitResult, code: string, error: string) {
     : refuse(503, "unavailable", TRY_AGAIN);
 }
 
+type Account = { id: string; address: string };
+
 /**
- * The address Supabase knows this account by: from its @username, or from a
- * school or personal email it has confirmed, for an account with a sign-in
- * ID (src/lib/auth/signin-id.ts). An email nobody has confirmed never finds
- * one.
+ * The account an identifier finds, and the address Supabase knows it by:
+ * from its @username, or from a school or personal email it has confirmed,
+ * for an account with a sign-in ID (src/lib/auth/signin-id.ts). An email
+ * nobody has confirmed never finds one.
  */
-async function signInAddress(
+async function findAccount(
   admin: ReturnType<typeof createSupabaseServiceClient>,
   identifier: string,
-): Promise<string | null> {
+): Promise<Account | null> {
   const username = typedUsername(identifier);
   if (username) {
-    const { data, error } = await admin.from("users").select("email").eq("handle", username).limit(2);
+    const { data, error } = await admin.from("users").select("id, email").eq("handle", username).limit(2);
     if (error) throw new Error("lookup");
-    return data?.length === 1 ? (data[0].email as string | null) : null;
+    const row = data?.length === 1 ? data[0] : null;
+    return row && typeof row.id === "string" && typeof row.email === "string" && row.email
+      ? { id: row.id, address: row.email }
+      : null;
   }
   const school = normalizeSchoolEmail(identifier);
   const personal = normalizePersonalEmail(identifier);
   const [bySchool, byPersonal] = await Promise.all([
     school
-      ? admin.from("users").select("email").eq("school_email", school).eq("school_verified", true).limit(2)
+      ? admin.from("users").select("id, email").eq("school_email", school).eq("school_verified", true).limit(2)
       : { data: [], error: null },
     personal
       ? admin
           .from("users")
-          .select("email")
+          .select("id, email")
           .eq("personal_email", personal)
           .not("personal_email_verified_at", "is", null)
           .limit(2)
       : { data: [], error: null },
   ]);
   if (bySchool.error || byPersonal.error) throw new Error("lookup");
-  const found = new Set(
-    [...(bySchool.data ?? []), ...(byPersonal.data ?? [])]
-      .map((row) => row.email as string | null)
-      .filter((email): email is string => isSigninId(email)),
-  );
-  return found.size === 1 ? [...found][0] : null;
+  const found = new Map<string, string>();
+  for (const row of [...(bySchool.data ?? []), ...(byPersonal.data ?? [])]) {
+    if (typeof row.id === "string" && isSigninId(row.email as string | null)) found.set(row.email as string, row.id);
+  }
+  if (found.size !== 1) return null;
+  const [[address, id]] = [...found];
+  return { id, address };
 }
 
 /**
@@ -90,19 +103,27 @@ async function signInAddress(
  * /api/auth/start gives, and the browser trades it for its session itself
  * (username-login-client.ts). A wrong password and an account that isn't
  * there get the same answer, in about the same time: the database compares
- * a password either way, for an @username as for an email.
+ * a password either way, for an @username as for an email. The "didn't
+ * match" line depends only on what was typed (noMatchLine).
  *
  * Limits, each over 5 minutes:
- *   - each network (an IPv4 address or an IPv6 /64), and each IPv6 /48;
- *   - each account on each network, every try;
- *   - each account from every network together, wrong passwords only: the
- *     try is counted before the check and given back when the password was
- *     right or nothing was checked. It is keyed on the account the
- *     identifier finds, so its @username and its emails share it, or on what
- *     was typed when it finds none, so both answer alike. At worst a
- *     stranger slows down the one account they aim at, never everyone;
- *   - every password comparison the database makes, for everyone together,
- *     so its work stays bounded. Over it the answer is "try again".
+ *   1. each network (an IPv4 address or an IPv6 /64), every try;
+ *   2. each IPv6 /48, wrong passwords only;
+ *   3. what was typed (one @username, or one email), from every network
+ *      together, wrong passwords only. It is keyed on the typed text, never
+ *      on the account it finds, so an @username and each email have their
+ *      own count and no answer depends on which account another identifier
+ *      belongs to;
+ *   4. what was typed, on each network, every try;
+ *   6. every password comparison the database makes, for everyone together,
+ *      so its work stays bounded. Over it the answer is "busy".
+ * "Wrong passwords only": the try is counted before the check and given
+ * back when the password was right or nothing was compared.
+ *
+ * 5. A device that signed in to this account here before
+ * (src/lib/auth/known-device.ts) skips 3 and 6, so its owner gets in while
+ * someone else spends those counts. 1, 2 and 4 still apply. For any other
+ * account the cookie changes nothing.
  */
 export async function POST(req: Request) {
   if (!isSameOriginJson(req)) return refuse(403, "bad_request", TRY_AGAIN);
@@ -113,12 +134,6 @@ export async function POST(req: Request) {
     failClosed: true,
   });
   if (!perNetwork.allowed) return refused(perNetwork, "too_many_network", TOO_MANY_FROM_NETWORK);
-  // Null on IPv4, which has no wider network to count.
-  const wideNetwork = clientWideNetworkCode(req, "username-login-wide");
-  if (wideNetwork !== null) {
-    const perWide = await rateLimit(wideNetwork, { limit: PER_WIDE_NETWORK, windowSec: WINDOW_SEC, failClosed: true });
-    if (!perWide.allowed) return refused(perWide, "too_many_network", TOO_MANY_FROM_NETWORK);
-  }
 
   let body: Record<string, unknown>;
   try {
@@ -130,12 +145,12 @@ export async function POST(req: Request) {
   const password = typeof body?.password === "string" ? body.password : "";
   // No stored password holds a NUL, and the database can't take one.
   if (!identifier || identifier.length > 254 || !password || password.length > 200 || password.includes("\u0000")) {
-    return refuse(401, "no_match", NO_MATCH);
+    return refuse(401, "no_match", noMatchLine(identifier));
   }
   if (!isSupabaseServiceConfigured()) return refuse(503, "unavailable", TRY_AGAIN);
 
-  // Per account and network together, so a stranger's wrong guesses don't
-  // lock out the person whose account it is.
+  // Per typed identifier and network together, so a stranger's wrong
+  // guesses don't lock out the person whose account it is.
   const secret = process.env.SCHOOL_EMAIL_VERIFY_SECRET;
   const typed = typedUsername(identifier) ?? identifier;
   const who = recipientRateKey(typed, secret);
@@ -149,32 +164,55 @@ export async function POST(req: Request) {
 
   try {
     const admin = createSupabaseServiceClient();
-    const address = await signInAddress(admin, identifier);
+    const account = await findAccount(admin, identifier);
+    const address = account?.address ?? null;
+    const knownDevice = account !== null && knownDeviceAccount(knownDeviceFrom(req), secret) === account.id;
 
-    const accountKey = `username-login-acct:${recipientRateKey(address ?? typed, secret)}`;
-    const perAccount = await rateLimit(accountKey, { limit: PER_ACCOUNT, windowSec: WINDOW_SEC, failClosed: true });
-    if (!perAccount.allowed) return refused(perAccount, "too_many_account", TOO_MANY_FOR_ACCOUNT);
-    // Only a wrong password stays counted against the account. Never throws.
+    // Counts kept only for a wrong password. Giving back never throws.
+    const held: string[] = [];
     const giveBack = async () => {
-      try {
-        const back = await admin.rpc("rate_limit_refund", { p_key: accountKey, p_window_seconds: WINDOW_SEC });
-        if (back.error) console.error("[auth/username-login] give back", back.error.code ?? "");
-      } catch {
-        console.error("[auth/username-login] give back failed");
-      }
+      await Promise.all(
+        held.map(async (key) => {
+          try {
+            const back = await admin.rpc("rate_limit_refund", { p_key: key, p_window_seconds: WINDOW_SEC });
+            if (back.error) console.error("[auth/username-login] give back", back.error.code ?? "");
+          } catch {
+            console.error("[auth/username-login] give back failed");
+          }
+        }),
+      );
     };
 
-    // Counted last, just before the database compares: nothing refused above
-    // uses it up.
-    const comparisons = await rateLimit(COMPARISONS_KEY, {
-      limit: COMPARISONS,
-      windowSec: WINDOW_SEC,
-      failClosed: true,
-      hotKey: true,
-    });
-    if (!comparisons.allowed) {
-      await giveBack();
-      return refuse(503, "unavailable", TRY_AGAIN);
+    if (!knownDevice) {
+      const typedKey = `username-login-id:${who}`;
+      const perTyped = await rateLimit(typedKey, { limit: PER_TYPED, windowSec: WINDOW_SEC, failClosed: true });
+      if (!perTyped.allowed) return refused(perTyped, "too_many_account", TOO_MANY_FOR_ACCOUNT);
+      held.push(typedKey);
+    }
+    // Null on IPv4, which has no wider network to count.
+    const wideNetwork = clientWideNetworkCode(req, "username-login-wide");
+    if (wideNetwork !== null) {
+      const perWide = await rateLimit(wideNetwork, { limit: PER_WIDE_NETWORK, windowSec: WINDOW_SEC, failClosed: true });
+      if (!perWide.allowed) {
+        await giveBack();
+        return refused(perWide, "too_many_network", TOO_MANY_FROM_NETWORK);
+      }
+      held.push(wideNetwork);
+    }
+
+    // Counted last, just before the database compares: nothing refused
+    // above uses it up.
+    if (!knownDevice) {
+      const comparisons = await rateLimit(COMPARISONS_KEY, {
+        limit: COMPARISONS,
+        windowSec: WINDOW_SEC,
+        failClosed: true,
+        hotKey: true,
+      });
+      if (!comparisons.allowed) {
+        await giveBack();
+        return refuse(503, "busy", BUSY, comparisons.retryAfterSec);
+      }
     }
 
     // Asked even when no account was found: the check then compares the
@@ -185,7 +223,7 @@ export async function POST(req: Request) {
       await giveBack();
       return refuse(503, "unavailable", TRY_AGAIN);
     }
-    if (checked.data !== true || !address) return refuse(401, "no_match", NO_MATCH);
+    if (checked.data !== true || !account || !address) return refuse(401, "no_match", noMatchLine(identifier));
     await giveBack();
     const link = await admin.auth.admin.generateLink({ type: "magiclink", email: address });
     const token = link.data?.properties?.hashed_token;
@@ -195,7 +233,10 @@ export async function POST(req: Request) {
       console.error("[auth/username-login] token", link.error?.code ?? link.error?.status ?? "");
       return refuse(503, "unavailable", TRY_AGAIN);
     }
-    return NextResponse.json({ ok: true, token }, { headers: { "cache-control": "no-store" } });
+    const headers: Record<string, string> = { "cache-control": "no-store" };
+    const device = knownDeviceValue(account.id, Math.floor(Date.now() / 1000), secret);
+    if (device) headers["set-cookie"] = knownDeviceSetCookie(device);
+    return NextResponse.json({ ok: true, token }, { headers });
   } catch (err) {
     console.error("[auth/username-login]", err instanceof Error ? err.message : "failed");
     return refuse(503, "unavailable", TRY_AGAIN);
