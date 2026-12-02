@@ -18,10 +18,11 @@ export type SigninIdAccount = {
 /**
  * The one account with a sign-in ID (signin-id.ts) that has CONFIRMED this
  * school or personal email. Null when there isn't exactly one, and null when
- * another account signs in with this email: its reset then goes the usual
- * way, to that account (public.other_account_signs_in_with, which reads
- * Auth and the users table). The address typed at sign-up is never looked
- * at.
+ * another account can sign in with this email (Auth has it confirmed, and
+ * that account is not deleted): its reset then goes the usual way, to that
+ * account (public.other_account_signs_in_with). An address another account
+ * only typed, at a sign-up nobody confirmed, takes nothing away. The address
+ * typed at sign-up is never looked at.
  *
  * Only an address typed the way Vibe stores it finds anything (lowercase, no
  * dot on the end: `hintLookupKey`), so a limit counted on what was typed
