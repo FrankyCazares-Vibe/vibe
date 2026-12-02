@@ -13,8 +13,10 @@
  *     one ceiling on the database's comparisons: junk tries from many
  *     networks never stop the owner signing in, and guesses at one
  *     identifier stay bounded however many networks they come from;
- *   - a device that signed in to an account before skips the per-identifier
- *     count and the ceiling for that account only;
+ *   - a device that signed in to an account before, with the password it
+ *     has now, skips the per-identifier count and the /48 count for that
+ *     account only, and the ceiling counts it but never refuses it; its
+ *     cookie names nobody, and a password change ends it;
  *   - 401 no_match (its line set by what was typed), 429 (network or
  *     account) and 503 each say what happened;
  *   - the browser asks up to 2 more times when its token no longer trades.
@@ -26,7 +28,7 @@
  */
 
 import assert from "node:assert/strict";
-import { createHmac } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import * as nodeModule from "node:module";
 import { test } from "node:test";
@@ -59,7 +61,7 @@ const STUBS: Record<string, string> = {
       "export async function rateLimit(key, opts) {\n" +
       "  const s = globalThis.__login;\n" +
       "  s.keys.push(key);\n" +
-      "  if (!key || s.limiterDown) return { allowed: false, retryAfterSec: 60, reason: 'unavailable' };\n" +
+      "  if (!key || s.limiterDown || s.downKeys.has(key)) return { allowed: false, retryAfterSec: 60, reason: 'unavailable' };\n" +
       "  const n = (s.counts.get(key) || 0) + 1;\n" +
       "  s.counts.set(key, n);\n" +
       "  return n <= opts.limit ? { allowed: true, retryAfterSec: 0, reason: null } : { allowed: false, retryAfterSec: 60, reason: 'limited' };\n" +
@@ -98,11 +100,31 @@ type World = {
   linkFails?: boolean;
   /** What generateLink says it made. */
   linkType?: string;
+  /** public.known_device_stamp answers with an error. */
+  stampFails?: boolean;
+  /** The password changes just after the database compares it. */
+  passwordChangesDuringCheck?: boolean;
 };
 
+/** The stand-in's password stamp: the same for one account and password, as long as nobody changes it. */
+const stampOf = (row: Pick<Row, "id" | "password">) =>
+  createHash("sha256").update(`${row.id}|${row.password}`).digest("hex").slice(0, 32);
+
 function install(world: World = {}) {
-  const rows = world.rows ?? [OWNER, OLDER];
+  // Copies, so a password changed in one test stays in that test.
+  const rows = (world.rows ?? [OWNER, OLDER]).map((row) => ({ ...row }));
+  const stamps = new Map(rows.map((row) => [row.id, stampOf(row)]));
   const state = {
+    rows,
+    stamps,
+    /** A new password: a new scrambled password, so a new stamp (public.known_device_stamp). */
+    setPassword(id: string, password: string) {
+      const row = rows.find((r) => r.id === id)!;
+      row.password = password;
+      stamps.set(id, randomBytes(16).toString("hex"));
+    },
+    stampAsks: [] as Array<unknown>,
+    downKeys: new Set<string>(),
     limiterDown: false,
     keys: [] as (string | null)[],
     counts: new Map<string, number>(),
@@ -137,11 +159,18 @@ function install(world: World = {}) {
           if (n > 0) state.counts.set(key, n - 1);
           return { data: null, error: null };
         }
+        if (name === "known_device_stamp") {
+          state.stampAsks.push(args.p_account);
+          if (world.stampFails) return { data: null, error: { code: "PGRST202" } };
+          return { data: stamps.get(String(args.p_account)) ?? null, error: null };
+        }
         if (name !== "username_login_check") return { data: null, error: { code: "PGRST202" } };
         state.checks.push(args);
         if (world.checkFails) return { data: null, error: { code: "57014" } };
         const row = rows.find((r) => r.email === args.p_sign_in);
-        return { data: !!row && row.password === args.p_password, error: null };
+        const right = !!row && row.password === args.p_password;
+        if (row && world.passwordChangesDuringCheck) state.setPassword(row.id, `${row.password}-changed`);
+        return { data: right, error: null };
       },
       auth: {
         signInWithPassword: async () => {
@@ -174,9 +203,13 @@ const { POST } = (await import(routeSpecifier)) as {
 const deviceSpecifier = "./known-device.ts";
 const device = (await import(deviceSpecifier)) as typeof import("./known-device");
 const SECRET = process.env.SCHOOL_EMAIL_VERIFY_SECRET;
-/** The cookie a device holds after signing in to `accountId`. */
-const knownDevice = (accountId: string, issuedAtSec = Math.floor(Date.now() / 1000), secret = SECRET) =>
-  `vibe_known_device=${device.knownDeviceValue(accountId, issuedAtSec, secret)}`;
+/** A stamp for an account the stand-in database doesn't hold. */
+const MADE_UP_STAMP = "0123456789abcdef0123456789abcdef";
+/** The cookie a device holds after signing in to `accountId` while its password was `password`. */
+const knownDevice = (accountId: string, password = OWNER.password, issuedAtSec = Math.floor(Date.now() / 1000)) =>
+  `vibe_known_device=${device.knownDeviceValue(accountId, issuedAtSec, stampOf({ id: accountId, password }), SECRET)}`;
+/** The value of a Set-Cookie line for the known-device cookie. */
+const cookieValue = (setCookie: string) => /^vibe_known_device=([^;]+);/.exec(setCookie)?.[1] ?? null;
 
 function login(identifier: string, password: string, network = "192.0.2.1", headers: Record<string, string> = {}) {
   return POST(
@@ -230,7 +263,8 @@ test("a right password answers with a one-time sign-in token, and the server nev
   assert.deepEqual(answer.body, { ok: true, token: `tok-${SID}` });
   assert.deepEqual(state.checks, [{ p_sign_in: SID, p_password: OWNER.password }]);
   assert.deepEqual(state.links, [{ type: "magiclink", email: SID }]);
-  assert.deepEqual(state.calls, ["read users", "username_login_check", "rate_limit_refund", "generateLink"]);
+  // The password stamp is read before the comparison.
+  assert.deepEqual(state.calls, ["read users", "known_device_stamp", "username_login_check", "rate_limit_refund", "generateLink"]);
   assert.ok(!state.calls.includes("password grant"), "the server never asks Auth for a session");
 });
 
@@ -260,9 +294,11 @@ test("a wrong password and an account that isn't there get the same answer, and 
   state = install();
   const nobody = await login("nobody_here", "not-the-password");
   assert.deepEqual([nobody.status, nobody.body], [401, NO_MATCH_NAME]);
-  // No account: the check still runs, and compares with a password nobody knows.
+  // No account: the check still runs, and compares with a password nobody
+  // knows. The stamp is asked too, for nobody, so both take as long.
   assert.deepEqual(state.checks, [{ p_sign_in: null, p_password: "not-the-password" }]);
-  assert.deepEqual(state.calls, ["read users", "username_login_check"]);
+  assert.deepEqual(state.calls, ["read users", "known_device_stamp", "username_login_check"]);
+  assert.deepEqual(state.stampAsks, [null]);
   state = install();
   const unconfirmed = await login("someone@iu.edu", "not-the-password");
   assert.deepEqual([unconfirmed.status, unconfirmed.body], [401, NO_MATCH_EMAIL]);
@@ -366,7 +402,7 @@ test("a device that signed in before gets in while its @username's count is spen
   const setCookie = first.headers["set-cookie"];
   assert.match(setCookie, /^vibe_known_device=[^;]+; Path=\/api\/auth\/username-login; Max-Age=7776000; HttpOnly; Secure; SameSite=Lax$/);
   const value = setCookie.split(";")[0];
-  assert.equal(device.knownDeviceAccount(value.split("=")[1], SECRET), OWNER_ID);
+  assert.equal(device.knownDeviceMatches(cookieValue(setCookie), OWNER_ID, stampOf(OWNER), SECRET), true);
   // A wrong password sets nothing.
   assert.equal((await login("maya_rod", "wrong", "203.0.113.21")).headers["set-cookie"], undefined);
 
@@ -392,29 +428,160 @@ test("a device that signed in before gets in while its @username's count is spen
   state = install();
   for (let i = 0; i < 8; i += 1) assert.equal((await login("maya_rod", "wrong", "192.0.2.90", { cookie: value })).status, 401);
   assert.equal((await login("maya_rod", OWNER.password, "192.0.2.90", { cookie: value })).body.code, "too_many_network");
-  // Nothing was counted against what was typed, nor on the ceiling.
-  assert.ok(![...state.counts.keys()].some((key) => TYPED_KEY.test(key) || key === COMPARISONS_KEY));
+  // Nothing was counted against what was typed; each comparison was counted on the ceiling.
+  assert.ok(![...state.counts.keys()].some((key) => TYPED_KEY.test(key)));
+  assert.equal(state.counts.get(COMPARISONS_KEY), 8);
 });
 
-test("the known-device cookie: signed, 90 days, and nothing without the secret", () => {
+test("the known-device cookie names nobody: only when it was issued, and a signature", async () => {
+  install();
+  const value = cookieValue((await login("@Maya_Rod", OWNER.password, "203.0.113.27")).headers["set-cookie"])!;
+  assert.match(value, /^[0-9]{10}\.[A-Za-z0-9_-]{43}$/);
+  const signature = Buffer.from(value.split(".")[1], "base64url").toString("hex");
+  for (const part of [OWNER_ID, OWNER_ID.replace(/-/g, ""), OWNER.handle, SID, OWNER.school_email, stampOf(OWNER)]) {
+    assert.ok(!value.toLowerCase().includes(part.toLowerCase()) && !signature.includes(part.replace(/-/g, "")), `the cookie holds ${part}`);
+  }
+  // Two accounts, the same second: two values of the same shape, each good only for its own account.
+  const now = Math.floor(Date.now() / 1000);
+  const maya = device.knownDeviceValue(OWNER_ID, now, stampOf(OWNER), SECRET)!;
+  const kai = device.knownDeviceValue(OLDER_ID, now, stampOf(OLDER), SECRET)!;
+  assert.equal(maya.split(".")[0], kai.split(".")[0]);
+  assert.notEqual(maya, kai);
+  assert.equal(device.knownDeviceMatches(maya, OLDER_ID, stampOf(OLDER), SECRET), false);
+});
+
+test("after a password change, a cookie from before it gives nothing: that device counts like a new one", async () => {
+  const state = install();
+  // Device O signs in with the old password and keeps its cookie.
+  const old = await login("maya_rod", OWNER.password, "203.0.113.70");
+  const oldCookie = `vibe_known_device=${cookieValue(old.headers["set-cookie"])}`;
+  state.setPassword(OWNER_ID, "new-pass-456");
+  assert.deepEqual((await login("maya_rod", OWNER.password, "203.0.113.71", { cookie: oldCookie })).body, NO_MATCH_NAME);
+  // 64 wrong tries from 8 networks with the old cookie: counted against
+  // what was typed, and refused after 30 in all, as from any device.
+  const checksBefore = state.checks.length;
+  const codes: unknown[] = [];
+  for (let n = 1; n <= 8; n += 1) {
+    for (let i = 0; i < 8; i += 1) codes.push((await login("maya_rod", `guess-${n}-${i}`, `198.18.50.${n}`, { cookie: oldCookie })).body.code);
+  }
+  assert.deepEqual([codes.filter((c) => c === "no_match").length, codes.filter((c) => c === "too_many_account").length], [29, 35]);
+  assert.equal(state.checks.length, checksBefore + 29);
+  // The new password, with the old cookie, waits like a new device.
+  const newPassword = await login("maya_rod", "new-pass-456", "198.18.50.91", { cookie: oldCookie });
+  assert.deepEqual([newPassword.status, newPassword.body.code], [429, "too_many_account"]);
+  // The window ends. Signing in with the new password gives that device a
+  // cookie that works again, and the old one still gives nothing.
+  state.counts.clear();
+  const fresh = await login("maya_rod", "new-pass-456", "203.0.113.72", { cookie: oldCookie });
+  assert.equal(fresh.status, 200);
+  const freshCookie = `vibe_known_device=${cookieValue(fresh.headers["set-cookie"])}`;
+  for (let n = 0; n < 31; n += 1) await login("maya_rod", `guess-${n}`, `192.0.2.${n}`);
+  assert.equal((await login("maya_rod", "new-pass-456", "203.0.113.73", { cookie: freshCookie })).status, 200);
+  assert.equal((await login("maya_rod", "new-pass-456", "203.0.113.74", { cookie: oldCookie })).body.code, "too_many_account");
+  // The same password set again is a change too.
+  state.setPassword(OWNER_ID, "new-pass-456");
+  assert.equal((await login("maya_rod", "new-pass-456", "203.0.113.75", { cookie: freshCookie })).body.code, "too_many_account");
+});
+
+test("the cookie is signed over the stamp read before the comparison, so a password change during it leaves the cookie stale", async () => {
+  const state = install({ passwordChangesDuringCheck: true });
+  const answer = await login("maya_rod", OWNER.password, "203.0.113.76");
+  assert.equal(answer.status, 200);
+  const value = cookieValue(answer.headers["set-cookie"]);
+  assert.equal(device.knownDeviceMatches(value, OWNER_ID, stampOf(OWNER), SECRET), true, "signed over the stamp from before the change");
+  assert.equal(device.knownDeviceMatches(value, OWNER_ID, state.stamps.get(OWNER_ID), SECRET), false, "so it is no good after it");
+  assert.deepEqual(state.stampAsks, [OWNER_ID], "one stamp per try");
+});
+
+test("when the stamp can't be read, there is no exemption and no cookie, and the right password still signs in", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const state = install({ stampFails: true });
+  for (let n = 0; n < 31; n += 1) await login("maya_rod", `guess-${n}`, `192.0.2.${n}`);
+  assert.equal((await login("maya_rod", OWNER.password, "203.0.113.77", { cookie: knownDevice(OWNER_ID) })).body.code, "too_many_account");
+  state.counts.clear();
+  const answer = await login("maya_rod", OWNER.password, "203.0.113.78");
+  assert.equal(answer.status, 200);
+  assert.equal(answer.headers["set-cookie"], undefined);
+});
+
+test("a known device skips its IPv6 /48's count; its own network's limits still apply", async () => {
+  const state = install();
+  const cookie = knownDevice(OWNER_ID);
+  // A stranger makes 100 junk tries from 5 /64s in one /48.
+  for (let i = 0; i < 100; i += 1) {
+    assert.equal((await login(`nobody_wk_${i}`, "junk-123", `2001:db8:aa:${(0x100 + (i % 5)).toString(16)}::9`)).status, 401);
+  }
+  // A new device there, right password: waits.
+  const fresh = await login("maya_rod", OWNER.password, "2001:db8:aa:2::1");
+  assert.deepEqual([fresh.status, fresh.body.code], [429, "too_many_network"]);
+  // The owner's known device on another /64 there: in, and not counted on the /48.
+  const wideKey = [...state.counts.keys()].find((key) => key.includes("::/48"))!;
+  const wideBefore = state.counts.get(wideKey);
+  assert.equal((await login("maya_rod", OWNER.password, "2001:db8:aa:3::1", { cookie })).status, 200);
+  assert.equal(state.counts.get(wideKey), wideBefore);
+  // Its own /64 still counts what was typed there: 8 tries, then no.
+  for (let i = 0; i < 7; i += 1) assert.equal((await login("maya_rod", "wrong", "2001:db8:aa:3::1", { cookie })).status, 401);
+  assert.equal((await login("maya_rod", OWNER.password, "2001:db8:aa:3::1", { cookie })).body.code, "too_many_network");
+  assert.equal(state.counts.get(wideKey), wideBefore);
+  // And every try from its /64 counts there: after 20 in all, no more,
+  // whatever was typed. Another /64 in the /48 is still fine.
+  for (let i = 0; i < 11; i += 1) await login(`nobody_own_${i}`, "junk-123", "2001:db8:aa:3::1", { cookie });
+  assert.equal((await login("mrod@iu.edu", OWNER.password, "2001:db8:aa:3::1", { cookie })).body.code, "too_many_network");
+  assert.equal((await login("mrod@iu.edu", OWNER.password, "2001:db8:aa:4::1", { cookie })).status, 200);
+});
+
+test("one cookie per browser: a later sign-in to another account there replaces it", async () => {
+  install();
+  const first = (await login("maya_rod", OWNER.password, "203.0.113.80")).headers["set-cookie"];
+  const second = (await login("kai_older", OLDER.password, "203.0.113.80")).headers["set-cookie"];
+  // The same name and path, so a browser keeps only the second.
+  const nameAndPath = (line: string) => [line.split("=")[0], /; Path=([^;]+)/.exec(line)?.[1]];
+  assert.deepEqual(nameAndPath(first), nameAndPath(second));
+  assert.equal(/Domain=/i.test(first) || /Domain=/i.test(second), false);
+  assert.equal(device.knownDeviceMatches(cookieValue(second), OLDER_ID, stampOf(OLDER), SECRET), true);
+  assert.equal(device.knownDeviceMatches(cookieValue(second), OWNER_ID, stampOf(OWNER), SECRET), false);
+});
+
+test("the cookie's name, life and path, as the Privacy Policy gives them", () => {
+  assert.equal(device.KNOWN_DEVICE_COOKIE, "vibe_known_device");
+  assert.equal(device.KNOWN_DEVICE_MAX_AGE_SEC, 90 * 24 * 60 * 60);
+  assert.equal(device.KNOWN_DEVICE_PATH, "/api/auth/username-login");
+  assert.equal(
+    device.knownDeviceSetCookie("v"),
+    "vibe_known_device=v; Path=/api/auth/username-login; Max-Age=7776000; HttpOnly; Secure; SameSite=Lax",
+  );
+});
+
+test("the known-device cookie: signed over the account, the time and the password stamp; 90 days; nothing without the secret", () => {
   const now = 1_800_000_000;
-  const value = device.knownDeviceValue(OWNER_ID, now, SECRET)!;
-  assert.equal(device.knownDeviceAccount(value, SECRET, now), OWNER_ID);
-  assert.equal(device.knownDeviceAccount(value, SECRET, now + 90 * 86_400 - 1), OWNER_ID);
-  assert.equal(device.knownDeviceAccount(value, SECRET, now + 90 * 86_400), null, "90 days old");
-  assert.equal(device.knownDeviceAccount(value, SECRET, now - 3600), null, "issued in the future");
-  assert.equal(device.knownDeviceAccount(value, "another-secret-0123456789abcdef", now), null);
-  const [id, issued, sig] = value.split(".");
-  assert.equal(device.knownDeviceAccount(`${OTHER_ID}.${issued}.${sig}`, SECRET, now), null, "another account's id");
-  assert.equal(device.knownDeviceAccount(`${id}.${now - 60}.${sig}`, SECRET, now), null, "another time");
-  assert.equal(device.knownDeviceAccount(`${id}.${issued}.${sig.slice(0, -2)}`, SECRET, now), null);
-  assert.equal(device.knownDeviceAccount("", SECRET, now), null);
+  const stamp = stampOf(OWNER);
+  const value = device.knownDeviceValue(OWNER_ID, now, stamp, SECRET)!;
+  const holds = (v: string | null, id: string = OWNER_ID, s: string | null = stamp, secret = SECRET, at = now) =>
+    device.knownDeviceMatches(v, id, s, secret, at);
+  assert.equal(holds(value), true);
+  assert.equal(holds(value, OWNER_ID.toUpperCase()), true);
+  assert.equal(holds(value, OWNER_ID, stamp, SECRET, now + 90 * 86_400 - 1), true);
+  assert.equal(holds(value, OWNER_ID, stamp, SECRET, now + 90 * 86_400), false, "90 days old");
+  assert.equal(holds(value, OWNER_ID, stamp, SECRET, now - 299), true, "a little ahead is fine");
+  assert.equal(holds(value, OWNER_ID, stamp, SECRET, now - 3600), false, "issued in the future");
+  assert.equal(holds(value, OTHER_ID), false, "another account");
+  assert.equal(holds(value, OWNER_ID, MADE_UP_STAMP), false, "another password");
+  assert.equal(holds(value, OWNER_ID, null), false, "no stamp");
+  assert.equal(holds(value, OWNER_ID, stamp, "another-secret-0123456789abcdef"), false);
+  const [issued, sig] = value.split(".");
+  assert.equal(holds(`${now - 60}.${sig}`), false, "another time");
+  assert.equal(holds(`${issued}.${sig.slice(0, -2)}`), false);
+  assert.equal(holds(`${OWNER_ID}.${issued}.${sig}`), false, "the old shape, with the id in it");
+  assert.equal(holds(""), false);
+  assert.equal(holds(null), false);
   // Not the plain HMAC of the secret: the key is made for this purpose.
-  assert.notEqual(sig, createHmac("sha256", SECRET!).update(`${id}.${issued}`).digest("base64url"));
-  // No secret: no value, and no value counts.
-  assert.equal(device.knownDeviceValue(OWNER_ID, now, undefined), null);
-  assert.equal(device.knownDeviceValue(OWNER_ID, now, "short"), null);
-  assert.equal(device.knownDeviceAccount(value, undefined, now), null);
+  assert.notEqual(sig, createHmac("sha256", SECRET!).update(`${OWNER_ID}|${issued}|${stamp}`).digest("base64url"));
+  // No secret, or no stamp: no value, and no value holds.
+  assert.equal(device.knownDeviceValue(OWNER_ID, now, stamp, undefined), null);
+  assert.equal(device.knownDeviceValue(OWNER_ID, now, stamp, "short"), null);
+  assert.equal(device.knownDeviceValue(OWNER_ID, now, null, SECRET), null);
+  assert.equal(device.knownDeviceValue(OWNER_ID, now, "not-a-stamp", SECRET), null);
+  assert.equal(device.knownDeviceMatches(value, OWNER_ID, stamp, undefined, now), false);
 });
 
 test("with no secret, a right password sets no cookie, and a cookie gives no exemption", async () => {
@@ -429,12 +596,13 @@ test("with no secret, a right password sets no cookie, and a cookie gives no exe
     for (let n = 0; n < 31; n += 1) await login("maya_rod", `guess-${n}`, `192.0.2.${n}`);
     assert.equal((await login("maya_rod", OWNER.password, "203.0.113.31", { cookie })).body.code, "too_many_account");
     assert.ok(state.keys.some((key) => key !== null && TYPED_KEY.test(key)));
+    assert.deepEqual(state.stampAsks, [], "no stamp is asked for");
   } finally {
     process.env.SCHOOL_EMAIL_VERIFY_SECRET = saved;
   }
 });
 
-test("the database's comparisons have one ceiling for everyone; over it a known device still gets in", async () => {
+test("the database's comparisons have one ceiling for everyone; it counts a known device and never refuses it", async () => {
   const state = install();
   // Tries refused before the database don't count: 21 from one network.
   for (let i = 0; i < 21; i += 1) await login(`early_${i}`, "junk", "192.0.2.99");
@@ -452,13 +620,37 @@ test("the database's comparisons have one ceiling for everyone; over it a known 
   // That try is given back to what was typed: it was never checked.
   const typedKeys = [...state.counts.keys()].filter((key) => TYPED_KEY.test(key) && !before.has(key));
   assert.deepEqual(typedKeys.map((key) => state.counts.get(key)), [0]);
-  // The owner's device that signed in before: in, and not counted.
+  // The owner's device that signed in before: in, and counted.
+  const ceilingBefore = state.counts.get(COMPARISONS_KEY)!;
   const known = await login("maya_rod", OWNER.password, "203.0.113.51", { cookie: knownDevice(OWNER_ID) });
   assert.equal(known.status, 200);
   assert.equal(state.checks.length, 3001);
+  assert.equal(state.counts.get(COMPARISONS_KEY), ceilingBefore + 1);
   // A cookie for another account changes nothing here.
   const other = await login("maya_rod", OWNER.password, "203.0.113.52", { cookie: knownDevice(OTHER_ID) });
   assert.deepEqual([other.status, other.body.code], [503, "busy"]);
+  // The ceiling can't count: a new device is told busy, a known device gets in.
+  state.counts.clear();
+  state.downKeys.add(COMPARISONS_KEY);
+  assert.deepEqual((await login("maya_rod", OWNER.password, "203.0.113.53")).body.code, "busy");
+  assert.equal((await login("maya_rod", OWNER.password, "203.0.113.54", { cookie: knownDevice(OWNER_ID) })).status, 200);
+});
+
+test("the migration makes the stamp the server asks for: service role only, guarded, and in the rollback", () => {
+  const sql = readFileSync(new URL("../supabase/migrations/20261202130000_username_login_check.sql", SRC), "utf8");
+  assert.match(sql, /create or replace function public\.known_device_stamp\(p_account uuid\)\s+returns text/);
+  assert.match(sql, /revoke all on function public\.known_device_stamp\(uuid\) from public;/);
+  assert.match(sql, /grant execute on function public\.known_device_stamp\(uuid\) to anon, authenticated, service_role;/);
+  assert.match(sql, /md5\(pg_get_functiondef\(stp\)\) is distinct from '[0-9a-f]{32}'/);
+  assert.match(sql, /^-- {3}drop function public\.known_device_stamp\(uuid\);$/m);
+  const fn = sql.slice(sql.indexOf("create or replace function public.known_device_stamp"));
+  const body = fn.slice(0, fn.indexOf("$$;"));
+  assert.match(body, /if current_setting\('role', true\) in \('anon', 'authenticated'\) then\s+raise exception 'not allowed'/);
+  // It answers a stamp of the scrambled password, never the scrambled password.
+  assert.deepEqual(body.match(/return [^;]+;/g), [
+    "return null;",
+    "return left(encode(sha256(convert_to('vibe-known-device-stamp-v1|' || v_hash, 'UTF8')), 'hex'), 32);",
+  ]);
 });
 
 test("the 'didn't match' line depends only on what was typed", async () => {

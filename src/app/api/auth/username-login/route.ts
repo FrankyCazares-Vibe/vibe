@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 
 import {
-  knownDeviceAccount,
   knownDeviceFrom,
+  knownDeviceMatches,
   knownDeviceSetCookie,
+  knownDeviceStamp,
   knownDeviceValue,
 } from "@/lib/auth/known-device";
 import { normalizePersonalEmail } from "@/lib/auth/personal-email";
@@ -120,10 +121,12 @@ async function findAccount(
  * "Wrong passwords only": the try is counted before the check and given
  * back when the password was right or nothing was compared.
  *
- * 5. A device that signed in to this account here before
- * (src/lib/auth/known-device.ts) skips 3 and 6, so its owner gets in while
- * someone else spends those counts. 1, 2 and 4 still apply. For any other
- * account the cookie changes nothing.
+ * 5. A device that signed in to this account before, here or when the
+ * account was made (src/lib/auth/known-device.ts), with the password it has
+ * now, skips 2 and 3, and 6 counts it but never refuses it, so its owner
+ * gets in while someone else spends those counts. 1 and 4 still apply. For
+ * any other account, or after the password changes, the cookie changes
+ * nothing.
  */
 export async function POST(req: Request) {
   if (!isSameOriginJson(req)) return refuse(403, "bad_request", TRY_AGAIN);
@@ -166,7 +169,12 @@ export async function POST(req: Request) {
     const admin = createSupabaseServiceClient();
     const account = await findAccount(admin, identifier);
     const address = account?.address ?? null;
-    const knownDevice = account !== null && knownDeviceAccount(knownDeviceFrom(req), secret) === account.id;
+    const nowSec = Math.floor(Date.now() / 1000);
+    // The account's password stamp, read before the comparison, so a cookie
+    // set below stops working after any later password change. Asked whether
+    // or not an account was found, so both take as long.
+    const stamp = await knownDeviceStamp(admin, account?.id ?? null, secret);
+    const knownDevice = account !== null && knownDeviceMatches(knownDeviceFrom(req), account.id, stamp, secret, nowSec);
 
     // Counts kept only for a wrong password. Giving back never throws.
     const held: string[] = [];
@@ -188,31 +196,29 @@ export async function POST(req: Request) {
       const perTyped = await rateLimit(typedKey, { limit: PER_TYPED, windowSec: WINDOW_SEC, failClosed: true });
       if (!perTyped.allowed) return refused(perTyped, "too_many_account", TOO_MANY_FOR_ACCOUNT);
       held.push(typedKey);
-    }
-    // Null on IPv4, which has no wider network to count.
-    const wideNetwork = clientWideNetworkCode(req, "username-login-wide");
-    if (wideNetwork !== null) {
-      const perWide = await rateLimit(wideNetwork, { limit: PER_WIDE_NETWORK, windowSec: WINDOW_SEC, failClosed: true });
-      if (!perWide.allowed) {
-        await giveBack();
-        return refused(perWide, "too_many_network", TOO_MANY_FROM_NETWORK);
+      // Null on IPv4, which has no wider network to count.
+      const wideNetwork = clientWideNetworkCode(req, "username-login-wide");
+      if (wideNetwork !== null) {
+        const perWide = await rateLimit(wideNetwork, { limit: PER_WIDE_NETWORK, windowSec: WINDOW_SEC, failClosed: true });
+        if (!perWide.allowed) {
+          await giveBack();
+          return refused(perWide, "too_many_network", TOO_MANY_FROM_NETWORK);
+        }
+        held.push(wideNetwork);
       }
-      held.push(wideNetwork);
     }
 
     // Counted last, just before the database compares: nothing refused
-    // above uses it up.
-    if (!knownDevice) {
-      const comparisons = await rateLimit(COMPARISONS_KEY, {
-        limit: COMPARISONS,
-        windowSec: WINDOW_SEC,
-        failClosed: true,
-        hotKey: true,
-      });
-      if (!comparisons.allowed) {
-        await giveBack();
-        return refuse(503, "busy", BUSY, comparisons.retryAfterSec);
-      }
+    // above uses it up. A known device is counted too, and never refused.
+    const comparisons = await rateLimit(COMPARISONS_KEY, {
+      limit: COMPARISONS,
+      windowSec: WINDOW_SEC,
+      failClosed: true,
+      hotKey: true,
+    });
+    if (!comparisons.allowed && !knownDevice) {
+      await giveBack();
+      return refuse(503, "busy", BUSY, comparisons.retryAfterSec);
     }
 
     // Asked even when no account was found: the check then compares the
@@ -234,7 +240,8 @@ export async function POST(req: Request) {
       return refuse(503, "unavailable", TRY_AGAIN);
     }
     const headers: Record<string, string> = { "cache-control": "no-store" };
-    const device = knownDeviceValue(account.id, Math.floor(Date.now() / 1000), secret);
+    // Signed over the stamp read before the comparison.
+    const device = knownDeviceValue(account.id, nowSec, stamp, secret);
     if (device) headers["set-cookie"] = knownDeviceSetCookie(device);
     return NextResponse.json({ ok: true, token }, { headers });
   } catch (err) {
