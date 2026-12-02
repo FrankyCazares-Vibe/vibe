@@ -7,6 +7,13 @@ import { ConfirmCodeForm } from "@/components/auth/ConfirmCodeForm";
 import { JunkHelp } from "@/components/auth/JunkHelp";
 import { ResendConfirmation } from "@/components/auth/ResendConfirmation";
 import {
+  SIGNED_IN_AS_USERNAME,
+  signedInAction,
+  type SignedInAccount,
+} from "@/components/auth/signed-in-account";
+import { SignedInPrimary } from "@/components/auth/SignedInPrimary";
+import { readAccountLabel } from "@/lib/auth/account-label";
+import {
   EMAIL_LINK_COPY,
   EMAIL_SLOT,
   ENTER_CODE_COPY,
@@ -335,6 +342,10 @@ function SignedOutCard(): JSX.Element {
  * student into someone else's account and on to binding their IU email to
  * it, so name the account before going on.
  *
+ * `email` is the account's real sign-in email, or null: the pages pass null
+ * for an account made with a username, whose sign-in ID no page shows. Then
+ * the card names it by @username, read from the account's own row.
+ *
  * `destination` is where the page would have gone by itself.
  */
 export function SignedInByLinkCard({
@@ -346,9 +357,29 @@ export function SignedInByLinkCard({
 }): JSX.Element {
   const [continuing, setContinuing] = useContinuing();
   const [signedOut, setSignedOut] = useState(false);
+  const [username, setUsername] = useState<string | null>(null);
   const { signingOut, signOutError, signOut } = useSignOutHere(() =>
     setSignedOut(true),
   );
+
+  // No email to show: name the account by @username. A local session read,
+  // then the account's own row; nothing on failure.
+  useEffect(() => {
+    if (email) return;
+    let cancelled = false;
+    const supabase = getSupabaseBrowserClient();
+    supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
+        if (cancelled || !data.session) return;
+        const label = await readAccountLabel(supabase, data.session.user);
+        if (!cancelled) setUsername(label);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [email]);
 
   if (signedOut) return <SignedOutCard />;
 
@@ -366,7 +397,13 @@ export function SignedInByLinkCard({
     <div className="vibe-auth-card">
       <CardHead title={copy.title} />
       <p className="vibe-auth-sub" style={{ overflowWrap: "anywhere" }}>
-        {email ? <WithEmail text={copy.body} email={email} /> : copy.bodyNoEmail}
+        {email ? (
+          <WithEmail text={copy.body} email={email} />
+        ) : username ? (
+          <WithEmail text={SIGNED_IN_AS_USERNAME} email={username} />
+        ) : (
+          copy.bodyNoEmail
+        )}
       </p>
 
       <div className="vibe-auth-form">
@@ -399,12 +436,6 @@ export function SignedInByLinkCard({
   );
 }
 
-type AccountRead =
-  | { status: "loading" }
-  | { status: "signed_in"; email: string | null }
-  | { status: "signed_out" }
-  | { status: "unreadable" };
-
 /**
  * The honest explanation for an account-confirmation link that didn't sign
  * the student in here, from /auth/confirm or /auth/callback.
@@ -414,10 +445,12 @@ type AccountRead =
  * primary action, e.g. the page's own "Confirm my account" retry button for
  * `too_many_tries` and `offline`.
  *
- * `already_signed_in` names the account this browser holds, and offers
- * "Not you? Sign out". Once signed out (or if the session turns out to be
- * gone) the card becomes `signedOutProblem`: what the page would have said
- * with no session here.
+ * `already_signed_in` names the account this browser holds (its real
+ * email, or @username, never a sign-in ID) and offers "Not you? Sign out".
+ * When it can't name the account, Continue becomes "Log in with your
+ * @username" (signed-in-account.ts). Once signed out (or if the session turns
+ * out to be gone) the card becomes `signedOutProblem`: what the page would
+ * have said with no session here.
  */
 export function EmailLinkProblemCard({
   problem,
@@ -431,7 +464,7 @@ export function EmailLinkProblemCard({
   children?: ReactNode;
 }): JSX.Element {
   const [continuing, setContinuing] = useContinuing();
-  const [account, setAccount] = useState<AccountRead>({ status: "loading" });
+  const [account, setAccount] = useState<SignedInAccount>({ status: "loading" });
   const [signedOut, setSignedOut] = useState(false);
   const [seenProblem, setSeenProblem] = useState(problem);
   const { signingOut, signOutError, signOut } = useSignOutHere(() =>
@@ -460,19 +493,22 @@ export function EmailLinkProblemCard({
 
   // Continue goes into whichever account this browser holds, so name it
   // first. The card only shows this outcome after a session was found, so
-  // the client already exists; this is a local read, not a new auth call.
+  // the client already exists; the session read is local, and the @username
+  // of an account made with one comes from its own row.
   useEffect(() => {
     if (problem !== "already_signed_in") return;
     let cancelled = false;
-    getSupabaseBrowserClient()
-      .auth.getSession()
-      .then(({ data }) => {
+    const supabase = getSupabaseBrowserClient();
+    supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
         if (cancelled) return;
-        setAccount(
-          data.session
-            ? { status: "signed_in", email: data.session.user.email ?? null }
-            : { status: "signed_out" },
-        );
+        if (!data.session) {
+          setAccount({ status: "signed_out" });
+          return;
+        }
+        const label = await readAccountLabel(supabase, data.session.user);
+        if (!cancelled) setAccount({ status: "signed_in", label });
       })
       .catch(() => {
         if (!cancelled) setAccount({ status: "unreadable" });
@@ -497,8 +533,8 @@ export function EmailLinkProblemCard({
 
   const copy = EMAIL_LINK_COPY[shown];
   const offersRecovery = OFFERS_RECOVERY.has(shown);
-  const signedInEmail =
-    account.status === "signed_in" ? account.email : null;
+  const signedInLabel =
+    account.status === "signed_in" ? account.label : null;
   const isSignedInCard = shown === "already_signed_in";
 
   return (
@@ -506,8 +542,8 @@ export function EmailLinkProblemCard({
       <CardHead title={copy.title} />
       {isSignedInCard ? (
         <p className="vibe-auth-sub" style={{ overflowWrap: "anywhere" }}>
-          {signedInEmail ? (
-            <WithEmail text={copy.body} email={signedInEmail} />
+          {signedInLabel ? (
+            <WithEmail text={copy.body} email={signedInLabel} />
           ) : (
             SIGNED_IN_NO_EMAIL_BODY
           )}
@@ -526,18 +562,14 @@ export function EmailLinkProblemCard({
               </span>
             </Link>
           ) : (
-            <button
-              type="button"
-              className="vibe-auth-submit"
-              // Not until the account it continues into is on screen.
-              disabled={continuing || signingOut || !signedInEmail}
-              onClick={() => void onContinue()}
-            >
-              {copy.primaryLabel}
-              <span aria-hidden style={{ marginLeft: 8 }}>
-                →
-              </span>
-            </button>
+            // Continue once the account it continues into is on screen;
+            // "Log in with your @username" when it can't be named.
+            <SignedInPrimary
+              action={signedInAction(account)}
+              continueLabel={copy.primaryLabel}
+              busy={continuing || signingOut}
+              onContinue={() => void onContinue()}
+            />
           )}
           {isSignedInCard ? (
             <button
