@@ -10,7 +10,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import { isSignupOpen } from "@/lib/waitlist/signup-open";
 
-import { SignupForm } from "../../auth/signup/signup-form";
+import { QuickStart } from "../../auth/signup/quick-start";
 import { ClubLinkAction } from "../club-link-action";
 import { ClubLinkHeader, ClubTile, CheckedBadge, LinkGone } from "../club-link-parts";
 import { clubInitials, loadClubLinkView } from "../club-link-view";
@@ -23,11 +23,12 @@ type Props = { params: Promise<{ code: string }> };
  * A club link (the club's view, wave 1): `/c/<code>`, from a founder's setup
  * link (QR, handed over in person) or a club's members' link.
  *
- * - Signed out: the sign-up form under the club's name. The code rides along
- *   for the sign-up gate, which lets a school address in through a live link
- *   while sign-up is closed; when onboarding finishes, the club is made (setup)
- *   or the person is asked to join it (members). "Already on Vibe? Sign in"
- *   comes back here.
+ * - Signed out: the quick start under the club's name (join first, verify
+ *   later). The link is the way in, open or closed: the server holds its
+ *   place for the new account in the step that makes it (never for the email
+ *   typed), with the link's own limits. When onboarding finishes, the club
+ *   is made (setup) or joined (members) and the person lands on it.
+ *   "Already on Vibe? Sign in" comes back here.
  * - Signed in: one button, "Make me the owner" or "Join <club>", once the
  *   account has finished setting up (enforceCampusAccess sends it through its
  *   steps and back).
@@ -114,12 +115,9 @@ export default async function ClubLinkPage({ params }: Props) {
 
   return (
     <>
-      <SignupForm
-        signupOpen={await isSignupOpen(null)}
-        initialAccessCode=""
-        probe={false}
-        club={{ linkId: link.id, code, kind: link.kind, name: club.name }}
-        signInHref={`/auth/login?next=${encodeURIComponent(path)}`}
+      <QuickStart
+        open={await isSignupOpen(null)}
+        club={{ code, kind: link.kind, name: club.name }}
         header={
           <ClubLinkHeader
             kind={link.kind}

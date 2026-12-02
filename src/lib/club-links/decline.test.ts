@@ -28,6 +28,8 @@ const STUBS: Record<string, string> = {
   "@/lib/orgs/join-state": dataModule(unused("audienceAllows")),
   "@/lib/orgs/membership": dataModule([unused("admitMember"), unused("loadViewerOrgContext")].join("\n")),
   "@/lib/orgs/org-blocks": dataModule(unused("loadOrgBlocks")),
+  "@/lib/moderation/access": dataModule(unused("requireCanPublish")),
+  "@/lib/auth/signin-id": dataModule(unused("atSigninIdDomain")),
 };
 registerHooks({
   resolve(specifier, context, nextResolve) {
