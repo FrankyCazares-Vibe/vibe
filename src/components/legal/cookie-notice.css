@@ -43,6 +43,26 @@
   --cn-shadow: 0 10px 34px rgba(0, 0, 0, 0.5);
 }
 
+/* Room at the foot of the sign-in and sign-up pages while the notice is up
+   (CookieNotice.tsx sets the attribute and the size on <html>). On a phone
+   the card rises by half of it, and a page taller than the window can scroll
+   its last field and button above the notice. The 40px and 24px are the
+   page's own padding (globals.css, .vibe-auth-page). */
+html[data-cookie-notice-room] .vibe-auth-page {
+  padding-bottom: calc(40px + var(--cookie-notice-room, 0px));
+}
+@media (max-width: 540px) {
+  html[data-cookie-notice-room] .vibe-auth-page {
+    padding-bottom: calc(24px + var(--cookie-notice-room, 0px));
+  }
+}
+/* The card glides up as the notice arrives, rather than jumping. */
+@media (prefers-reduced-motion: no-preference) {
+  html[data-cookie-notice-room] .vibe-auth-page {
+    transition: padding-bottom 240ms ease-out;
+  }
+}
+
 /* Out of the way while a main button, a submit button or the human-check box
    is under it: not seen, and taps go through to what is underneath. Keyboard
    focus inside brings it back, so nobody tabs onto something they can't see. */

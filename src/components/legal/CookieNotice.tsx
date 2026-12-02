@@ -8,9 +8,12 @@ import {
   COOKIE_NOTICE_COPY,
   COOKIE_NOTICE_GAP,
   COOKIE_NOTICE_KEEP_CLEAR,
+  COOKIE_NOTICE_ROOM_ATTR,
+  COOKIE_NOTICE_ROOM_VAR,
   COOKIE_NOTICE_STORAGE_KEY,
   cookieNoticeAllowedHere,
   cookieNoticeClosed,
+  cookieNoticeRoom,
   rememberCookieNoticeClosed,
 } from "@/lib/legal/cookie-notice";
 import { appShellOnClient } from "@/lib/native/detect";
@@ -79,10 +82,13 @@ function close() {
  * request, no count, no cookie (rules in src/lib/legal/cookie-notice.ts;
  * Privacy Policy section 7 describes it).
  *
- * Fixed to the bottom, so it moves nothing. Whenever a main button, a form's
- * submit button or error message, or the human-check box is under its place,
- * it fades out and lets taps through, then comes back once they have scrolled
- * clear; keyboard focus inside it always brings it back.
+ * Fixed to the bottom. While it is up, the sign-in and sign-up pages keep
+ * room for it at their foot (cookie-notice.css), so on a phone their last
+ * field, link and button sit above it instead of under it. Whenever a main
+ * button, a form's submit button or error message, the human-check box, or
+ * any field or link on those pages is under its place, it fades out and lets
+ * taps through, then comes back once they have scrolled clear; keyboard focus
+ * inside it always brings it back.
  *
  * `tone="night"` is for the landing and the waitlist, which are Night in
  * either app theme.
@@ -109,21 +115,40 @@ export function CookieNotice({ tone = "theme" }: { tone?: "theme" | "night" }) {
       }
       el.toggleAttribute("data-aside", covering);
     };
+    // The room the sign-in pages keep for it: its own height, not where it
+    // is drawn, so its arrival slide doesn't count.
+    const root = document.documentElement;
+    const keepRoom = () => {
+      const bottom = parseFloat(window.getComputedStyle(el).bottom);
+      root.style.setProperty(COOKIE_NOTICE_ROOM_VAR, `${cookieNoticeRoom(el.offsetHeight, bottom)}px`);
+      root.setAttribute(COOKIE_NOTICE_ROOM_ATTR, "");
+    };
     const ask = () => {
       if (!frame) frame = window.requestAnimationFrame(measure);
     };
+    keepRoom();
     measure();
     // Capture: a scroll inside any panel counts, not only the page's.
     window.addEventListener("scroll", ask, { passive: true, capture: true });
     window.addEventListener("resize", ask);
+    // The card done gliding up into the room kept for the notice.
+    window.addEventListener("transitionend", ask, { capture: true });
     // The page growing or shrinking (an error line, the human-check box landing).
     const grown = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(ask);
     grown?.observe(document.body);
+    // The notice itself changing height (a narrower window, bigger text).
+    const resized = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(keepRoom);
+    resized?.observe(el);
     return () => {
       window.cancelAnimationFrame(frame);
       window.removeEventListener("scroll", ask, { capture: true });
       window.removeEventListener("resize", ask);
+      window.removeEventListener("transitionend", ask, { capture: true });
       grown?.disconnect();
+      resized?.disconnect();
+      // Closed or gone: the pages take their room back.
+      root.removeAttribute(COOKIE_NOTICE_ROOM_ATTR);
+      root.style.removeProperty(COOKIE_NOTICE_ROOM_VAR);
     };
   }, [show]);
 
