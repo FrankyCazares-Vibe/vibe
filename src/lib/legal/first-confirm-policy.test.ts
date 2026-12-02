@@ -189,7 +189,9 @@ test("the policy says what the address rule does, and no more, in both copies", 
 // with a sign-in ID it is one more way to sign in (POST
 // /api/auth/username-login) and a place a reset can go (findByConfirmedEmail in
 // signin-id-lookup.ts, used by the password reset route), and the bullet says
-// only that, so it doesn't say or suggest it keeps the account. The section it points at is looked up,
+// only that, so it doesn't say or suggest it keeps the account. Removing it
+// from such an account with no verified school email leaves no reset by email
+// (join-first-policy.test.ts runs that). The section it points at is looked up,
 // not typed here: the checker only compares the copies, so a wrong number in
 // both would pass it.
 test("section 3a says what a personal email changes, and promises nothing more, in both copies", () => {
@@ -206,7 +208,9 @@ test("section 3a says what a personal email changes, and promises nothing more, 
     "Adding it does not change your sign-in email. " +
     "On an account with a sign-in ID, it becomes one more way to sign in, and a password reset can go to it (above). " +
     "We email it a code first, and store it once you type the code. " +
-    "It is shown to you in Settings, where you can remove it. No other user is shown it.";
+    "It is shown to you in Settings, where you can remove it. " +
+    "On an account with a sign-in ID and no verified school email, removing it leaves no way to reset the password by email. " +
+    "No other user is shown it.";
   const s3a = between(readRoot(`${PAGE_DIR}sections-1-3.tsx`), '<SubH3 n="3a" />', '<SubH3 n="3b" />', "sections-1-3.tsx");
   const text = /^- (\*\*Personal email\.\*\*.*)$/m.exec(md)?.[1] ?? "";
   const page = /<strong>Personal email\.<\/strong>.*?(?=<\/li>)/.exec(s3a)?.[0] ?? "";
