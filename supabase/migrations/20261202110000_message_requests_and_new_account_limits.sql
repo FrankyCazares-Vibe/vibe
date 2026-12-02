@@ -67,7 +67,9 @@
 --   alter policy connections_insert_follower on public.connections
 --     with check ((auth.uid() = follower_id) and (not public.is_restricted_now()));
 --   -- rate_limits_purge: put back the body from 20261015120000 (md5
---   -- b560409b4ae0f0f1ef5505c7f6338b6e) before dropping dm_requests.
+--   -- b560409b4ae0f0f1ef5505c7f6338b6e with its comments, or
+--   -- 0d7789c8da0636f7edb14816bdd44160 without them, as production holds
+--   -- it) before dropping dm_requests.
 --   drop function if exists public.dm_start(uuid, uuid);
 --   drop function if exists public.dm_request_state(uuid);
 --   drop table if exists public.dm_requests;
@@ -104,8 +106,10 @@ begin
     raise exception 'message-requests: connections_insert_follower drifted (md5 %)', got;
   end if;
 
+  -- The same body as 20261015120000, either with its comments (a database
+  -- built from this repo) or without them (the copy production holds).
   got := md5(pg_get_functiondef('public.rate_limits_purge()'::regprocedure));
-  if got <> 'b560409b4ae0f0f1ef5505c7f6338b6e'
+  if got not in ('b560409b4ae0f0f1ef5505c7f6338b6e', '0d7789c8da0636f7edb14816bdd44160')
      and position('dm_requests' in pg_get_functiondef('public.rate_limits_purge()'::regprocedure)) = 0 then
     raise exception 'message-requests: rate_limits_purge drifted (md5 %)', got;
   end if;
