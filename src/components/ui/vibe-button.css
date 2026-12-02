@@ -13,9 +13,10 @@
    The voice: soft Fraunces at 800, the app's headline face. The landing sets
    its buttons in lowercase to match its lowercase headlines; the app's
    headlines are sentence case ("Welcome back."), so its buttons are too.
-   The brand guide still says DM Sans 600 to 700 for UI buttons: Franky picks.
-   It is one switch, --btn-font and --btn-weight below (DM Sans 700 and
-   "normal" for the variation settings put the old voice back everywhere).
+   Franky kept Fraunces over the brand guide's DM Sans 600 to 700 (Dec 2,
+   2026, after seeing both). It is one switch, --btn-font, --btn-weight and
+   --btn-axes below (DM Sans, 700 and "normal" would put the old voice back
+   everywhere).
 
    This file is the one source. public/html/_buttons.css is a byte-for-byte
    copy for the static pages (vibe-button.test.ts keeps them the same), so it

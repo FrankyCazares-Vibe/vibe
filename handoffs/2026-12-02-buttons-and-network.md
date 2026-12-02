@@ -98,10 +98,10 @@ club page's share square and "…" menu are icon buttons too, but they now share
 
 ## Open, and recommended
 
-1. **The buttons' voice.** This branch sets them in soft Fraunces 800, like the landing and the app's headlines. The
-   brand guide (vibe-marketing `brand/brand-guide.md`) still says DM Sans 600 to 700 for UI buttons. It is one switch:
-   `--btn-font`, `--btn-weight` and `--btn-axes` in `vibe-button.css`. Recommendation: keep Fraunces, so the app's
-   buttons speak like its landing; if Franky agrees, that brand-guide line changes in the marketing folder.
+1. **The buttons' voice: settled.** Soft Fraunces 800, like the landing and the app's headlines (Franky, Dec 2,
+   2026, after comparing both on four screens). The brand guide (vibe-marketing `brand/brand-guide.md`) still says
+   DM Sans 600 to 700 for UI buttons: that line changes in the marketing folder. Should it ever change back, it is
+   one switch: `--btn-font`, `--btn-weight` and `--btn-axes` in `vibe-button.css`.
 2. **The coral send arrow** in chats is an icon button and was left coral when there is text to send.
    Recommendation: keep it; it is the one loud thing in a chat.
 3. **Sign out** in Settings is the line (`secondary`), the everyday way out; Sign out of other devices and Delete
