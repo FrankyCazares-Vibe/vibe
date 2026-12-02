@@ -32,8 +32,8 @@ import { useIsMobile } from "@/lib/use-is-mobile";
  *
  * Remove asks first when the address is the account's only way to get a
  * password reset: the route says whether a reset would still reach the
- * account without it (`reset_without_personal`, `removeAsksFirst`). Every
- * other account removes it at once.
+ * account without it (`reset_without_personal`, read again when Remove is
+ * pressed; `removeStep`). Every other account removes it at once.
  */
 
 type Account = { schoolSignIn: boolean; signinId: boolean };
@@ -66,6 +66,28 @@ export const REMOVE_ASK = "This is your only way to reset your password. Remove 
  */
 export function removeAsksFirst(account: Pick<State, "resetWithoutPersonal">): boolean {
   return account.resetWithoutPersonal !== true;
+}
+
+/**
+ * What Remove does once the route has been read again (`fresh`, null when
+ * that read failed): "gone" when the address is already off the account,
+ * "ask" when removeAsksFirst says so or the answer couldn't be read, and
+ * "remove" otherwise.
+ */
+export function removeStep(fresh: Pick<State, "personal" | "resetWithoutPersonal"> | null): "gone" | "ask" | "remove" {
+  if (!fresh) return "ask";
+  if (!fresh.personal) return "gone";
+  return removeAsksFirst(fresh) ? "ask" : "remove";
+}
+
+/**
+ * Whether the row may take focus back after a failed removal or Keep it:
+ * only when focus is nowhere in particular (the page itself) or still in
+ * the row, never when the student has moved on to another field.
+ */
+export function focusMayReturn(active: Element | null, body: Element | null, row: Element | null): boolean {
+  if (!active || active === body) return true;
+  return row !== null && row.contains(active);
 }
 
 /**
@@ -102,31 +124,42 @@ function scrollClearOfTabBar(el: HTMLElement) {
   el.scrollIntoView({ block });
 }
 
-function usePersonalEmail(): { state: Loaded; setPersonal: (email: string | null) => void } {
+/** GET /api/me/personal-email, read now. Null when it couldn't be read. */
+async function readPersonalEmail(): Promise<State | null> {
+  const r = await vibeRequest<{
+    available?: boolean;
+    personal_email?: string | null;
+    suggested?: boolean;
+    school_sign_in?: boolean;
+    signin_id?: boolean;
+    reset_without_personal?: boolean;
+  }>("/api/me/personal-email", {
+    cache: "no-store",
+    quiet: true,
+    failure: "Couldn't load your personal email.",
+  });
+  if (!r.ok) return null;
+  return {
+    available: r.data.available === true,
+    personal: r.data.personal_email ?? null,
+    suggested: r.data.suggested === true,
+    schoolSignIn: r.data.school_sign_in === true,
+    signinId: r.data.signin_id === true,
+    resetWithoutPersonal: r.data.reset_without_personal === true,
+  };
+}
+
+function usePersonalEmail(): {
+  state: Loaded;
+  setPersonal: (email: string | null) => void;
+  /** Reads the route again and keeps its answer, which can change while the page is open. */
+  reload: () => Promise<State | null>;
+} {
   const [state, setState] = useState<Loaded>(null);
   useEffect(() => {
     let live = true;
-    void vibeRequest<{
-      available?: boolean;
-      personal_email?: string | null;
-      suggested?: boolean;
-      school_sign_in?: boolean;
-      signin_id?: boolean;
-      reset_without_personal?: boolean;
-    }>("/api/me/personal-email", {
-      cache: "no-store",
-      quiet: true,
-      failure: "Couldn't load your personal email.",
-    }).then((r) => {
-      if (!live || !r.ok) return;
-      setState({
-        available: r.data.available === true,
-        personal: r.data.personal_email ?? null,
-        suggested: r.data.suggested === true,
-        schoolSignIn: r.data.school_sign_in === true,
-        signinId: r.data.signin_id === true,
-        resetWithoutPersonal: r.data.reset_without_personal === true,
-      });
+    void readPersonalEmail().then((fresh) => {
+      if (live && fresh) setState(fresh);
     });
     return () => {
       live = false;
@@ -135,7 +168,12 @@ function usePersonalEmail(): { state: Loaded; setPersonal: (email: string | null
   const setPersonal = useCallback((email: string | null) => {
     setState((s) => (s ? { ...s, personal: email, suggested: false } : s));
   }, []);
-  return { state, setPersonal };
+  const reload = useCallback(async () => {
+    const fresh = await readPersonalEmail();
+    if (fresh) setState(fresh);
+    return fresh;
+  }, []);
+  return { state, setPersonal, reload };
 }
 
 const input: React.CSSProperties = {
@@ -373,22 +411,27 @@ function AddPersonalEmail({ onAdded }: { onAdded: (email: string) => void }) {
  * the step exists. On a phone both take the whole row: beside the 140px
  * labels there's only room for a few letters of the address.
  *
- * Remove asks first when the route says no reset would reach the account
- * without this address (removeAsksFirst, RemoveAsk). `schoolConfirmed` is not
- * read: the route's answer covers it.
+ * Remove reads the route again when it is pressed, then asks first when no
+ * reset would reach the account without this address (removeStep,
+ * removeAsksFirst, RemoveAsk).
  */
-export function PersonalEmailRow({ labelStyle }: { labelStyle: React.CSSProperties; schoolConfirmed?: boolean }) {
-  const { state, setPersonal } = usePersonalEmail();
+export function PersonalEmailRow({ labelStyle }: { labelStyle: React.CSSProperties }) {
+  const { state, setPersonal, reload } = usePersonalEmail();
   const isMobile = useIsMobile();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
   /** The Remove link, and the question's own Remove button. */
   const removeRef = useRef<HTMLButtonElement | null>(null);
   const askRemoveRef = useRef<HTMLButtonElement | null>(null);
+  /** The row's value cell, which holds both. */
+  const rowRef = useRef<HTMLDivElement | null>(null);
+  /** True while Remove reads the route again, so a second press waits. */
+  const checking = useRef(false);
   /**
    * Where focus goes once the row is drawn again: the Remove link after
    * "Keep it" or a failed removal from the link, the question's Remove after
-   * a failed removal from the question.
+   * a failed removal from the question. Only if focus hasn't moved on
+   * (focusMayReturn).
    */
   const focusNext = useRef<"link" | "ask" | null>(null);
   useEffect(() => {
@@ -397,7 +440,7 @@ export function PersonalEmailRow({ labelStyle }: { labelStyle: React.CSSProperti
     const button = target === "ask" ? (asking ? askRemoveRef.current : null) : asking ? null : removeRef.current;
     if (!button) return;
     focusNext.current = null;
-    button.focus();
+    if (focusMayReturn(document.activeElement, document.body, rowRef.current)) button.focus();
   }, [busy, asking]);
   if (!state || !state.available) return null;
   const wholeRow: React.CSSProperties = isMobile ? { gridColumn: "1 / -1" } : {};
@@ -414,9 +457,13 @@ export function PersonalEmailRow({ labelStyle }: { labelStyle: React.CSSProperti
     }
     setBusy(false);
   };
-  const pressRemove = () => {
-    if (removeAsksFirst(state)) setAsking(true);
-    else void remove();
+  const pressRemove = async () => {
+    if (busy || checking.current) return;
+    checking.current = true;
+    const step = removeStep(await reload());
+    checking.current = false;
+    if (step === "ask") setAsking(true);
+    else if (step === "remove") void remove();
   };
   const keep = () => {
     focusNext.current = "link";
@@ -426,14 +473,14 @@ export function PersonalEmailRow({ labelStyle }: { labelStyle: React.CSSProperti
   return (
     <>
       <div style={{ ...labelStyle, ...wholeRow }}>Personal email</div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0, ...wholeRow }}>
+      <div ref={rowRef} style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0, ...wholeRow }}>
         {state.personal ? (
           <>
             <div style={{ fontFamily: "DM Sans, sans-serif", fontSize: 14, color: "var(--charcoal)", wordBreak: "break-word" }}>{state.personal}</div>
             <p style={small}>
               {personalEmailRowLine(state, true)}{" "}
               {asking ? null : (
-                <button ref={removeRef} type="button" style={quiet} onClick={pressRemove} disabled={busy}>
+                <button ref={removeRef} type="button" style={quiet} onClick={() => void pressRemove()} disabled={busy}>
                   {busy ? "Removing…" : "Remove"}
                 </button>
               )}

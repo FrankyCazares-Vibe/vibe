@@ -9,10 +9,12 @@
  *  1. removeAsksFirst: only when the route says no reset would reach it;
  *  2. RemoveAsk, rendered: the question names the group, "Keep it" comes
  *     first, and while the removal is out both answers wait;
- *  3. the row asks through removeAsksFirst before it removes, reads the
- *     route's answer, and puts focus back on the Remove that was pressed
- *     after a failed removal;
- *  4. when the question opens it scrolls into view above the phone tab bar.
+ *  3. the row reads the route again when Remove is pressed and decides
+ *     from that answer (removeStep), and puts focus back on the Remove that
+ *     was pressed after a failed removal, unless the student has moved on
+ *     to another field (focusMayReturn);
+ *  4. when the question opens it scrolls into view above the phone tab bar;
+ *  5. Settings passes the row no school-email prop: the route decides.
  *
  * Run with:
  *   node --test src/components/settings/personal-email-remove.test.ts
@@ -85,7 +87,9 @@ registerHooks({
 
 // A specifier in a variable, so the type checker leaves the `.tsx` path alone.
 const componentPath = "./PersonalEmail.tsx";
-const { REMOVE_ASK, RemoveAsk, removeAsksFirst, tabBarCover, tabBarScroll } = (await import(componentPath)) as typeof import("./PersonalEmail");
+const { REMOVE_ASK, RemoveAsk, focusMayReturn, removeAsksFirst, removeStep, tabBarCover, tabBarScroll } = (await import(
+  componentPath
+)) as typeof import("./PersonalEmail");
 
 test("Remove asks first only when the route says no reset would reach the account without it", () => {
   assert.equal(removeAsksFirst({ resetWithoutPersonal: false }), true);
@@ -133,15 +137,45 @@ test("while the removal is out, both answers wait and Remove says so", () => {
 const SRC = readFileSync(new URL("./PersonalEmail.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
 const ROW = SRC.slice(SRC.indexOf("export function PersonalEmailRow("), SRC.indexOf("const DISMISS_KEY"));
 
-test("the row asks through removeAsksFirst, from the route's answer, before it removes", () => {
+test("removeStep: from the route's answer read again, the address gone, ask, or remove", () => {
+  assert.equal(removeStep({ personal: "me@example.test", resetWithoutPersonal: false }), "ask");
+  assert.equal(removeStep({ personal: "me@example.test", resetWithoutPersonal: true }), "remove");
+  // Removed meanwhile (another tab): nothing to remove or ask about.
+  assert.equal(removeStep({ personal: null, resetWithoutPersonal: true }), "gone");
+  // The read failed: ask, the safe answer.
+  assert.equal(removeStep(null), "ask");
+});
+
+test("the row reads the route again when Remove is pressed, and decides from that answer", () => {
   assert.match(SRC, /resetWithoutPersonal: r\.data\.reset_without_personal === true,/);
-  assert.match(ROW, /const pressRemove = \(\) => \{ if \(removeAsksFirst\(state\)\) setAsking\(true\); else void remove\(\); \};/);
-  // Not the Settings prop: the route's answer is the reset's own rule.
-  assert.doesNotMatch(ROW, /schoolConfirmed\)/);
+  assert.match(
+    ROW,
+    /const pressRemove = async \(\) => \{ if \(busy \|\| checking\.current\) return; checking\.current = true; const step = removeStep\(await reload\(\)\); checking\.current = false; if \(step === "ask"\) setAsking\(true\); else if \(step === "remove"\) void remove\(\); \};/,
+  );
+  // Never from the answer read when Settings opened, or from a Settings prop.
+  assert.doesNotMatch(ROW, /removeAsksFirst\(state\)/);
+  assert.doesNotMatch(ROW, /schoolConfirmed/);
+  // reload reads GET /api/me/personal-email again and keeps its answer.
+  assert.match(SRC, /const reload = useCallback\(async \(\) => \{ const fresh = await readPersonalEmail\(\); if \(fresh\) setState\(fresh\); return fresh; \}, \[\]\);/);
+  assert.match(SRC, /async function readPersonalEmail\(\): Promise<State \| null> \{ const r = await vibeRequest<[^>]*>\("\/api\/me\/personal-email", \{ cache: "no-store",/);
   // The Remove link asks through pressRemove, and steps aside while the question is up.
-  assert.match(ROW, /\{asking \? null : \( <button ref=\{removeRef\} type="button" style=\{quiet\} onClick=\{pressRemove\} disabled=\{busy\}>/);
+  assert.match(ROW, /\{asking \? null : \( <button ref=\{removeRef\} type="button" style=\{quiet\} onClick=\{\(\) => void pressRemove\(\)\} disabled=\{busy\}>/);
   assert.match(ROW, /\{asking \? <RemoveAsk busy=\{busy\} onRemove=\{\(\) => void remove\(\)\} onKeep=\{keep\} removeRef=\{askRemoveRef\} \/> : null\}/);
   assert.equal(ROW.match(/onClick=\{\(\) => void remove\(\)\}/g), null, "nothing removes without pressRemove");
+});
+
+test("focusMayReturn: only when focus is on the page itself or still in the row", () => {
+  const inside = { id: "inside" };
+  const outside = { id: "field" };
+  const body = { id: "body" };
+  const row = { contains: (el: unknown) => el === inside } as unknown as Element;
+  const el = (x: unknown) => x as Element;
+  assert.equal(focusMayReturn(null, el(body), row), true);
+  assert.equal(focusMayReturn(el(body), el(body), row), true);
+  assert.equal(focusMayReturn(el(inside), el(body), row), true);
+  // The student clicked another field while the removal was out.
+  assert.equal(focusMayReturn(el(outside), el(body), row), false);
+  assert.equal(focusMayReturn(el(outside), el(body), null), false);
 });
 
 test("focus goes back to the Remove that was pressed: after Keep it, and after a failed removal", () => {
@@ -150,7 +184,12 @@ test("focus goes back to the Remove that was pressed: after Keep it, and after a
   assert.match(ROW, /if \(r\.ok\) \{ setAsking\(false\); setPersonal\(null\); \} else \{ focusNext\.current = asking \? "ask" : "link"; \} setBusy\(false\);/);
   assert.match(
     ROW,
-    /const target = focusNext\.current; if \(busy \|\| !target\) return; const button = target === "ask" \? \(asking \? askRemoveRef\.current : null\) : asking \? null : removeRef\.current; if \(!button\) return; focusNext\.current = null; button\.focus\(\); \}, \[busy, asking\]\);/,
+    /const target = focusNext\.current; if \(busy \|\| !target\) return; const button = target === "ask" \? \(asking \? askRemoveRef\.current : null\) : asking \? null : removeRef\.current; if \(!button\) return; focusNext\.current = null; if \(focusMayReturn\(document\.activeElement, document\.body, rowRef\.current\)\) button\.focus\(\); \}, \[busy, asking\]\);/,
+  );
+  // The row's value cell, which holds the link and the question, is the row it checks.
+  assert.match(
+    ROW,
+    /<div ref=\{rowRef\} style=\{\{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0, \.\.\.wholeRow \}\}> \{state\.personal \? \(/,
   );
   // The question's Remove button is the one the row holds.
   const ask = SRC.slice(SRC.indexOf("export function RemoveAsk("), SRC.indexOf("function failureLine("));
@@ -191,4 +230,12 @@ test("tabBarScroll: in view stays put; under the bar or below the window scrolls
   // No bar (a desktop window): only the window's edge counts.
   assert.equal(tabBarScroll({ top: 600, bottom: 650 }, 800, 0), null);
   assert.equal(tabBarScroll({ top: 700, bottom: 820 }, 800, 0), "end");
+});
+
+test("Settings passes the row no school-email prop, and says the route decides", () => {
+  const settings = readFileSync(new URL("./SettingsClient.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
+  assert.match(settings, /<PersonalEmailRow labelStyle=\{ROW_LABEL\} \/>/);
+  assert.doesNotMatch(settings, /schoolConfirmed/);
+  assert.match(settings, /Whether Remove asks first is the route's answer \(GET \/api\/me\/personal-email\), read again when Remove is pressed\./);
+  assert.match(SRC, /export function PersonalEmailRow\(\{ labelStyle \}: \{ labelStyle: React\.CSSProperties \}\)/);
 });
