@@ -169,8 +169,15 @@ test("the page and the text file carry the same effective date", () => {
 // dismissed_at are empty). The page after each sign-in asks for it
 // (post-login.ts, /api/club-links/waiting).
 test("section 11's question lasts as long as the code keeps asking", () => {
-  const sql = oneLine(readRoot("supabase/migrations/20261021110000_club_links.sql"));
-  const from = sql.indexOf("create function public.club_link_pending(");
+  // The newest migration that defines it holds the rule in force.
+  const DEFINES = /create (?:or replace )?function public\.club_link_pending\(/;
+  const files = readdirSync(new URL("supabase/migrations/", root))
+    .filter((f) => f.endsWith(".sql"))
+    .sort()
+    .map((f) => oneLine(readRoot(`supabase/migrations/${f}`)))
+    .filter((t) => DEFINES.test(t));
+  const sql = files.at(-1) ?? "";
+  const from = sql.search(DEFINES);
   const to = sql.indexOf("$$;", from);
   assert.ok(from >= 0 && to > from, "club_link_pending is gone: update section 11");
   const body = sql.slice(from, to);
