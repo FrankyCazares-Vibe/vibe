@@ -77,7 +77,10 @@ export function Section3d() {
         </li>
         <li>
           <strong>Abuse counts.</strong> We count how often some actions happen,
-          mostly per account. A few counts are kept under a scrambled code
+          mostly per account. For example, in an account&apos;s first 7 days we
+          count its new follows and its new chats with people it is not
+          connected with, one count each per day, kept under the account&apos;s
+          ID. A day ends at midnight UTC. A few counts are kept under a scrambled code
           made from an email address or a username, not under the address or
           the username. A few are kept
           under a scrambled code made from a network (an IP address or part of

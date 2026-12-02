@@ -32,7 +32,9 @@ export function Sections4To5() {
         your email the sign-in email of an account. The third one can be sent
         when someone types your school email or your personal email into the
         Forgot password form and your account signs in with a different email.
-        It goes only to the address that was typed, at most once per calendar
+        An account with a sign-in ID is never sent it: its reset goes to that
+        email instead (<Sec to="3a">section 3a</Sec>). The third one goes only
+        to the address that was typed, at most once per calendar
         day for that address. It shows the first character of your sign-in email
         and the part after the @ (for example g•••@gmail.com). The screen shows
         the same sentence whether or not the address belongs to an account. An

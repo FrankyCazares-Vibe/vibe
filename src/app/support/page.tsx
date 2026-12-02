@@ -50,8 +50,8 @@ export default function SupportPage() {
         Vibe is run by <strong>CONNECTVIBE. LLC</strong>, an Indiana limited
         liability company. The fastest way to reach a person is email:{" "}
         <HelpEmail />. If it&apos;s about your account, tell us your @username.
-        If you joined with a code, write from the email you used, so we can
-        find it.
+        If your account signs in with an email, write from it, so we can find
+        the account.
       </LegalP>
 
       <LegalH2>Something wrong on Vibe right now</LegalH2>
@@ -145,15 +145,16 @@ export default function SupportPage() {
       <LegalH2>Trouble signing in</LegalH2>
       <LegalP>
         Log in with your @username, or with an email you&apos;ve confirmed on
-        Vibe, and your password. If you joined with a code, tap{" "}
-        <strong>Forgot?</strong> next to the password box and we&apos;ll email
-        you a link to set a new one. If you joined without a code, we
-        can&apos;t email you a reset link, so keep your password somewhere
-        safe. New accounts need an IU or Purdue school email. An older account
-        that signs in with another email needs to verify a school email too. If
-        yours won&apos;t verify, or you&apos;re still stuck, email{" "}
-        <HelpEmail /> with your @username. If you joined with a code, write
-        from the email you used.
+        Vibe, and your password. Forgot your password? Tap{" "}
+        <strong>Forgot?</strong> next to the password box and type the email
+        you sign in with, or one you&apos;ve confirmed on Vibe. We&apos;ll email
+        you a link to set a new one. If you joined with a username and
+        haven&apos;t confirmed an email yet, we can&apos;t email you a reset
+        link, so keep your password somewhere safe. New accounts need an IU or
+        Purdue school email. An older account that signs in with another email
+        needs to verify a school email too. If yours won&apos;t verify, or
+        you&apos;re still stuck, email <HelpEmail /> with your @username. If
+        your account signs in with an email, write from it.
       </LegalP>
 
       <LegalH2>Delete your account</LegalH2>

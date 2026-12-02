@@ -204,9 +204,11 @@ export function Section11Waitlist() {
       </LegalUL>
 
       <LegalP>
-        <strong>When you sign up with an access code.</strong> The email you
-        sign up with is stored on your waitlist entry, linked to your new
-        account, until the entry is deleted. Your account keeps a record of the
+        <strong>When you sign up with an access code.</strong> Your new
+        account&apos;s sign-in ID (<Sec to="3a">section 3a</Sec>) is stored on
+        your waitlist entry, linked to the account, until the entry is deleted.
+        For an account made the older way (<Sec to="2">section 2</Sec>), it is
+        the email it signed up with. Your account keeps a record of the
         access code you used and a wave note. The note holds your wave, how you
         got in (through the form or added by a cofounder), the day your access
         code was sent and the day you joined. Both are deleted with the account.
@@ -227,7 +229,14 @@ export function Section11Waitlist() {
         up to the number of sign-ups we set, until an end date we set, at most
         30 days after we make it. For it we keep a scrambled form of the code,
         a short name for it, how many times it has been used and when it ends.
-        The code&apos;s own record does not say who used it. As with any access
+        The code&apos;s own record does not say who used it. A private list
+        does: for each account that used the code, the account&apos;s ID (a
+        random label) and the time. That list is not deleted with the account,
+        so the place stays used, and it has no end date yet. On the older way
+        of signing up (<Sec to="2">section 2</Sec>), the place is also held for
+        15 minutes under a scrambled code made from the email address, not the
+        address. That hold is deleted when the account is made, or at a later
+        sign-up with a shared code. As with any access
         code, your account keeps a record of the code you used, deleted with
         the account. Signing up this way makes no waitlist entry and no wave
         note.
@@ -246,7 +255,12 @@ export function Section11Waitlist() {
           who opens it signed in, is asked once whether to set up the club, and
           taps &ldquo;Make me the owner&rdquo; to become the owner of the new
           club. &ldquo;Not me&rdquo; frees the link for someone else; a link
-          freed twice is turned off.
+          freed twice is turned off. The new club starts unchecked, with no
+          &ldquo;Verified by Vibe&rdquo; seal, until a founder checks it and
+          taps Verify club in the admin tools. That step is logged. Before
+          someone who is not in the club RSVPs or checks in at an unchecked
+          club&apos;s event, Vibe tells them that its officers can see their
+          name.
         </li>
         <li>
           <strong>A club&apos;s members&apos; link.</strong> A club that Vibe
@@ -257,10 +271,13 @@ export function Section11Waitlist() {
         </li>
       </LegalUL>
       <LegalP>
-        While your sign-up is under way, we store the email address you typed
-        and the time, with the link. That keeps one link from being used by two
-        people at once, and counts the 150. Once your account is set up, we drop
-        the address. Your account then keeps a record of which link let you in
+        While your sign-up is under way, the link holds a place for you. That
+        keeps one link from being used by two people at once, and counts the
+        150. Your new account holds the place, never the email you typed. If
+        the sign-up stops partway, the account is deleted and the place is given
+        back. On the older way of signing up (<Sec to="2">section 2</Sec>), we
+        store the email address you typed and the time, with the link. Once
+        your account is set up, we drop the address. Your account then keeps a record of which link let you in
         and when, whether you joined or made the club through it and when, and
         when you chose &ldquo;Not now&rdquo;, if you did. If you already have an
         account and join a club or make one through a club link, your account

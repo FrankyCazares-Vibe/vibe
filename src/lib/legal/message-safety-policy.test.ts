@@ -1,0 +1,193 @@
+/**
+ * What the Privacy Policy says about message requests, the New message
+ * requests switch, follows during a block and the counts kept on new
+ * accounts (migration 20261202110000_message_requests_and_new_account_limits.sql,
+ * src/lib/messages/requests.ts, src/lib/limits/new-account.ts). Sections 2,
+ * 3c, 3d, 5e, 8 and 9 carry the words, in the text file and on the page.
+ *
+ * Each block reads the code the words describe, so a change to either side
+ * fails here until the other side follows.
+ *
+ * Run with:
+ *   node --test src/lib/legal/message-safety-policy.test.ts
+ */
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+const { MESSAGE_REQUESTS_SWITCH, DECLINE_CONFIRM, REQUEST_FIRST_LINE } = (await import(
+  "../messages/requests.ts" as string
+)) as typeof import("../messages/requests");
+const { NEW_ACCOUNT_DAYS } = (await import("../limits/new-account.ts" as string)) as typeof import("../limits/new-account");
+
+const root = new URL("../../../", import.meta.url);
+const readRoot = (file: string) => readFileSync(new URL(file, root), "utf8");
+
+/** One line, with the TSX entities and the Markdown bold written plainly. */
+function plain(text: string): string {
+  return text
+    .replace(/\{" "\}/g, " ")
+    .replace(/&apos;/g, "'")
+    .replace(/&ldquo;|&rdquo;|&quot;/g, '"')
+    .replace(/\*\*/g, "")
+    .replace(/\s+/g, " ");
+}
+
+const TEXT_FILE = "handoffs/legal-2026-10-04-privacy-v3/privacy-policy-final.md";
+const PAGE_DIR = "src/app/legal/privacy/";
+const MIGRATION = "supabase/migrations/20261202110000_message_requests_and_new_account_limits.sql";
+const sql = () => plain(readRoot(MIGRATION));
+
+/** The text between two markers. */
+function between(text: string, start: string, end: string, where: string): string {
+  const from = text.indexOf(start);
+  const to = text.indexOf(end, from + start.length);
+  assert.ok(from >= 0 && to > from, `${where}: cannot find "${start}" then "${end}"`);
+  return plain(text.slice(from, to));
+}
+
+/** The column names of a `create table if not exists public.<name>`. */
+function columnsOf(table: string): string[] {
+  const body = new RegExp(`create table if not exists public\\.${table} \\((.*?)\\);`).exec(sql())?.[1];
+  assert.ok(body, `${MIGRATION} makes no public.${table}`);
+  return body
+    .split(/,(?![^(]*\))/)
+    .map((part) => part.trim().split(" ")[0])
+    .filter((word) => /^[a-z_]+$/.test(word) && !["primary", "check", "unique", "constraint"].includes(word))
+    .sort();
+}
+
+// Each line by section, with the file of the page that holds it. Phrases
+// cross no link and no tag, so they read the same in both copies.
+const SECTIONS: ReadonlyArray<{ name: string; md: [string, string]; page: [string, string, string]; says: string[] }> = [
+  {
+    name: "section 2",
+    md: ["\n## 2. ", "\n## 3. "],
+    page: ["sections-1-3.tsx", "<SectionH2 n={2} />", "<SectionH2 n={3} />"],
+    says: ["The limits on new accounts and on message requests are the same for every account, verified or not"],
+  },
+  {
+    name: "section 3c",
+    md: ["\n### 3c. ", "\n### 3d. "],
+    page: ["sections-1-3.tsx", '<SubH3 n="3c" />', "<Section3d />"],
+    says: [
+      "who asked whom, the chat, when, whether and when the one text was sent, and when a request was declined.",
+      "A request's record is deleted when the person asked accepts or replies. A decline is kept 30 days",
+      "your New message requests setting and when you last changed it",
+    ],
+  },
+  {
+    name: "section 3d",
+    md: ["\n### 3d. ", "\n### 3e. "],
+    page: ["sections-1-3-b.tsx", '<SubH3 n="3d" />', "</LegalUL>"],
+    says: [
+      "in an account's first 7 days we count its new follows and its new chats with people it is not connected with, one count each per day, kept under the account's ID. A day ends at midnight UTC.",
+      "We delete each count within three days.",
+    ],
+  },
+  {
+    name: "section 5e",
+    md: ["\n### 5e. ", "\n### 5f. "],
+    page: ["sections-4-5-b.tsx", '<SubH3 n="5e" />', "<LegalTable"],
+    says: [
+      "Until you accept or reply, they can send one text, with no photos or files.",
+      "If you decline, they cannot ask you again for 30 days, though you can still message them.",
+      "you can turn off New message requests. Then people you are not connected with cannot start a chat with you, and the chats and requests you already have stay.",
+      "While the block lasts, neither of you can follow the other.",
+    ],
+  },
+  {
+    name: "section 8",
+    md: ["\n## 8. ", "\n## 9. "],
+    page: ["sections-6-8.tsx", "<SectionH2 n={8} />", "<DeleteOneThing />"],
+    says: [
+      "Four things are deleted on a schedule today",
+      "and a declined message request, 30 days after the decline",
+      "The person asked accepts or replies, or the chat or either account is deleted. A decline is kept 30 days",
+    ],
+  },
+  {
+    name: "section 9",
+    md: ["\n## 9. ", "\n## 10. "],
+    page: ["sections-9-10.tsx", "<SectionH2 n={9} />", "<SectionH2 n={10} />"],
+    says: ["your follows, message requests, club memberships and titles"],
+  },
+];
+
+test("both copies carry each message-safety line, in its own section", () => {
+  const md = readRoot(TEXT_FILE);
+  for (const s of SECTIONS) {
+    const text = between(md, s.md[0], s.md[1], TEXT_FILE);
+    const [file, from, to] = s.page;
+    const page = between(readRoot(PAGE_DIR + file), from, to, file);
+    for (const phrase of s.says) {
+      assert.ok(text.includes(phrase), `the text's ${s.name} is missing "${phrase}"`);
+      assert.ok(page.includes(phrase), `the page's ${s.name} (${file}) is missing "${phrase}"`);
+    }
+  }
+});
+
+// 3c names every column of a request, and nothing else is kept with it.
+test("a message request keeps what 3c lists, and the switch keeps its value and when it changed", () => {
+  assert.deepEqual(
+    columnsOf("dm_requests"),
+    ["channel_id", "closed_at", "created_at", "recipient_id", "sender_id", "state", "text_sent_at"],
+    "a request keeps something new: update 3c",
+  );
+  assert.deepEqual(columnsOf("message_request_prefs"), ["requests_on", "updated_at", "user_id"], "update 3c");
+  const route = plain(readRoot("src/app/api/me/message-requests/route.ts"));
+  assert.ok(route.includes("{ user_id: user.id, requests_on: body.on, updated_at: new Date().toISOString() }"));
+  // Both tables are private and go with either account.
+  const s = sql();
+  for (const table of ["dm_requests", "message_request_prefs"]) {
+    assert.ok(s.includes(`revoke all on public.${table} from public, anon, authenticated;`), table);
+  }
+  assert.ok(s.includes("sender_id uuid not null references public.users(id) on delete cascade"));
+  assert.ok(s.includes("recipient_id uuid not null references public.users(id) on delete cascade"));
+  assert.ok(s.includes("channel_id uuid not null references public.channels(id) on delete cascade"));
+});
+
+// 3c, 5e and 8: accepting or replying ends a request; a decline lasts 30
+// days, then the daily purge (both crons) deletes it.
+test("a request ends on accept or reply, and a decline goes 30 days on, with the daily purge", () => {
+  const s = sql();
+  const accepted = between(s, "create or replace function public.dm_requests_member_accepted()", "$$;", MIGRATION);
+  assert.ok(accepted.includes("delete from public.dm_requests q where q.recipient_id = new.user_id"), "accepting deletes it");
+  const sent = between(s, "create or replace function public.dm_requests_message_sent()", "$$;", MIGRATION);
+  assert.ok(sent.includes("if new.user_id = r.recipient_id then delete from public.dm_requests q"), "a reply deletes it");
+  assert.ok(sent.includes("message = 'request_one_text'"), "one text");
+  assert.ok(sent.includes("if new.media_url is not null or new.media_kind is not null or new.attachment_id is not null"), "no files");
+  const purge = between(s, "create or replace function public.rate_limits_purge()", "$purge$ $f$;", MIGRATION);
+  assert.ok(purge.includes("delete from public.dm_requests where state = 'declined' and closed_at < now() - interval '30 days';"));
+  assert.ok(purge.includes("delete from public.rate_limits where window_start < now() - interval '1 day';"), "3d's three days");
+  for (const cron of ["src/app/api/cron/waitlist-purge/route.ts", "src/app/api/cron/school-checkin/route.ts"]) {
+    assert.ok(readRoot(cron).includes('.rpc("rate_limits_purge")'), `${cron} runs the purge`);
+  }
+  assert.ok(readRoot("vercel.json").includes('"path": "/api/cron/waitlist-purge"'), "the purge runs daily");
+});
+
+// 3d: the two new-account counts, per account and per UTC day, first 7 days.
+test("new accounts are counted per account and per UTC day, for 7 days, the same for everyone", () => {
+  const s = sql();
+  assert.equal(NEW_ACCOUNT_DAYS, 7);
+  for (const key of ["'new-follows:' || new.follower_id::text", "'new-chats:' || new.user_id::text"]) {
+    assert.ok(s.includes(`values (${key}, date_trunc('day', now(), 'UTC'), 1)`), key);
+  }
+  assert.equal((s.match(/u\.created_at > now\(\) - interval '7 days'/g) ?? []).length, 2, "both counts run 7 days");
+  // Section 2: nothing in these rules reads the school email check.
+  assert.ok(!/school_verified|open_access/.test(s), "a rule here reads the check: update section 2");
+});
+
+// 5e: the words on the screens are the policy's words.
+test("5e uses the screens' own words for requests and the switch", () => {
+  assert.equal(REQUEST_FIRST_LINE, "One text until they accept or reply.");
+  assert.equal(DECLINE_CONFIRM, "Decline this request? They can't ask again for 30 days. You can still message them.");
+  assert.equal(MESSAGE_REQUESTS_SWITCH.label, "New message requests");
+  assert.equal(
+    MESSAGE_REQUESTS_SWITCH.help,
+    "When this is off, people you're not connected with can't start a chat with you. Your chats and any requests you already have stay the same.",
+  );
+  // A follow during a block is refused by the database itself.
+  assert.ok(sql().includes("and (not public.is_blocked_either_way(follower_id, following_id)))"));
+});
