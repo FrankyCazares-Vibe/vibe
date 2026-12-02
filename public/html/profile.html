@@ -12673,6 +12673,8 @@ function showWelcomeBanner() {
       paintRecipients();
     }
 
+    // share-send:start
+    // src/lib/messages/static-share-refusals.test.ts runs this block.
     async function sendShareTo(handle, userId, btn) {
       if (!handle || !shareTarget) return;
       const url = profileUrlFor(shareTarget.handle);
@@ -12681,37 +12683,40 @@ function showWelcomeBanner() {
         : `Here's my profile on Vibe → ${url}`;
       btn.disabled = true;
       btn.textContent = 'Sending…';
-      try {
-        // 1. Open or create a 1:1 thread with the target.
-        const threadRes = await fetch('/api/me/threads', {
-          method: 'POST', credentials: 'include',
-          headers: {'Content-Type':'application/json'},
-          body: JSON.stringify({ handle }),
-        });
-        const threadJ = await threadRes.json();
-        if (!threadRes.ok || !threadJ || !threadJ.ok || !threadJ.channel_id) {
-          throw new Error(threadJ && threadJ.error || 'thread_failed');
-        }
-        // 2. Post the share message.
-        const sendRes = await fetch(`/api/me/threads/${encodeURIComponent(threadJ.channel_id)}/messages`, {
-          method: 'POST', credentials: 'include',
-          headers: {'Content-Type':'application/json'},
-          body: JSON.stringify({ content: body }),
-        });
-        const sendJ = await sendRes.json();
-        if (!sendRes.ok || !sendJ || !sendJ.ok) {
-          throw new Error(sendJ && sendJ.error || 'send_failed');
-        }
+      // Both steps go through window.vibeRequest, so a refusal shows the
+      // server's own sentence through the shared failure copy
+      // (_persistence.js, the twin of src/lib/feedback/failure-copy.ts):
+      // chat_unavailable, new_chat_limit, a message request's text rules,
+      // signed out, the Terms. Anything else gets this line plus "Try again."
+      const failure = "Couldn't send your profile.";
+      // 1. Open or create a 1:1 thread with the target.
+      const thread = await window.vibeRequest('/api/me/threads', {
+        method: 'POST',
+        json: { handle },
+        failure,
+      });
+      const channelId = thread.ok && thread.data && typeof thread.data.channel_id === 'string'
+        ? thread.data.channel_id : '';
+      // 2. Post the share message.
+      const sent = channelId
+        ? await window.vibeRequest(`/api/me/threads/${encodeURIComponent(channelId)}/messages`, {
+          method: 'POST',
+          json: { content: body },
+          failure,
+        })
+        : null;
+      btn.disabled = false;
+      if (sent && sent.ok) {
         recipientSent.add(userId);
         btn.classList.add('sent');
         btn.textContent = 'Sent ✓';
-        btn.disabled = false;
-      } catch (err) {
-        btn.disabled = false;
-        btn.textContent = 'Send';
-        if (typeof showToast === 'function') showToast('Could not send — try again');
+        return;
       }
+      btn.textContent = 'Send';
+      // A 2xx with no chat to send into: vibeRequest said nothing, so say it.
+      if (thread.ok && !channelId) window.vibeToast(failure + ' Try again.', { tone: 'error' });
     }
+    // share-send:end
 
     window.copyShareProfileLink = async function() {
       const input = document.getElementById('shareLinkInput');
