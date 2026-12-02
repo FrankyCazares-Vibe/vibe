@@ -32,7 +32,14 @@ import {
   insertMentionNotifications,
   resolveMentionedUserIds,
 } from "@/lib/mentions";
+import { secondsUntilNextUtcDay } from "@/lib/limits/new-account";
 import { ensureMember, isChannelMessageMediaKey } from "@/lib/messages/channel-access";
+import {
+  SEND_REFUSAL_STATUS,
+  asRequestState,
+  sendRefusalFrom,
+  viewerWithRequest,
+} from "@/lib/messages/requests";
 import { enqueueMessagePush, kickPushDrain } from "@/lib/push/dispatch";
 import { contentBlockedResponse, requireCanPublish } from "@/lib/moderation/access";
 import { checkText } from "@/lib/moderation/text-filter";
@@ -101,6 +108,22 @@ async function boardPostState(
   }
   if (!data) return "deleted";
   return (data as { deleted_at?: string | null }).deleted_at ? "deleted" : "live";
+}
+
+/**
+ * The viewer of a dm or a group (Dec 2, 2026). Only a chat with one other
+ * person can be a request, so a group never asks. Asked on the viewer's own
+ * client: `dm_request_state` reads `auth.uid()` and nothing else.
+ */
+async function dmViewer(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  channelId: string,
+  otherCount: number,
+): Promise<ViewerInRoom> {
+  if (otherCount > 1) return VIEWER_OUTSIDE_ROOMS;
+  const { data, error } = await supabase.rpc("dm_request_state", { p_channel: channelId });
+  if (error) return VIEWER_OUTSIDE_ROOMS;
+  return viewerWithRequest(VIEWER_OUTSIDE_ROOMS, asRequestState(data));
 }
 
 /**
@@ -274,7 +297,11 @@ export async function GET(req: Request, ctx: RouteCtx) {
 
   // Oldest-first (the read's order) so the UI can append straight to the
   // bottom. A dm or a group is not a room: `room` null, and the viewer may
-  // always write a new message as far as rooms go.
+  // always write a new message as far as rooms go. In a one-to-one chat the
+  // viewer started with someone they're not connected with, the database
+  // says where their one text stands (Dec 2, 2026): `request: "first"`, or
+  // "waiting" with the message box off. A read that fails keeps today's
+  // viewer; the database still holds the rule at the send.
   const body: ThreadMessagesResponse = {
     ok: true,
     messages: read.messages,
@@ -282,7 +309,7 @@ export async function GET(req: Request, ctx: RouteCtx) {
     peer_last_read_at: peerLastReadAt,
     peer_typing: peerTyping,
     room: null,
-    viewer: VIEWER_OUTSIDE_ROOMS,
+    viewer: await dmViewer(supabase, channelId, others.length),
   };
   return NextResponse.json(body);
 }
@@ -536,6 +563,16 @@ export async function POST(req: Request, ctx: RouteCtx) {
     .insert(insertRow)
     .select(MESSAGE_SELECT)
     .single();
+  // A message request (Dec 2, 2026): the database allows one text, with no
+  // files, until the other person accepts or replies, and an account's first
+  // 7 days hold 10 new chats a day. Read before the retries below, which look
+  // for a missing column: the send is refused, never sent again as less.
+  const requestRefusal = insertResult.error ? sendRefusalFrom(insertResult.error) : null;
+  if (requestRefusal === "new_chat_limit") {
+    const refusal = refusalBody("new_chat_limit");
+    return tooManyRequests({ retryAfterSec: secondsUntilNextUtcDay(Date.now()) }, refusal.error, refusal.code);
+  }
+  if (requestRefusal) return refuse(requestRefusal, SEND_REFUSAL_STATUS[requestRefusal]);
   // A database without the chat rooms columns (contract 3.10). A reply cannot
   // be stored there, and is never sent as something else. Any other message
   // is sent again whole, read back with the columns the database has.

@@ -5,12 +5,15 @@ import { DELETED_AT_COLUMN, newestLivePerRoom, readLatestPerRoom } from "@/lib/c
 import { BOARD_POSTER_ROLES, clubRoomLabel, isClubRole, isRoomKind } from "@/lib/chat/room-rules";
 import { isMissingChatSchema, warnMissingChatSchemaOnce } from "@/lib/chat/schema";
 import type { ClubRole, OrgRef, RoomKind, ThreadEntryRoomFields } from "@/lib/chat/types";
+import { refusalBody } from "@/lib/chat/types";
 import { getFollowState } from "@/lib/connections/queries";
+import { secondsUntilNextUtcDay } from "@/lib/limits/new-account";
 import {
   GROUP_CREATE_REFUSED,
   MAX_GROUP_MEMBERS,
   groupSizeAllowed,
 } from "@/lib/messages/group-rules";
+import { dmStartAnswer, isMissingFunction } from "@/lib/messages/requests";
 import { contentBlockedResponse, requireCanPublish } from "@/lib/moderation/access";
 import { checkText } from "@/lib/moderation/text-filter";
 import { orgAssetProxyUrl } from "@/lib/org-asset-url";
@@ -100,7 +103,9 @@ async function resolveTargetId(
   body: CreateBody,
 ): Promise<{ ok: true; id: string } | { ok: false; status: number; error: string }> {
   if (typeof body.target_id === "string" && body.target_id.length > 0) {
-    return { ok: true, id: body.target_id };
+    // Only a real id names someone; anything else is nobody (as the members route answers).
+    if (!isUuid(body.target_id)) return { ok: false, status: 404, error: "User not found" };
+    return { ok: true, id: body.target_id.toLowerCase() };
   }
   if (typeof body.handle === "string" && body.handle.length > 0) {
     const handle = body.handle.trim().toLowerCase();
@@ -215,6 +220,12 @@ async function resolveMembers(
  *   Acceptance rule: if viewer and target are mutually connected, both
  *   members are auto-accepted. Otherwise target lands in their "requests"
  *   tab until they accept or reply.
+ *   Message requests (Dec 2, 2026): the database's `dm_start` decides, for
+ *   every account the same way. One open request per person, a 30-day wait
+ *   after a decline (the person who declined can still start a chat), the
+ *   other person's New message requests switch, a block either way, and an
+ *   account's first 7 days (10 new chats a day). Every "can't" is the same
+ *   403 `chat_unavailable`, so nobody learns which it was.
  * - With `{ type: "group", name?, members: [handles_or_ids] }`: creates a
  *   new group channel with the viewer as admin and listed users as members.
  *   All group members are auto-accepted on creation. No find-or-reuse —
@@ -355,7 +366,59 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "Cannot DM yourself" }, { status: 400 });
   }
 
-  const existing = await findExistingDm(supabase, user.id, target.id);
+  // The database starts or finds the chat: one start at a time for the pair,
+  // so two tries at once make one chat. Without the function (the migration
+  // isn't applied) the chat starts the way it did before.
+  const admin = createSupabaseServiceClient();
+  const started = await admin.rpc("dm_start", { p_actor: user.id, p_target: target.id });
+  if (!started.error) {
+    const answer = dmStartAnswer(started.data);
+    if (answer.ok) {
+      return NextResponse.json({ ok: true, channel_id: answer.channel_id, created: answer.created });
+    }
+    if (answer.reason === "self") {
+      return NextResponse.json({ ok: false, error: "Cannot DM yourself" }, { status: 400 });
+    }
+    if (answer.reason === "not_found") {
+      return NextResponse.json({ ok: false, error: "User not found" }, { status: 404 });
+    }
+    if (answer.reason === "unavailable") {
+      return NextResponse.json(refusalBody("chat_unavailable"), { status: 403 });
+    }
+    if (answer.reason === "new_chat_limit") {
+      const body = refusalBody("new_chat_limit");
+      return tooManyRequests({ retryAfterSec: secondsUntilNextUtcDay(Date.now()) }, body.error, body.code);
+    }
+    console.error("[threads.POST dm_start] unexpected answer");
+    return NextResponse.json({ ok: false, error: "Request failed" }, { status: 500 });
+  }
+  if (!isMissingFunction(started.error)) {
+    console.error("[threads.POST dm_start]", started.error.code, started.error.message);
+    return NextResponse.json({ ok: false, error: "Request failed" }, { status: 500 });
+  }
+  warnNoDmStartOnce();
+  return startDmBeforeRequests(supabase, admin, user.id, target.id);
+}
+
+let warnedNoDmStart = false;
+function warnNoDmStartOnce() {
+  if (warnedNoDmStart) return;
+  warnedNoDmStart = true;
+  console.warn("[threads.POST] dm_start is missing; starting chats the way they started before it");
+}
+
+/**
+ * How a 1:1 chat started before `dm_start` (migration 20261202110000), kept
+ * for a database without it. With the migration applied, its triggers hold
+ * the same request rules on this path too.
+ */
+async function startDmBeforeRequests(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  admin: ReturnType<typeof createSupabaseServiceClient>,
+  viewerId: string,
+  targetId: string,
+) {
+  const existing = await findExistingDm(supabase, viewerId, targetId);
   if (existing) {
     // Re-engaging an existing DM should always re-surface it in the inbox.
     // If the viewer previously hid this thread (Delete conversation, or as
@@ -366,17 +429,16 @@ export async function POST(req: Request) {
         .from("channel_members")
         .update({ hidden_at: null })
         .eq("channel_id", existing)
-        .eq("user_id", user.id);
+        .eq("user_id", viewerId);
     } catch (e) {
       console.error("[threads.POST unhide existing]", e);
     }
     return NextResponse.json({ ok: true, channel_id: existing, created: false });
   }
 
-  const state = await getFollowState(supabase, user.id, target.id);
+  const state = await getFollowState(supabase, viewerId, targetId);
   const targetAccepted = state === "connected" ? new Date().toISOString() : null;
 
-  const admin = createSupabaseServiceClient();
   const { data: chan, error: chanErr } = await admin
     .from("channels")
     .insert({ type: "dm", name: "" })
@@ -390,8 +452,8 @@ export async function POST(req: Request) {
 
   const now = new Date().toISOString();
   const { error: membersErr } = await admin.from("channel_members").insert([
-    { channel_id: chan.id, user_id: user.id, role: "admin", accepted_at: now },
-    { channel_id: chan.id, user_id: target.id, role: "member", accepted_at: targetAccepted },
+    { channel_id: chan.id, user_id: viewerId, role: "admin", accepted_at: now },
+    { channel_id: chan.id, user_id: targetId, role: "member", accepted_at: targetAccepted },
   ]);
 
   if (membersErr) {

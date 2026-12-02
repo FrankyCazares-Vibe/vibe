@@ -394,6 +394,11 @@ test("the refusal sentences are the contract's, word for word", () => {
       pins_chats_only: "Pinning only works in direct messages and group chats.",
       room_posters_only: "Only some people can post here.",
       room_limit: "This club already has 5 extra rooms. Delete one first.",
+      // Message requests (Dec 2, 2026): one text until they accept or reply.
+      request_one_text: "You can send one text until they accept or reply.",
+      request_text_only: "You can only send text until they accept or reply.",
+      chat_unavailable: "You can't message this person right now.",
+      new_chat_limit: "You've messaged 10 new people today. You can message more tomorrow.",
     },
   );
 });
