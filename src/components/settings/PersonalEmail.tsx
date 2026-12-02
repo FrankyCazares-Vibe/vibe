@@ -231,7 +231,9 @@ const danger = (busy: boolean): React.CSSProperties => ({
  * Remove's question (REMOVE_ASK) under the address, in place of the Remove
  * link. "Keep it" is the safe answer: it has focus when the question opens,
  * and Escape picks it too (not while the removal is out). When it opens, the
- * question scrolls into view above the phone tab bar. `removeRef` is its
+ * question scrolls into view above the phone tab bar, unless `takeFocus` is
+ * false: the student moved on while Remove was checking, so the question
+ * opens where it is and leaves focus and the page alone. `removeRef` is its
  * Remove button, so the row can put focus back there after a failed removal.
  */
 export function RemoveAsk({
@@ -239,18 +241,23 @@ export function RemoveAsk({
   onRemove,
   onKeep,
   removeRef,
+  takeFocus = true,
 }: {
   busy: boolean;
   onRemove: () => void;
   onKeep: () => void;
   removeRef?: React.Ref<HTMLButtonElement>;
+  takeFocus?: boolean;
 }) {
   const questionId = useId();
   const groupRef = useRef<HTMLDivElement | null>(null);
   const keepRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
+    if (!takeFocus) return;
     keepRef.current?.focus({ preventScroll: true });
     if (groupRef.current) scrollClearOfTabBar(groupRef.current);
+    // Only when it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   return (
     <div
@@ -420,6 +427,10 @@ export function PersonalEmailRow({ labelStyle }: { labelStyle: React.CSSProperti
   const isMobile = useIsMobile();
   const [busy, setBusy] = useState(false);
   const [asking, setAsking] = useState(false);
+  /** Whether the question may take focus when it opens (RemoveAsk's takeFocus). */
+  const [askTakesFocus, setAskTakesFocus] = useState(true);
+  /** True while Remove reads the route again; the link says so. */
+  const [checkingNow, setCheckingNow] = useState(false);
   /** The Remove link, and the question's own Remove button. */
   const removeRef = useRef<HTMLButtonElement | null>(null);
   const askRemoveRef = useRef<HTMLButtonElement | null>(null);
@@ -460,10 +471,16 @@ export function PersonalEmailRow({ labelStyle }: { labelStyle: React.CSSProperti
   const pressRemove = async () => {
     if (busy || checking.current) return;
     checking.current = true;
+    setCheckingNow(true);
     const step = removeStep(await reload());
     checking.current = false;
-    if (step === "ask") setAsking(true);
-    else if (step === "remove") void remove();
+    setCheckingNow(false);
+    if (step === "ask") {
+      // On a slow read the student may have moved on: then the question
+      // opens without taking focus or scrolling the page.
+      setAskTakesFocus(focusMayReturn(document.activeElement, document.body, rowRef.current));
+      setAsking(true);
+    } else if (step === "remove") void remove();
   };
   const keep = () => {
     focusNext.current = "link";
@@ -480,12 +497,27 @@ export function PersonalEmailRow({ labelStyle }: { labelStyle: React.CSSProperti
             <p style={small}>
               {personalEmailRowLine(state, true)}{" "}
               {asking ? null : (
-                <button ref={removeRef} type="button" style={quiet} onClick={() => void pressRemove()} disabled={busy}>
-                  {busy ? "Removing…" : "Remove"}
+                <button
+                  ref={removeRef}
+                  type="button"
+                  style={quiet}
+                  onClick={() => void pressRemove()}
+                  disabled={busy || checkingNow}
+                  aria-busy={checkingNow || undefined}
+                >
+                  {busy ? "Removing…" : checkingNow ? "Checking…" : "Remove"}
                 </button>
               )}
             </p>
-            {asking ? <RemoveAsk busy={busy} onRemove={() => void remove()} onKeep={keep} removeRef={askRemoveRef} /> : null}
+            {asking ? (
+              <RemoveAsk
+                busy={busy}
+                onRemove={() => void remove()}
+                onKeep={keep}
+                removeRef={askRemoveRef}
+                takeFocus={askTakesFocus}
+              />
+            ) : null}
           </>
         ) : (
           <>

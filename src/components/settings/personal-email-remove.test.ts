@@ -150,7 +150,7 @@ test("the row reads the route again when Remove is pressed, and decides from tha
   assert.match(SRC, /resetWithoutPersonal: r\.data\.reset_without_personal === true,/);
   assert.match(
     ROW,
-    /const pressRemove = async \(\) => \{ if \(busy \|\| checking\.current\) return; checking\.current = true; const step = removeStep\(await reload\(\)\); checking\.current = false; if \(step === "ask"\) setAsking\(true\); else if \(step === "remove"\) void remove\(\); \};/,
+    /const pressRemove = async \(\) => \{ if \(busy \|\| checking\.current\) return; checking\.current = true; setCheckingNow\(true\); const step = removeStep\(await reload\(\)\); checking\.current = false; setCheckingNow\(false\); if \(step === "ask"\) \{/,
   );
   // Never from the answer read when Settings opened, or from a Settings prop.
   assert.doesNotMatch(ROW, /removeAsksFirst\(state\)/);
@@ -159,8 +159,8 @@ test("the row reads the route again when Remove is pressed, and decides from tha
   assert.match(SRC, /const reload = useCallback\(async \(\) => \{ const fresh = await readPersonalEmail\(\); if \(fresh\) setState\(fresh\); return fresh; \}, \[\]\);/);
   assert.match(SRC, /async function readPersonalEmail\(\): Promise<State \| null> \{ const r = await vibeRequest<[^>]*>\("\/api\/me\/personal-email", \{ cache: "no-store",/);
   // The Remove link asks through pressRemove, and steps aside while the question is up.
-  assert.match(ROW, /\{asking \? null : \( <button ref=\{removeRef\} type="button" style=\{quiet\} onClick=\{\(\) => void pressRemove\(\)\} disabled=\{busy\}>/);
-  assert.match(ROW, /\{asking \? <RemoveAsk busy=\{busy\} onRemove=\{\(\) => void remove\(\)\} onKeep=\{keep\} removeRef=\{askRemoveRef\} \/> : null\}/);
+  assert.match(ROW, /\{asking \? null : \( <button ref=\{removeRef\} type="button" style=\{quiet\} onClick=\{\(\) => void pressRemove\(\)\} disabled=\{busy \|\| checkingNow\} aria-busy=\{checkingNow \|\| undefined\} > \{busy \? "Removing…" : checkingNow \? "Checking…" : "Remove"\}/);
+  assert.match(ROW, /\{asking \? \( <RemoveAsk busy=\{busy\} onRemove=\{\(\) => void remove\(\)\} onKeep=\{keep\} removeRef=\{askRemoveRef\} takeFocus=\{askTakesFocus\} \/> \) : null\}/);
   assert.equal(ROW.match(/onClick=\{\(\) => void remove\(\)\}/g), null, "nothing removes without pressRemove");
 });
 
@@ -194,6 +194,21 @@ test("focus goes back to the Remove that was pressed: after Keep it, and after a
   // The question's Remove button is the one the row holds.
   const ask = SRC.slice(SRC.indexOf("export function RemoveAsk("), SRC.indexOf("function failureLine("));
   assert.match(ask, /<button ref=\{removeRef\} type="button" onClick=\{onRemove\} disabled=\{busy\} style=\{danger\(busy\)\}>/);
+});
+
+test("a slow check never takes focus from a student who moved on: the question then opens in place", () => {
+  // The link says it is checking, and can't be pressed twice.
+  assert.match(ROW, /disabled=\{busy \|\| checkingNow\}/);
+  // Whether the question may take focus is decided when the answer lands,
+  // from where focus is then.
+  assert.match(
+    ROW,
+    /if \(step === "ask"\) \{ (\/\/[^\n]*? )?setAskTakesFocus\(focusMayReturn\(document\.activeElement, document\.body, rowRef\.current\)\); setAsking\(true\); \}/,
+  );
+  const ask = SRC.slice(SRC.indexOf("export function RemoveAsk("), SRC.indexOf("function failureLine("));
+  // Without takeFocus, nothing is focused or scrolled.
+  assert.match(ask, /takeFocus = true,/);
+  assert.match(ask, /useEffect\(\(\) => \{ if \(!takeFocus\) return; keepRef\.current\?\.focus/);
 });
 
 test("when the question opens, it scrolls into view above the phone tab bar", () => {
