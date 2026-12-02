@@ -9,7 +9,7 @@ import { createSupabaseServiceClient } from "@/lib/supabase/service";
 
 import { ClubLinkAction } from "../club-link-action";
 import { ClubTile, CheckedBadge } from "../club-link-parts";
-import { clubInitials } from "../club-link-view";
+import { clubHasSeal, clubInitials } from "../club-link-view";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +39,9 @@ export default async function ClubLinkWelcomePage() {
 
   let name = link.club_name ?? "your club";
   let logoUrl: string | null = null;
-  let checked = link.checked;
+  // The seal comes from the club's own row once it exists; a setup link with
+  // no club yet has nothing verified to show.
+  let checked = clubHasSeal(null);
   if (link.org_id) {
     const { data: org } = await service
       .from("orgs")
@@ -49,7 +51,7 @@ export default async function ClubLinkWelcomePage() {
     if (!org || org.hidden_at) redirect("/campus?welcome=1");
     name = org.name;
     logoUrl = orgAssetProxyUrl(org.handle, org.logo_url, "logo");
-    checked = org.verified === true;
+    checked = clubHasSeal(org);
   }
 
   const setup = link.kind === "setup";
