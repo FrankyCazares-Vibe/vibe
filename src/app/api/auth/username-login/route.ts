@@ -1,10 +1,8 @@
-import { randomBytes } from "node:crypto";
-
 import { NextResponse } from "next/server";
 
 import { normalizePersonalEmail } from "@/lib/auth/personal-email";
 import { normalizeSchoolEmail } from "@/lib/auth/school-email-domains";
-import { isSigninId, SIGNIN_ID_DOMAIN, typedUsername } from "@/lib/auth/signin-id";
+import { isSigninId, typedUsername } from "@/lib/auth/signin-id";
 import { recipientRateKey } from "@/lib/email/send-log-core";
 import { clientNetworkCode, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { isSameOriginJson } from "@/lib/security/same-origin-json";
@@ -60,9 +58,14 @@ async function signInAddress(
 
 /**
  * Signs in with an @username, or a confirmed email on an account with a
- * sign-in ID, and a password. Supabase checks the password. The answer is the
- * session, which the browser saves itself, and it is the same for a wrong
- * password and an account that isn't there.
+ * sign-in ID, and a password. The database checks the password
+ * (public.username_login_check, 20261202130000) and answers only yes or no.
+ * On a yes, the answer is a one-time sign-in token, the same kind POST
+ * /api/auth/start gives, and the browser trades it for its session itself
+ * (username-login-client.ts). A wrong password and an account that isn't
+ * there get the same answer, in about the same time: the database compares
+ * a password either way. Each network, and each account on each network,
+ * has its own limit, and there is no limit shared by everyone.
  */
 export async function POST(req: Request) {
   if (!isSameOriginJson(req)) return refuse(403, "bad_request", TRY_AGAIN);
@@ -82,7 +85,8 @@ export async function POST(req: Request) {
   }
   const identifier = typeof body?.identifier === "string" ? body.identifier.trim().toLowerCase() : "";
   const password = typeof body?.password === "string" ? body.password : "";
-  if (!identifier || identifier.length > 254 || !password || password.length > 200) {
+  // No stored password holds a NUL, and the database can't take one.
+  if (!identifier || identifier.length > 254 || !password || password.length > 200 || password.includes("\u0000")) {
     return refuse(401, "no_match", NO_MATCH);
   }
   if (!isSupabaseServiceConfigured()) return refuse(503, "unavailable", TRY_AGAIN);
@@ -98,34 +102,26 @@ export async function POST(req: Request) {
   });
   if (!perAccount.allowed) return tooManyRequests(perAccount);
 
-  // Supabase counts these against one limit, which refreshing a session
-  // shares. This keeps the route well under it.
-  const all = await rateLimit("username-login:all", { limit: 90, windowSec: 300, failClosed: true, hotKey: true });
-  if (!all.allowed) return tooManyRequests(all);
-
   try {
-    const address = await signInAddress(createSupabaseServiceClient(), identifier);
-    // A fresh client: the session it gets must never be reused for anyone else.
-    const { data, error } = await createSupabaseServiceClient().auth.signInWithPassword({
-      email: address ?? `${randomBytes(16).toString("hex")}@${SIGNIN_ID_DOMAIN}`,
-      password,
-    });
-    if (error) {
-      if (error.code === "invalid_credentials" || error.code === "email_not_confirmed") {
-        return refuse(401, "no_match", NO_MATCH);
-      }
-      console.error("[auth/username-login]", error.code ?? error.status ?? "");
+    const admin = createSupabaseServiceClient();
+    const address = await signInAddress(admin, identifier);
+    // Asked even when no account was found: the check then compares the
+    // password with one nobody knows, so both answers take as long.
+    const checked = await admin.rpc("username_login_check", { p_sign_in: address, p_password: password });
+    if (checked.error) {
+      console.error("[auth/username-login] check", checked.error.code ?? "");
       return refuse(503, "unavailable", TRY_AGAIN);
     }
-    if (!address || !data.session) return refuse(401, "no_match", NO_MATCH);
-    return NextResponse.json(
-      {
-        ok: true,
-        access_token: data.session.access_token,
-        refresh_token: data.session.refresh_token,
-      },
-      { headers: { "cache-control": "no-store" } },
-    );
+    if (checked.data !== true || !address) return refuse(401, "no_match", NO_MATCH);
+    const link = await admin.auth.admin.generateLink({ type: "magiclink", email: address });
+    const token = link.data?.properties?.hashed_token;
+    // Only a sign-in link for the account that was checked: never one that
+    // would make a new account.
+    if (link.error || !token || link.data?.properties?.verification_type !== "magiclink") {
+      console.error("[auth/username-login] token", link.error?.code ?? link.error?.status ?? "");
+      return refuse(503, "unavailable", TRY_AGAIN);
+    }
+    return NextResponse.json({ ok: true, token }, { headers: { "cache-control": "no-store" } });
   } catch (err) {
     console.error("[auth/username-login]", err instanceof Error ? err.message : "failed");
     return refuse(503, "unavailable", TRY_AGAIN);

@@ -89,9 +89,14 @@ test("a sign-in with an @username never sends the box's code", () => {
   for (const file of ["src/lib/auth/username-login-client.ts", "src/app/api/auth/username-login/route.ts"]) {
     assert.ok(!/captcha/i.test(readRoot(file)), `${file} now sends the box's code: update 6`);
   }
+  // Our server checks the password and hands out a one-time token; the
+  // browser trades it with verifyOtp, which takes no box code.
+  const route = readRoot("src/app/api/auth/username-login/route.ts");
+  assert.ok(route.includes('admin.rpc("username_login_check",'), "the server checks the password for an @username");
+  assert.ok(route.includes('generateLink({ type: "magiclink", email: address })'), "and answers with a one-time token");
   assert.ok(
-    readRoot("src/app/api/auth/username-login/route.ts").includes("createSupabaseServiceClient().auth.signInWithPassword("),
-    "the server signs in for an @username",
+    readRoot("src/lib/auth/username-login-client.ts").includes('verifyOtp({ token_hash: body.token, type: "magiclink" })'),
+    "the browser trades it for its session",
   );
 });
 

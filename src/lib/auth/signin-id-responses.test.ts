@@ -136,7 +136,7 @@ const SESSION_EMAIL = /\b(?:user|session\??\.user|data\??\.user)\??\.email\b/;
  * them answers with it. Adding a file here means checking that first.
  */
 const READS_IT_FOR_ITS_OWN_WORK: Record<string, string> = {
-  "app/api/auth/username-login/route.ts": "signs in with it; the answer is the session",
+  "app/api/auth/username-login/route.ts": "checks the password for it; the answer is a one-time token",
   "app/api/auth/password-reset/route.ts": "picks where a reset goes; the answer is the same for everyone",
   "app/api/me/route.ts": "clears waitlist rows when the account is deleted",
   "app/api/me/personal-email/route.ts": "compares a new address with it",

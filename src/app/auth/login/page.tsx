@@ -213,6 +213,9 @@ function LoginForm() {
           // is the one it always was.
           options: captchaOptions(human),
         });
+      // The server's answer when it was asked and couldn't check (too many
+      // tries, or trouble): then "didn't match" would be wrong.
+      let notChecked: string | null = null;
       if (signErr?.code === "invalid_credentials") {
         // An account made without a code signs in with this email once it
         // has confirmed it: the server knows which one.
@@ -222,6 +225,8 @@ function LoginForm() {
           window.location.assign(await destinationAfterSignIn(supabase, next));
           return;
         }
+        if (byEmail.status === 429) notChecked = TOO_MANY_TRIES;
+        else if (byEmail.status !== 401) notChecked = byEmail.error;
       }
       if (signErr) {
         const unconfirmed = signErr.code === "email_not_confirmed";
@@ -230,7 +235,7 @@ function LoginForm() {
         if (unconfirmed) saveWaiting("login", { email: address });
         else clearWaiting("login");
         setUnconfirmedEmail(unconfirmed ? address : null);
-        setError(signInErrorMessage(signErr, human));
+        setError(notChecked ?? signInErrorMessage(signErr, human));
         return;
       }
       matchedPassword.current = "";
