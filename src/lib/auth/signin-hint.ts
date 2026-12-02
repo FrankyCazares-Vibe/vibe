@@ -32,6 +32,13 @@ const FIRST_CHARACTER_RE = /^[\p{L}\p{N}]$/u;
 const HOST_RE =
   /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
 
+/**
+ * The domain of a sign-in ID (signin-id.ts has the same, and
+ * signin-hint.test.ts checks they match; this file has no imports). A
+ * sign-in ID is never masked and never named in a note.
+ */
+export const SIGNIN_ID_HOST = "signin.vibe.invalid";
+
 /** Trimmed, lowercased, no trailing dots: how two addresses are compared here. */
 function canonical(address: string): string {
   return address.trim().toLowerCase().replace(/\.+$/, "");
@@ -55,6 +62,7 @@ export function maskSignInEmail(address: unknown): string | null {
   const parts = value.split("@");
   if (parts.length !== 2) return null;
   const [name, host] = parts;
+  if (host === SIGNIN_ID_HOST) return null;
   // By code point, so half of an emoji or a rare letter is never cut out.
   const first = Array.from(name)[0];
   if (!first || !FIRST_CHARACTER_RE.test(first) || !HOST_RE.test(host)) return null;
@@ -139,7 +147,9 @@ export type HintSkip =
   /** The account signs in with the typed address itself. */
   | "same_address"
   /** The sign-in address cannot be masked safely. */
-  | "unmaskable";
+  | "unmaskable"
+  /** The account signs in with a sign-in ID: never named, not even masked. */
+  | "sign_in_id";
 
 export type HintCandidate =
   | { ok: true; userId: string }
@@ -215,6 +225,9 @@ export function signinHintDecision(input: {
   // The reset email already went to this inbox, or should have: a note
   // telling someone to use the address they just typed would be nonsense.
   if (canonical(signIn) === canonical(input.typed)) return none("same_address");
+  // Its reset goes to its confirmed inbox (password-reset route); a note
+  // would have nothing it may name.
+  if (canonical(signIn).endsWith(`@${SIGNIN_ID_HOST}`)) return none("sign_in_id");
 
   const masked = maskSignInEmail(signIn);
   if (!masked) return none("unmaskable");

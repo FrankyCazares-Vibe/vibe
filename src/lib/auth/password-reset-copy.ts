@@ -12,6 +12,27 @@
  */
 const DEFAULT_RETRY_MINUTES = 15;
 
+/**
+ * The forgot-password page's own words (join first, verify later, Dec 2026).
+ * A reset goes only to an email the account signs in with or has confirmed:
+ * an account made with a username has no inbox until it confirms one.
+ */
+export const FORGOT_COPY = {
+  sub: "We'll send a link to the email you signed up with, or to one you've confirmed on Vibe.",
+  hint: "signed up with or confirmed",
+  noEmailYet:
+    "Joined with a username and haven't confirmed an email yet? We can't send you a reset. Write to help@connectvibe.app and we'll help.",
+  helpAddress: "help@connectvibe.app",
+  username: "Type an email you've confirmed, not your @username.",
+  empty: "Type the email you signed up with, or one you've confirmed.",
+} as const;
+
+/** True when what was typed is an @username, not an email: the page asks for an email instead. */
+export function looksLikeUsername(typed: string): boolean {
+  const text = typed.trim();
+  return text !== "" && (text.startsWith("@") ? !text.slice(1).includes("@") : !text.includes("@"));
+}
+
 export const UNAVAILABLE_COPY =
   "Password reset isn't available right now. Try again in a few minutes.";
 

@@ -19,8 +19,11 @@ export const metadata: Metadata = { title: "Your club · Vibe", robots: { index:
  * Where a sign-up a club link let in lands when onboarding finishes (POST
  * /api/me/onboarding-complete): "Set up <club>?" with Make me the owner and
  * Not me (a setup link), or "Join <club>?" with Join and Not now (a members'
- * link). Asked, never done for them: the place on the link belongs to the
- * address that signed up, which may not be the person holding it now. Not me
+ * link). For an account the quick start made, onboarding has usually done
+ * the link already (clubLinkNextAfterOnboarding), and this page is where it
+ * lands only when that couldn't be done. Anyone else is asked, never done
+ * for: the place on the link belongs to the address that signed up, which
+ * may not be the person holding it now. Not me
  * gives that place back, so the person the link was made for can still use
  * it (a second give-back turns the link off); both no's go to Campus, with
  * the first-run tour. A refusal comes back in the route's own words.

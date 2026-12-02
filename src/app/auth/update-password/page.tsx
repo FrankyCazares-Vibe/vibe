@@ -20,6 +20,7 @@ import {
   PASSWORD_TOO_LONG,
   passwordLengthProblem,
 } from "@/lib/auth/password-rules";
+import { logsInWithUsername, readAccountLabel } from "@/lib/auth/account-label";
 import { getPostLoginDestination } from "@/lib/auth/post-login";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
@@ -109,11 +110,18 @@ type AuthFailure =
   | { kind: "unchecked" }
   | { kind: "message"; message: string };
 
+/**
+ * How the page names an account (`readAccountLabel`): a real sign-in email,
+ * or "@username" for an account with a sign-in ID, which logs in with that
+ * username (`byUsername`). Never a sign-in ID.
+ */
+type AccountName = { label: string | null; byUsername: boolean };
+
 type SaveOutcome =
   | AuthFailure
-  | { kind: "saved"; email: string | null }
+  | ({ kind: "saved" } & AccountName)
   /** The token was spent, but this browser is signed in: offer that account by name. */
-  | { kind: "signed_in"; email: string | null }
+  | ({ kind: "signed_in" } & AccountName)
   /** Another tab put a different account's session here; nothing was saved. */
   | { kind: "switched" };
 
@@ -293,13 +301,19 @@ function setSessionFromHashOnce(
   );
 }
 
-/** The account this browser is signed in to, or null. Runs only after the client has started, never on page load. */
-async function readSignedInUser(
+/** How to name an account on this page: never its sign-in ID. */
+async function nameOf(
   supabase: SupabaseClient,
-): Promise<{ email: string | null } | null> {
+  user: { id: string; email?: string | null } | null | undefined,
+): Promise<AccountName> {
+  return { label: await readAccountLabel(supabase, user), byUsername: logsInWithUsername(user) };
+}
+
+/** The account this browser is signed in to, or null. Runs only after the client has started, never on page load. */
+async function readSignedInUser(supabase: SupabaseClient): Promise<AccountName | null> {
   try {
     const { data } = await supabase.auth.getSession();
-    return data.session ? { email: data.session.user.email ?? null } : null;
+    return data.session ? await nameOf(supabase, data.session.user) : null;
   } catch {
     return null;
   }
@@ -365,7 +379,7 @@ async function saveNewPassword(
       // is gone, but a real session here can still set a password. Name it
       // rather than assume whose it is.
       const user = await readSignedInUser(supabase);
-      return user ? { kind: "signed_in", email: user.email } : verified;
+      return user ? { kind: "signed_in", ...user } : verified;
     }
     if (verified.kind !== "verified") return verified;
     // Spent. A second submit (say, after "pick a different password") or a
@@ -379,7 +393,7 @@ async function saveNewPassword(
   try {
     const { data, error } = await supabase.auth.updateUser({ password });
     if (error) return classifyPasswordFailure(error);
-    return { kind: "saved", email: data.user?.email ?? null };
+    return { kind: "saved", ...(await nameOf(supabase, data.user)) };
   } catch {
     return { kind: "offline" };
   }
@@ -393,7 +407,7 @@ export default function UpdatePasswordPage() {
   const [view, setView] = useState<View>("checking");
   /** The signed-in account a password would change, when we know it without a token. */
   const [account, setAccount] = useState<string | null>(null);
-  const [savedFor, setSavedFor] = useState<string | null>(null);
+  const [savedFor, setSavedFor] = useState<AccountName | null>(null);
   const [continuing, setContinuing] = useState(false);
   const tokenHashRef = useRef<string | null>(null);
   /** The account and session a spent reset link signed in; every save re-checks it. */
@@ -467,7 +481,7 @@ export default function UpdatePasswordPage() {
         }
         const user = await readSignedInUser(supabase);
         if (cancelled) return;
-        setAccount(user?.email ?? null);
+        setAccount(user?.label ?? null);
         setView("form");
         return;
       }
@@ -477,7 +491,8 @@ export default function UpdatePasswordPage() {
       const { data, error: sessionErr } = await supabase.auth.getSession();
       if (cancelled) return;
       if (data.session) {
-        setAccount(data.session.user.email ?? null);
+        setAccount((await readAccountLabel(supabase, data.session.user)) ?? null);
+        if (cancelled) return;
         setView("form");
       } else if (sessionErr && isAuthRetryableFetchError(sessionErr)) {
         setView("offline");
@@ -548,7 +563,7 @@ export default function UpdatePasswordPage() {
       submittingRef.current = false;
       setLoading(false);
       if (outcome.kind === "signed_in") {
-        setAccount(outcome.email);
+        setAccount(outcome.label);
         setView("signed_in");
       } else if (
         outcome.kind === "used" ||
@@ -565,8 +580,15 @@ export default function UpdatePasswordPage() {
 
     // The recovery session signed the student in, so go straight on instead
     // of sending them back to log in — after saying which account changed.
-    setSavedFor(outcome.email);
+    setSavedFor({ label: outcome.label, byUsername: outcome.byUsername });
     setView("done");
+    // An account that logs in with its @username stays here, so the line
+    // saying so can be read; Continue goes on.
+    if (outcome.byUsername) {
+      submittingRef.current = false;
+      setLoading(false);
+      return;
+    }
     const [dest] = await Promise.all([
       getPostLoginDestination(getSupabaseBrowserClient(), null).catch(
         () => "/onboarding",
@@ -676,13 +698,41 @@ export default function UpdatePasswordPage() {
             role="status"
             style={{ overflowWrap: "anywhere" }}
           >
-            {savedFor ? (
+            {savedFor?.label ? (
               <>
-                Password updated for <strong>{savedFor}</strong>.
+                Password updated for <strong>{savedFor.label}</strong>.
               </>
             ) : (
               "Password updated."
             )}
+            {savedFor?.byUsername ? (
+              <>
+                {" "}
+                {savedFor.label ? (
+                  <>
+                    Next time, log in with <strong>{savedFor.label}</strong> and your new password.
+                  </>
+                ) : (
+                  "Next time, log in with your @username and your new password."
+                )}
+              </>
+            ) : null}
+          </div>
+        ) : null}
+
+        {view === "done" && savedFor?.byUsername ? (
+          <div className="vibe-auth-form">
+            <button
+              type="button"
+              className="vibe-auth-submit vibe-press"
+              disabled={continuing}
+              onClick={() => void onContinue()}
+            >
+              Continue
+              <span aria-hidden style={{ marginLeft: 8 }}>
+                →
+              </span>
+            </button>
           </div>
         ) : null}
 

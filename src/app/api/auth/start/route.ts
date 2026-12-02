@@ -5,16 +5,19 @@ import { NextResponse } from "next/server";
 import { newSchoolEmailRejection, newSchoolEmailSystem } from "@/lib/auth/new-school-email";
 import { passwordLengthProblem } from "@/lib/auth/password-rules";
 import { SIGNIN_ID_DOMAIN, typedUsername } from "@/lib/auth/signin-id";
+import { isStartRefusal, startRefusalCopy, type StartRefusal } from "@/lib/auth/start-copy";
+import { normalizeClubLinkCode } from "@/lib/club-links/code";
 import { TERMS_METADATA_KEYS, TERMS_VERSION } from "@/lib/legal/terms";
 import { tooShortForNewHandle, validateHandle } from "@/lib/profile/handle";
 import { clientNetworkCode, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { isSameOriginJson } from "@/lib/security/same-origin-json";
 import { createSupabaseServiceClient, isSupabaseServiceConfigured } from "@/lib/supabase/service";
+import { ACCESS_CODE_METADATA_KEY, formatAccessCode, readTypedAccessCode } from "@/lib/waitlist/access-code";
 import { isSignupOpen } from "@/lib/waitlist/signup-open";
 
 export const dynamic = "force-dynamic";
 
-type Field = "email" | "username" | "password" | "agreed";
+type Field = "email" | "username" | "password" | "agreed" | "code";
 
 function refuse(status: number, code: string, error: string, field?: Field) {
   return NextResponse.json(
@@ -25,6 +28,11 @@ function refuse(status: number, code: string, error: string, field?: Field) {
 
 const TRY_AGAIN = "Something went wrong. Try again in a minute.";
 
+/** A code or club link said no: its own words, and the code box when it was the code. */
+function refuseClaim(reason: StartRefusal) {
+  return refuse(403, reason, startRefusalCopy(reason), reason.startsWith("access_code_") ? "code" : undefined);
+}
+
 /**
  * Makes an account with no emailed code (Franky, Dec 1, 2026: join first,
  * verify later). The typed school email is only a private note: the account
@@ -33,7 +41,16 @@ const TRY_AGAIN = "Something went wrong. Try again in a minute.";
  *
  * Answers with a one-time token for the new account, which the browser trades
  * for its session, so this route never sets a cookie. Nothing is left behind
- * when a step fails: the account is deleted again.
+ * when a step fails: what it claimed is given back (start_release) and the
+ * account is deleted again.
+ *
+ * Codes and club links (`access_code`, `club_code`): Supabase's admin API
+ * skips the sign-up gate, so the database asks the gate's own questions for
+ * the new account (public.start_claim, 20261202100000). A club link holds
+ * its place for this account, an invite code is used by it, and a shared
+ * code counts it, all in the same step that makes the account and never by
+ * the email that was typed. With sign-up closed, one of them must say yes;
+ * with it open, a link still takes its place, and nothing else is needed.
  */
 export async function POST(req: Request) {
   if (!isSameOriginJson(req)) return refuse(403, "bad_request", TRY_AGAIN);
@@ -55,6 +72,10 @@ export async function POST(req: Request) {
   const address = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
   const username = typeof body?.username === "string" ? typedUsername(body.username) : null;
   const password = typeof body?.password === "string" ? body.password : "";
+  const typedCode = typeof body?.access_code === "string" ? body.access_code.trim().slice(0, 64) : "";
+  const typedClub = typeof body?.club_code === "string" ? body.club_code.trim().slice(0, 64) : "";
+  // The dev-only ?signup=closed: the database acts closed. Never in production.
+  const probe = body?.probe === true && process.env.NODE_ENV !== "production";
 
   const rejected = newSchoolEmailRejection(address);
   const system = newSchoolEmailSystem(address);
@@ -77,8 +98,17 @@ export async function POST(req: Request) {
   }
 
   if (!isSupabaseServiceConfigured()) return refuse(503, "unavailable", TRY_AGAIN);
-  if (!(await isSignupOpen())) {
-    return refuse(403, "closed", "Sign-up needs an access code right now. Reload the page to add yours.");
+  const open = !probe && (await isSignupOpen());
+  // A code or a link that can't be one is told now, before any account is
+  // made. With sign-up open it isn't needed, so it's left out instead.
+  const code = typedCode ? readTypedAccessCode(typedCode) : null;
+  const club = typedClub ? normalizeClubLinkCode(typedClub) : null;
+  if (!open) {
+    if (typedClub && !club) return refuseClaim("club_link_invalid");
+    if (!club && typedCode && !code) return refuseClaim("access_code_invalid");
+    if (!club && !code) {
+      return refuse(403, "closed", "Sign-up needs an access code right now. Reload the page to add yours.");
+    }
   }
 
   const admin = createSupabaseServiceClient();
@@ -101,6 +131,10 @@ export async function POST(req: Request) {
     user_metadata: {
       [TERMS_METADATA_KEYS.version]: TERMS_VERSION,
       [TERMS_METADATA_KEYS.age]: true,
+      // The account keeps the code's hash (a trigger swaps the code for it
+      // before the row is written), which is how a shared code counts its
+      // places. A club link sign-up never uses a code.
+      ...(code && !club ? { [ACCESS_CODE_METADATA_KEY]: formatAccessCode(code) } : {}),
     },
   });
   const userId = made.data?.user?.id;
@@ -113,6 +147,10 @@ export async function POST(req: Request) {
   }
 
   const undo = async () => {
+    // What it claimed goes back first: deleting the account alone would take
+    // a used invite's whole waitlist entry with it.
+    const freed = await admin.rpc("start_release", { p_user: userId });
+    if (freed.error) console.error("[auth/start] release", freed.error.code ?? "");
     const gone = await admin.auth.admin.deleteUser(userId);
     if (gone.error) console.error("[auth/start] undo", gone.error.code ?? gone.error.status ?? "");
   };
@@ -136,6 +174,20 @@ export async function POST(req: Request) {
     if (note.error) {
       await undo();
       console.error("[auth/start] note", note.error.code ?? "");
+      return refuse(503, "unavailable", TRY_AGAIN);
+    }
+    // The gate's questions, for this account (20261202100000).
+    const claim = await admin.rpc("start_claim", {
+      p_user: userId,
+      p_access_code: code && !club ? formatAccessCode(code) : null,
+      p_club_code: club,
+      p_probe: probe,
+    });
+    const said = claim.data as { ok?: unknown; why?: unknown } | null;
+    if (claim.error || !said || said.ok !== true) {
+      await undo();
+      if (!claim.error && isStartRefusal(said?.why)) return refuseClaim(said.why);
+      console.error("[auth/start] claim", claim.error?.code ?? String(said?.why ?? "no answer"));
       return refuse(503, "unavailable", TRY_AGAIN);
     }
     const link = await admin.auth.admin.generateLink({ type: "magiclink", email: signinId });

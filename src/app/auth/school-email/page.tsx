@@ -6,9 +6,11 @@ import { Suspense, useEffect, useRef, useState } from "react";
 
 import { SuspendedActions, useOwnHandle } from "@/app/account/suspended/suspended-actions";
 import { JunkHelp } from "@/components/auth/JunkHelp";
+import { readAccountLabel } from "@/lib/auth/account-label";
 import { isSafeRelativePath } from "@/lib/auth/login-next";
 import { SCHOOL_CODE_LIFE_WORDS, SCHOOL_CODE_WINDOW_SEC, offersCodeBox } from "@/lib/auth/school-code-life";
 import { isSchoolEmail, SCHOOL_DOMAINS_HEADLINE_LABEL } from "@/lib/auth/school-email-domains";
+import { shownSignInEmail } from "@/lib/auth/signin-id";
 import { useAppShell } from "@/lib/native/use-app-shell";
 import { isIosPlatform } from "@/lib/pwa/display-mode";
 import { useIsStandalone, usePlatform } from "@/lib/pwa/use-standalone";
@@ -174,8 +176,11 @@ function SchoolEmailInner() {
   const [loading, setLoading] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
-  // The signed-in account the IU email is going on, named on the page.
+  // The signed-in account's sign-in email, when it's a real one (never a
+  // sign-in ID), and how the page names the account: that email, or its
+  // @username (readAccountLabel).
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
+  const [accountName, setAccountName] = useState<string | null>(null);
   // Set once an email went out: the form gives way to the code panel.
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -266,7 +271,10 @@ function SchoolEmailInner() {
     // already sent an email for this account (e.g. back from signing in).
     const onSignedIn = (id: string, email: string | null) => {
       setUserId(id);
-      setAccountEmail(email);
+      setAccountEmail(shownSignInEmail(email));
+      void readAccountLabel(supabase, { id, email }).then((label) => {
+        if (!cancelled) setAccountName(label);
+      });
       const sent = readSent(id);
       if (sent) {
         setSchoolEmail(sent.sentTo);
@@ -292,7 +300,7 @@ function SchoolEmailInner() {
         } = await supabase.auth.getUser();
         if (cancelled) return;
         if (user) {
-          onSignedIn(user.id, user.email ?? null);
+          onSignedIn(user.id, shownSignInEmail(user.email));
           return;
         }
         await new Promise((r) => setTimeout(r, 75));
@@ -305,7 +313,7 @@ function SchoolEmailInner() {
       } = supabase.auth.onAuthStateChange((_evt, session) => {
         if (cancelled) return;
         if (session?.user) {
-          onSignedIn(session.user.id, session.user.email ?? null);
+          onSignedIn(session.user.id, shownSignInEmail(session.user.email));
           subscription.unsubscribe();
           if (timeoutId !== undefined) clearTimeout(timeoutId);
         }
@@ -317,7 +325,7 @@ function SchoolEmailInner() {
         subscription.unsubscribe();
         void supabase.auth.getUser().then(({ data: { user: u2 } }) => {
           if (cancelled) return;
-          if (u2) onSignedIn(u2.id, u2.email ?? null);
+          if (u2) onSignedIn(u2.id, shownSignInEmail(u2.email));
           else router.replace(loginHref);
         });
       }, 4000);
@@ -632,12 +640,12 @@ function SchoolEmailInner() {
         <h1 className="vibe-auth-headline">
           Verify your campus<span className="vibe-auth-dot">.</span>
         </h1>
-        {accountEmail ? (
+        {accountName ? (
           <p
             className="vibe-auth-sub"
             style={{ marginBottom: 10, overflowWrap: "anywhere" }}
           >
-            Adding a school email to <strong>{accountEmail}</strong>.
+            Adding a school email to <strong>{accountName}</strong>.
           </p>
         ) : null}
         <p className="vibe-auth-sub">
