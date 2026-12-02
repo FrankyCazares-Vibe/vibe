@@ -445,6 +445,11 @@ function install(accounts: Account[]) {
           };
         },
       }),
+      // Does another account sign in with this address (20261202130000)?
+      async rpc(name: string, args: { p_address: string; p_account: string }) {
+        assert.equal(name, "other_account_signs_in_with");
+        return { data: accounts.some((a) => a.email === args.p_address && a.id !== args.p_account), error: null };
+      },
       auth: {
         admin: {
           async generateLink({ email }: { email: string }) {
@@ -540,6 +545,16 @@ test("route, run for real: the same answer, and nothing made or sent, for a sign
   assert.deepEqual(state.sent, []);
   // Every request counted the same two limits before its answer, and nothing else.
   assert.deepEqual(state.asked, Array.from({ length: 5 }, () => ["pw-reset-net", "pw-reset-email-day"]).flat());
+});
+
+test("route, run for real: an email another account signs in with resets that account, even after a sign-in-ID account confirmed it", async (t) => {
+  t.mock.method(console, "error", () => {});
+  // An older account signs in with mrod@iu.edu; its school email was never written.
+  const older: Account = { id: "00000000-0000-4000-8000-00000000000d", email: "mrod@iu.edu", school_email: null, school_verified: false, personal_email: null, personal_email_verified_at: null };
+  const state = install([older, MAYA]);
+  await forgot(state, "mrod@iu.edu");
+  assert.deepEqual(state.links, ["mrod@iu.edu"], "the link is for the account that signs in with it");
+  assert.deepEqual(state.sent, [["reset", "mrod@iu.edu"]], "the usual reset email, naming no @username");
 });
 
 test("route, run for real: a confirmed email two accounts hold gets nothing; we don't guess", async (t) => {

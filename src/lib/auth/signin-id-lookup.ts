@@ -17,8 +17,11 @@ export type SigninIdAccount = {
 
 /**
  * The one account with a sign-in ID (signin-id.ts) that has CONFIRMED this
- * school or personal email. Null when there isn't exactly one. The address
- * typed at sign-up is never looked at.
+ * school or personal email. Null when there isn't exactly one, and null when
+ * another account signs in with this email: its reset then goes the usual
+ * way, to that account (public.other_account_signs_in_with, which reads
+ * Auth and the users table). The address typed at sign-up is never looked
+ * at.
  *
  * Only an address typed the way Vibe stores it finds anything (lowercase, no
  * dot on the end: `hintLookupKey`), so a limit counted on what was typed
@@ -55,6 +58,9 @@ export async function findByConfirmedEmail(
   // More than one account holding it, with a sign-in ID or not: no guessing.
   if (holders.size !== 1 || found.size !== 1) return null;
   const [id, email] = [...found][0];
+  const elsewhere = await admin.rpc("other_account_signs_in_with", { p_address: address, p_account: id });
+  if (elsewhere.error || typeof elsewhere.data !== "boolean") throw new Error("lookup failed");
+  if (elsewhere.data) return null;
   return { id, email, address };
 }
 

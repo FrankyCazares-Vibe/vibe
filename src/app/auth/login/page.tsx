@@ -36,8 +36,11 @@ import { useSignupOpen } from "@/lib/waitlist/use-signup-open";
 
 const NOT_CONFIRMED =
   "Confirm your email first: type the 8-digit code from the newest email we sent you.";
+// Also what someone sees after typing the school email they gave at the
+// quick sign-up but never confirmed: that address can't sign in, so the line
+// says what can, not that the address is wrong.
 const WRONG_CREDENTIALS =
-  "That email and password don't match. Use the email you signed up with.";
+  "That didn't match. Use your @username, or an email you've confirmed on Vibe, and check your password.";
 const OFFLINE = "We couldn't reach Vibe. Check your connection and try again.";
 const TOO_MANY_TRIES =
   "Too many tries from this network. Wait a few minutes, then try again.";
@@ -213,6 +216,9 @@ function LoginForm() {
           // is the one it always was.
           options: captchaOptions(human),
         });
+      // The server's answer when it was asked and couldn't check (too many
+      // tries, or trouble): then "didn't match" would be wrong.
+      let notChecked: string | null = null;
       if (signErr?.code === "invalid_credentials") {
         // An account made without a code signs in with this email once it
         // has confirmed it: the server knows which one.
@@ -222,6 +228,8 @@ function LoginForm() {
           window.location.assign(await destinationAfterSignIn(supabase, next));
           return;
         }
+        if (byEmail.status === 429) notChecked = TOO_MANY_TRIES;
+        else if (byEmail.status !== 401) notChecked = byEmail.error;
       }
       if (signErr) {
         const unconfirmed = signErr.code === "email_not_confirmed";
@@ -230,7 +238,7 @@ function LoginForm() {
         if (unconfirmed) saveWaiting("login", { email: address });
         else clearWaiting("login");
         setUnconfirmedEmail(unconfirmed ? address : null);
-        setError(signInErrorMessage(signErr, human));
+        setError(notChecked ?? signInErrorMessage(signErr, human));
         return;
       }
       matchedPassword.current = "";
@@ -289,8 +297,9 @@ function LoginForm() {
   if (schoolVerifiedHint) {
     contextBanner = (
       <div className="vibe-auth-banner vibe-auth-banner--success">
-        <strong>Campus email verified.</strong> Sign in with the email you
-        signed up with. We&apos;ll take you right back where you left off.
+        <strong>Campus email verified.</strong> Sign in with your @username,
+        or an email you&apos;ve confirmed on Vibe. We&apos;ll take you right
+        back where you left off.
       </div>
     );
   } else if (confirmedNotice) {
@@ -317,8 +326,8 @@ function LoginForm() {
   } else if (nextPath === "/auth/verify-school") {
     contextBanner = (
       <div className="vibe-auth-banner vibe-auth-banner--info">
-        Sign in to finish verifying your school email. Use the email you log in
-        with.
+        Sign in to finish verifying your school email. Use your @username, or
+        an email you&apos;ve confirmed on Vibe.
       </div>
     );
   } else if (nextPath === "/auth/school-email") {
@@ -344,8 +353,8 @@ function LoginForm() {
           Welcome back<span className="vibe-auth-dot">.</span>
         </h1>
         <p className="vibe-auth-sub">
-          Sign in with your <strong>@username</strong>, or the email you signed
-          up with.
+          Sign in with your <strong>@username</strong>, or an email you&apos;ve
+          confirmed on Vibe.
         </p>
 
         {signedIn ? (
