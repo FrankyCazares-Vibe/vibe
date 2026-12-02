@@ -297,8 +297,9 @@ function LoginForm() {
   if (schoolVerifiedHint) {
     contextBanner = (
       <div className="vibe-auth-banner vibe-auth-banner--success">
-        <strong>Campus email verified.</strong> Sign in with your @username
-        and password. We&apos;ll take you right back where you left off.
+        <strong>Campus email verified.</strong> Sign in with your @username,
+        or an email you&apos;ve confirmed on Vibe. We&apos;ll take you right
+        back where you left off.
       </div>
     );
   } else if (confirmedNotice) {

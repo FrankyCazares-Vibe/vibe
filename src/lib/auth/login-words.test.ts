@@ -26,7 +26,7 @@ test("Log in asks for the @username or a confirmed email, never the one someone 
   assert.match(login, /Sign in with your <strong>@username<\/strong>, or an email you've confirmed on Vibe\./);
   assert.doesNotMatch(login, /email you signed up with/);
   assert.match(login, /Sign in to finish verifying your school email\. Use your @username, or an email you've confirmed on Vibe\./);
-  assert.match(login, /<strong>Campus email verified\.<\/strong> Sign in with your @username and password\./);
+  assert.match(login, /<strong>Campus email verified\.<\/strong> Sign in with your @username, or an email you(?:&apos;|')ve confirmed on Vibe\./);
 });
 
 test("a wrong password, or a school email nobody confirmed, is told what signs in", () => {
