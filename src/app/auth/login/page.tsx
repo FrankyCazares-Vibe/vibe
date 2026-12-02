@@ -2,7 +2,7 @@
 
 import { readAccountLabel } from "@/lib/auth/account-label";
 import { typedUsername } from "@/lib/auth/signin-id";
-import { signInWithUsername } from "@/lib/auth/username-login-client";
+import { noMatchLine, signInWithUsername } from "@/lib/auth/username-login-client";
 import { Arrow } from "@/components/brand/Arrow";
 import { KineticWordmark } from "@/components/brand/KineticWordmark";
 import { isAuthRetryableFetchError, type AuthError } from "@supabase/supabase-js";
@@ -36,11 +36,6 @@ import { useSignupOpen } from "@/lib/waitlist/use-signup-open";
 
 const NOT_CONFIRMED =
   "Confirm your email first: type the 8-digit code from the newest email we sent you.";
-// Also what someone sees after typing an email that doesn't log them in (a
-// school email typed at the quick sign-up and never confirmed, or an older
-// account's school email): the @username works for every account.
-const WRONG_CREDENTIALS =
-  "That didn't match. Check your password, or try your @username.";
 const OFFLINE = "We couldn't reach Vibe. Check your connection and try again.";
 const TOO_MANY_TRIES =
   "Too many tries from this network. Wait a few minutes, then try again.";
@@ -56,15 +51,19 @@ const ACCOUNT_CLOSED =
  * text: "Load failed" and "Failed to fetch" are how iOS and Chrome say "no
  * connection", and GoTrue's other messages aren't written for students.
  * `human` is the "are you a person" box as it was when the request left.
+ * A wrong password gets the "didn't match" line for what was `typed` (an
+ * email or a username, noMatchLine), never one about any account: an email
+ * that doesn't log in (typed at the quick sign-up and never confirmed, or
+ * an older account's school email) reads the same as a wrong password.
  */
-function signInErrorMessage(err: AuthError, human: HumanCheck): string {
+function signInErrorMessage(err: AuthError, human: HumanCheck, typed: string): string {
   // A fetch that threw (offline, blocked) or a 502/503/504 from the gateway.
   if (isAuthRetryableFetchError(err)) return OFFLINE;
   // Supabase refused the "are you a person" check (`captcha_failed`): its own
   // sentence, with what to do. Nothing was decided about the password.
   if (isCaptchaError(err)) return captchaErrorMessage(human);
   if (err.code === "email_not_confirmed") return NOT_CONFIRMED;
-  if (err.code === "invalid_credentials") return WRONG_CREDENTIALS;
+  if (err.code === "invalid_credentials") return noMatchLine(typed);
   if (err.code === "user_banned") return ACCOUNT_CLOSED;
   if (err.status === 429 || err.code === "over_request_rate_limit") {
     return TOO_MANY_TRIES;
@@ -238,7 +237,7 @@ function LoginForm() {
         if (unconfirmed) saveWaiting("login", { email: address });
         else clearWaiting("login");
         setUnconfirmedEmail(unconfirmed ? address : null);
-        setError(notChecked ?? signInErrorMessage(signErr, human));
+        setError(notChecked ?? signInErrorMessage(signErr, human, address));
         return;
       }
       matchedPassword.current = "";
@@ -392,13 +391,18 @@ function LoginForm() {
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              placeholder="@username or you@iu.edu"
+              placeholder="@username or email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              aria-describedby="login-id-note"
               className="vibe-auth-input"
             />
           </label>
+          <p id="login-id-note" className="vibe-auth-consent-note">
+            Joined with a username? Use it, or an email you&apos;ve confirmed in
+            Settings.
+          </p>
 
           <label className="vibe-auth-field">
             <span className="vibe-auth-label-row">
