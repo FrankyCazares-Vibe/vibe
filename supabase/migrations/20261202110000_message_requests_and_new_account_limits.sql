@@ -13,10 +13,12 @@
 --      person asked (the primary key is the unique rule): one open request per
 --      person. Until the other person accepts or replies, the sender can send
 --      one text, with no files. A decline is kept for 30 days: the sender can't
---      ask again until then, even if the two follow each other since, but the
+--      ask again until then, even if the two follow each other since, and
+--      can't write more in any chat of theirs that is still a request, but the
 --      person who declined can still start a chat. Accepting or replying ends
 --      the request. People who follow each other have no limit. Club rooms
---      and group chats keep their own rules.
+--      and group chats keep their own rules; the app's group routes also
+--      read a live decline before they put someone in a group.
 --   2. NEW MESSAGE REQUESTS SWITCH (public.message_request_prefs, private). On
 --      unless the person turns it off. Off: people they're not connected with
 --      can't start a chat with them, and a chat one of them opened earlier
@@ -28,9 +30,11 @@
 --      decline (rule 1) stops a new chat. A new chat with someone you're not
 --      connected with also follows rule 2. Server only: browser roles are
 --      refused inside.
---   4. public.dm_request_state(channel): 'first', 'waiting' or 'none' for the
---      signed-in sender, so the screens can show the one-text line. A declined
---      request reads 'waiting', the same as one still open.
+--   4. public.dm_request_state(channel): 'first', 'waiting', 'unavailable' or
+--      'none' for the signed-in sender, so the screens can show the one-text
+--      line. A declined request reads 'waiting', the same as one still open.
+--      'unavailable': the first text can't go, because the person asked has
+--      turned off the switch (rule 2) since the chat was opened.
 --   5. FOLLOWS: the insert rule on connections also needs no block either way,
 --      so a follow made by a direct call is refused and sends no notification.
 --   6. NEW ACCOUNTS, first 7 days, the same for everyone: 60 follows a day and
@@ -358,6 +362,12 @@ begin
     return null;
   end if;
 
+  -- A decline lasts 30 days, even if the two follow each other since (in
+  -- any chat of theirs, an older one too): the same answer as before.
+  if r.state = 'declined' and r.closed_at > now() - interval '30 days' then
+    raise exception using errcode = 'P0001', message = 'request_one_text';
+  end if;
+
   -- People who follow each other: no limit.
   if exists (select 1 from public.connections a
               where a.follower_id = r.sender_id and a.following_id = r.recipient_id)
@@ -547,8 +557,11 @@ comment on function public.dm_start(uuid, uuid) is
 
 -- 8. Where the signed-in sender stands in a chat -----------------------------
 -- 'first': they can send one text. 'waiting': it's been sent (or declined).
--- 'none': no limit here (an accepted chat, people who follow each other, the
--- person asked, a group or a club room, or not a member).
+-- 'unavailable': it hasn't been sent, and the person asked has turned off
+-- New message requests since. 'none': no limit here (an accepted chat,
+-- people who follow each other, the person asked, a group or a club room, or
+-- not a member). The same order as the message trigger (5), so the screens
+-- say what a send would answer.
 create or replace function public.dm_request_state(p_channel uuid)
 returns text
 language plpgsql
@@ -581,6 +594,9 @@ begin
     if r.sender_id <> v_me then
       return 'none';
     end if;
+    if r.state = 'declined' and r.closed_at > now() - interval '30 days' then
+      return 'waiting';
+    end if;
     if exists (select 1 from public.connections a
                 where a.follower_id = r.sender_id and a.following_id = r.recipient_id)
        and exists (select 1 from public.connections b
@@ -589,6 +605,10 @@ begin
     end if;
     if r.state = 'declined' or r.text_sent_at is not null then
       return 'waiting';
+    end if;
+    if exists (select 1 from public.message_request_prefs p
+                where p.user_id = r.recipient_id and not p.requests_on) then
+      return 'unavailable';
     end if;
     return 'first';
   end if;
@@ -606,6 +626,11 @@ begin
   if v_other is null then
     return 'none';
   end if;
+  if exists (select 1 from public.dm_requests q
+              where q.sender_id = v_me and q.recipient_id = v_other
+                and q.state = 'declined' and q.closed_at > now() - interval '30 days') then
+    return 'waiting';
+  end if;
   if exists (select 1 from public.connections a
               where a.follower_id = v_me and a.following_id = v_other)
      and exists (select 1 from public.connections b
@@ -616,6 +641,10 @@ begin
      or exists (select 1 from public.messages x where x.channel_id = p_channel and x.user_id = v_me) then
     return 'waiting';
   end if;
+  if exists (select 1 from public.message_request_prefs p
+              where p.user_id = v_other and not p.requests_on) then
+    return 'unavailable';
+  end if;
   return 'first';
 end;
 $$;
@@ -623,7 +652,7 @@ $$;
 revoke all on function public.dm_request_state(uuid) from public;
 grant execute on function public.dm_request_state(uuid) to anon, authenticated, service_role;
 comment on function public.dm_request_state(uuid) is
-  'The signed-in sender''s place in a message request (20261202110000): first, waiting or none. Only about the caller''s own chat; anon and the service role get none.';
+  'The signed-in sender''s place in a message request (20261202110000): first, waiting, unavailable or none. Only about the caller''s own chat; anon and the service role get none.';
 
 -- Trigger functions only ever run as triggers, so no API role may call
 -- them (as 20261028100000 does for events_check_cover_key). This is safe

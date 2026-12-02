@@ -188,8 +188,21 @@ test("5e uses the screens' own words for requests and the switch", () => {
   assert.equal(MESSAGE_REQUESTS_SWITCH.label, "New message requests");
   assert.equal(
     MESSAGE_REQUESTS_SWITCH.help,
-    "When this is off, people you're not connected with can't start a chat with you. Your chats and any requests you already have stay the same.",
+    "When this is off, people you're not connected with can't start a chat with you or send you a request, even in a chat they started before you turned it off.",
   );
+  // The switch's help says what 5e says, in both copies: the same clause with
+  // the short forms written out.
+  const clause = MESSAGE_REQUESTS_SWITCH.help
+    .replace(/^When this is off, /, "")
+    .replace(/you're/g, "you are")
+    .replace(/can't/g, "cannot");
+  const fiveE = SECTIONS.find((s) => s.name === "section 5e");
+  assert.ok(fiveE);
+  const md = between(readRoot(TEXT_FILE), fiveE.md[0], fiveE.md[1], TEXT_FILE);
+  const page = between(readRoot(PAGE_DIR + fiveE.page[0]), fiveE.page[1], fiveE.page[2], fiveE.page[0]);
+  for (const [where, text] of [["text", md], ["page", page]] as const) {
+    assert.ok(text.includes(`turn off New message requests. Then ${clause}`), `the ${where}'s 5e doesn't say "${clause}"`);
+  }
   // A follow during a block is refused by the database itself.
   assert.ok(sql().includes("and (not public.is_blocked_either_way(follower_id, following_id)))"));
 });

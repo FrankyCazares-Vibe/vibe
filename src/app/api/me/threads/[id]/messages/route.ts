@@ -113,7 +113,9 @@ async function boardPostState(
 /**
  * The viewer of a dm or a group (Dec 2, 2026). Only a chat with one other
  * person can be a request, so a group never asks. Asked on the viewer's own
- * client: `dm_request_state` reads `auth.uid()` and nothing else.
+ * client: `dm_request_state` reads `auth.uid()` and nothing else. When the
+ * first text can't go ("unavailable"), sending is off and the screens show
+ * "You can't message this person right now." in the box's place.
  */
 async function dmViewer(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
