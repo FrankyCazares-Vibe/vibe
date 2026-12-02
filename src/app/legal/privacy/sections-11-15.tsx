@@ -20,7 +20,8 @@ export function Sections11To15() {
       </LegalP>
       <LegalP>
         We ask for no date of birth, so we rely on the checkbox and on what
-        people tell us. Vibe is not meant for children. We do not knowingly
+        people tell us. A verified school email does not prove age either. Vibe
+        is not meant for children. We do not knowingly
         collect information from anyone under 18. That includes children under
         13.
       </LegalP>
@@ -48,7 +49,8 @@ export function Sections11To15() {
         <PageLink href="/legal/terms">Terms</PageLink> version and the time on
         our server, and we record it again once you confirm your email, because
         only then do we know the box was checked by the person who reads that
-        inbox. We also record that you confirmed you are 18 or older, and
+        inbox. With the quick sign-up there is no email to confirm then, so we
+        record it once, when your account is made. We also record that you confirmed you are 18 or older, and
         whether you accepted at sign-up, after confirming your email or on a
         later screen. The record is deleted with your account.
       </LegalP>

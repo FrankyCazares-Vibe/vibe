@@ -32,9 +32,9 @@ export function ShortVersion() {
           <strong>Everyone in a chat sees every message in it.</strong> A person
           added later can read everything sent before they joined. In a club
           room, treat what you write as readable by every member, even one you
-          blocked. A club&apos;s followers with a verified school email can also
-          read the posts its owner and officers put on its Board, unless the club
-          turns that off. Members&apos; replies stay with members.
+          blocked. A club&apos;s followers, verified or not, can also read the
+          posts its owner and officers put on its Board, unless the club turns
+          that off. Members&apos; replies stay with members.
         </li>
         <li>
           <strong>Vibe can read messages, and does so only in six cases:</strong>
@@ -110,8 +110,10 @@ export function ShortVersion() {
           </strong>{" "}
           &ldquo;Verified&rdquo; means an account could once read mail at an
           @iu.edu or @purdue.edu address. It does not prove the person is a
-          student, or is who they say. The age rule covers the waitlist too, and
-          you confirm it with a checkbox.
+          student, is who they say, or is 18 or older. You can use Vibe before
+          you verify, and an account that has not verified has no verified badge
+          (<Sec to="2">section 2</Sec>). The age rule covers the waitlist too,
+          and you confirm it with a checkbox.
         </li>
       </LegalOL>
     </LegalCallout>

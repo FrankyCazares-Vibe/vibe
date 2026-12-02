@@ -115,9 +115,9 @@ export function Sections4To5() {
           [
             "The posts on a club's Board",
             <>
-              The club&apos;s members. Also its followers with a verified school
-              email, unless the club turned that off. Followers do not see the
-              replies (<Sec to="5e">section 5e</Sec>)
+              The club&apos;s members. Also its followers, verified or not,
+              unless the club turned that off. Followers do not see the replies
+              (<Sec to="5e">section 5e</Sec>)
             </>,
           ],
           [
@@ -141,7 +141,7 @@ export function Sections4To5() {
             "Only you. A club's owner and officers still see that you follow it",
           ],
           [
-            "Your sign-in email, school email and personal email",
+            "Your sign-in email or sign-in ID, school email, personal email, and any school email typed at the quick sign-up",
             <>
               Only you, except your starter name (
               <Sec to="3a">section 3a</Sec>). A short form of your sign-in

@@ -180,10 +180,12 @@ test("the policy says what the address rule does, and no more, in both copies", 
 
 // 3a's Personal email bullet, whole. The yearly check-in is skipped while the
 // address is there (school-checkin.ts) and can come back once it's removed, so
-// the bullet says "while". It isn't a way to sign in, reset a password or get
-// an account back, so it doesn't say or suggest it keeps the account. The
-// section it points at is looked up, not typed here: the checker only compares
-// the copies, so a wrong number in both would pass it.
+// the bullet says "while". It never changes the sign-in email or where a reset
+// goes. On an account with a sign-in ID it is one more way to sign in
+// (POST /api/auth/username-login), and the bullet says only that, so it doesn't
+// say or suggest it keeps the account. The section it points at is looked up,
+// not typed here: the checker only compares the copies, so a wrong number in
+// both would pass it.
 test("section 3a says what a personal email changes, and promises nothing more, in both copies", () => {
   const md = readRoot(TEXT_FILE);
   const checkin = md.indexOf("\n**The yearly school check-in.** ");
@@ -195,7 +197,8 @@ test("section 3a says what a personal email changes, and promises nothing more, 
   const PERSONAL =
     "Personal email. Optional. After sign-up you can add a personal email. " +
     `While it is on your account, we skip the yearly school check-in (section ${section}). ` +
-    "Adding it does not change the email you use to sign in or reset your password. " +
+    "Adding it does not change your sign-in email or where a reset goes. " +
+    "On an account with a sign-in ID, it becomes one more way to sign in. " +
     "We email it a code first, and store it once you type the code. " +
     "It is shown to you in Settings, where you can remove it. No other user is shown it.";
   const s3a = between(readRoot(`${PAGE_DIR}sections-1-3.tsx`), '<SubH3 n="3a" />', '<SubH3 n="3b" />', "sections-1-3.tsx");
@@ -209,12 +212,13 @@ test("section 3a says what a personal email changes, and promises nothing more, 
   }
 });
 
-// Section 9's half of 3a's "while". Only signing in with a personal email
-// always skips the check-in. One added later can be removed, and then the
-// check-in can come back (school-checkin.test.ts checks both).
+// Section 9's half of 3a's "while". Signing in with a personal email or a
+// sign-in ID always skips the check-in (school-checkin.ts reads only an account
+// whose sign-in email is a school email). One added later can be removed, and
+// then the check-in can come back (school-checkin.test.ts checks both).
 test("section 9 says the check-in is skipped only while an added personal email is there, in both copies", () => {
   const SAYS =
-    "An account that signs in with a personal email is never checked. " +
+    "An account that signs in with a personal email or a sign-in ID is never checked. " +
     "One with a personal email added isn't checked while that email is on it.";
   const text = /\n(\*\*The yearly school check-in\.\*\* .*)\n/.exec(readRoot(TEXT_FILE))?.[1] ?? "";
   const page = /<strong>The yearly school check-in\.<\/strong>.*?(?=<\/LegalP>)/.exec(oneLine(readRoot(`${PAGE_DIR}sections-9-10.tsx`)))?.[0] ?? "";
