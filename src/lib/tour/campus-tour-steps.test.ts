@@ -239,9 +239,15 @@ test("tip: the phone tour ends on it, after the tabs", () => {
   assert.equal(out[out.length - 1]!.title, VERIFY_TIP_TITLE);
 });
 
-test("tip: its words name the mark the profile shows, say it's optional, and link to Settings", () => {
+test("tip: its words name the mark the profile shows, say it's optional, and link to Settings", async () => {
   assert.equal(VERIFY_TIP_TITLE, 'Want the school email <span class="accent">check</span>?');
-  assert.match(VERIFY_TIP_BODY, /^It's optional, and everything works without it\./);
+  // Optional, and true: opening other people's résumés is the one thing that needs the check.
+  assert.match(VERIFY_TIP_BODY, /^It's optional\. Everything works without it except opening other people's résumés\. /);
+  assert.doesNotMatch(VERIFY_TIP_BODY, /everything works without it\./i);
+  // The exception the words name is the real gate: someone else's résumé needs the viewer's check.
+  const { readFileSync } = await import("node:fs");
+  const gate = readFileSync(new URL("../profile/hidden-fields.ts", import.meta.url), "utf8");
+  assert.match(gate, /return f\.viewerVerified && !f\.ownerRestricted && !f\.layoutHidesResume;/);
   assert.match(VERIFY_TIP_BODY, /"School email confirmed\."/);
   assert.match(VERIFY_TIP_BODY, /<a href="\/settings#school-email"[^>]*>Settings<\/a>/);
   // Only our own words: one link, no other tags, no names or server text.
