@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 
 import { Arrow } from "@/components/brand/Arrow";
-import { resetRequestError } from "@/lib/auth/password-reset-copy";
+import { FORGOT_COPY, looksLikeUsername, resetRequestError } from "@/lib/auth/password-reset-copy";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -17,6 +17,15 @@ export default function ForgotPasswordPage() {
     const address = email.trim();
     setError(null);
     setSentTo(null);
+    if (!address) {
+      setError(FORGOT_COPY.empty);
+      return;
+    }
+    // A reset needs an inbox: an @username has none to send to.
+    if (looksLikeUsername(address)) {
+      setError(FORGOT_COPY.username);
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch("/api/auth/password-reset", {
@@ -58,11 +67,9 @@ export default function ForgotPasswordPage() {
         <h1 className="vibe-auth-headline">
           Reset password<span className="vibe-auth-dot">.</span>
         </h1>
-        <p className="vibe-auth-sub">
-          We’ll email you a link to set a new password.
-        </p>
+        <p className="vibe-auth-sub">{FORGOT_COPY.sub}</p>
 
-        <form onSubmit={onSubmit} className="vibe-auth-form">
+        <form onSubmit={onSubmit} className="vibe-auth-form" noValidate>
           <label className="vibe-auth-field">
             {/* Reads exactly like the sign-in page's field: new students sign
                 up with their school address, and the answer below is the same
@@ -70,7 +77,7 @@ export default function ForgotPasswordPage() {
                 the only guidance they get. */}
             <span className="vibe-auth-label-row">
               <span className="vibe-auth-label">Email</span>
-              <span className="vibe-auth-label-hint">the one you signed up with</span>
+              <span className="vibe-auth-label-hint">{FORGOT_COPY.hint}</span>
             </span>
             <input
               type="email"
@@ -108,6 +115,14 @@ export default function ForgotPasswordPage() {
             )}
           </button>
         </form>
+
+        <p className="vibe-auth-tip" style={{ marginTop: 18 }}>
+          {FORGOT_COPY.noEmailYet.slice(0, FORGOT_COPY.noEmailYet.indexOf(FORGOT_COPY.helpAddress))}
+          <a href={`mailto:${FORGOT_COPY.helpAddress}`} className="vibe-auth-link">
+            {FORGOT_COPY.helpAddress}
+          </a>
+          {FORGOT_COPY.noEmailYet.slice(FORGOT_COPY.noEmailYet.indexOf(FORGOT_COPY.helpAddress) + FORGOT_COPY.helpAddress.length)}
+        </p>
 
         <p className="vibe-auth-tail">
           <Link href="/auth/login" className="vibe-auth-link">
