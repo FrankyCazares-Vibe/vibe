@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 
 import { NextResponse } from "next/server";
 
+import { knownDeviceSetCookie, knownDeviceStamp, knownDeviceValue } from "@/lib/auth/known-device";
 import { newSchoolEmailRejection, newSchoolEmailSystem } from "@/lib/auth/new-school-email";
 import { passwordLengthProblem } from "@/lib/auth/password-rules";
 import { SIGNIN_ID_DOMAIN, typedUsername } from "@/lib/auth/signin-id";
@@ -41,7 +42,9 @@ function refuseClaim(reason: StartRefusal) {
  * @username. The school email check still needs the emailed code, later.
  *
  * Answers with a one-time token for the new account, which the browser trades
- * for its session, so this route never sets a cookie. Nothing is left behind
+ * for its session, so this route never sets a session cookie. It sets the
+ * known-device cookie (src/lib/auth/known-device.ts), so the device the
+ * account joined on counts as one that signed in. Nothing is left behind
  * when a step fails: what it claimed is given back (start_release) and the
  * account is deleted again.
  *
@@ -202,7 +205,12 @@ export async function POST(req: Request) {
       console.error("[auth/start] token", link.error?.code ?? "");
       return refuse(503, "unavailable", TRY_AGAIN);
     }
-    return NextResponse.json({ ok: true, token }, { headers: { "cache-control": "no-store" } });
+    const headers: Record<string, string> = { "cache-control": "no-store" };
+    // Without it the account still works: this device just isn't known yet.
+    const secret = process.env.SCHOOL_EMAIL_VERIFY_SECRET;
+    const device = knownDeviceValue(userId, Math.floor(Date.now() / 1000), await knownDeviceStamp(admin, userId, secret), secret);
+    if (device) headers["set-cookie"] = knownDeviceSetCookie(device);
+    return NextResponse.json({ ok: true, token }, { headers });
   } catch (err) {
     await undo();
     console.error("[auth/start]", err instanceof Error ? err.name : "failed");

@@ -2,7 +2,7 @@
 -- 20261202130000_username_login_check.sql
 --
 -- PLAIN ENGLISH
--- Three small helpers for the server, so it no longer signs in to Auth on a
+-- Four small helpers for the server, so it no longer signs in to Auth on a
 -- student's behalf.
 --
 --   1. public.username_login_check(p_sign_in, p_password) answers true or
@@ -30,12 +30,20 @@
 --      usual way, to the account that signs in with it.
 --   3. public.rate_limit_refund(p_key, p_window_seconds) takes one back from
 --      a count public.rate_limit_hit made in the current window, never
---      below zero. @username sign-in counts each try against the account
+--      below zero. @username sign-in counts each try against what was typed
 --      before the password is checked, and gives the count back when the
 --      password was right or nothing was checked, so only wrong passwords
 --      stay counted.
+--   4. public.known_device_stamp(p_account) answers a stamp for an account's
+--      password: 32 hex characters of a sha256 over a fixed purpose and the
+--      scrambled password. Any password change changes it, even to the same
+--      password again. It never returns the scrambled password itself, and
+--      answers null for no account, a deleted one, or one with no password.
+--      The server signs the known-device cookie over it
+--      (src/lib/auth/known-device.ts), so a cookie issued before a password
+--      change gives nothing after it.
 --
--- All three are service role only: anon and authenticated are refused
+-- All four are service role only: anon and authenticated are refused
 -- inside, and keep EXECUTE (the standing rule of 20260922090000: a missing
 -- EXECUTE on a public function stops the database on this Postgres image).
 --
@@ -60,6 +68,7 @@
 --   drop function public.username_login_check(text, text);
 --   drop function public.other_account_signs_in_with(text, uuid);
 --   drop function public.rate_limit_refund(text, integer);
+--   drop function public.known_device_stamp(uuid);
 --   delete from supabase_migrations.schema_migrations where version = '20261202130000';
 --   notify pgrst, 'reload schema';
 -- ---------------------------------------------------------------------------
@@ -74,6 +83,7 @@ declare
   chk regprocedure := to_regprocedure('public.username_login_check(text,text)');
   oth regprocedure := to_regprocedure('public.other_account_signs_in_with(text,uuid)');
   ref regprocedure := to_regprocedure('public.rate_limit_refund(text,integer)');
+  stp regprocedure := to_regprocedure('public.known_device_stamp(uuid)');
 begin
   if to_regprocedure('extensions.crypt(text,text)') is null
      or to_regprocedure('extensions.gen_salt(text,integer)') is null then
@@ -81,8 +91,8 @@ begin
   end if;
   if (select count(*) from information_schema.columns
        where table_schema = 'auth' and table_name = 'users'
-         and column_name in ('email', 'encrypted_password', 'email_confirmed_at', 'banned_until',
-                             'deleted_at', 'is_sso_user', 'aud')) <> 7 then
+         and column_name in ('id', 'email', 'encrypted_password', 'email_confirmed_at', 'banned_until',
+                             'deleted_at', 'is_sso_user', 'aud')) <> 8 then
     raise exception 'username-login-check: auth.users is not the shape this file reads';
   end if;
   if to_regprocedure('public.rate_limit_hit(text,integer,integer)') is null
@@ -103,6 +113,10 @@ begin
   if ref is not null and md5(pg_get_functiondef(ref)) is distinct from '645317bae107d2f30aae54409a4312bc' then
     raise exception 'username-login-check: public.rate_limit_refund was changed (md5 %); read it before replacing it',
       md5(pg_get_functiondef(ref));
+  end if;
+  if stp is not null and md5(pg_get_functiondef(stp)) is distinct from '8e10584da5597c0554acd08ddd2deb1f' then
+    raise exception 'username-login-check: public.known_device_stamp was changed (md5 %); read it before replacing it',
+      md5(pg_get_functiondef(stp));
   end if;
 end $$;
 
@@ -204,13 +218,46 @@ $$;
 comment on function public.rate_limit_refund(text, integer) is
   'Takes one back from the current window''s count for p_key (public.rate_limit_hit), never below zero. Service role only (20261202130000).';
 
+-- 3c. A STAMP FOR AN ACCOUNT'S PASSWORD ----------------------------------------------
+create or replace function public.known_device_stamp(p_account uuid)
+returns text
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_hash text;
+begin
+  if current_setting('role', true) in ('anon', 'authenticated') then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  select u.encrypted_password into v_hash
+    from auth.users u
+   where u.id = p_account
+     and u.deleted_at is null
+     and u.encrypted_password ~ '^\$2a\$[0-9]{2}\$[./A-Za-z0-9]{53}$';
+  if v_hash is null then
+    return null;
+  end if;
+  -- Each password change makes a new scrambled password (a new salt), so
+  -- the stamp changes with it.
+  return left(encode(sha256(convert_to('vibe-known-device-stamp-v1|' || v_hash, 'UTF8')), 'hex'), 32);
+end;
+$$;
+
+comment on function public.known_device_stamp(uuid) is
+  'A stamp that changes whenever p_account''s password changes: 32 hex characters of a sha256 over a fixed purpose and the scrambled password. Never returns the scrambled password. Null for no account, a deleted one, or no password. Service role only (20261202130000).';
+
 -- 4. GRANTS (the standing rule's shape) ---------------------------------------------
 revoke all on function public.username_login_check(text, text) from public;
 revoke all on function public.other_account_signs_in_with(text, uuid) from public;
 revoke all on function public.rate_limit_refund(text, integer) from public;
+revoke all on function public.known_device_stamp(uuid) from public;
 grant execute on function public.username_login_check(text, text) to anon, authenticated, service_role;
 grant execute on function public.other_account_signs_in_with(text, uuid) to anon, authenticated, service_role;
 grant execute on function public.rate_limit_refund(text, integer) to anon, authenticated, service_role;
+grant execute on function public.known_device_stamp(uuid) to anon, authenticated, service_role;
 
 -- 5. POST-CHECK (by behaviour; every test row is rolled back) ----------------------------
 do $$
@@ -219,6 +266,7 @@ declare
   chk   regprocedure := 'public.username_login_check(text,text)'::regprocedure;
   oth   regprocedure := 'public.other_account_signs_in_with(text,uuid)'::regprocedure;
   ref   regprocedure := 'public.rate_limit_refund(text,integer)'::regprocedure;
+  stp   regprocedure := 'public.known_device_stamp(uuid)'::regprocedure;
   pw    text := encode(extensions.gen_random_bytes(12), 'hex');
   hash  text := extensions.crypt(pw, extensions.gen_salt('bf', 4));
   decoy text := substring(pg_get_functiondef(chk) from '\$2a\$10\$[./A-Za-z0-9]{53}');
@@ -231,6 +279,9 @@ declare
   rkey  text := 'username-login-check:' || encode(extensions.gen_random_bytes(8), 'hex');
   r     text;
   n     integer;
+  s1    text;
+  s2    text;
+  s3    text;
   db    oid := (select d.oid from pg_database d where d.datname = current_database());
   t_au  text;
   t_sr  text;
@@ -239,15 +290,16 @@ declare
 begin
   if not (select p.prosecdef from pg_proc p where p.oid = chk)
      or not (select p.prosecdef from pg_proc p where p.oid = oth)
-     or not (select p.prosecdef from pg_proc p where p.oid = ref) then
+     or not (select p.prosecdef from pg_proc p where p.oid = ref)
+     or not (select p.prosecdef from pg_proc p where p.oid = stp) then
     bad := bad || ' a function is not SECURITY DEFINER;';
   end if;
-  if exists (select 1 from pg_proc p, aclexplode(p.proacl) x where p.oid in (chk, oth, ref) and x.grantee = 0) then
+  if exists (select 1 from pg_proc p, aclexplode(p.proacl) x where p.oid in (chk, oth, ref, stp) and x.grantee = 0) then
     bad := bad || ' PUBLIC holds EXECUTE;';
   end if;
   foreach r in array array['anon', 'authenticated', 'service_role'] loop
     if not has_function_privilege(r, chk, 'EXECUTE') or not has_function_privilege(r, oth, 'EXECUTE')
-       or not has_function_privilege(r, ref, 'EXECUTE') then
+       or not has_function_privilege(r, ref, 'EXECUTE') or not has_function_privilege(r, stp, 'EXECUTE') then
       bad := bad || format(' %s lost EXECUTE;', r);
     end if;
   end loop;
@@ -279,6 +331,14 @@ begin
         execute format('set local role %I', r);
         perform public.rate_limit_refund(rkey, 300);
         bad := bad || format(' %s could ask rate_limit_refund;', r);
+      exception when insufficient_privilege then
+        null;
+      end;
+      execute 'reset role';
+      begin
+        execute format('set local role %I', r);
+        perform public.known_device_stamp(ids[1]);
+        bad := bad || format(' %s could ask known_device_stamp;', r);
       exception when insufficient_privilege then
         null;
       end;
@@ -354,6 +414,25 @@ begin
     perform public.rate_limit_refund(rkey, 0);
     if exists (select 1 from public.rate_limits rl where rl.key = rkey || 'x') then bad := bad || ' a refund made a count;'; end if;
 
+    -- The password stamp: 32 hex characters, the same each time, never the
+    -- scrambled password, and new whenever the password changes.
+    s1 := public.known_device_stamp(ids[1]);
+    if s1 is null or s1 !~ '^[0-9a-f]{32}$' then bad := bad || ' the stamp is not 32 hex characters;'; end if;
+    if public.known_device_stamp(ids[1]) is distinct from s1 then bad := bad || ' the stamp changed by itself;'; end if;
+    if s1 = left(encode(sha256(convert_to(hash, 'UTF8')), 'hex'), 32) then bad := bad || ' the stamp has no purpose of its own;'; end if;
+    if public.known_device_stamp(ids[5]) is not null then bad := bad || ' an account with no password has a stamp;'; end if;
+    if public.known_device_stamp(ids[6]) is not null then bad := bad || ' a deleted account has a stamp;'; end if;
+    if public.known_device_stamp(gen_random_uuid()) is not null or public.known_device_stamp(null) is not null then
+      bad := bad || ' no account has a stamp;';
+    end if;
+    update auth.users set encrypted_password = extensions.crypt(pw, extensions.gen_salt('bf', 4)) where id = ids[1];
+    s2 := public.known_device_stamp(ids[1]);
+    if s2 is null or s2 = s1 then bad := bad || ' the same password set again kept its stamp;'; end if;
+    update auth.users set encrypted_password = extensions.crypt(pw || 'x', extensions.gen_salt('bf', 4)) where id = ids[1];
+    s3 := public.known_device_stamp(ids[1]);
+    if s3 is null or s3 in (s1, s2) then bad := bad || ' a new password kept its stamp;'; end if;
+    if public.username_login_check(sid[1], pw || 'x') is not true then bad := bad || ' the new password gave no;'; end if;
+
     raise exception using errcode = 'VB004', message = 'username-login-check: undo the test rows';
   exception when sqlstate 'VB004' then
     null;
@@ -390,8 +469,8 @@ begin
     coalesce(current_setting('auto_explain.log_min_duration', true), 'not loaded'),
     coalesce(current_setting('auto_explain.log_parameter_max_length', true), 'not loaded'),
     coalesce(t_au, 'not set'), coalesce(t_sr, 'not set (it runs under authenticator''s)'), coalesce(extra, 'none');
-  raise notice 'username-login-check: username_login_check md5 is %; other_account_signs_in_with md5 is %; rate_limit_refund md5 is %',
-    md5(pg_get_functiondef(chk)), md5(pg_get_functiondef(oth)), md5(pg_get_functiondef(ref));
+  raise notice 'username-login-check: username_login_check md5 is %; other_account_signs_in_with md5 is %; rate_limit_refund md5 is %; known_device_stamp md5 is %',
+    md5(pg_get_functiondef(chk)), md5(pg_get_functiondef(oth)), md5(pg_get_functiondef(ref)), md5(pg_get_functiondef(stp));
 end $$;
 
 notify pgrst, 'reload schema';

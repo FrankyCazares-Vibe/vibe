@@ -12,7 +12,9 @@
  *     place, under the code's lock);
  *   - a username in use, or held for someone else, is taken before any
  *     account is made, and the database's own refusal at the save reads
- *     the same; a failed read is a plain try again.
+ *     the same; a failed read is a plain try again;
+ *   - a new account sets the known-device cookie for the device it joined
+ *     on, signed over its password stamp; nothing else does.
  * The real database side is tested on a local copy (the migration's own
  * post-check, and the local Auth and database run in this branch's notes).
  *
@@ -35,7 +37,7 @@ const dataModule = (js: string) => `data:text/javascript,${encodeURIComponent(js
 const STUBS: Record<string, string> = {
   "server-only": dataModule(""),
   "next/server": dataModule(
-    "export const NextResponse = { json(body, init) { return { status: (init && init.status) || 200, body }; } };",
+    "export const NextResponse = { json(body, init) { return { status: (init && init.status) || 200, body, headers: (init && init.headers) || {} }; } };",
   ),
   "@/lib/supabase/service": dataModule(
     "export const createSupabaseServiceClient = () => globalThis.__start.admin;\nexport const isSupabaseServiceConfigured = () => true;",
@@ -63,6 +65,10 @@ registerHooks({
 
 const USER = "00000000-0000-4000-8000-0000000000aa";
 const TYPED = "mrod@iu.edu";
+/** The new account's password stamp (public.known_device_stamp). */
+const STAMP = "0123456789abcdef0123456789abcdef";
+// The known-device cookie is signed with a key made from this.
+process.env.SCHOOL_EMAIL_VERIFY_SECRET = "made-up-secret-for-the-start-test-0123456789";
 
 type Claim = { ok: boolean; via?: string; why?: string };
 
@@ -77,6 +83,8 @@ type World = {
   holdReadFails?: boolean;
   /** The database refuses the username at the save (code and message). */
   saveError?: { code: string; message: string };
+  /** public.known_device_stamp answers with an error. */
+  stampFails?: boolean;
 };
 
 /** The stand-ins for one request: every call in order, and what each answers. */
@@ -87,6 +95,7 @@ function install(opts: World) {
     calls,
     metadata: null as Record<string, unknown> | null,
     claimArgs: null as Record<string, unknown> | null,
+    stampArgs: null as Record<string, unknown> | null,
     admin: {
       from: (table: string) => ({
         select: () => {
@@ -127,6 +136,10 @@ function install(opts: World) {
           state.claimArgs = args;
           return { data: opts.claim ?? { ok: true, via: "open" }, error: null };
         }
+        if (name === "known_device_stamp") {
+          state.stampArgs = args;
+          return opts.stampFails ? { data: null, error: { code: "PGRST202" } } : { data: STAMP, error: null };
+        }
         return { data: null, error: null };
       },
       auth: {
@@ -156,7 +169,11 @@ function install(opts: World) {
 
 install({ open: true });
 const routeSpecifier = "../../app/api/auth/start/route.ts";
-const { POST } = (await import(routeSpecifier)) as { POST: (req: Request) => Promise<{ status: number; body: Record<string, unknown> }> };
+const { POST } = (await import(routeSpecifier)) as {
+  POST: (req: Request) => Promise<{ status: number; body: Record<string, unknown>; headers: Record<string, string> }>;
+};
+const deviceSpecifier = "./known-device.ts";
+const device = (await import(deviceSpecifier)) as typeof import("./known-device");
 
 function start(extra: Record<string, unknown> = {}) {
   return POST(
@@ -206,6 +223,7 @@ test("closed with a code: the claim gets it for the account, never the email, an
       "insert typed_school_emails",
       "start_claim",
       "generateLink",
+      "known_device_stamp",
     ]);
   }
 });
@@ -288,5 +306,49 @@ test("the dev probe never counts in production", async () => {
     assert.equal(state.claimArgs?.p_probe, false);
   } finally {
     (process.env as Record<string, string | undefined>).NODE_ENV = before;
+  }
+});
+
+test("a new account sets the known-device cookie for the device it joined on, signed over its password stamp", async () => {
+  const state = install({ open: true });
+  const answer = await start();
+  assert.equal(answer.status, 200);
+  assert.deepEqual(state.stampArgs, { p_account: USER }, "the stamp of the new account");
+  const setCookie = answer.headers["set-cookie"];
+  assert.match(setCookie, /^vibe_known_device=[0-9]{10}\.[A-Za-z0-9_-]{43}; Path=\/api\/auth\/username-login; Max-Age=7776000; HttpOnly; Secure; SameSite=Lax$/);
+  const value = /^vibe_known_device=([^;]+);/.exec(setCookie)![1];
+  const secret = process.env.SCHOOL_EMAIL_VERIFY_SECRET;
+  assert.equal(device.knownDeviceMatches(value, USER, STAMP, secret), true);
+  assert.equal(device.knownDeviceMatches(value, USER, "f".repeat(32), secret), false, "only while the password stays");
+  assert.ok(!value.includes(USER) && !value.includes(USER.replace(/-/g, "")), "it names nobody");
+  // The same name and path the sign-in route sets and reads.
+  assert.ok(setCookie.startsWith(`${device.KNOWN_DEVICE_COOKIE}=`) && setCookie.includes(`; Path=${device.KNOWN_DEVICE_PATH};`));
+});
+
+test("no stamp, no secret, or no account: no known-device cookie, and the sign-up answers as before", async (t) => {
+  t.mock.method(console, "error", () => {});
+  let state = install({ open: true, stampFails: true });
+  let answer = await start();
+  assert.deepEqual([answer.status, answer.body.token, answer.headers["set-cookie"]], [200, "tok", undefined]);
+  assert.equal(state.calls.includes("deleteUser"), false, "the account stays");
+
+  const saved = process.env.SCHOOL_EMAIL_VERIFY_SECRET;
+  try {
+    delete process.env.SCHOOL_EMAIL_VERIFY_SECRET;
+    state = install({ open: true });
+    answer = await start();
+    assert.deepEqual([answer.status, answer.headers["set-cookie"]], [200, undefined]);
+    assert.equal(state.calls.includes("known_device_stamp"), false);
+  } finally {
+    process.env.SCHOOL_EMAIL_VERIFY_SECRET = saved;
+  }
+
+  // Refused, or undone: nothing to know.
+  for (const world of [{ open: false }, { open: true, owner: "00000000-0000-4000-8000-0000000000bb" }, { open: true, linkFails: true }]) {
+    state = install(world);
+    answer = await start();
+    assert.notEqual(answer.status, 200, JSON.stringify(world));
+    assert.equal(answer.headers["set-cookie"], undefined, JSON.stringify(world));
+    assert.equal(state.calls.includes("known_device_stamp"), false, JSON.stringify(world));
   }
 });
