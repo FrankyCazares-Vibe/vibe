@@ -1,5 +1,6 @@
 "use client";
 
+import { readAccountLabel } from "@/lib/auth/account-label";
 import { typedUsername } from "@/lib/auth/signin-id";
 import { signInWithUsername } from "@/lib/auth/username-login-client";
 import { Arrow } from "@/components/brand/Arrow";
@@ -121,7 +122,9 @@ function LoginForm() {
       if (!email) setEmail(kept.email);
     }
   }
-  const [signedIn, setSignedIn] = useState<{ email: string | null } | null>(
+  // Who this browser is signed in as: a real sign-in email, or @username
+  // for an account with a sign-in ID (never the sign-in ID itself).
+  const [signedIn, setSignedIn] = useState<{ label: string | null } | null>(
     null,
   );
   const [continuing, setContinuing] = useState(false);
@@ -146,12 +149,13 @@ function LoginForm() {
   // session that is still readable straight back into the app would loop.
   useEffect(() => {
     let cancelled = false;
-    getSupabaseBrowserClient()
-      .auth.getSession()
-      .then(({ data }) => {
-        if (!cancelled && data.session) {
-          setSignedIn({ email: data.session.user.email ?? null });
-        }
+    const supabase = getSupabaseBrowserClient();
+    supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
+        if (cancelled || !data.session) return;
+        const label = await readAccountLabel(supabase, data.session.user);
+        if (!cancelled) setSignedIn({ label });
       })
       .catch(() => {
         // No banner; the form still works.
@@ -350,10 +354,10 @@ function LoginForm() {
             className="vibe-auth-banner vibe-auth-banner--info"
           >
             <strong>You&apos;re already signed in.</strong>
-            {signedIn.email ? (
+            {signedIn.label ? (
               <>
                 {" "}
-                Signed in as <strong>{signedIn.email}</strong>.
+                Signed in as <strong>{signedIn.label}</strong>.
               </>
             ) : null}
             <button

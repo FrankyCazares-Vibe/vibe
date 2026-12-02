@@ -9,12 +9,10 @@
  * Pure: its one import is pure too, so the node test runner loads it.
  */
 
-import { SIGNIN_ID_DOMAIN } from "../auth/signin-id";
+import { atSigninIdDomain } from "../auth/signin-id";
 
 /** The one line logged when a send is stopped. It never holds the address. */
 export const SIGNIN_ID_NOT_SENT_LINE = "[email] not sent: the address is a sign-in ID, not an inbox";
-
-const AT_SIGNIN_DOMAIN = `@${SIGNIN_ID_DOMAIN}`;
 
 /**
  * True when any recipient is at the sign-in ID domain, in any capitals, with
@@ -23,12 +21,5 @@ const AT_SIGNIN_DOMAIN = `@${SIGNIN_ID_DOMAIN}`;
  */
 export function namesSigninId(to: unknown): boolean {
   const list: unknown[] = Array.isArray(to) ? to : [to];
-  return list.some((address) => {
-    if (typeof address !== "string") return false;
-    const text = address.toLowerCase();
-    const at = text.indexOf(AT_SIGNIN_DOMAIN);
-    if (at < 0) return false;
-    // What follows the domain: nothing, a dot, a ">" or a space.
-    return /^\.?(?:[>\s]|$)/.test(text.slice(at + AT_SIGNIN_DOMAIN.length));
-  });
+  return list.some(atSigninIdDomain);
 }
