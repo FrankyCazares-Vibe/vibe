@@ -263,6 +263,13 @@ function _vibeTopHere() {
     // nothing, and it doesn't say what to change. `field` rides along so a
     // form with several inputs (profile.html: name, bio, tagline) can point at
     // the right one. The matched word is never repeated.
+    // The display name rule. Twin of the name_not_allowed rule in
+    // src/lib/feedback/failure-copy.ts; change both together.
+    if (st === 422 && sig.code === 'name_not_allowed') {
+      const named = { message: "That name can't be used on Vibe. Leave out check marks, and don't say you're verified or part of the Vibe team." };
+      if (sig.field) named.field = sig.field;
+      return named;
+    }
     if (st === 422 && sig.code === 'content_blocked') {
       const blocked = { message: "That includes words that aren't allowed on Vibe. Edit it and try again." };
       if (sig.field) blocked.field = sig.field;
