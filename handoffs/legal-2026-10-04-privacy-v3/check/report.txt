@@ -1,7 +1,7 @@
-PRIVACY POLICY, PAGE AGAINST TEXT  (Tue Dec 01 2026 23:24:56)
-page: http://127.0.0.1:3345/legal/privacy
+PRIVACY POLICY, PAGE AGAINST TEXT  (Wed Dec 02 2026 00:19:38)
+page: http://127.0.0.1:3365/legal/privacy
 text: ../privacy-policy-final.md
-sentences: 1414 in the text, 1414 on the page, 1414 the same and in the same order
+sentences: 1416 in the text, 1416 on the page, 1416 the same and in the same order
 blocks: 503 in the text, 503 on the page; tables: 5 / 5
 date at the top (page.tsx EFFECTIVE_DATE): <SHIP DAY>
 dates on the page: {"October 5, 2026":8,"October 8, 2026":2,"October 12, 2026":2,"October 7, 2026":1,"October 4, 2026":1}; "section N" mentions: 134 on the page, 134 of them links
