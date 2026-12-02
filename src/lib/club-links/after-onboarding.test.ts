@@ -11,8 +11,11 @@
  */
 
 import assert from "node:assert/strict";
+import { readdirSync, readFileSync } from "node:fs";
 import * as nodeModule from "node:module";
+import { relative } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 
 type NextResolve = (specifier: string, context?: unknown) => unknown;
 const { registerHooks } = nodeModule as unknown as {
@@ -192,4 +195,15 @@ test("without the held place, an ended members' link says so", async () => {
   assert.equal(outcome.ok, false);
   assert.equal(!outcome.ok && outcome.code, "link_expired");
   assert.equal(calls.some(([name]) => name === "admitMember"), false);
+});
+
+test("only a tap uses a club link: POST /api/club-links/redeem is the one caller", () => {
+  const src = fileURLToPath(new URL("../../", import.meta.url));
+  const files = (readdirSync(src, { recursive: true }) as string[])
+    .filter((f) => /\.tsx?$/.test(f) && !/\.test\.tsx?$/.test(f))
+    .map((f) => `${src}${f}`);
+  const callers = files
+    .filter((f) => /\bredeemClubLink\(/.test(readFileSync(f, "utf8").replace(/function redeemClubLink\(/g, "")))
+    .map((f) => relative(src, f).split("\\").join("/"));
+  assert.deepEqual(callers, ["app/api/club-links/redeem/route.ts"]);
 });
