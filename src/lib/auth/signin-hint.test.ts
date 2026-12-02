@@ -199,6 +199,20 @@ test("no sign-in address, the same address, or one that cannot be masked: nothin
   assert.deepEqual(decide({ signInEmail: "not an address" }), { action: "none", reason: "unmaskable" });
 });
 
+test("an account that signs in with a sign-in ID gets no note: it is never named, not even masked", () => {
+  const signinId = `${"ab".repeat(16)}@signin.vibe.invalid`;
+  assert.deepEqual(decide({ signInEmail: signinId }), { action: "none", reason: "sign_in_id" });
+  assert.deepEqual(decide({ signInEmail: ` ${signinId.toUpperCase()}. ` }), { action: "none", reason: "sign_in_id" });
+  assert.equal(maskSignInEmail(signinId), null);
+  assert.equal(maskSignInEmail("a@signin.vibe.invalid"), null);
+});
+
+test("the note's sign-in domain is the one signin-id.ts uses", async () => {
+  const { SIGNIN_ID_DOMAIN } = (await import("./signin-id.ts" as string)) as typeof import("./signin-id");
+  const { SIGNIN_ID_HOST } = (await import(specifier)) as typeof import("./signin-hint");
+  assert.equal(SIGNIN_ID_HOST, SIGNIN_ID_DOMAIN);
+});
+
 test("whatever the decision, the whole sign-in address is never in it", () => {
   const out = JSON.stringify(decide({ signInEmail: "gina.lee+vibe@gmail.com" }));
   assert.ok(out.includes("g•••@gmail.com"));
@@ -269,7 +283,7 @@ test("route: the answer is built before any lookup, and all of the note's work i
   const afterAt = code.indexOf("after(async");
   const handler = code.slice(code.indexOf("export async function POST"));
   const beforeAfter = handler.slice(0, handler.indexOf("after(async"));
-  for (const late of ["sendSigninNote", "generateLink", "sendPasswordResetEmail"]) {
+  for (const late of ["sendSigninNote", "generateLink", "sendPasswordResetEmail", "findByConfirmedEmail", "sendSigninIdReset"]) {
     assert.ok(code.indexOf(late, afterAt) > afterAt, late);
     assert.ok(!beforeAfter.includes(late), `${late} before the answer`);
   }
@@ -317,6 +331,19 @@ test("route: the note goes to the typed address only, behind its own limit and t
   assert.ok(!handler.includes("resetHintLimit"));
 });
 
+test("route: nothing it logs for a sign-in-ID account's reset can hold an address", () => {
+  const reset = code.slice(code.indexOf("async function sendSigninIdReset"), code.indexOf("async function sendSigninNote"));
+  const logged = [...reset.matchAll(/console\.(?:error|warn|info|log)\(([\s\S]*?)\);/g)].map((m) => m[1]);
+  assert.equal(logged.length, 3);
+  for (const args of logged) {
+    // Fixed words are fine; no value but an error code or redacted text.
+    const values = args.replace(/"[^"]*"/g, '""').replace("redactAddresses(message)", "");
+    assert.ok(!/\bemail\b|account|address|\.message\b/.test(values), args);
+  }
+  // The email goes to the confirmed address that found the account, and nowhere else.
+  assert.equal(count(code, "sendPasswordResetEmail(account.address,"), 1);
+});
+
 test("route: nothing it logs for the note can hold an address", () => {
   const note = code.slice(code.indexOf("async function sendSigninNote"), code.indexOf("export async function POST"));
   const logged = [...note.matchAll(/console\.(?:error|warn|info|log)\(([\s\S]*?)\);/g)].map((m) => m[1]);
@@ -354,7 +381,7 @@ const STUBS: Record<string, string> = {
       "export const tooManyRequests = () => ({ status: 429, body: null });",
   ),
   "@/lib/email/resend-transactional": dataModule(
-    "export async function sendPasswordResetEmail(to) { globalThis.__vibeResetNote.sent.push(['reset', to]); }\n" +
+    "export async function sendPasswordResetEmail(to, url, userId, username) { globalThis.__vibeResetNote.sent.push(username ? ['reset', to, username] : ['reset', to]); }\n" +
       "export async function sendSigninHintEmail(to, masked) { globalThis.__vibeResetNote.sent.push(['note', to, masked]); }",
   ),
   "@/lib/moderation/access": dataModule("export async function getActiveRestriction() { return { ok: true, restriction: null }; }"),
@@ -375,7 +402,7 @@ registerHooks({
 });
 
 /** One `users` row; `email` is also what the account signs in with. */
-type Account = { id: string; email: string; school_email: string | null; school_verified: boolean; personal_email: string | null; personal_email_verified_at: string | null };
+type Account = { id: string; email: string; school_email: string | null; school_verified: boolean; personal_email: string | null; personal_email_verified_at: string | null; handle?: string };
 const GINA: Account = { id: A, email: "gina@gmail.com", school_email: "gina@iu.edu", school_verified: true, personal_email: null, personal_email_verified_at: null };
 
 /** The stand-ins for one test: the users table, the sign-in system, the limiter, the two senders. */
@@ -388,6 +415,8 @@ function install(accounts: Account[]) {
     asked: [] as string[],
     /** Each read of `users`: the column and the value it was searched for. */
     reads: [] as Array<[string, string]>,
+    /** Each address a reset link was made for. */
+    links: [] as string[],
     limit(key: string, opts: { limit: number; windowSec: number }) {
       state.asked.push(key.split(":")[0]);
       const n = (counts.get(key) ?? 0) + 1;
@@ -396,20 +425,35 @@ function install(accounts: Account[]) {
     },
     admin: {
       from: () => ({
-        select: (columns: string) => ({
-          eq: (column: keyof Account, value: string) => ({
+        select: (columns: string) => {
+          const names = columns.split(",").map((c) => c.trim()) as Array<keyof Account>;
+          const pick = (rows: Account[]) => rows.map((a) => Object.fromEntries(names.map((c) => [c, a[c]])));
+          // One exact match, then optionally a second filter: `.eq` or `.not(column, "is", null)`.
+          const query = (column: keyof Account, value: string, also: (a: Account) => boolean) => ({
             limit: async (n: number) => {
               state.reads.push([column, value]);
-              const names = columns.split(",").map((c) => c.trim()) as Array<keyof Account>;
-              const rows = accounts.filter((a) => a[column] === value).slice(0, n);
-              return { data: rows.map((a) => Object.fromEntries(names.map((c) => [c, a[c]]))), error: null };
+              return { data: pick(accounts.filter((a) => a[column] === value && also(a)).slice(0, n)), error: null };
             },
-          }),
-        }),
+            maybeSingle: async () => ({ data: pick(accounts.filter((a) => a[column] === value && also(a)))[0] ?? null, error: null }),
+          });
+          return {
+            eq: (column: keyof Account, value: string) => ({
+              ...query(column, value, () => true),
+              eq: (second: keyof Account, wanted: unknown) => query(column, value, (a) => a[second] === wanted),
+              not: (second: keyof Account) => query(column, value, (a) => a[second] !== null),
+            }),
+          };
+        },
       }),
+      // Does another account sign in with this address (20261202130000)?
+      async rpc(name: string, args: { p_address: string; p_account: string }) {
+        assert.equal(name, "other_account_signs_in_with");
+        return { data: accounts.some((a) => a.email === args.p_address && a.id !== args.p_account), error: null };
+      },
       auth: {
         admin: {
           async generateLink({ email }: { email: string }) {
+            state.links.push(email);
             const found = accounts.find((a) => a.email === email);
             if (!found) return { data: { properties: null, user: null }, error: { message: "User with this email not found" } };
             return { data: { properties: { hashed_token: "tok" }, user: { id: found.id } }, error: null };
@@ -444,8 +488,9 @@ test("route, run for real: a dot on the end finds nobody and counts nothing, and
   const dotted = await forgot(state, "  Gina@IU.edu. ");
   assert.deepEqual(state.sent, []);
   // The school column is never searched for the stored form of another
-  // spelling, and what is searched is what was typed.
-  assert.deepEqual(state.reads.map(([column]) => column).sort(), ["email", "personal_email"]);
+  // spelling, and what is searched is what was typed (personal_email twice:
+  // once among confirmed emails of sign-in-ID accounts, once for the note).
+  assert.deepEqual(state.reads.map(([column]) => column).sort(), ["email", "personal_email", "personal_email"]);
   assert.ok(state.reads.every(([, value]) => value === "gina@iu.edu."));
   // Only the limits every address gets: the day's one note and the reset
   // emails are not touched.
@@ -463,4 +508,60 @@ test("route, run for real: a dot on the end finds nobody and counts nothing, and
   // A third time that day: once is enough.
   await forgot(state, "gina@iu.edu");
   assert.equal(state.sent.length, 1);
+});
+
+// ---------------------------------------------------------------------------
+// Accounts with a sign-in ID (join first, verify later)
+// ---------------------------------------------------------------------------
+
+const SIGNIN_ID = `${"5a".repeat(16)}@signin.vibe.invalid`;
+/** Joined with a username; confirmed this school email later with an emailed code. */
+const MAYA: Account = { id: B, email: SIGNIN_ID, school_email: "mrod@iu.edu", school_verified: true, personal_email: null, personal_email_verified_at: null, handle: "maya_rod" };
+/** Joined with a username and never confirmed an email (the typed one is only a private note elsewhere). */
+const NOAH: Account = { id: A, email: `${"6b".repeat(16)}@signin.vibe.invalid`, school_email: null, school_verified: false, personal_email: null, personal_email_verified_at: null, handle: "noah_kim1" };
+
+test("route, run for real: a confirmed school email of a sign-in-ID account gets its reset, naming the @username", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const state = install([MAYA, NOAH]);
+  const answer = await forgot(state, " MRod@IU.edu ");
+  assert.equal(answer.status, 200);
+  // The link is for the sign-in ID; the email goes to the inbox that was typed and confirmed.
+  assert.deepEqual(state.links, [SIGNIN_ID]);
+  assert.deepEqual(state.sent, [["reset", "mrod@iu.edu", "maya_rod"]]);
+  // The same limits as any reset: the two before the answer, the cap on reset emails after it.
+  assert.deepEqual(state.asked, ["pw-reset-net", "pw-reset-email-day", "pw-reset-global-hour", "pw-reset-global-day"]);
+});
+
+test("route, run for real: the same answer, and nothing made or sent, for a sign-in ID or an email nobody confirmed", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const state = install([MAYA, NOAH]);
+  const reference = await forgot(state, "nobody.here@iu.edu");
+  for (const typed of [SIGNIN_ID, ` ${SIGNIN_ID.toUpperCase()} `, NOAH.email, "mrod@iu.edu."]) {
+    const answer = await forgot(state, typed);
+    assert.deepEqual(answer, reference, typed);
+  }
+  // Only the dotted spelling reached a lookup; no sign-in ID was ever made a link or emailed.
+  assert.ok(state.links.every((email) => !email.endsWith("@signin.vibe.invalid")), JSON.stringify(state.links));
+  assert.deepEqual(state.sent, []);
+  // Every request counted the same two limits before its answer, and nothing else.
+  assert.deepEqual(state.asked, Array.from({ length: 5 }, () => ["pw-reset-net", "pw-reset-email-day"]).flat());
+});
+
+test("route, run for real: an email another account signs in with resets that account, even after a sign-in-ID account confirmed it", async (t) => {
+  t.mock.method(console, "error", () => {});
+  // An older account signs in with mrod@iu.edu; its school email was never written.
+  const older: Account = { id: "00000000-0000-4000-8000-00000000000d", email: "mrod@iu.edu", school_email: null, school_verified: false, personal_email: null, personal_email_verified_at: null };
+  const state = install([older, MAYA]);
+  await forgot(state, "mrod@iu.edu");
+  assert.deepEqual(state.links, ["mrod@iu.edu"], "the link is for the account that signs in with it");
+  assert.deepEqual(state.sent, [["reset", "mrod@iu.edu"]], "the usual reset email, naming no @username");
+});
+
+test("route, run for real: a confirmed email two accounts hold gets nothing; we don't guess", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const twin: Account = { ...MAYA, id: "00000000-0000-4000-8000-00000000000c", email: `${"7c".repeat(16)}@signin.vibe.invalid` };
+  const state = install([MAYA, twin]);
+  await forgot(state, "mrod@iu.edu");
+  assert.deepEqual(state.sent, []);
+  assert.ok(state.links.every((email) => !email.endsWith("@signin.vibe.invalid")));
 });

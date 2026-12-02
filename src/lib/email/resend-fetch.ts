@@ -15,8 +15,11 @@
  * The JSON uses the API's own names. send-email-hook.test.ts checks that the
  * installed SDK would send the same body.
  *
- * Pure: no imports, so the node test runner loads it.
+ * Pure: its one import (the sign-in ID guard) is pure too, so the node test
+ * runner loads it.
  */
+
+import { namesSigninId, SIGNIN_ID_NOT_SENT_LINE } from "./recipient-guard";
 
 const RESEND_API = "https://api.resend.com";
 
@@ -74,8 +77,10 @@ export function resendBody({ from, to, subject, html, text, attachments }: Resen
  *   tries, or whatever answered wasn't Resend's API. Resend usually never got
  *   the email, but a connection can also drop after it did.
  * - "timeout": `signal` ran out first. Resend may or may not have it.
+ * - "not_sent": the email was to a sign-in ID (recipient-guard.ts), so it
+ *   never left.
  */
-export type ResendResult = "accepted" | "refused" | "unreachable" | "timeout";
+export type ResendResult = "accepted" | "refused" | "unreachable" | "timeout" | "not_sent";
 
 /** Resend's yes is always JSON with the new email's id. A web page or an empty reply isn't one, even with a 200. */
 function hasEmailId(reply: string): boolean {
@@ -87,9 +92,20 @@ function hasEmailId(reply: string): boolean {
   }
 }
 
+/** The recipients of a `resendBody`, or null when the body can't be read. */
+function bodyRecipients(body: string): unknown {
+  try {
+    return (JSON.parse(body) as { to?: unknown } | null)?.to ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Never throws. `signal` ends the request itself, not just the wait for it,
- * and is the one limit for everything here, the second try included.
+ * Never throws. A body to a sign-in ID is never sent (recipient-guard.ts):
+ * "not_sent", with one fixed line logged. `signal` ends the request itself,
+ * not just the wait for it, and is the one limit for everything here, the
+ * second try included.
  *
  * If the connection fails, it tries once more, straight away. Connections are
  * kept open for the next email, and one that died while it was idle fails as
@@ -107,6 +123,10 @@ export async function postToResend(request: {
   signal: AbortSignal;
 }): Promise<ResendResult> {
   const { baseUrl, apiKey, idempotencyKey, body, signal } = request;
+  if (namesSigninId(bodyRecipients(body))) {
+    console.warn(SIGNIN_ID_NOT_SENT_LINE);
+    return "not_sent";
+  }
   const send = () =>
     fetch(`${baseUrl}/emails`, {
       method: "POST",

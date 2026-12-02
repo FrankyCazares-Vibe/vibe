@@ -197,8 +197,16 @@ export async function sendPasswordResetEmail(
   to: string,
   recoveryActionLink: string,
   userId: string | null = null,
+  /**
+   * An account made without a code logs in with its @username, so its reset
+   * names it ("This link sets a new password for @maya_rod."). Letters,
+   * numbers and "_" only; anything else is left out.
+   */
+  username: string | null = null,
 ): Promise<void> {
   const site = getSiteUrl();
+  const name = typeof username === "string" && /^[a-z0-9_]{1,30}$/.test(username) ? `@${username}` : null;
+  const forName = name ? `This link sets a new password for ${name}. After that, log in with ${name} and the new password.` : null;
   const outcome = await sendLogged("password_reset", to, userId, () =>
     createResendClient().emails.send({
       from: getFrom(),
@@ -208,7 +216,9 @@ export async function sendPasswordResetEmail(
         title: "Reset your Vibe password",
         preheader: "Tap to choose a new Vibe password. Only the newest reset email works.",
         headline: "Reset your password",
-        intro: "You asked to reset your Vibe password. Tap below to choose a new one.",
+        intro: forName
+          ? `You asked to reset your Vibe password. ${forName}`
+          : "You asked to reset your Vibe password. Tap below to choose a new one.",
         button: { href: recoveryActionLink, label: "Set a new password" },
         notes: [
           "Only the newest reset email works. Any browser or phone is fine.",
@@ -218,6 +228,7 @@ export async function sendPasswordResetEmail(
       }),
       text: [
         "You asked to reset your Vibe password.",
+        ...(forName ? [forName] : []),
         "",
         `Set a new password: ${recoveryActionLink}`,
         "",

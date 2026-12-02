@@ -12,6 +12,31 @@
  */
 const DEFAULT_RETRY_MINUTES = 15;
 
+/**
+ * The forgot-password page's own words (join first, verify later, Dec 2026).
+ * POST /api/auth/password-reset emails a way back in to the email an account
+ * logs in with (a reset link), or to one it has confirmed: a reset link that
+ * names the @username for an account made at the quick sign-up, or a note
+ * naming the email to use for an older account. A school email only typed at
+ * the quick sign-up gets nothing, so a student with no confirmed email is
+ * sent to help. The answer stays the same for every address.
+ */
+export const FORGOT_COPY = {
+  sub: "Type the email you log in with, or one you've confirmed in Settings. If it's on a Vibe account, we'll email you a way back in.",
+  hint: "not your @username",
+  noEmailYet:
+    "Joined with a username and never confirmed an email? We can't email you. Write to help@connectvibe.app.",
+  helpAddress: "help@connectvibe.app",
+  username: "Type your email, not your @username.",
+  empty: "Type the email you log in with.",
+} as const;
+
+/** True when what was typed is an @username, not an email: the page asks for an email instead. */
+export function looksLikeUsername(typed: string): boolean {
+  const text = typed.trim();
+  return text !== "" && (text.startsWith("@") ? !text.slice(1).includes("@") : !text.includes("@"));
+}
+
 export const UNAVAILABLE_COPY =
   "Password reset isn't available right now. Try again in a few minutes.";
 

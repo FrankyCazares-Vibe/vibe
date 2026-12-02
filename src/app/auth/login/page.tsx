@@ -1,7 +1,8 @@
 "use client";
 
+import { readAccountLabel } from "@/lib/auth/account-label";
 import { typedUsername } from "@/lib/auth/signin-id";
-import { signInWithUsername } from "@/lib/auth/username-login-client";
+import { noMatchLine, signInWithUsername } from "@/lib/auth/username-login-client";
 import { Arrow } from "@/components/brand/Arrow";
 import { KineticWordmark } from "@/components/brand/KineticWordmark";
 import { isAuthRetryableFetchError, type AuthError } from "@supabase/supabase-js";
@@ -35,8 +36,6 @@ import { useSignupOpen } from "@/lib/waitlist/use-signup-open";
 
 const NOT_CONFIRMED =
   "Confirm your email first: type the 8-digit code from the newest email we sent you.";
-const WRONG_CREDENTIALS =
-  "That email and password don't match. Use the email you signed up with.";
 const OFFLINE = "We couldn't reach Vibe. Check your connection and try again.";
 const TOO_MANY_TRIES =
   "Too many tries from this network. Wait a few minutes, then try again.";
@@ -52,15 +51,19 @@ const ACCOUNT_CLOSED =
  * text: "Load failed" and "Failed to fetch" are how iOS and Chrome say "no
  * connection", and GoTrue's other messages aren't written for students.
  * `human` is the "are you a person" box as it was when the request left.
+ * A wrong password gets the "didn't match" line for what was `typed` (an
+ * email or a username, noMatchLine), never one about any account: an email
+ * that doesn't log in (typed at the quick sign-up and never confirmed, or
+ * an older account's school email) reads the same as a wrong password.
  */
-function signInErrorMessage(err: AuthError, human: HumanCheck): string {
+function signInErrorMessage(err: AuthError, human: HumanCheck, typed: string): string {
   // A fetch that threw (offline, blocked) or a 502/503/504 from the gateway.
   if (isAuthRetryableFetchError(err)) return OFFLINE;
   // Supabase refused the "are you a person" check (`captcha_failed`): its own
   // sentence, with what to do. Nothing was decided about the password.
   if (isCaptchaError(err)) return captchaErrorMessage(human);
   if (err.code === "email_not_confirmed") return NOT_CONFIRMED;
-  if (err.code === "invalid_credentials") return WRONG_CREDENTIALS;
+  if (err.code === "invalid_credentials") return noMatchLine(typed);
   if (err.code === "user_banned") return ACCOUNT_CLOSED;
   if (err.status === 429 || err.code === "over_request_rate_limit") {
     return TOO_MANY_TRIES;
@@ -121,7 +124,9 @@ function LoginForm() {
       if (!email) setEmail(kept.email);
     }
   }
-  const [signedIn, setSignedIn] = useState<{ email: string | null } | null>(
+  // Who this browser is signed in as: a real sign-in email, or @username
+  // for an account with a sign-in ID (never the sign-in ID itself).
+  const [signedIn, setSignedIn] = useState<{ label: string | null } | null>(
     null,
   );
   const [continuing, setContinuing] = useState(false);
@@ -146,12 +151,13 @@ function LoginForm() {
   // session that is still readable straight back into the app would loop.
   useEffect(() => {
     let cancelled = false;
-    getSupabaseBrowserClient()
-      .auth.getSession()
-      .then(({ data }) => {
-        if (!cancelled && data.session) {
-          setSignedIn({ email: data.session.user.email ?? null });
-        }
+    const supabase = getSupabaseBrowserClient();
+    supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
+        if (cancelled || !data.session) return;
+        const label = await readAccountLabel(supabase, data.session.user);
+        if (!cancelled) setSignedIn({ label });
       })
       .catch(() => {
         // No banner; the form still works.
@@ -209,6 +215,9 @@ function LoginForm() {
           // is the one it always was.
           options: captchaOptions(human),
         });
+      // The server's answer when it was asked and couldn't check (too many
+      // tries, or trouble): then "didn't match" would be wrong.
+      let notChecked: string | null = null;
       if (signErr?.code === "invalid_credentials") {
         // An account made without a code signs in with this email once it
         // has confirmed it: the server knows which one.
@@ -218,6 +227,8 @@ function LoginForm() {
           window.location.assign(await destinationAfterSignIn(supabase, next));
           return;
         }
+        // Its own line for a limit (this network, or this account).
+        if (byEmail.status !== 401) notChecked = byEmail.error;
       }
       if (signErr) {
         const unconfirmed = signErr.code === "email_not_confirmed";
@@ -226,7 +237,7 @@ function LoginForm() {
         if (unconfirmed) saveWaiting("login", { email: address });
         else clearWaiting("login");
         setUnconfirmedEmail(unconfirmed ? address : null);
-        setError(signInErrorMessage(signErr, human));
+        setError(notChecked ?? signInErrorMessage(signErr, human, address));
         return;
       }
       matchedPassword.current = "";
@@ -285,8 +296,7 @@ function LoginForm() {
   if (schoolVerifiedHint) {
     contextBanner = (
       <div className="vibe-auth-banner vibe-auth-banner--success">
-        <strong>Campus email verified.</strong> Sign in with the email you
-        signed up with. We&apos;ll take you right back where you left off.
+        <strong>Campus email verified.</strong> Log in to keep going.
       </div>
     );
   } else if (confirmedNotice) {
@@ -313,8 +323,7 @@ function LoginForm() {
   } else if (nextPath === "/auth/verify-school") {
     contextBanner = (
       <div className="vibe-auth-banner vibe-auth-banner--info">
-        Sign in to finish verifying your school email. Use the email you log in
-        with.
+        Log in to finish verifying your school email.
       </div>
     );
   } else if (nextPath === "/auth/school-email") {
@@ -340,8 +349,7 @@ function LoginForm() {
           Welcome back<span className="vibe-auth-dot">.</span>
         </h1>
         <p className="vibe-auth-sub">
-          Sign in with your <strong>@username</strong>, or the email you signed
-          up with.
+          Log in with your <strong>@username</strong> or your email.
         </p>
 
         {signedIn ? (
@@ -350,10 +358,10 @@ function LoginForm() {
             className="vibe-auth-banner vibe-auth-banner--info"
           >
             <strong>You&apos;re already signed in.</strong>
-            {signedIn.email ? (
+            {signedIn.label ? (
               <>
                 {" "}
-                Signed in as <strong>{signedIn.email}</strong>.
+                Signed in as <strong>{signedIn.label}</strong>.
               </>
             ) : null}
             <button
@@ -383,13 +391,18 @@ function LoginForm() {
               autoCapitalize="none"
               autoCorrect="off"
               spellCheck={false}
-              placeholder="@username or you@iu.edu"
+              placeholder="@username or email"
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              aria-describedby="login-id-note"
               className="vibe-auth-input"
             />
           </label>
+          <p id="login-id-note" className="vibe-auth-consent-note">
+            Joined with a username? Use it, or an email you&apos;ve confirmed in
+            Settings.
+          </p>
 
           <label className="vibe-auth-field">
             <span className="vibe-auth-label-row">

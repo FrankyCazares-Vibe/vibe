@@ -17,9 +17,19 @@ export type ClubLinkView = {
     /** Members' links, and setup links that made their club. */
     handle: string | null;
     logoUrl: string | null;
+    /** The gold "Verified by Vibe" seal: from the club's own row, never the link. */
     checked: boolean;
   };
 };
+
+/**
+ * Whether a club link page draws the gold seal: only for a club that exists
+ * and that a founder verified (`orgs.verified`). A setup link that hasn't
+ * made its club yet has no club to verify, so no seal.
+ */
+export function clubHasSeal(org: { verified?: unknown } | null | undefined): boolean {
+  return org?.verified === true;
+}
 
 /**
  * The link a code opens, read once per request (the page and its metadata
@@ -39,7 +49,8 @@ export const loadClubLinkView = cache(async (rawCode: string): Promise<ClubLinkV
       code,
       link,
       state,
-      club: { name: link.club_name ?? "your club", handle: null, logoUrl: null, checked: link.checked },
+      // No club yet, so nothing verified to show.
+      club: { name: link.club_name ?? "your club", handle: null, logoUrl: null, checked: clubHasSeal(null) },
     };
   }
   const { data: org } = await service
@@ -57,7 +68,7 @@ export const loadClubLinkView = cache(async (rawCode: string): Promise<ClubLinkV
       name: org.name,
       handle: org.handle,
       logoUrl: org.hidden_at ? null : orgAssetProxyUrl(org.handle, org.logo_url, "logo"),
-      checked: org.verified === true,
+      checked: clubHasSeal(org),
     },
   };
 });

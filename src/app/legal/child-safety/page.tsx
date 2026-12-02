@@ -7,6 +7,8 @@ import {
   LegalUL,
 } from "@/components/legal/LegalLayout";
 
+import { LEGAL_PAGES_DATE } from "../pages-date";
+
 export const metadata = {
   title: "Child Safety Standards · Vibe",
   description:
@@ -24,16 +26,19 @@ export default function ChildSafetyPage() {
     <LegalLayout
       eyebrow="Safety"
       title="Child Safety Standards"
-      effectiveDate="October 5, 2026"
+      effectiveDate={LEGAL_PAGES_DATE}
     >
       <LegalP>
-        Vibe is a social app for university students. You need a verified
-        school email to post, comment, message or join a club, and the{" "}
+        Vibe is a social app for university students. The{" "}
         <Link href="/legal/terms" style={ACCENT_LINK}>
           Terms of Service
         </Link>{" "}
-        require you to be 18 or older and to verify an IU or Purdue email
-        address. Vibe is not built for children and is not marketed to them.
+        require you to be 18 or older. Sign-up asks for an IU or Purdue email
+        address, and you can post, comment, message and join clubs before you
+        verify it. A verified school email, a checkbox or a badge does not
+        prove anyone&apos;s age. Vibe is not built for children and is not
+        marketed to them. If you think someone under 18 is using Vibe, the steps to
+        tell us are below.
       </LegalP>
       <LegalP>
         This page is our published standard against child sexual abuse and

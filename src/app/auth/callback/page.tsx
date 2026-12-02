@@ -15,6 +15,7 @@ import {
   type EmailLinkProblem,
 } from "@/lib/auth/email-link-errors";
 import { isSafeRelativePath } from "@/lib/auth/login-next";
+import { shownSignInEmail } from "@/lib/auth/signin-id";
 import {
   clearPendingSignup,
   readPendingSignupEmail,
@@ -42,7 +43,7 @@ function setSessionFromHashOnce(
       .setSession({ access_token, refresh_token })
       .then(({ data, error }) => ({
         error,
-        email: data.session?.user.email ?? null,
+        email: shownSignInEmail(data.session?.user.email),
       }));
     hashSessionByKey.set(key, task);
   }
@@ -206,7 +207,7 @@ export default function AuthCallbackPage() {
             // out. It counts only when it's the link's own account.
             signedInByLink =
               existing.user.id === accessTokenUserId(accessToken);
-            linkEmail = existing.user.email ?? null;
+            linkEmail = shownSignInEmail(existing.user.email);
           } else {
             // A PKCE client refuses to pick up `#access_token` by itself
             // (start-up's error for that is expected and ignored), and

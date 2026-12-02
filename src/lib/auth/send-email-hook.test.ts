@@ -909,8 +909,18 @@ test("nothing in the way: no database, send log, limiter, SDK or Sentry, in any 
   assert.deepEqual(imports("send-email-hook-signature.ts"), ["node:crypto"]);
   assert.deepEqual(imports("../email/code-email-header.ts"), ["server-only"]);
   assert.deepEqual(imports("../email/code-email-html.ts"), []);
-  assert.deepEqual(imports("../email/resend-fetch.ts"), []);
-  for (const file of ["send-email-hook.ts", "auth-emails.ts", "send-email-hook-signature.ts", "../email/resend-fetch.ts"]) {
+  // The one import: the guard that never sends to a sign-in ID, and its own pure rule.
+  assert.deepEqual(imports("../email/resend-fetch.ts"), ["./recipient-guard"]);
+  assert.deepEqual(imports("../email/recipient-guard.ts"), ["../auth/signin-id"]);
+  assert.deepEqual(imports("signin-id.ts"), []);
+  for (const file of [
+    "send-email-hook.ts",
+    "auth-emails.ts",
+    "send-email-hook-signature.ts",
+    "../email/resend-fetch.ts",
+    "../email/recipient-guard.ts",
+    "signin-id.ts",
+  ]) {
     const code = read(file).replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
     assert.deepEqual(code.match(/\bimport\(|require\(|readFile|\bprocess\.|Sentry/g), null, file);
   }

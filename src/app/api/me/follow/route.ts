@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { NEW_ACCOUNT_LIMIT_LINES, newAccountLimitFrom, secondsUntilNextUtcDay } from "@/lib/limits/new-account";
 import { isUuid } from "@/lib/pgrest";
 import { kickPushDrain } from "@/lib/push/dispatch";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
@@ -105,6 +106,31 @@ export async function POST(req: Request) {
     // Unique constraint violation = already following → idempotent success.
     if (/duplicate key|unique constraint/i.test(error.message ?? "")) {
       return NextResponse.json({ ok: true, already: true });
+    }
+    // An account's first 7 days: 60 follows a day, for every account the same
+    // way (migration 20261202110000). The database counts; this says so.
+    if (newAccountLimitFrom(error) === "new_follow_limit") {
+      return tooManyRequests(
+        { retryAfterSec: secondsUntilNextUtcDay(Date.now()) },
+        NEW_ACCOUNT_LIMIT_LINES.new_follow_limit,
+        "new_follow_limit",
+      );
+    }
+    // The insert rule also needs no block either way: a block that arrived
+    // after the check above gets the same answer as the check. (A refusal
+    // for any other reason keeps today's answer.)
+    if (error.code === "42501") {
+      const { data: lateBlock } = await supabase
+        .from("blocks")
+        .select("blocker_id")
+        .or(
+          `and(blocker_id.eq.${user.id},blocked_id.eq.${target.id}),` +
+            `and(blocker_id.eq.${target.id},blocked_id.eq.${user.id})`,
+        )
+        .limit(1);
+      if ((lateBlock ?? []).length > 0) {
+        return NextResponse.json({ ok: false, error: "Unavailable" }, { status: 403 });
+      }
     }
     console.error("[follow.POST]", error);
     return NextResponse.json({ ok: false, error: "Request failed" }, { status: 500 });

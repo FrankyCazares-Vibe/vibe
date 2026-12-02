@@ -199,7 +199,11 @@ test("a club link's screen comes back on that link and no other, and its code is
   const form = page("app/auth/signup/signup-form.tsx");
   assert.match(form, /const waitingLink = club\?\.linkId \?\? "";/);
   assert.match(form, /if \(!kept\?\.email \|\| kept\.link !== link\) return null;/);
-  assert.match(page("app/c/[code]/page.tsx"), /club=\{\{ linkId: link\.id, code, kind: link\.kind, name: club\.name \}\}/);
+  // The club link page draws the quick start now: the link's code goes to the
+  // server with the new account, never a waiting code or an address.
+  const clubPage = page("app/c/[code]/page.tsx");
+  assert.match(clubPage, /<QuickStart\s+open=\{await isSignupOpen\(null\)\}\s+club=\{\{ code, kind: link\.kind, name: club\.name \}\}/);
+  assert.ok(!clubPage.includes("SignupForm"), "the old form is gone from the club link page");
 });
 
 test("the code working, or going back, forgets every screen", () => {

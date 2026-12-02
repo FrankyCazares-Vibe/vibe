@@ -33,6 +33,7 @@ import {
   clearPendingSignup,
   readPendingSignupEmail,
 } from "@/lib/auth/pending-signup";
+import { shownSignInEmail } from "@/lib/auth/signin-id";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 type VerifyOutcome = { session: Session | null; error: AuthError | null };
@@ -204,7 +205,7 @@ function ConfirmInner() {
           });
           return;
         }
-        const email = session.user.email ?? null;
+        const email = shownSignInEmail(session.user.email);
         if (!isSameEmail(email, readPendingSignupEmail())) {
           // Not the signup this browser remembers (or none is): name the
           // account before anything happens in it.

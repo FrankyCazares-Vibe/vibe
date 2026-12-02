@@ -195,6 +195,10 @@ html.vibe-pre-paint .profile-cover { opacity: 0; }
   --gold-ink: #B8920A;
   --sky-ink: #1A7BB8;
   --amber-ink: #A06410;
+  /* The marks beside a name (Dec 1, 2026), the twins of src/app/globals.css:
+     a person's green ring and a club's gold seal (badge-marks.ts). */
+  --school-check: #147A45;
+  --club-seal: #A06410;
   --row-hover-warm: rgba(255,238,222,0.55);
   --av-ring: rgba(255,255,255,0.92);
   --post-card-bg: linear-gradient(180deg, #ffffff 0%, #fffdf8 100%);
@@ -264,6 +268,8 @@ html.vibe-pre-paint .profile-cover { opacity: 0; }
   --gold-ink: #F5C842;
   --sky-ink: #7CC4F0;
   --amber-ink: #F0B45A;
+  --school-check: #4FD08A;
+  --club-seal: #F0B45A;
   --row-hover-warm: rgba(255,92,53,0.10);
   --av-ring: rgba(255,255,255,0.10);
   --post-card-bg: #161515;
@@ -551,26 +557,42 @@ body.edit-mode .profile-handle:hover { color:var(--charcoal); cursor:none; }
 .profile-handle-status.ok      { color:var(--ok-ink); }
 .profile-handle-status.bad     { color:var(--bad-ink); }
 .profile-handle-status.checking{ color:var(--muted); }
-.student-badge { display:none; }
-.student-badge.visible {
-  display:inline-flex; align-items:center; gap:7px;
-  padding:6px 12px 6px 10px;
-  background:linear-gradient(135deg, #FFF0F0, #FFE5DB);
-  border:0.5px solid rgba(153,0,0,.15);
-  border-radius:100px; font-size:11.5px; font-weight:600;
-  color:#990000; letter-spacing:.2px;
+/* The green ring beside the name (Dec 1, 2026; badge-marks.ts): only with a
+   confirmed school email, never an "unverified" word. A button, 32px tall,
+   whose tap opens what it means on its own line under the name. */
+.school-check-slot { display:inline-flex; align-items:center; flex-shrink:0; }
+.school-check-slot:empty { display:none; }
+.vibe-school-check {
+  display:inline-flex; align-items:center; justify-content:center; gap:6px; flex-shrink:0;
+  min-width:24px; min-height:32px; margin:0; padding:4px 10px 4px 6px;
+  border:1px solid var(--hairline); border-radius:999px; background:transparent;
+  font-family:'DM Sans', sans-serif; font-size:12.5px; font-weight:600; line-height:1.2;
+  letter-spacing:.01em; white-space:nowrap; color:var(--school-check); cursor:none;
 }
-.student-badge .sb-cap { font-size:12px; line-height:1; }
-.student-badge .sb-school { color:#1C1C1E; font-weight:700; }
-.student-verify-cta {
-  display:inline-flex; align-items:center; gap:6px;
-  padding:5px 11px 5px 9px;
-  background:var(--cream); border:0.5px dashed rgba(var(--scrim-rgb),.18);
-  border-radius:100px; font-size:11px; font-weight:500;
-  color:var(--muted); cursor:none;
-  font-family:'DM Sans', sans-serif; transition: all .15s;
+.vibe-school-check:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.vibe-school-check svg { display:block; flex-shrink:0; }
+.school-check-note {
+  max-width:34em; margin:0 0 10px; font-size:13px; font-weight:500; line-height:1.5; color:var(--ink-2);
 }
-.student-verify-cta:hover { border-color:var(--charcoal); color:var(--charcoal); border-style:solid; }
+.school-check-note[hidden] { display:none; }
+/* Your own profile without the check: one quiet, optional row. */
+.school-check-row {
+  display:flex; flex-wrap:wrap; align-items:center; column-gap:14px; row-gap:2px;
+  margin:-4px 0 10px; font-size:13px; font-weight:600; line-height:1.3;
+}
+.school-check-row[hidden] { display:none; }
+.school-check-row-add, .school-check-row-later {
+  display:inline-flex; align-items:center; min-height:32px; padding:0; border:0;
+  background:transparent; font:inherit; cursor:none;
+}
+.school-check-row-add {
+  color:var(--ink-2); text-decoration:underline; text-decoration-color:var(--hairline); text-underline-offset:3px;
+}
+.school-check-row-later { color:var(--ink-muted); }
+.school-check-row-add:focus-visible, .school-check-row-later:focus-visible {
+  outline:2px solid var(--accent); outline-offset:2px; border-radius:4px;
+}
+.school-check-row-error { flex-basis:100%; color:var(--error-ink); font-weight:500; }
 .profile-tagline {
   font-family:'Fraunces',serif;font-style:italic;
   font-size:17px;color:var(--muted);line-height:1.5;
@@ -601,7 +623,7 @@ body.edit-mode #metaMajor .meta-major-edit { display:inline-flex !important; }
 .meta-major-select { max-width:200px; }
 .meta-year-select  { max-width:120px; }
 
-/* Campus picker: the university comes from the verified school email; the campus is chosen within it (GET /api/campuses). Same display/edit flip as the major picker. */
+/* Campus picker: the campus is chosen within the university on the account (GET /api/campuses), with or without the school email check. Same display/edit flip as the major picker. */
 body.edit-mode #metaCampus [data-campus-display] { display:none; }
 body.edit-mode #metaCampus .meta-campus-edit { display:inline-flex !important; }
 body.edit-mode .meta-campus-hint { display:block !important; }
@@ -710,11 +732,9 @@ body.edit-mode .tag-add { display:flex;align-items:center;gap:5px; }
   font-family:'Fraunces',serif;font-weight:800;line-height:1;
 }
 .pclub-logo img { width:100%;height:100%;object-fit:cover;display:block; }
-.pclub-tick {
-  display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;
-  border-radius:50%;background:var(--ok-ink);color:var(--paper);
-  font-weight:900;line-height:1;
-}
+/* The club's gold seal, "Verified by Vibe" (badge-marks.ts). */
+.pclub-seal { display:inline-flex;align-items:center;flex-shrink:0;color:var(--club-seal); }
+.pclub-seal svg { display:block; }
 /* Above the side column's other cards, so a row's ⋯ menu never slides
    under them. */
 .pclubs { position:relative;z-index:3;min-width:0; }
@@ -3703,8 +3723,10 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
   <div class="identity fade-in" id="overview" style="animation-delay:.05s">
     <div class="identity-name-row">
       <h1 class="profile-name" data-edit="true" data-user-field="name" data-placeholder="Your name" contenteditable="false"></h1>
-      <span class="student-badge" id="studentBadgeSlot"></span>
+      <!-- The green ring, in its own spot after the name (renderStudentBadge). -->
+      <span class="school-check-slot" id="studentBadgeSlot"></span>
     </div>
+    <p class="school-check-note" id="schoolCheckNote" hidden></p>
     <!-- @handle row — sits under the name, owner can click in edit mode
          to change it (server enforces a 14-day cooldown). The status
          message lives next to the input only while editing. -->
@@ -3715,6 +3737,14 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
         <input type="text" id="profileHandleInput" class="profile-handle-input" maxlength="20" autocomplete="off" spellcheck="false" autocapitalize="off">
         <span class="profile-handle-status" id="profileHandleStatus"></span>
       </span>
+    </div>
+    <!-- Your own profile without the school email check: one quiet, optional
+         row (badge-marks.ts). Shown only when the owner's bootstrap says
+         showSchoolCheckRow; .owner-only keeps it off every visitor's screen. -->
+    <div class="school-check-row owner-only" id="schoolCheckRow" hidden>
+      <a class="school-check-row-add" id="schoolCheckRowAdd" href="/settings#school-email"></a>
+      <button type="button" class="school-check-row-later" id="schoolCheckRowLater"></button>
+      <span class="school-check-row-error" id="schoolCheckRowError" role="status"></span>
     </div>
     <!-- Club flair (club model 3A): up to three chips, ClubFlair.tsx's
          rules. Painted by _pclubsPaint; stays hidden with none to show. -->
@@ -4530,6 +4560,8 @@ function _adoptOwnProfileOnLoad(serverUser) {
     if (!Array.isArray(serverUser[k])) nu[k] = [];
   });
   if (!serverUser._workOrderManual) delete nu._workOrderManual;
+  // Sent only with the check: absent means none, not "keep this device's".
+  if (!serverUser.studentVerification) delete nu.studentVerification;
   // Resume docs: the server's list, keeping what this device rendered for
   // a doc it already had (its rasterized pages), so the viewer needn't redo it.
   const prevDocs = Array.isArray(prev.resumePortfolio) ? prev.resumePortfolio : [];
@@ -7400,7 +7432,8 @@ function _profSearchUserToRow(u) {
 // Map an org row to the dropdown shape.
 // Org rows navigate (View); following and joining live on the org page.
 // Meta takes its order and wording from join-copy.ts: memberCountText, then
-// Verified, then the request/invite half of policyChip, then audienceChip.
+// Verified by Vibe (the club's seal, badge-marks.ts), then the request/invite
+// half of policyChip, then audienceChip.
 // There's no follower count, and an OPEN join policy is deliberately silent
 // here (policyChip would say "Open"): a search row says what it takes to get
 // in only when that's something to know. A missing field renders nothing.
@@ -7409,7 +7442,7 @@ function _profSearchOrgToRow(o) {
     (typeof o.member_count === 'number' && Number.isFinite(o.member_count))
       ? (o.member_count === 1 ? '1 member' : o.member_count + ' members')
       : null,
-    o.verified ? 'Verified' : null,
+    o.verified === true ? 'Verified by Vibe' : null,
     o.join_policy === 'invite' ? 'Invite only' : o.join_policy === 'request' ? 'By request' : null,
     o.audience === 'iu' ? 'IU only' : o.audience === 'purdue' ? 'Purdue only' : null,
   ].filter(Boolean).join(' · ');
@@ -8545,9 +8578,11 @@ function _sortWorkExperienceByRecency(rows) {
 }
 
 // ── Campus picker ───────────────────────────────────────────────────────
-// The student's university comes from their verified school email, and the
-// campus is chosen within it. The options, the university and the saved
-// campus all come from GET /api/campuses; this page keeps no static mirror.
+// Anyone who may use Vibe picks a campus, with or without the school email
+// check, within the university on their account. The options, the
+// university, the saved campus and the line for "nothing to pick"
+// (`unavailable`) all come from GET /api/campuses; this page keeps no static
+// mirror of them.
 // Indianapolis is one community for IU and Purdue students. The 45-day
 // cooldown comes from the own bootstrap (`campusChangeAvailableAt`), since
 // /api/campuses has none. A save sends `campus_id` only when the student
@@ -8565,9 +8600,9 @@ function _sortWorkExperienceByRecency(rows) {
 // The state is `var` and lives ABOVE initProfilePage() on purpose: that IIFE
 // runs the moment the script is parsed and hydrates this picker, so a
 // `let`/`const` further down would still be in its temporal dead zone.
-//   _campusCtx         { system, campuses, currentCampusId, availableAt }, or
-//                      null while loading, after a failed load, or outside
-//                      the app shell
+//   _campusCtx         { system, campuses, currentCampusId, availableAt,
+//                      unavailable }, or null while loading, after a failed
+//                      load, or outside the app shell
 //   _campusCtxPromise  the context load (in flight or done); null = not
 //                      started, or failed (the next edit-mode entry retries)
 //   _campusPick        a different campus picked here that no sync has
@@ -8584,14 +8619,38 @@ function _campusUser() {
   return ((typeof vibeLoad === 'function') ? vibeLoad('vibe_user_v1') : null) || {};
 }
 
-// The server-rendered campus badge ("IU Indianapolis", "Bloomington"), or ''
-// when there is none or it only names the university ("IU verified").
-// build-vibe-user-v1.ts renders it (campusBadgeForProfile) for owners and
-// visitors alike.
-function _campusBadgeText(user) {
-  const s = user && user.studentVerification && user.studentVerification.school;
-  return typeof s === 'string' && s && !/^(IU|Purdue) verified$/.test(s) ? s : '';
+// campus-line:start
+// src/lib/profile/static-profile-campus.test.ts runs this block.
+// The account's campus ("IU Indianapolis", "IU Bloomington"), or '' when it
+// has none. From `campusLabel`, which build-vibe-user-v1.ts sends for owners
+// and visitors alike from the campus the account picked: the same with or
+// without the school email check, and never a word about the check (the
+// ring beside the name is the only mark of that).
+function _campusLineText(user) {
+  const s = user && user.campusLabel;
+  return typeof s === 'string' ? s.trim() : '';
 }
+
+// The server's "nothing to pick" line (`campusUnavailableLine` in
+// settings-campus-card.ts, sent by GET /api/campuses), or null. Only a
+// same-site path is kept as its link.
+function _campusUnavailableFrom(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.text !== 'string' || !raw.text.trim()) return null;
+  const l = raw.link;
+  const link = (l && typeof l.label === 'string' && typeof l.href === 'string'
+    && l.href.charAt(0) === '/' && l.href.charAt(1) !== '/') ? { label: l.label, href: l.href } : null;
+  return { text: raw.text.trim(), link };
+}
+
+// What the owner's Campus row reads when there is no select to read instead:
+// their campus, else the prompt to pick one. Anyone who may use Vibe may
+// pick, check or no check. Shared by the display chip (normal mode) and the
+// static span (edit mode with no campus context), so the row never goes
+// blank on them.
+function _campusOwnerText(user) {
+  return _campusLineText(user) || 'Pick your campus';
+}
+// campus-line:end
 
 // Word for word campusChangeTooSoonCopy (profile-campus-write.ts).
 function _campusTooSoonCopy(iso) {
@@ -8638,6 +8697,7 @@ function _ensureCampusContext() {
         campuses,
         currentCampusId: current,
         availableAt: (b && typeof b.campusChangeAvailableAt === 'string') ? b.campusChangeAvailableAt : null,
+        unavailable: _campusUnavailableFrom(c.unavailable),
       };
     })
     .catch(() => {
@@ -8656,27 +8716,19 @@ function _ensureCampusContext() {
   return run;
 }
 
-// What the owner's Campus row reads when there is no select to read instead:
-// the server-rendered badge, else the prompt their state earns. Shared by the
-// display chip (normal mode) and the static span (edit mode with no campus
-// context), so the row never goes blank on them.
-function _campusOwnerText(user) {
-  return _campusBadgeText(user)
-    || ((user && user.studentVerification) ? 'Pick your campus' : 'Not set');
-}
 
 // The chip's display text (normal mode), then the edit-mode picker.
 function _hydrateCampusPicker(user) {
-  const badge = _campusBadgeText(user);
+  const campus = _campusLineText(user);
   const item = document.getElementById('metaCampus');
   const disp = item ? item.querySelector('[data-campus-display]') : null;
   const isVisitor = !!window.viewingRealUser;
   if (disp) {
-    disp.textContent = isVisitor ? badge : _campusOwnerText(user);
+    disp.textContent = isVisitor ? campus : _campusOwnerText(user);
   }
   // On someone else's profile there's no picker and no owner to prompt,
   // so a missing campus is just noise: drop the whole chip.
-  if (item) item.style.display = (isVisitor && !badge) ? 'none' : '';
+  if (item) item.style.display = (isVisitor && !campus) ? 'none' : '';
   const hint = document.querySelector('.meta-campus-hint');
   if (hint && isVisitor) hint.style.display = 'none';
   _renderCampusPicker(user);
@@ -8703,17 +8755,21 @@ function _renderCampusPicker(user) {
     sel.dataset.renderedFor = '';
     if (stat) {
       if (!ctx) {
-        // The same text the chip shows in normal mode, not just the badge:
-        // a verified student with no campus yet has no badge, and the edit
-        // row would otherwise read "Campus" and nothing at all.
+        // The same text the chip shows in normal mode, so a student with no
+        // campus yet never reads "Campus" and nothing at all.
         stat.textContent = _campusOwnerText(user || _campusUser());
       } else {
-        // No university proved yet: nothing to pick from (Settings' copy).
-        stat.textContent = 'Verify your school email to pick your campus. ';
-        const link = document.createElement('a');
-        link.href = '/auth/school-email';
-        link.textContent = 'Verify now →';
-        stat.appendChild(link);
+        // Nothing to pick from: the server's own line for why (Settings'
+        // words), with its link when it has one.
+        const line = ctx.unavailable;
+        stat.textContent = line ? line.text : '';
+        if (line && line.link) {
+          stat.appendChild(document.createTextNode(' '));
+          const link = document.createElement('a');
+          link.href = line.link.href;
+          link.textContent = line.link.label;
+          stat.appendChild(link);
+        }
       }
     }
     if (sub) sub.textContent = '';
@@ -8812,6 +8868,71 @@ function _afterCampusSync(sent, err) {
   if (_campusPick === sent) _campusPick = null;
   _renderCampusPicker();
   _hydrateMajorPicker(_campusUser());
+}
+
+// ── The marks beside a name (Dec 1, 2026) ────────────────────────────────
+// Hand copies of src/lib/profile/badge-marks.ts: the words, the two shapes
+// and who gets which mark. badge-marks.test.ts runs this block beside the
+// TypeScript and fails when the two drift. `const`, so it sits ABOVE the
+// synchronous initProfilePage IIFE, which draws the ring on first paint.
+// marks-twin:start
+const VIBE_MARKS = Object.freeze({
+  schoolCheckLabel: "School email confirmed",
+  schoolCheckDetail: "Someone using this account entered a code sent to an IU or Purdue email. It doesn't prove their name, age, that they're enrolled, or that this is their only account.",
+  clubSealLabel: "Verified by Vibe",
+  viewBox: "0 0 16 16",
+  ring: Object.freeze({ cx: 8, cy: 8, r: 6.75, strokeWidth: 1.5 }),
+  check: Object.freeze({ d: "M5 8.2l2 2 4-4.5", strokeWidth: 1.7 }),
+  sealPath: "M8 .5l1.7 1.7L12 1.5l.5 2.3 2.3.5-.7 2.3 1.7 1.7-1.7 1.7.7 2.3-2.3.5-.5 2.3-2.3-.7L8 15.5l-1.7-1.7-2.3.7-.5-2.3-2.3-.5.7-2.3L.2 8l1.7-1.7-.7-2.3 2.3-.5.5-2.3L6.3 2.2 8 .5zm-.6 9.7 4-4-1-1L7.5 8 6 6.5l-1 1L7.5 10z",
+  rowAdd: "Add a school email check",
+  rowNotNow: "Not now",
+  rowSaveFailed: "We couldn't save that. Try again.",
+  rowHref: "/settings#school-email",
+  rowSetting: "school_check_row",
+});
+// The ring: only from studentVerification, which the server sends only with
+// users.school_verified. Being able to use Vibe never draws it.
+function vibeHasSchoolCheck(user) {
+  return !!user && !!user.studentVerification && user.studentVerification.status === 'verified';
+}
+// The seal: only a club whose `verified` is exactly true.
+function vibeClubHasSeal(verified) {
+  return verified === true;
+}
+// marks-twin:end
+
+// The two shapes as SVG, built with DOM calls (no HTML strings).
+const _SVG_NS = 'http://www.w3.org/2000/svg';
+function _vibeMarkSvg(kind, size) {
+  const svg = document.createElementNS(_SVG_NS, 'svg');
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('viewBox', VIBE_MARKS.viewBox);
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  if (kind === 'ring') {
+    svg.setAttribute('fill', 'none');
+    const c = document.createElementNS(_SVG_NS, 'circle');
+    c.setAttribute('cx', String(VIBE_MARKS.ring.cx));
+    c.setAttribute('cy', String(VIBE_MARKS.ring.cy));
+    c.setAttribute('r', String(VIBE_MARKS.ring.r));
+    c.setAttribute('stroke', 'currentColor');
+    c.setAttribute('stroke-width', String(VIBE_MARKS.ring.strokeWidth));
+    const k = document.createElementNS(_SVG_NS, 'path');
+    k.setAttribute('d', VIBE_MARKS.check.d);
+    k.setAttribute('stroke', 'currentColor');
+    k.setAttribute('stroke-width', String(VIBE_MARKS.check.strokeWidth));
+    k.setAttribute('stroke-linecap', 'round');
+    k.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(c);
+    svg.appendChild(k);
+  } else {
+    const path = document.createElementNS(_SVG_NS, 'path');
+    path.setAttribute('fill', 'currentColor');
+    path.setAttribute('d', VIBE_MARKS.sealPath);
+    svg.appendChild(path);
+  }
+  return svg;
 }
 
 // ── Clubs on a profile: the phone's rules, copied (club model 3A) ────────
@@ -9115,15 +9236,13 @@ function _pclubsLogo(club, size) {
   }
   return span;
 }
-// The club's verified mark: a small green tick, as ClubFlair's VerifiedTick.
-function _pclubsTick(size) {
-  const t = _pclubsEl('span', 'pclub-tick', '✓');
+// The club's gold seal, "Verified by Vibe", as ClubSeal.tsx draws it.
+function _pclubsSeal(size) {
+  const t = _pclubsEl('span', 'pclub-seal');
   t.setAttribute('role', 'img');
-  t.setAttribute('aria-label', 'Verified');
-  t.title = 'Verified';
-  t.style.width = size + 'px';
-  t.style.height = size + 'px';
-  t.style.fontSize = Math.round(size * 0.62) + 'px';
+  t.setAttribute('aria-label', VIBE_MARKS.clubSealLabel);
+  t.title = VIBE_MARKS.clubSealLabel;
+  t.appendChild(_vibeMarkSvg('seal', size));
   return t;
 }
 
@@ -9155,7 +9274,7 @@ function _pclubsPaintFlair() {
     const title = label === club.name ? null : club.title;
     const li = document.createElement('li');
     const a = _pclubsLink(_pclubsOrgHref(club.handle), 'pclub-chip', 'chip:' + club.handle);
-    a.setAttribute('aria-label', label + ". Open the club's page");
+    a.setAttribute('aria-label', label + (vibeClubHasSeal(club.verified) ? ', ' + VIBE_MARKS.clubSealLabel : '') + ". Open the club's page");
     a.appendChild(_pclubsLogo(club, 20));
     const parts = title ? [['pclub-chip-title', title], [null, '·']] : [];
     parts.push(['pclub-chip-name', club.name]);
@@ -9164,7 +9283,7 @@ function _pclubsPaintFlair() {
       span.setAttribute('aria-hidden', 'true');
       a.appendChild(span);
     }
-    if (club.verified) a.appendChild(_pclubsTick(12));
+    if (vibeClubHasSeal(club.verified)) a.appendChild(_pclubsSeal(12));
     li.appendChild(a);
     row.appendChild(li);
   }
@@ -9180,7 +9299,7 @@ function _pclubsRow(club, opts) {
   const text = _pclubsEl('span', 'pclub-text');
   const line = _pclubsEl('span', 'pclub-name-line');
   line.appendChild(_pclubsEl('span', 'pclub-name', club.name));
-  if (club.verified) line.appendChild(_pclubsTick(14));
+  if (vibeClubHasSeal(club.verified)) line.appendChild(_pclubsSeal(14));
   text.appendChild(line);
   if (opts.sub) text.appendChild(_pclubsEl('span', 'pclub-sub', opts.sub));
   const marks = (opts.marks || []).filter(Boolean);
@@ -9674,7 +9793,7 @@ function _pclubsOnPreviewToggle() {
         // posts a moment later.
         v.posts = [];
         renderUserSections(v);
-        renderStudentBadge(v, /*isOwn=*/false);
+        renderStudentBadge(v, /*isOwn=*/false, false);
         // The clubs this person shows ("Member of"), beside vibeUser in the
         // answer (?clubs=1 above); absent or null draws no chips and no card.
         _pclubsSetVisitor(r.data.clubs);
@@ -9797,6 +9916,9 @@ function _pclubsOnPreviewToggle() {
       try { _adoptOwnProfileOnLoad(b.vibeUser); }
       catch (e) { console.warn('[profile] repaint from the server failed', e); }
       _hereForFreshAnswer(b.vibeUser.lookingFor);
+      // The ring and the owner's row from the server's answer, not this
+      // device's copy: a check added or removed elsewhere shows right.
+      renderStudentBadge(b.vibeUser, /*isOwn=*/true, b.showSchoolCheckRow === true);
     });
   }
 
@@ -9807,8 +9929,9 @@ function _pclubsOnPreviewToggle() {
     setTimeout(() => { if (!editMode) toggleEdit(); }, 250);
   }
 
-  // Render student badge or "verify your status" CTA on own profile.
-  renderStudentBadge(user, /*isOwn=*/true);
+  // The green ring from this device's copy; the server's answer above
+  // repaints it, with the owner's "Add a school email check" row.
+  renderStudentBadge(user, /*isOwn=*/true, false);
 
   // My clubs (club model 3A): every club I'm in, and the ones I follow,
   // which only I see. A signed-in account only: the route reads the session.
@@ -9877,35 +10000,81 @@ function _pclubsOnPreviewToggle() {
   setTimeout(_wireProfileMentionPicker, 400);
 })();
 
-// ── Student badge ────────────────────────────────────────────────────────
-// Renders next to the profile name. On own profile: shows the verified badge
-// when verified, or a small "+ Verify your student status" CTA otherwise.
-// On visited profiles: only the verified badge is rendered, never the CTA.
-function renderStudentBadge(userObj, isOwn) {
+// The green ring next to the profile name, for owners and visitors alike,
+// in its own spot after the name. A tap or Enter shows what it means on its
+// own line under the name. Someone without it shows nothing there.
+// On your own profile without it, one quiet row under the @handle instead
+// (`showRow`, from the owner's bootstrap only).
+function renderStudentBadge(userObj, isOwn, showRow) {
   const slot = document.getElementById('studentBadgeSlot');
+  const note = document.getElementById('schoolCheckNote');
   if (!slot) return;
-  slot.classList.remove('visible');
-  slot.innerHTML = '';
+  slot.textContent = '';
+  if (note) { note.hidden = true; note.textContent = ''; }
+  // The old owner button (#verifyStudentCta), if a page from before drew it.
+  const oldCta = document.getElementById('verifyStudentCta');
+  if (oldCta) oldCta.remove();
 
-  const verification = userObj?.studentVerification;
-  if (verification?.status === 'verified' && verification.school) {
-    slot.classList.add('visible');
-    slot.innerHTML = `<span class="sb-cap">🎓</span><span>Verified · <span class="sb-school">${verification.school.replace(/[<>]/g,'')}</span></span>`;
-    return;
-  }
-  if (isOwn) {
-    // Inject "+ Verify" CTA inline (uses a sibling button so the badge slot
-    // stays empty and the .visible toggle is purely about the verified badge)
-    let cta = document.getElementById('verifyStudentCta');
-    if (!cta) {
-      cta = document.createElement('button');
-      cta.id = 'verifyStudentCta';
-      cta.className = 'student-verify-cta';
-      cta.innerHTML = '<span style="font-size:13px;line-height:1;">🎓</span> Verify your school email';
-      cta.onclick = () => { window.location.href = '/auth/school-email'; };
-      slot.parentNode.appendChild(cta);
+  const confirmed = vibeHasSchoolCheck(userObj);
+  if (confirmed) {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'vibe-school-check';
+    btn.setAttribute('data-mark', 'school-check');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-controls', 'schoolCheckNote');
+    btn.appendChild(_vibeMarkSvg('ring', 18));
+    const words = document.createElement('span');
+    words.textContent = VIBE_MARKS.schoolCheckLabel;
+    btn.appendChild(words);
+    const setOpen = (open) => {
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      if (note) note.hidden = !open;
+    };
+    btn.addEventListener('click', () => setOpen(btn.getAttribute('aria-expanded') !== 'true'));
+    btn.addEventListener('keydown', (e) => { if (e.key === 'Escape') setOpen(false); });
+    slot.appendChild(btn);
+    if (note) {
+      const strong = document.createElement('strong');
+      strong.textContent = VIBE_MARKS.schoolCheckLabel + '.';
+      note.appendChild(strong);
+      note.appendChild(document.createTextNode(' ' + VIBE_MARKS.schoolCheckDetail));
     }
   }
+  _paintSchoolCheckRow(!!isOwn && showRow === true && !confirmed);
+}
+
+// "Add a school email check" and Not now. Not now hides the row at once and
+// saves school_check_row: "hidden" in the account's settings (the same
+// PATCH Settings uses), so it stays hidden on every device; if the save
+// fails, the row comes back with a line saying so.
+function _paintSchoolCheckRow(show) {
+  const row = document.getElementById('schoolCheckRow');
+  if (!row) return;
+  const add = document.getElementById('schoolCheckRowAdd');
+  const later = document.getElementById('schoolCheckRowLater');
+  const err = document.getElementById('schoolCheckRowError');
+  if (add) { add.textContent = VIBE_MARKS.rowAdd; add.setAttribute('href', VIBE_MARKS.rowHref); }
+  if (later) later.textContent = VIBE_MARKS.rowNotNow;
+  if (err) err.textContent = '';
+  row.hidden = !show;
+  if (!later || later._vibeWired) return;
+  later._vibeWired = true;
+  later.addEventListener('click', async () => {
+    row.hidden = true;
+    const body = {};
+    body[VIBE_MARKS.rowSetting] = 'hidden';
+    let ok = false;
+    try {
+      const r = await window.vibeRequest('/api/me/otto/settings', {
+        method: 'PATCH', json: body, failure: VIBE_MARKS.rowSaveFailed, quiet: true,
+      });
+      ok = !!(r && r.ok);
+    } catch (_) { ok = false; }
+    if (ok) return;
+    row.hidden = false;
+    if (err) err.textContent = VIBE_MARKS.rowSaveFailed;
+  });
 }
 
 // Block-aware visitor screen. Replaces the entire .profile-wrap with a
@@ -12504,6 +12673,8 @@ function showWelcomeBanner() {
       paintRecipients();
     }
 
+    // share-send:start
+    // src/lib/messages/static-share-refusals.test.ts runs this block.
     async function sendShareTo(handle, userId, btn) {
       if (!handle || !shareTarget) return;
       const url = profileUrlFor(shareTarget.handle);
@@ -12512,37 +12683,40 @@ function showWelcomeBanner() {
         : `Here's my profile on Vibe → ${url}`;
       btn.disabled = true;
       btn.textContent = 'Sending…';
-      try {
-        // 1. Open or create a 1:1 thread with the target.
-        const threadRes = await fetch('/api/me/threads', {
-          method: 'POST', credentials: 'include',
-          headers: {'Content-Type':'application/json'},
-          body: JSON.stringify({ handle }),
-        });
-        const threadJ = await threadRes.json();
-        if (!threadRes.ok || !threadJ || !threadJ.ok || !threadJ.channel_id) {
-          throw new Error(threadJ && threadJ.error || 'thread_failed');
-        }
-        // 2. Post the share message.
-        const sendRes = await fetch(`/api/me/threads/${encodeURIComponent(threadJ.channel_id)}/messages`, {
-          method: 'POST', credentials: 'include',
-          headers: {'Content-Type':'application/json'},
-          body: JSON.stringify({ content: body }),
-        });
-        const sendJ = await sendRes.json();
-        if (!sendRes.ok || !sendJ || !sendJ.ok) {
-          throw new Error(sendJ && sendJ.error || 'send_failed');
-        }
+      // Both steps go through window.vibeRequest, so a refusal shows the
+      // server's own sentence through the shared failure copy
+      // (_persistence.js, the twin of src/lib/feedback/failure-copy.ts):
+      // chat_unavailable, new_chat_limit, a message request's text rules,
+      // signed out, the Terms. Anything else gets this line plus "Try again."
+      const failure = "Couldn't send your profile.";
+      // 1. Open or create a 1:1 thread with the target.
+      const thread = await window.vibeRequest('/api/me/threads', {
+        method: 'POST',
+        json: { handle },
+        failure,
+      });
+      const channelId = thread.ok && thread.data && typeof thread.data.channel_id === 'string'
+        ? thread.data.channel_id : '';
+      // 2. Post the share message.
+      const sent = channelId
+        ? await window.vibeRequest(`/api/me/threads/${encodeURIComponent(channelId)}/messages`, {
+          method: 'POST',
+          json: { content: body },
+          failure,
+        })
+        : null;
+      btn.disabled = false;
+      if (sent && sent.ok) {
         recipientSent.add(userId);
         btn.classList.add('sent');
         btn.textContent = 'Sent ✓';
-        btn.disabled = false;
-      } catch (err) {
-        btn.disabled = false;
-        btn.textContent = 'Send';
-        if (typeof showToast === 'function') showToast('Could not send — try again');
+        return;
       }
+      btn.textContent = 'Send';
+      // A 2xx with no chat to send into: vibeRequest said nothing, so say it.
+      if (thread.ok && !channelId) window.vibeToast(failure + ' Try again.', { tone: 'error' });
     }
+    // share-send:end
 
     window.copyShareProfileLink = async function() {
       const input = document.getElementById('shareLinkInput');

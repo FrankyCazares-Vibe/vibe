@@ -285,6 +285,7 @@ const FAILURE_LOGS: Record<Exclude<ResendResult, "accepted">, string> = {
   refused: "[send-email-hook] Resend refused an email",
   unreachable: "[send-email-hook] no real answer from Resend: the email was probably not sent",
   timeout: "[send-email-hook] Resend ran out of time: the email may or may not have been sent",
+  not_sent: "[send-email-hook] an email to a sign-in ID was not sent",
 };
 
 /** The raw bytes, or null when there are too many. Checked before reading (what it says it is) and after (what it is). */

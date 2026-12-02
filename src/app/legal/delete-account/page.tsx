@@ -9,6 +9,8 @@ import {
   LegalUL,
 } from "@/components/legal/LegalLayout";
 
+import { LEGAL_PAGES_DATE } from "../pages-date";
+
 // Google Play's account-deletion URL (Data safety asks for a public page where
 // someone can ask for deletion without the app), and the page /support links
 // to. Under /legal/ on purpose: the proxy's restrictedPageAllowed lets /legal/*
@@ -38,10 +40,17 @@ import {
 //     billing_events carry no FK; email_sends keeps recipient_domain and
 //     provider_message_id and drops recipient_hash (it never had an address
 //     column); orgs.owner_id is ON DELETE SET NULL; the signup_allowlist
-//     row is deleted by DELETE /api/me; auth.audit_log_entries has no FK to auth.users.
-// One number of days only: the abuse counts (rate_limits) are deleted within
+//     row is deleted by DELETE /api/me; auth.audit_log_entries has no FK to auth.users;
+//     username_holds gets the handle of an account that finished setup, held
+//     90 days with user_id null (users_handle_hold_on_delete), and the daily
+//     /api/cron/waitlist-purge deletes each hold once its 90 days end
+//     (purgeExpiredHandleHolds in src/lib/profile/handle-hold.ts);
+//     signup_code_uses keeps code_id, user_id and used_at with no FK to the
+//     account (both in 20261202120000_safety_rules.sql).
+// Two numbers of days: the abuse counts (rate_limits) are deleted within
 // three days, by rate_limits_purge from both daily crons; policy 3d says the
-// same. Nothing else gets one: the evidence and report records have no end
+// same. A username is held for 90 days and then deleted (policy sections 8
+// and 9). Nothing else gets one: the evidence and report records have no end
 // date until the lawyer sets one, there are no database backups, and nobody
 // has confirmed how long Vercel, Sentry and Resend keep their logs.
 // Still open, and each one would let a line leave this page (rows of
@@ -89,7 +98,7 @@ export default function DeleteAccountPage() {
     <LegalLayout
       eyebrow="Your data"
       title="Delete your account"
-      effectiveDate="October 5, 2026"
+      effectiveDate={LEGAL_PAGES_DATE}
     >
       <LegalP>
         This page is for <strong>Vibe</strong>, the campus app run by{" "}
@@ -118,23 +127,27 @@ export default function DeleteAccountPage() {
         </li>
       </LegalOL>
       <LegalP>
-        Not verified a school email yet? The{" "}
-        <strong>Verify your campus</strong> screen has its own{" "}
-        <strong>Delete account</strong> button. If your account is suspended or
-        banned, the notice you see when you open Vibe has one too.
+        You don&apos;t need a verified school email to delete your account. If
+        Vibe stops you at the <strong>Verify your campus</strong> screen, it
+        has its own <strong>Delete account</strong> button. If your account is
+        suspended or banned, the notice you see when you open Vibe has one too.
       </LegalP>
 
       <LegalH2>Or ask us by email</LegalH2>
       <LegalP>
         If you cannot sign in, write to <HelpEmail /> and ask us to delete your
         account. That covers an account that never confirmed its email or
-        never finished setting up. Write from the address you sign in with if
-        you can, so we can find the account.
+        never finished setting up. Tell us your @username. If your account
+        signs in with an email, write from it if you can, so we can find the
+        account.
       </LegalP>
       <LegalP>
-        We reply to your sign-in email, and we delete the account only after
-        you answer that reply. If you can no longer read mail at that address,
-        we ask for other proof that the account is yours. The cofounder with
+        We reply to your sign-in email. If your account signs in with a
+        username, we reply to an email you verified or added on Vibe instead. We delete the account
+        only after you answer that reply. If there is no such email, or you can
+        no longer read mail at it, we ask for other proof that the account is
+        yours. A school email you only typed at sign-up is not proof. The
+        cofounder with
         direct access to our systems then deletes the account by hand: its
         files first, then its records. We write back when it is done.
       </LegalP>
@@ -154,7 +167,9 @@ export default function DeleteAccountPage() {
       <LegalP>
         A comment has no delete button yet. Your messages in a chat or club you
         have left are out of your reach too. To have either deleted, write to{" "}
-        <HelpEmail /> from your sign-in email. We reply to that address, and
+        <HelpEmail /> from your sign-in email, or, if your account signs in
+        with a username, from an email you verified or added on Vibe. We reply to that
+        address, and
         once you answer that reply we aim to delete the comment or the messages
         by hand.
       </LegalP>
@@ -205,14 +220,14 @@ export default function DeleteAccountPage() {
           <strong>Your activity:</strong> likes, saves, poll votes, follows and
           followers, club memberships and roles, join requests and invites,
           RSVPs, event check-ins and personal calendar entries, blocks and
-          mutes,
+          mutes, message requests and your New message requests setting,
           notifications, and the records of what you viewed and of who viewed
           you.
         </li>
         <li>
-          <strong>Your sign-in:</strong> both email addresses saved on your
-          account (sign-in and school), the scrambled version of your
-          password, and the record of when you agreed to the Terms and the
+          <strong>Your sign-in:</strong> the email addresses saved on your
+          account, any school email you typed at sign-up,
+          your sign-in ID if you have one, the scrambled version of your password, and the record of when you agreed to the Terms and the
           Privacy Policy. One log is not tied to the account, so deleting does
           not reach it. It can still hold your email address (see &quot;The
           sign-in log&quot; below).
@@ -246,7 +261,9 @@ export default function DeleteAccountPage() {
         your files are already deleted, and trying again finishes the job.
       </LegalP>
       <LegalP>
-        Your handle is not held for you. Someone else can take it right away.
+        Your @username is held for 90 days, so nobody else can take it right
+        away. After that, anyone can. If your account never finished setting
+        up, its @username is free at once.
       </LegalP>
 
       <LegalH2>What we keep, and why</LegalH2>
@@ -333,6 +350,18 @@ export default function DeleteAccountPage() {
           runs our sign-in. It can hold your email address and IP address (the
           number that identifies your internet connection). It is not tied to
           your account, and nothing in Vibe clears it today.
+        </li>
+        <li>
+          <strong>Your old @username.</strong> It stays on our private list of
+          held usernames, with no link to your account, so nobody else can take
+          it for 90 days. An @username you changed from stays on the list too,
+          until its own 90 days end. Each username is deleted from the list
+          once its 90 days end.
+        </li>
+        <li>
+          <strong>The record that you used a shared access code,</strong> if
+          you did: your old account ID and the time. It keeps the code&apos;s
+          place used.
         </li>
         <li>
           <strong>Abuse counts.</strong> We count how often some actions

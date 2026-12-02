@@ -58,8 +58,9 @@ export function Sections1To3() {
         that store Vibe&apos;s information and to our accounts at the companies
         in <Sec to="6">section 6</Sec>. This policy calls that person
         &ldquo;the cofounder with direct access&rdquo;. With that access, the
-        person can read everything Vibe stores, including both your email
-        addresses, every message and the sign-in records in{" "}
+        person can read everything Vibe stores, including your email
+        addresses, any school email typed at the quick sign-up, every message
+        and the sign-in records in{" "}
         <Sec to="3d">section 3d</Sec>. The other two cofounders do not have it.
         The same cofounder&apos;s personal Gmail inbox receives the mail you
         send us (<Sec to="3g">section 3g</Sec>).
@@ -83,32 +84,56 @@ export function Sections1To3() {
         do not ask for a date of birth or check age any other way.
       </LegalP>
       <LegalP>
-        <strong>Making an account.</strong> Sign-up asks for your IU or Purdue
-        school email, a password and the checkbox. While we let people in one
-        group at a time (a wave), it also asks for an access code: the one we
-        emailed you, or a shared one a cofounder gave you. Signing up through a
-        club link needs no access code (<Sec to="11">section 11</Sec>). We email
-        a code to your school email. Typing it confirms your account and
-        verifies your school email in one step. The password that works is the
-        one chosen by the person who types the code, so confirming removes any
-        password set for your address before then. If you type the code on
-        the page where you just typed your password (the sign-up page or Log
-        in), Vibe sets that password again at once. If you confirm anywhere
-        else, Vibe asks you to choose a password. Unless you confirm on the
-        sign-up page, Vibe also asks you to check the box again. You then set
-        up a profile. After that, you can add a personal email in Settings if
-        you want one (<Sec to="3a">section 3a</Sec>). Some older accounts sign
-        in with a different email, and so can review and team accounts, and any
-        exception a founder approves (<Sec to="11">section 11</Sec>). Apart from
-        the test accounts below, they verify a school email in a step of its
-        own, with its own code.
+        <strong>Making an account.</strong> The sign-up page, which this policy
+        calls the quick sign-up, asks for your IU or Purdue school email, then
+        a username, a password and the checkbox. Your account is made right
+        away, and we send no code. You then set up a profile. You sign in with
+        your @username and password (<Sec to="3a">section 3a</Sec>). We keep
+        the school email you typed as a private note (
+        <Sec to="3a">section 3a</Sec>). It does not verify you. To verify, open{" "}
+        <PageLink href="/settings">Settings</PageLink> later, and we email a
+        code to the school email you give there.
+      </LegalP>
+      <LegalP>
+        <strong>Access codes and club links.</strong> While we let people in
+        one group at a time (a wave), sign-up first asks for an access code:
+        the one we emailed you, or a shared one a cofounder gave you. Signing
+        up through a club link needs no access code (
+        <Sec to="11">section 11</Sec>). Your new account uses the code or the
+        link, never the school email you typed.
+      </LegalP>
+      <LegalP>
+        <strong>Accounts made the older way.</strong> Before this version of
+        the policy, sign-up could work another way. It asked for your school
+        email and a password, and we emailed a code to that email. Typing it
+        confirms the account and verifies the school email in one step, and the
+        account signs in with that email. An account made that way that has
+        not confirmed yet can still type its code at Log in. The password that
+        works is the one chosen by the person who types the code, so confirming
+        removes any password set for your address before then. If you type the
+        code at Log in, where you just typed your password, Vibe sets that
+        password again at once. If you confirm anywhere else, Vibe asks you to
+        choose a password. Vibe also asks you to check the box again. You then
+        set up a profile.
+      </LegalP>
+      <LegalP>
+        Either way, you can then add a personal email in Settings if you want
+        one (<Sec to="3a">section 3a</Sec>). Some older accounts sign in with a
+        different email, and so can review and team accounts, and any exception
+        a founder approves (<Sec to="11">section 11</Sec>). Apart from the test
+        accounts below, they verify a school email in a step of its own, with
+        its own code.
       </LegalP>
       <LegalP>
         <strong>What &ldquo;verified&rdquo; means.</strong> We send a
         verification code to your school email and you type it into Vibe. That
         proves you could read mail at that address at that moment. It does not
-        prove that you are enrolled, employed or admitted, or that you are who
-        your profile says. A school email here means an address whose part after
+        prove that you are enrolled, employed or admitted, that you are 18 or
+        older, or that you are who your profile says. Apart from the test
+        accounts below, only that code verifies an account. Typing a school
+        email at sign-up does not. A verified account shows a green ring beside
+        its name that says &ldquo;School email confirmed&rdquo; (
+        <Sec to="5a">section 5a</Sec>). A school email here means an address whose part after
         the @ is iu.edu or purdue.edu. An address verified before this version
         of the policy may instead end in .iu.edu or .purdue.edu. For a new
         address, we also check the part before the @. It has to be in the form
@@ -123,12 +148,17 @@ export function Sections1To3() {
         in with. Those accounts are not students.
       </LegalP>
       <LegalP>
-        <strong>Without a verified school email</strong> you cannot post,
-        comment, message or join a club, or read a club&apos;s Board as a
-        follower. You can still like, save, follow and report. Verifying does not hide anything from other accounts. An account
-        that has not verified can still read everything in{" "}
-        <Sec to="5b">section 5b</Sec>. It cannot open résumés (
-        <Sec to="5c">section 5c</Sec>).
+        <strong>Before you verify.</strong> An account made with the quick
+        sign-up can use Vibe before it verifies a school email. Like a verified
+        account, it can post, comment, message, join and follow clubs, read a
+        club&apos;s Board as a follower and show up in search. It cannot open
+        other people&apos;s résumés until it verifies (
+        <Sec to="5c">section 5c</Sec>). An account made any other way verifies
+        a school email before it can use Vibe. Verifying does not hide anything
+        from other accounts. An account that has not verified can still read
+        everything in <Sec to="5b">section 5b</Sec>. The limits on new accounts
+        and on message requests are the same for every account, verified or
+        not (<Sec to="3d">sections 3d</Sec> and <Sec to="5e">5e</Sec>).
       </LegalP>
 
       <SectionH2 n={3} />
@@ -144,11 +174,35 @@ export function Sections1To3() {
           short form.
         </li>
         <li>
+          <strong>Username and sign-in ID.</strong> You can sign in with your
+          @username, which is your public handle, and your password. An account
+          made with the quick sign-up has no sign-in email. Our sign-in system
+          needs one, so we give the account a random sign-in ID. It looks like
+          an email address, but it is not an inbox, so we cannot reach you
+          through it, and we never send email to it. No other user is shown it. Once that account verifies a
+          school email or adds a personal email, it can also sign in with that
+          email. Where
+          this policy says we write to your sign-in email, or that you write to
+          us from it, an account with a sign-in ID uses an email it has verified
+          or added instead. If it has none, tell us your @username, and we ask
+          for other proof that the account is yours (
+          <Sec to="3g">section 3g</Sec>).
+        </li>
+        <li>
           <strong>Password.</strong> We never store the password itself.
           Supabase, the company that runs our sign-in, stores a scrambled
           version that cannot be read back. When confirming your email
           removes a password, we note the time until you have chosen one and
-          accepted the Terms.
+          accepted the Terms. A password reset goes to the email your account
+          signs in with. An account with a sign-in ID has no inbox of its own,
+          so its reset goes to a school email it has verified or a personal
+          email it has added, and the email names its @username. That works
+          only when no other account signs in with that email. A reset never
+          goes
+          to a sign-in ID, or to a school email that was only typed at the quick
+          sign-up. So until an account with a sign-in ID verifies a school email
+          or adds a personal email, it cannot reset its password by email. Keep
+          your password somewhere safe.
         </li>
         <li>
           <strong>Starter name.</strong> If you made your account before
@@ -162,12 +216,25 @@ export function Sections1To3() {
           user is shown it. <Sec to="10">Section 10</Sec> names one gap.
         </li>
         <li>
+          <strong>The school email you typed at the quick sign-up.</strong> We
+          keep it as a private note on your account. It is not verified, and it
+          is not the school email above. When your account is made, we read your
+          school (IU or Purdue) from it. We never use it to sign you in, reset a
+          password, find an account or stop anyone else from using that
+          address, and two people can type the same one. No other user is shown
+          it. It stays until your account is deleted.
+        </li>
+        <li>
           <strong>Personal email.</strong> Optional. After sign-up you can add
           a personal email. While it is on your account, we skip the yearly
           school check-in (<Sec to="9">section 9</Sec>). Adding it does not
-          change the email you use to sign in or reset your password. We email
-          it a code first, and store it once you type the code. It is shown to
-          you in Settings, where you can remove it. No other user is shown it.
+          change your sign-in email. On an account with a sign-in ID, it becomes
+          one more way to sign in, and a password reset can go to it (above). We
+          email it a code
+          first, and store it once you type the code. It is shown to
+          you in Settings, where you can remove it. On an account with a
+          sign-in ID and no verified school email, removing it leaves no way to
+          reset the password by email. No other user is shown it.
         </li>
         <li>
           <strong>Proof that you agreed</strong> (<Sec to="13">section 13</Sec>)
@@ -232,10 +299,19 @@ export function Sections1To3() {
         </li>
         <li>Messages and everything in them.</li>
         <li>
+          Message requests (<Sec to="5e">section 5e</Sec>): who asked whom, the
+          chat, when, whether and when the one text was sent, and when a request
+          was declined. A request&apos;s record is deleted when the person asked
+          accepts, replies or starts a direct chat with the sender. A decline
+          is kept 30 days (
+          <Sec to="8">section 8</Sec>).
+        </li>
+        <li>
           Which messages are pinned in a chat, who pinned each one, and when.
         </li>
         <li>
-          Your settings in each chat, and your poll votes and sign-ups in club
+          Your settings in each chat, your New message requests setting and
+          when you last changed it, and your poll votes and sign-ups in club
           rooms.
         </li>
         <li>

@@ -91,6 +91,9 @@ export type PatchableSettings = {
   theme?: "light" | "dark" | "system";
   push?: PushPatch;
   look?: LookPatch;
+  /** The "Add a school email check" row on your own profile: "hidden" after
+   *  Not now (src/lib/profile/badge-marks.ts reads it). */
+  school_check_row?: "hidden" | "shown";
 };
 
 /** `push` from the body, or an error. Unknown sub-keys are dropped. */
@@ -169,6 +172,10 @@ export function sanitizePatch(raw: unknown): PatchableSettings | { error: string
         if (Object.keys(look).length > 0) out.look = look;
         break;
       }
+      case "school_check_row":
+        if (v !== "hidden" && v !== "shown") return { error: "Invalid school_check_row" };
+        out.school_check_row = v;
+        break;
       default:
         // Unknown key: silently drop rather than 400, so future clients
         // sending new toggles don't break old deployments.

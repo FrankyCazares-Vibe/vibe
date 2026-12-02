@@ -268,11 +268,10 @@ export default async function SuspendedPage() {
           Franky's decision of 2026-09-22: a ban does NOT take sign-in away
           (src/lib/moderation/actions.ts sets no GoTrue ban), precisely so the
           student can sign in, read what happened, write to the appeal address
-          and delete their own account and data on their own terms. What makes
-          the ban stick is the restriction row keyed on their school email, so
-          that address can't be verified on a new account — the sentence below
-          names that, because it is the part they would otherwise discover by
-          signing up again.
+          and delete their own account and data on their own terms. The
+          restriction row is keyed on their school email, so that address
+          can't be verified on another account, and the sentence below names
+          that.
 
           No end date is named for a ban, and none is implied: "for good" is
           the honest word, and the appeal paragraph underneath is the way out.
@@ -284,15 +283,10 @@ export default async function SuspendedPage() {
           only — which nothing tests in v1. Better a sentence that is true
           either way than one that names an address they never had.
 
-          And it says the address can't be VERIFIED again, not that it can't
-          start an account, because signing up is the one thing the ban doesn't
-          touch: sign-up runs from the browser straight to GoTrue with no Vibe
-          route in the path (src/lib/moderation/actions.ts), so a new account
-          with that address as its login works, and only school-email
-          verification tests the key. A student who found that out by trying
-          would be right that the notice had lied to her. What the key actually
-          costs her is posting, commenting and messaging, which decision 4 puts
-          behind a verified school email — so that is what the sentence names.
+          It says only what the row does: the address can't be VERIFIED on
+          another account. Since join first, verify later (Dec 1, 2026), using
+          Vibe doesn't need a verified school email, so the sentence promises
+          nothing about other accounts.
 
           THE SUSPENSION BRANCH SAYS THE HIDING TOO, and it has to: nothing in
           this wave treats a pause more gently than a closure. `user_visible()`
@@ -319,8 +313,8 @@ export default async function SuspendedPage() {
               A Vibe moderator closed this account, for good — there&apos;s no
               end date on it. Your profile, posts and comments aren&apos;t
               visible to anyone on Vibe any more, and if you verified a school
-              email here, it can&apos;t be verified on another account, so a new
-              account can&apos;t post, comment or message. If you had Vibe+, we
+              email here, it can&apos;t be verified on another account. If you
+              had Vibe+, we
               cancel it when an account is closed, and there&apos;s no refund
               for the rest of the month — if you see another charge after this,
               write to the address below and we&apos;ll sort it. Nothing of

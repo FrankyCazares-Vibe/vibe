@@ -7,6 +7,7 @@ import {
   MAX_GROUP_MEMBERS,
   groupAddDecision,
 } from "@/lib/messages/group-rules";
+import { loadLiveDecline } from "@/lib/messages/requests";
 import { requireCanPublish } from "@/lib/moderation/access";
 import { isUuid } from "@/lib/pgrest";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
@@ -41,6 +42,12 @@ type Body = {
  * (messages_insert_member), so an add that let it in would mute them. The
  * count-then-insert can overshoot the cap under two adds at the same instant;
  * accepted (the largest live chat has 3 people).
+ *
+ * A DECLINE HOLDS HERE TOO (Dec 2, 2026; src/lib/messages/requests.ts): the
+ * adder can't add someone who declined a message request from them in the
+ * last 30 days. The same 403 GROUP_ADD_REFUSED as a block, naming
+ * nobody. The decline is read with the SERVICE client (the table is
+ * private), only when the answer would otherwise be an add.
  */
 export async function POST(req: Request, ctx: RouteCtx) {
   const { id: channelId } = await ctx.params;
@@ -174,6 +181,17 @@ export async function POST(req: Request, ctx: RouteCtx) {
     return NextResponse.json({ ok: false, error: GROUP_FULL }, { status: 409 });
   }
   if (decision.kind === "refused") {
+    return NextResponse.json({ ok: false, error: GROUP_ADD_REFUSED }, { status: 403 });
+  }
+
+  // A decline lasts 30 days on every path, a group chat too. The same
+  // answer as a block.
+  const decline = await loadLiveDecline(admin, user.id, [targetId]);
+  if (!decline.ok) {
+    console.error("[threads.members.POST decline-check]", decline.error);
+    return NextResponse.json({ ok: false, error: "Request failed" }, { status: 500 });
+  }
+  if (decline.declined) {
     return NextResponse.json({ ok: false, error: GROUP_ADD_REFUSED }, { status: 403 });
   }
 

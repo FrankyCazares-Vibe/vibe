@@ -12,6 +12,7 @@ import {
 } from "@/components/feedback/LoadFailed";
 import { AppearanceCard } from "@/components/settings/AppearanceCard";
 import { CheckinsCard } from "@/components/settings/CheckinsCard";
+import { MessageRequestsCard } from "@/components/settings/MessageRequestsCard";
 import { NotificationsCard } from "@/components/settings/NotificationsCard";
 import { PersonalEmailRow } from "@/components/settings/PersonalEmail";
 import { SessionsCard } from "@/components/settings/SessionsCard";
@@ -150,6 +151,7 @@ export function SettingsClient({
         cardStyle={CARD_GLASS}
         title={<SectionTitle>Notifications</SectionTitle>}
       />
+      <MessageRequestsCard cardStyle={CARD_GLASS} title={<SectionTitle>Messages</SectionTitle>} />
       <BlockedUsersCard />
       <CheckinsCard cardStyle={CARD_GLASS} title={<SectionTitle>{CHECKIN_COPY.settingsTitle}</SectionTitle>} />
       <HelpAndSafetyCard />
@@ -494,9 +496,12 @@ function AccountCard({ profile }: { profile: Profile }) {
             )
           }
         />
-        {/* School email first (S75): an optional personal address, which ends
-            the yearly check-in and changes nothing about signing in. Renders
-            nothing until the step exists. */}
+        {/* School email first (S75): an optional personal address. For an
+            account with a sign-in ID it is a way to log in and to get password
+            resets; for one that signs in with a school email it ends the
+            yearly check-in. Whether Remove asks first is the route's answer
+            (GET /api/me/personal-email), read again when Remove is pressed.
+            Renders nothing until the step exists. */}
         <PersonalEmailRow labelStyle={ROW_LABEL} />
         {/* Campus deliberately isn't mirrored here — it's editable in the
             card directly below, and a read-only copy rendered from the
@@ -541,10 +546,11 @@ function AccountCard({ profile }: { profile: Profile }) {
 }
 
 // Campus: the community whose clubs, events and map the app shows first.
-// It's chosen within the university the student's verified school email
-// proved (IU or Purdue), and Indianapolis is one community for both. The
-// rules and the option labels live in src/lib/profile/settings-campus-card.ts,
-// shared with the phone profile editor.
+// Anyone who may use Vibe picks one, with or without the school email check,
+// within the university on their account (IU or Purdue), and Indianapolis is
+// one community for both. The rules and the option labels live in
+// src/lib/profile/settings-campus-card.ts, shared with the phone profile
+// editor.
 //
 // Writes `campus_id` through PATCH /api/me/profile, which checks the
 // university's allowed set and the 45-day rule and stamps `campus_set_at`.
@@ -708,7 +714,7 @@ function CampusCard({ initial }: { initial: SettingsCampusInput | null }) {
 
       {!view ? (
         <LoadFailed compact failure={{ message: "Couldn't load your campus. Try again." }} />
-      ) : view.mode === "unverified" ? (
+      ) : view.mode === "unavailable" && view.unavailable ? (
         <p
           style={{
             fontFamily: "DM Sans, sans-serif",
@@ -718,13 +724,18 @@ function CampusCard({ initial }: { initial: SettingsCampusInput | null }) {
             lineHeight: 1.55,
           }}
         >
-          {"Verify your school email to pick your campus."}{" "}
-          <Link
-            href="/auth/school-email"
-            style={{ color: "var(--tag-ink)", fontWeight: 700, textDecoration: "none" }}
-          >
-            Verify now →
-          </Link>
+          {view.unavailable.text}
+          {view.unavailable.link ? (
+            <>
+              {" "}
+              <Link
+                href={view.unavailable.link.href}
+                style={{ color: "var(--tag-ink)", fontWeight: 700, textDecoration: "none" }}
+              >
+                {view.unavailable.link.label}
+              </Link>
+            </>
+          ) : null}
         </p>
       ) : (
         <>
@@ -1106,7 +1117,10 @@ function HandleCard({
         </div>
       ) : null}
 
-      <div style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
+      {/* The field and Save. The field may shrink (minWidth 0) and Save never
+          does, so "Available ✓" or a longer status can't push Save off a
+          phone screen; on a very narrow one, Save goes under the field. */}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "stretch" }}>
         <div
           style={{
             display: "flex",
@@ -1116,7 +1130,8 @@ function HandleCard({
             borderRadius: 10,
             border: "1px solid rgba(var(--scrim-rgb),0.12)",
             background: onCooldown ? "rgba(var(--scrim-rgb),0.04)" : "var(--paper)",
-            flex: 1,
+            flex: "1 1 200px",
+            minWidth: 0,
             opacity: onCooldown ? 0.55 : 1,
           }}
         >
@@ -1144,8 +1159,8 @@ function HandleCard({
             autoCapitalize="none"
             autoCorrect="off"
             style={{
-              flex: 1,
-              minWidth: 0,
+              flex: "1 1 96px",
+              minWidth: 96,
               padding: "10px 8px",
               border: "none",
               background: "transparent",
@@ -1195,11 +1210,31 @@ function HandleCard({
             cursor: canSave ? "pointer" : "default",
             boxShadow: canSave ? "0 4px 14px rgba(255,92,53,0.32)" : "none",
             whiteSpace: "nowrap",
+            flex: "0 0 auto",
           }}
         >
           {saving ? "Saving…" : "Save"}
         </button>
       </div>
+
+      {/* Before a change is saved: the old one is held for you for 90 days
+          (src/lib/profile/handle-hold.ts). Automatic handles are never held. */}
+      {!onCooldown &&
+      savedHandle &&
+      !/^u[a-f0-9]{32}$/.test(savedHandle) &&
+      value.trim() !== "" &&
+      value.trim().toLowerCase() !== savedHandle ? (
+        <div
+          style={{
+            marginTop: 8,
+            fontFamily: "DM Sans, sans-serif",
+            fontSize: 12,
+            color: "var(--ink-muted)",
+          }}
+        >
+          Nobody else can take your old one for 90 days.
+        </div>
+      ) : null}
 
       {error ? (
         <div

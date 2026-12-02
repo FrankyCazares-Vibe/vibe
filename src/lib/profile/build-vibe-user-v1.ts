@@ -1,3 +1,4 @@
+import { hasSchoolCheck } from "@/lib/profile/badge-marks";
 import { lookingForForDisplay } from "@/lib/profile/looking-for";
 import type { ProfileCampusColumns } from "@/lib/profile/normalize-profile-view";
 import {
@@ -88,10 +89,18 @@ export function buildVibeUserV1FromProfile(
     // present (`[]` when none). Routes that serve someone else's profile
     // blank `looking_for` before this runs (ruling H6: owner only).
     lookingFor: lookingForForDisplay(profile.looking_for),
+    // The desktop profile's Campus line: the campus this account picked, or
+    // "" when it has none. From `campus_id` + `school_system` alone, so it
+    // reads the same with or without the school email check, and it never
+    // says "verified" (the ring below is the only mark of the check).
+    campusLabel,
     _onboarded: true,
   };
 
-  if (profile.school_verified) {
+  // The green ring ("School email confirmed", src/lib/profile/badge-marks.ts)
+  // is drawn from this object alone, and it comes only from school_verified,
+  // which only the emailed school code sets. `open_access` never adds it.
+  if (hasSchoolCheck(profile)) {
     u.studentVerification = {
       status: "verified",
       // Badge from the campus model (plan §2.5): "IU Indianapolis" /

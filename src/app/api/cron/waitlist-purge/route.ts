@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { purgeUnboundClubLinkPlaces } from "@/lib/club-links/store";
 import { cronAuthorization } from "@/lib/cron/auth";
 import { redactAddresses } from "@/lib/email/send-log-core";
+import { purgeExpiredHandleHolds } from "@/lib/profile/handle-hold";
 import { createSupabaseServiceClient, isSupabaseServiceConfigured } from "@/lib/supabase/service";
 import { purgeExpiredWaitlist } from "@/lib/waitlist/store";
 
@@ -43,6 +44,11 @@ const LIMIT_PURGE_TIMEOUT_MS = 10_000;
  * purge failed or isn't applied yet; that is logged, and never fails the
  * waitlist purge.
  *
+ * THEN CLUB-LINK PLACES never tied to an account (30 days on), and USERNAME
+ * HOLDS whose 90 days are over (purgeExpiredHandleHolds, 20261202120000).
+ * Each is logged if it fails (the holds purge only notes that its table
+ * isn't there yet); neither is ever this job's failure, or in the answer.
+ *
  * RESPONSES
  *   200 {ok:true, deleted, rate_limits_deleted} · 401 not Vercel Cron
  *   503 no service key · 500 {ok:false, error:"purge_failed", rate_limits_deleted}
@@ -73,6 +79,9 @@ export async function GET(req: Request) {
   // Club links (wave 1): places never tied to an account go 30 days on
   // (Privacy Policy section 11). Logged if it fails; never this job's failure.
   if (service) await purgeUnboundClubLinkPlaces(service);
+  // Old @usernames whose 90-day hold is over (20261202120000). Skipped with
+  // a note while the table isn't there; never this job's failure.
+  if (service) await purgeExpiredHandleHolds(service);
   if (deleted === null) {
     return NextResponse.json({ ok: false, error: "purge_failed", rate_limits_deleted }, { status: 500, headers: NO_STORE });
   }

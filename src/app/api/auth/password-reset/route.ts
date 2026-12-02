@@ -19,6 +19,8 @@ import {
   signinHintDecision,
   type HintLookup,
 } from "@/lib/auth/signin-hint";
+import { atSigninIdDomain } from "@/lib/auth/signin-id";
+import { findByConfirmedEmail, usernameOf, type SigninIdAccount } from "@/lib/auth/signin-id-lookup";
 import { getSiteUrl } from "@/lib/auth/site-url";
 import { isMissingColumnError } from "@/lib/db/missing-column";
 import { recipientRateKey, redactAddresses } from "@/lib/email/send-log-core";
@@ -55,6 +57,40 @@ const NO_ROWS = { data: [], error: null };
 
 /** The columns of 20261008130000: missing on a database that file has not reached. */
 const PERSONAL_EMAIL_COLUMNS = ["personal_email", "personal_email_verified_at"] as const;
+
+/** The link in a reset email: our own page, never GoTrue's `action_link` (see POST below). */
+function resetPageUrl(hashedToken: string): string {
+  return `${getSiteUrl()}/auth/update-password?token_hash=${encodeURIComponent(hashedToken)}&type=recovery`;
+}
+
+/**
+ * The reset for an account with a sign-in ID (signin-id.ts), which has no
+ * inbox of its own: the link is made for its sign-in ID and goes to the
+ * school or personal email it CONFIRMED, the one that was typed and found
+ * it, never anywhere else. The email names its @username, because that is
+ * how the person logs in. Out of the same cap on reset emails as every
+ * other reset, and called from inside `after()` like them. Never throws.
+ */
+async function sendSigninIdReset(admin: SupabaseClient, account: SigninIdAccount): Promise<void> {
+  try {
+    const { data, error } = await admin.auth.admin.generateLink({ type: "recovery", email: account.email });
+    const hashedToken = data?.properties?.hashed_token;
+    if (error || !hashedToken) {
+      console.error("[auth/password-reset] confirmed email: no reset link", error?.code ?? error?.status ?? "");
+      return;
+    }
+    if (await firstRefusal(resetSendLimits(), hit)) {
+      console.warn(
+        "[auth/password-reset] the cap on reset emails is spent, or the limiter is down: a reset email was not sent",
+      );
+      return;
+    }
+    await sendPasswordResetEmail(account.address, resetPageUrl(hashedToken), account.id, await usernameOf(admin, account.id));
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.error("[auth/password-reset] confirmed email:", redactAddresses(message));
+  }
+}
 
 /**
  * The "you sign in with a different email" note (Franky, Oct 13 2026; the
@@ -183,6 +219,15 @@ async function sendSigninNote(
  * `sendSigninNote` above instead, at most once a day and out of the same
  * cap. The answer is the same sentence either way, and it has gone out
  * before any of that is looked up.
+ *
+ * Accounts made without a code sign in with a sign-in ID, which is never an
+ * inbox (signin-id.ts). A typed sign-in ID gets nothing at all. Before
+ * anything else, the typed address is looked up among the emails those
+ * accounts have CONFIRMED: exactly one, with no other account signing in
+ * with that address, and its reset goes there (`sendSigninIdReset`).
+ * When another account signs in with it, the reset goes to that account,
+ * the usual way. An address only typed at sign-up and never confirmed finds
+ * nothing and resets nothing.
  */
 export async function POST(req: Request) {
   const generic = {
@@ -239,7 +284,22 @@ export async function POST(req: Request) {
   // path (the limits, validation), and nothing below can reach the caller.
   after(async () => {
     try {
+      // A sign-in ID isn't an inbox: no link, no email, no note.
+      if (atSigninIdDomain(email)) return;
       const admin = createSupabaseServiceClient();
+
+      // An account with a sign-in ID that confirmed this inbox. A failed
+      // read goes on as before: it can only find a sign-in email.
+      let confirmed: SigninIdAccount | null = null;
+      try {
+        confirmed = await findByConfirmedEmail(admin, email);
+      } catch {
+        console.error("[auth/password-reset] confirmed email: lookup failed");
+      }
+      if (confirmed) {
+        await sendSigninIdReset(admin, confirmed);
+        return;
+      }
 
       const { data, error } = await admin.auth.admin.generateLink({
         type: "recovery",
@@ -271,10 +331,9 @@ export async function POST(req: Request) {
         return;
       }
 
-      const resetUrl = `${getSiteUrl()}/auth/update-password?token_hash=${encodeURIComponent(hashedToken)}&type=recovery`;
       // The user id goes into the send log (src/lib/email/send-log.ts). An
       // address with no account never gets here, so it never gets a row.
-      await sendPasswordResetEmail(email, resetUrl, data?.user?.id ?? null);
+      await sendPasswordResetEmail(email, resetPageUrl(hashedToken), data?.user?.id ?? null);
     } catch (err) {
       // Logged only; the response has already gone out.
       const message = err instanceof Error ? err.message : String(err);

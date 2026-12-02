@@ -49,20 +49,21 @@ function pageCopy(): string {
 // writes it plainly, so a phrase with one could never match both. No phrase
 // crosses a link either (the TSX wraps "section N" in <Sec> and "Terms" in
 // <PageLink>).
-// Each path, as built: the sign-up page and the Log in code box set the
-// password typed there again right after the code (and the sign-up page
-// records its own tick); every other confirmation meets the "Choose your
-// password" screen or /auth/terms, which ask for the tick again.
-// Nov 30, 2026: sign-up is school email only, so typing its code is always
-// both steps. Accounts that sign in another way keep a school step.
+// Each path, as built: the sign-up page draws only the quick start now, so
+// the emailed sign-up code belongs to accounts made the older way. The Log in
+// code box sets the password typed there again right after the code; every
+// other confirmation meets the "Choose your password" screen; and both then
+// meet /auth/terms, which asks for the tick again (Log in records none).
+// Nov 30, 2026: that older sign-up was school email only, so typing its code
+// is always both steps. Accounts that sign in another way keep a school step.
 const SECTION_2 = [
-  "Sign-up asks for your IU or Purdue school email, a password and the checkbox.",
-  "We email a code to your school email. Typing it confirms your account and verifies your school email in one step.",
+  "It asked for your school email and a password, and we emailed a code to that email.",
+  "Typing it confirms the account and verifies the school email in one step, and the account signs in with that email.",
   "they verify a school email in a step of its own, with its own code.",
   "The password that works is the one chosen by the person who types the code, so confirming removes any password set for your address before then.",
-  "If you type the code on the page where you just typed your password (the sign-up page or Log in), Vibe sets that password again at once.",
+  "If you type the code at Log in, where you just typed your password, Vibe sets that password again at once.",
   "If you confirm anywhere else, Vibe asks you to choose a password.",
-  "Unless you confirm on the sign-up page, Vibe also asks you to check the box again.",
+  "Vibe also asks you to check the box again.",
   "You then set up a profile.",
 ] as const;
 // password_needed_at is cleared only by accept-terms once a password exists.
@@ -85,6 +86,10 @@ const OLD = [
   "another one you can open right away",
   "If it is another email, typing the code",
   "addresses that can sign up without an access code",
+  // Words from before the sign-up page drew only the quick start.
+  "Sign-up asks for your IU or Purdue school email, a password and the checkbox.",
+  "(the sign-up page or Log in)",
+  "Unless you confirm on the sign-up page",
 ] as const;
 
 /** The text between two markers, folded onto one line. */
@@ -180,10 +185,15 @@ test("the policy says what the address rule does, and no more, in both copies", 
 
 // 3a's Personal email bullet, whole. The yearly check-in is skipped while the
 // address is there (school-checkin.ts) and can come back once it's removed, so
-// the bullet says "while". It isn't a way to sign in, reset a password or get
-// an account back, so it doesn't say or suggest it keeps the account. The
-// section it points at is looked up, not typed here: the checker only compares
-// the copies, so a wrong number in both would pass it.
+// the bullet says "while". It never changes the sign-in email. On an account
+// with a sign-in ID it is one more way to sign in (POST
+// /api/auth/username-login) and a place a reset can go (findByConfirmedEmail in
+// signin-id-lookup.ts, used by the password reset route), and the bullet says
+// only that, so it doesn't say or suggest it keeps the account. Removing it
+// from such an account with no verified school email leaves no reset by email
+// (join-first-policy.test.ts runs that). The section it points at is looked up,
+// not typed here: the checker only compares the copies, so a wrong number in
+// both would pass it.
 test("section 3a says what a personal email changes, and promises nothing more, in both copies", () => {
   const md = readRoot(TEXT_FILE);
   const checkin = md.indexOf("\n**The yearly school check-in.** ");
@@ -195,9 +205,12 @@ test("section 3a says what a personal email changes, and promises nothing more, 
   const PERSONAL =
     "Personal email. Optional. After sign-up you can add a personal email. " +
     `While it is on your account, we skip the yearly school check-in (section ${section}). ` +
-    "Adding it does not change the email you use to sign in or reset your password. " +
+    "Adding it does not change your sign-in email. " +
+    "On an account with a sign-in ID, it becomes one more way to sign in, and a password reset can go to it (above). " +
     "We email it a code first, and store it once you type the code. " +
-    "It is shown to you in Settings, where you can remove it. No other user is shown it.";
+    "It is shown to you in Settings, where you can remove it. " +
+    "On an account with a sign-in ID and no verified school email, removing it leaves no way to reset the password by email. " +
+    "No other user is shown it.";
   const s3a = between(readRoot(`${PAGE_DIR}sections-1-3.tsx`), '<SubH3 n="3a" />', '<SubH3 n="3b" />', "sections-1-3.tsx");
   const text = /^- (\*\*Personal email\.\*\*.*)$/m.exec(md)?.[1] ?? "";
   const page = /<strong>Personal email\.<\/strong>.*?(?=<\/li>)/.exec(s3a)?.[0] ?? "";
@@ -209,12 +222,13 @@ test("section 3a says what a personal email changes, and promises nothing more, 
   }
 });
 
-// Section 9's half of 3a's "while". Only signing in with a personal email
-// always skips the check-in. One added later can be removed, and then the
-// check-in can come back (school-checkin.test.ts checks both).
+// Section 9's half of 3a's "while". Signing in with a personal email or a
+// sign-in ID always skips the check-in (school-checkin.ts reads only an account
+// whose sign-in email is a school email). One added later can be removed, and
+// then the check-in can come back (school-checkin.test.ts checks both).
 test("section 9 says the check-in is skipped only while an added personal email is there, in both copies", () => {
   const SAYS =
-    "An account that signs in with a personal email is never checked. " +
+    "An account that signs in with a personal email or a sign-in ID is never checked. " +
     "One with a personal email added isn't checked while that email is on it.";
   const text = /\n(\*\*The yearly school check-in\.\*\* .*)\n/.exec(readRoot(TEXT_FILE))?.[1] ?? "";
   const page = /<strong>The yearly school check-in\.<\/strong>.*?(?=<\/LegalP>)/.exec(oneLine(readRoot(`${PAGE_DIR}sections-9-10.tsx`)))?.[0] ?? "";
@@ -236,4 +250,19 @@ test("everywhere that says who is on the allowlist says the same", () => {
     assert.equal(copy.split(WHO).length - 1, times, name);
     assert.doesNotMatch(copy, /for review and team accounts|\(review and team accounts\)/, name);
   }
+});
+
+// Section 2's "Accounts made the older way": no page draws the code form now
+// (the sign-up page and the club link page draw the quick start), and Log in
+// still takes a code and sets the password typed there again. If a page draws
+// the old form again, section 2 must describe it as a way to sign up today.
+test("only accounts made the older way meet the emailed sign-up code", () => {
+  for (const page of ["src/app/auth/signup/page.tsx", "src/app/c/[code]/page.tsx"]) {
+    const src = readRoot(page);
+    assert.match(src, /import \{ QuickStart \} from "[^"]*quick-start";/, page);
+    assert.ok(!/from "[^"]*signup-form"/.test(src), `${page} draws the old form again: rewrite section 2`);
+  }
+  const login = oneLine(readRoot("src/app/auth/login/page.tsx"));
+  assert.ok(login.includes("<ConfirmCodeForm"), "Log in takes the code");
+  assert.ok(login.includes("auth.updateUser({ password: pw })"), "Log in sets the typed password again");
 });

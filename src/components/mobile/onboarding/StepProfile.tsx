@@ -175,10 +175,12 @@ export function identityProblem(
 /**
  * Which step-3 field a refusal from the step route or onboarding-complete
  * belongs to, by `code` (a `VibeFailure` carries no `field`). Null for
- * everything else.
+ * everything else. A name the name rule refuses (`name_not_allowed`,
+ * src/lib/profile/name-rule.ts) goes under the name field, like a missing
+ * one, not into a toast.
  */
 export function profileFieldForCode(code: string | null | undefined): "name" | "handle" | null {
-  if (code === "name_required") return "name";
+  if (code === "name_required" || code === "name_not_allowed") return "name";
   if (
     code === "handle_required" ||
     code === "handle_invalid" ||

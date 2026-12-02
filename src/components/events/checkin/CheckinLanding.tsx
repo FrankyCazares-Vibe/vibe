@@ -46,6 +46,8 @@ export type CheckinLandingEvent = {
   ends_at: string;
   location: string;
   org: { name: string; handle: string } | null;
+  /** The club isn't checked by Vibe, and the viewer isn't in it yet: the form shows the line. */
+  clubUnchecked?: boolean;
 };
 
 type Props = {
@@ -289,6 +291,7 @@ function LandingBody({ event, initial, token }: { event: CheckinLandingEvent; in
                   eventTitle={event.title}
                   token={liveToken}
                   autoFocus={!liveToken}
+                  clubUnchecked={event.clubUnchecked === true}
                   onCheckedIn={(next) => {
                     setJustCheckedIn(true);
                     setLiveToken(null);

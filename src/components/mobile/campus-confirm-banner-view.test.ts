@@ -119,8 +119,21 @@ test("pick: confirmed but no campus (switched universities keeps campus_set_at)"
   );
 });
 
-test("hidden: not verified, or no university", () => {
+test("join first, verify later: an account without the check gets the same banner", () => {
+  // The quick start's account: open_access, no check. Same confirm, same pick.
+  const open = { ...unconfirmed, school_verified: false, open_access: true };
+  assert.deepEqual(campusConfirmBannerView(open, false), campusConfirmBannerView(unconfirmed, false));
+  assert.equal(campusConfirmBannerView(open, false)?.mode, "confirm");
+  const noCampus = { ...open, campus_id: null };
+  assert.equal(campusConfirmBannerView(noCampus, false)?.mode, "pick");
+  assert.equal(campusConfirmBannerView({ ...open, campus_confirmed: true }, false), null);
+  assert.equal(campusConfirmBannerView(open, true), null, "Not now still hides it");
+});
+
+test("hidden: no Vibe access, or no university", () => {
   assert.equal(campusConfirmBannerView({ ...unconfirmed, school_verified: false }, false), null);
+  assert.equal(campusConfirmBannerView({ ...unconfirmed, school_verified: false, open_access: false }, false), null);
+  assert.equal(campusConfirmBannerView({ ...unconfirmed, school_verified: false, open_access: "true" }, false), null);
   assert.equal(campusConfirmBannerView({ ...unconfirmed, school_verified: "true" }, false), null);
   assert.equal(campusConfirmBannerView({ ...unconfirmed, school_system: null }, false), null);
   assert.equal(campusConfirmBannerView({ ...unconfirmed, school_system: "uindy" }, false), null);

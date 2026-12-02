@@ -142,3 +142,36 @@ test("describeFailure: the signed-out read cap's 429 is its own line with Sign i
     "the twin's rule must come before its generic 429 line.",
   );
 });
+
+/**
+ * A new account's daily limits (src/lib/limits/new-account.ts): the 429
+ * carries its own sentence, since tomorrow is the answer. Any other 429 keeps
+ * "You're going a little fast." The twin in _persistence.js does the same.
+ */
+test("describeFailure: the new-account day limits show their own sentence, here and in _persistence.js", async () => {
+  const follow = "You've followed a lot of people today. You can follow more tomorrow.";
+  const chat = "You've messaged 10 new people today. You can message more tomorrow.";
+  assert.deepEqual(
+    describeFailure({ status: 429, code: "new_follow_limit", error: follow, retryAfterSec: 40_000 }, "Couldn't follow.", "/x"),
+    { message: follow },
+  );
+  assert.deepEqual(
+    describeFailure({ status: 429, code: "new_chat_limit", error: chat, retryAfterSec: 40_000 }, "Couldn't send.", "/x"),
+    { message: chat },
+  );
+  // Another code, or no sentence: the usual line.
+  assert.match(
+    describeFailure({ status: 429, code: "something_else", error: follow, retryAfterSec: 40_000 }, "x", "/x").message,
+    /^You're going a little fast\./,
+  );
+  assert.match(
+    describeFailure({ status: 429, code: "new_follow_limit", error: null, retryAfterSec: 40_000 }, "x", "/x").message,
+    /^You're going a little fast\./,
+  );
+
+  const js = await readFile(new URL("public/html/_persistence.js", REPO_ROOT), "utf8");
+  const rule =
+    "if (st === 429 && (sig.code === 'new_follow_limit' || sig.code === 'new_chat_limit') && isSentence(err)) return { message: err.trim() };";
+  assert.ok(js.includes(rule), "public/html/_persistence.js must pass the two day-limit sentences through.");
+  assert.ok(js.indexOf(rule) < js.indexOf("if (st === 429) return"), "before its generic 429 line.");
+});

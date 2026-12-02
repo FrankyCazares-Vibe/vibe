@@ -62,6 +62,15 @@ const PHRASES = [
   "A club that Vibe has checked can have one",
   "It stops working 3 weeks after it was made, once 150 people have signed up through it, or when they turn it off",
   "It asks the person who opens it to join the club",
+  // A sign-up through a link is asked again until it answers, for the
+  // 30 days club_link_pending looks back, while the link is on and not
+  // replaced; a replaced link closes its questions like a Not now (see the
+  // test below).
+  "If you sign up through a club link, you are asked its question until you answer, for up to 30 days after you sign up, unless the link is replaced first.",
+  "While the link is turned off, or its club is hidden or not checked, you aren",
+  "When a club replaces its members",
+  "link with a new one, the old link",
+  "unanswered questions are closed, and we record that the same way as",
   // Section 11: what is stored, and for how long.
   "we store the email address you typed and the time, with the link",
   "That keeps one link from being used by two people at once, and counts the 150",
@@ -123,7 +132,14 @@ for (const [name, read] of COPIES) {
 
   test(`${name}: the old club wording is gone`, () => {
     const text = oneLine(read());
-    for (const old of ["moderators the club picks", "Mods can also read", "not its mods", "owner, admins and mods"]) {
+    for (const old of [
+      "moderators the club picks",
+      "Mods can also read",
+      "not its mods",
+      "owner, admins and mods",
+      // A sign-up is asked again until it answers, not once.
+      "is asked once whether to set up the club",
+    ]) {
       assert.ok(!text.includes(old), `${name} still says "${old}"`);
     }
   });
@@ -151,4 +167,80 @@ test("the page and the text file carry the same effective date", () => {
   assert.ok(page, "page.tsx has no EFFECTIVE_DATE");
   assert.equal(text, page);
   assert.ok(page === "<SHIP DAY>" || REAL_DAY.test(page), `EFFECTIVE_DATE "${page}" is not a date`);
+});
+
+// Section 11: "asked its question until you answer, for up to 30 days after
+// you sign up, unless the link is replaced first. While the link is turned
+// off, or its club is hidden or not checked, you aren't asked". The question
+// is open while club_link_pending finds the place: taken in the last 30 days,
+// not answered yet (joined_at and dismissed_at are empty), on a link that is
+// on (off_at is empty). A new code for a members' link (New link) stamps the
+// old code's unanswered places with dismissed_at, the column "Not now"
+// writes. The page after each sign-in asks for it (post-login.ts,
+// /api/club-links/waiting).
+test("section 11's question lasts as long as the code keeps asking", () => {
+  // The newest migration that defines it holds the rule in force.
+  const DEFINES = /create (?:or replace )?function public\.club_link_pending\(/;
+  const files = readdirSync(new URL("supabase/migrations/", root))
+    .filter((f) => f.endsWith(".sql"))
+    .sort()
+    .map((f) => oneLine(readRoot(`supabase/migrations/${f}`)))
+    .filter((t) => DEFINES.test(t));
+  const sql = files.at(-1) ?? "";
+  const from = sql.search(DEFINES);
+  const to = sql.indexOf("$$;", from);
+  assert.ok(from >= 0 && to > from, "club_link_pending is gone: update section 11");
+  const body = sql.slice(from, to);
+  for (const rule of [
+    "x.claimed_at > now() - interval '30 days'",
+    "and x.joined_at is null",
+    "and x.dismissed_at is null",
+    // "While the link is turned off ... you aren't asked".
+    "and k.off_at is null",
+  ]) {
+    assert.ok(body.includes(rule), `club_link_pending no longer says "${rule}": update section 11`);
+  }
+  // "or replaced first": New link closes the old code's unanswered questions,
+  // with the same stamp as Not now (dismissMembersLink).
+  const store = readRoot("src/lib/club-links/store.ts");
+  // One function's text, up to the brace that closes it at the line's start.
+  const fn = (name: string) => {
+    const from = store.indexOf(`async function ${name}(`);
+    const to = store.indexOf("\n}\n", from);
+    assert.ok(from >= 0 && to > from, `store.ts has no ${name}: update section 11`);
+    return oneLine(store.slice(from, to));
+  };
+  const renew = fn("renewMembersLinkCode");
+  assert.ok(renew.includes("answerOldCodePlaces(service, linkId)"), "New link no longer closes the old code's questions: update section 11");
+  const close = fn("answerOldCodePlaces");
+  for (const part of ['.update({ dismissed_at: new Date().toISOString() })', '.is("joined_at", null)', '.is("dismissed_at", null)']) {
+    assert.ok(close.includes(part), `answerOldCodePlaces no longer says ${part}: update section 11`);
+  }
+  assert.ok(
+    fn("dismissMembersLink").includes(".update({ dismissed_at: new Date().toISOString() })"),
+    "Not now no longer writes dismissed_at: section 11's \"the same way as Not now\" is wrong",
+  );
+  assert.ok(readRoot("src/lib/auth/post-login.ts").includes('"/api/club-links/waiting"'), "post-login no longer asks after each sign-in");
+  assert.ok(
+    readRoot("src/app/api/club-links/waiting/route.ts").includes("clubLinkQuestionPath("),
+    "the waiting route no longer reads the open question",
+  );
+});
+
+// ARCHITECTURE.md describes /c/<code> for a signed-in account as the page does
+// it (src/app/c/[code]/page.tsx): its own open question from that link first,
+// and one button only for anyone else.
+test("ARCHITECTURE.md: a signed-in account with its own open question goes to the question", () => {
+  const page = oneLine(readRoot("src/app/c/[code]/page.tsx"));
+  const ask = page.indexOf("clubLinkQuestionPath(");
+  const button = page.indexOf("<ClubLinkAction ");
+  assert.ok(ask >= 0 && button > ask, "the club link page no longer sends an open question there first: update ARCHITECTURE.md");
+  const arch = oneLine(readRoot("ARCHITECTURE.md"));
+  for (const line of [
+    "a club link (sign up, or one button if signed in; a signed-in account with its own open question from that link goes to the question)",
+    "A signed-in account with its own open question from that link goes to the question (`/c/welcome`, by `clubLinkQuestionPath`); any other signed-in one gets one button",
+  ]) {
+    assert.ok(arch.includes(line), `ARCHITECTURE.md is missing "${line}"`);
+  }
+  assert.ok(!arch.includes("; a signed-in one gets one button"), "ARCHITECTURE.md still says every signed-in account gets one button");
 });

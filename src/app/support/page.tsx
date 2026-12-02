@@ -6,6 +6,7 @@ import {
   LegalP,
   LegalUL,
 } from "@/components/legal/LegalLayout";
+import { LEGAL_PAGES_DATE } from "@/app/legal/pages-date";
 
 // Apple's Support URL for the App Store listing (App Store Connect requires
 // one), and the page a student lands on when they need a person. Public on
@@ -44,12 +45,13 @@ function HelpEmail() {
 
 export default function SupportPage() {
   return (
-    <LegalLayout eyebrow="Help" title="Support" effectiveDate="October 5, 2026">
+    <LegalLayout eyebrow="Help" title="Support" effectiveDate={LEGAL_PAGES_DATE}>
       <LegalP>
         Vibe is run by <strong>CONNECTVIBE. LLC</strong>, an Indiana limited
         liability company. The fastest way to reach a person is email:{" "}
-        <HelpEmail />. If it&apos;s about your account, write from the address
-        you sign in with, so we can find it.
+        <HelpEmail />. If it&apos;s about your account, tell us your @username.
+        If your account signs in with an email, write from it, so we can find
+        the account.
       </LegalP>
 
       <LegalH2>Something wrong on Vibe right now</LegalH2>
@@ -142,12 +144,19 @@ export default function SupportPage() {
 
       <LegalH2>Trouble signing in</LegalH2>
       <LegalP>
-        On the log-in screen, tap <strong>Forgot?</strong> next to the password
-        box and we&apos;ll email you a link to set a new one. New accounts need
-        an IU or Purdue school email. An older account that signs in with
-        another email needs to verify a school email too. If yours won&apos;t
-        verify, or you&apos;re still stuck, email <HelpEmail /> from the address
-        you signed up with.
+        Log in with your @username or your email. Joined with a username? Use
+        it, or an email you&apos;ve confirmed in Settings. Forgot your
+        password? Tap{" "}
+        <strong>Forgot?</strong> next to the password box and type the email
+        you sign in with, or one you&apos;ve confirmed on Vibe. We&apos;ll email
+        you a link to set a new one, or tell you which email to use. If you
+        joined with a username and
+        haven&apos;t confirmed an email yet, we can&apos;t email you a reset
+        link, so keep your password somewhere safe. New accounts need an IU or
+        Purdue school email. An older account that signs in with another email
+        needs to verify a school email too. If yours won&apos;t verify, or
+        you&apos;re still stuck, email <HelpEmail /> with your @username. If
+        your account signs in with an email, write from it.
       </LegalP>
 
       <LegalH2>Delete your account</LegalH2>

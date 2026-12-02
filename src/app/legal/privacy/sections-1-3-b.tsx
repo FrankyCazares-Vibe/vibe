@@ -77,15 +77,28 @@ export function Section3d() {
         </li>
         <li>
           <strong>Abuse counts.</strong> We count how often some actions happen,
-          mostly per account. A few counts are kept under a scrambled code
-          made from an email address, not under the address. A few are kept
+          mostly per account. For example, in an account&apos;s first 7 days we
+          count its new follows and its new chats with people it is not
+          connected with, one count each per day, kept under the account&apos;s
+          ID. A day ends at midnight UTC. A few counts are kept under a scrambled code
+          made from an email address or a username, not under the address or
+          the username. A few are kept
           under a scrambled code made from a network (an IP address or part of
           one), the day and a secret only our servers hold, and a
           network&apos;s code changes every day. The network counts include
           how often a browser that is not signed in opens a profile, a club
           page or a post&apos;s share link, in an hour and in a day. They do
-          not say which page was opened. We delete each count within three
-          days. The parts of the database that we built hold no IP address.
+          not say which page was opened. Some of these counts slow down wrong
+          passwords at sign-in. That can slow sign-in to one account for a few
+          minutes at a time. A browser where you logged in to it through
+          Vibe&apos;s own sign-in, with your @username or an email you&apos;ve
+          confirmed, or where you made it with the quick sign-up, is spared
+          from wrong passwords tried on other networks for 90 days. That ends
+          sooner if another account logs in there, if the password changes, or
+          if that browser types many wrong passwords itself (<Sec to="7">section
+          7</Sec>). When sign-in is under very heavy load,
+          sign-in from other browsers can pause for a few minutes. We delete
+          each count within three days. The parts of the database that we built hold no IP address.
         </li>
         <li>
           <strong>Sign-in records.</strong> The sign-in system, which is
