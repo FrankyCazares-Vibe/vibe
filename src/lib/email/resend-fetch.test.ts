@@ -10,8 +10,27 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import http from "node:http";
+import * as nodeModule from "node:module";
 import type { AddressInfo } from "node:net";
 import { test, type TestContext } from "node:test";
+
+// resend-fetch.ts imports the sign-in ID guard without an extension, as Next
+// and tsc expect: a failed relative specifier is tried again with ".ts".
+type NextResolve = (specifier: string, context?: unknown) => unknown;
+const { registerHooks } = nodeModule as unknown as {
+  registerHooks?: (hooks: { resolve: (specifier: string, context: unknown, nextResolve: NextResolve) => unknown }) => void;
+};
+if (typeof registerHooks !== "function") throw new Error("resend-fetch.test.ts needs Node >= 22.15 (module.registerHooks)");
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    try {
+      return nextResolve(specifier, context);
+    } catch (err) {
+      if (specifier.startsWith(".") && !/\.[cm]?[jt]sx?$/.test(specifier)) return nextResolve(`${specifier}.ts`, context);
+      throw err;
+    }
+  },
+});
 
 // A variable, so TypeScript doesn't mind the ".ts" that Node needs.
 const specifier = "./resend-fetch.ts";

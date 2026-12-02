@@ -26,6 +26,7 @@
 import { createHash, createHmac } from "node:crypto";
 
 import { RETIRED_IU_DOMAINS, SYSTEM_DOMAINS } from "../auth/school-email-domains";
+import { namesSigninId, SIGNIN_ID_NOT_SENT_LINE } from "./recipient-guard";
 
 /**
  * Every kind of transactional send, and the same list as
@@ -291,10 +292,24 @@ function errorText(err: unknown): string {
 }
 
 /**
+ * What `sendWithLog` answers for a sign-in ID (recipient-guard.ts): nothing
+ * was sent and nothing was logged to `email_sends`.
+ */
+export const NOT_SENT_TO_SIGNIN_ID: SendOutcome = Object.freeze({
+  ok: false,
+  errorCode: "not_sent",
+  errorMessage: "not sent",
+  httpStatus: null,
+});
+
+/**
  * Send, then log the attempt. Logging never changes the outcome, never
  * throws, and never waits longer than `logTimeoutMs` (default 2000): the
  * timeout resolves, it never rejects, and it is cleared afterwards.
  * `onLogError` gets redacted text or the fixed string "timed out".
+ *
+ * A sign-in ID is never sent to, whoever asks: `send` isn't called, no row
+ * is written, one fixed line is logged, and the answer is "not sent".
  */
 export async function sendWithLog(opts: {
   kind: EmailSendKind;
@@ -306,6 +321,10 @@ export async function sendWithLog(opts: {
   onLogError?: (message: string) => void;
   logTimeoutMs?: number;
 }): Promise<SendOutcome> {
+  if (namesSigninId(opts.to)) {
+    console.warn(SIGNIN_ID_NOT_SENT_LINE);
+    return NOT_SENT_TO_SIGNIN_ID;
+  }
   let outcome: SendOutcome;
   try {
     outcome = outcomeFromProvider(await opts.send());
