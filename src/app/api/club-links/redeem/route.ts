@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { clubSetupPath, declineClubLink, redeemClubLink, redeemRefusalCopy } from "@/lib/club-links/redeem";
-import { findClubLinkByCode, findClubLinkById, pendingClubLink } from "@/lib/club-links/store";
+import { clubLinkAskedAbout, findClubLinkByCode } from "@/lib/club-links/store";
 import { limitFor } from "@/lib/limits/budgets";
 import { requireCanPublish } from "@/lib/moderation/access";
 import { tooManyRequests } from "@/lib/rate-limit";
@@ -21,7 +21,9 @@ function fail(status: number, code: string, error: string) {
  *                     this account as owner; a members' link makes it a member.
  *   {}                the link waiting for this account (its sign-up came
  *                     through one): the welcome page's Make me the owner or
- *                     Join button.
+ *                     Join button. If the link was turned off while the
+ *                     question was open, the answer is link_off, in its own
+ *                     words, and nothing is joined or made.
  *   { decline: true } the welcome page's no: "Not now" on a members' link (not
  *                     asked again), "Not me" on a setup link (this account's
  *                     place on it goes, so the person it was made for can
@@ -54,12 +56,9 @@ export async function POST(req: Request) {
 
   const service = createSupabaseServiceClient();
   const fromCode = body.code !== undefined;
-  const link = fromCode
-    ? await findClubLinkByCode(service, body.code)
-    : await (async () => {
-        const pending = await pendingClubLink(service, user.id);
-        return pending ? findClubLinkById(service, pending.linkId) : null;
-      })();
+  // Without a code: the link the welcome page asked about, even if the club
+  // turned it off since (then the answer below is the turned-off sentence).
+  const link = fromCode ? await findClubLinkByCode(service, body.code) : await clubLinkAskedAbout(service, user.id);
   if (!link) {
     return fromCode
       ? fail(404, "link_invalid", "That link doesn't work. Ask whoever shared it for a new one.")
