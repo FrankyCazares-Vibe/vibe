@@ -7,6 +7,7 @@ import { isMembersOnly, MEMBERS_ONLY_COPY } from "@/components/events/members-on
 import { emitCalendarChanged } from "@/lib/calendar/calendar-sync";
 import type { EventCard, ThreadRoom } from "@/lib/chat/types";
 import { eventWhen, eventWhenSpoken } from "@/lib/chat/when";
+import { sendAfterUncheckedClubAsk, withUncheckedClubAck } from "@/lib/events/unchecked-club";
 import { vibeRequest } from "@/lib/feedback/request";
 
 import { toastSendFailure } from "../send-failure";
@@ -80,10 +81,16 @@ export function EventCardView({ card, content, room, createdAt, author, isMine, 
     setBusy(status);
     const url = `/api/events/${encodeURIComponent(event.id)}/rsvp`;
     const remove = event.viewer_status === status;
-    const r = remove
-      ? await vibeRequest(url, { method: "DELETE", failure: "Couldn't change your RSVP.", quiet: true })
-      : await vibeRequest(url, { method: "PUT", json: { status }, failure: "Couldn't save your RSVP.", quiet: true });
+    // A club Vibe hasn't checked: the line first, then a yes or no
+    // (unchecked-club.ts). A no saves nothing and says nothing more.
+    const sent = remove
+      ? { asked: false, cancelled: false as const, result: await vibeRequest(url, { method: "DELETE", failure: "Couldn't change your RSVP.", quiet: true }) }
+      : await sendAfterUncheckedClubAsk("rsvp", (ok) =>
+          vibeRequest(url, { method: "PUT", json: withUncheckedClubAck({ status }, ok), failure: "Couldn't save your RSVP.", quiet: true }),
+        );
     setBusy(null);
+    if (sent.cancelled) return;
+    const r = sent.result;
     if (!r.ok) {
       toastSendFailure(r);
       return;

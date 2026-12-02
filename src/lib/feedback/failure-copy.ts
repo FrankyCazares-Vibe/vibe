@@ -203,6 +203,15 @@ export function describeFailure(
   // trying again does nothing, and it doesn't say what to change. `field`
   // rides along so a form with several inputs can point at the right one.
   // We never repeat the word that matched.
+  // The display name rule (src/lib/profile/name-rule.ts): what to leave out,
+  // with the field so the form can point at the name. Twin in
+  // public/html/_persistence.js; change both together.
+  if (status === 422 && code === "name_not_allowed") {
+    return {
+      message: "That name can't be used on Vibe. Leave out check marks, and don't say you're verified or part of the Vibe team.",
+      ...(sig.field ? { field: sig.field } : {}),
+    };
+  }
   if (status === 422 && code === "content_blocked") {
     return {
       message: "That includes words that aren't allowed on Vibe. Edit it and try again.",

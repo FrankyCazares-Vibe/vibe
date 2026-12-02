@@ -50,6 +50,7 @@ import { inlineOrUploadProfileUrl } from "@/lib/profile/storage-upload";
 import { sanitizeWorkExperience } from "@/lib/profile/work-experience";
 import { contentBlockedResponse, requireNotRestricted } from "@/lib/moderation/access";
 import { blockedProfileField } from "@/lib/moderation/profile-filter";
+import { isNameRuleRefusal, nameNotAllowedResponse, newNameRefused } from "@/lib/profile/name-rule-save";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
@@ -478,6 +479,12 @@ export async function POST(req: Request) {
   });
   if (blocked) return contentBlockedResponse(blocked);
 
+  // The display name rule (name-rule.ts): a NEW name only. An autosave that
+  // re-sends the name already on the account always goes through.
+  if (typeof patch.name === "string" && (await newNameRefused(createSupabaseServiceClient(), user.id, patch.name))) {
+    return nameNotAllowedResponse();
+  }
+
   // Resume / portfolio redaction bars — same dual-key acceptance.
   // Sanitizer enforces percentage ranges + caps bar count. Each bar is bound
   // to its document further down (applyBars), once the list being stored is
@@ -796,6 +803,7 @@ export async function POST(req: Request) {
         if (!(await refresh())) return failed();
         continue;
       }
+      if (isNameRuleRefusal(upErr)) return nameNotAllowedResponse();
       console.error("[profile-sync POST]", upErr);
       return failed();
     }

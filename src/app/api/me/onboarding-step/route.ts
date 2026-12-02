@@ -8,6 +8,7 @@ import { contentBlockedResponse, requireNotRestricted } from "@/lib/moderation/a
 import { blockedProfileField } from "@/lib/moderation/profile-filter";
 import { checkToken } from "@/lib/moderation/token-filter";
 import { changeHandleForUser } from "@/lib/profile/handle-change";
+import { isNameRuleRefusal, nameNotAllowedResponse, newNameRefused } from "@/lib/profile/name-rule-save";
 import {
   ONBOARDING_STEP_ERROR_COPY,
   campusChangeDecision,
@@ -255,11 +256,16 @@ async function saveProfileStep(service: ServiceClient, userId: string, body: Rec
   }
   const blocked = await blockedProfileField(service, userId, patch);
   if (blocked) return contentBlockedResponse(blocked);
+  // The display name rule (name-rule.ts), a new name only, before the claim.
+  if (await newNameRefused(service, userId, patch.name)) return nameNotAllowedResponse();
 
   const claim = await changeHandleForUser(userId, handle, { onboarding: true });
   if (!claim.ok) {
     if (claim.status === 409) {
       return fail(409, "handle_taken", ONBOARDING_STEP_ERROR_COPY.handle_taken, { field: "handle" });
+    }
+    if (claim.status === 400 && claim.code === "reserved") {
+      return fail(400, "handle_reserved", ONBOARDING_STEP_ERROR_COPY.handle_reserved, { field: "handle" });
     }
     if (claim.status === 400) {
       return fail(400, "handle_invalid", ONBOARDING_STEP_ERROR_COPY.handle_invalid, { field: "handle" });
@@ -281,6 +287,7 @@ async function saveProfileStep(service: ServiceClient, userId: string, body: Rec
 
   const { error: upErr } = await service.from("users").update(patch).eq("id", userId);
   if (upErr) {
+    if (isNameRuleRefusal(upErr)) return nameNotAllowedResponse();
     console.error("[onboarding-step profile write]", upErr);
     return fail(500, "request_failed", "Request failed");
   }

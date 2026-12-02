@@ -34,6 +34,11 @@ export type ClubLinkRow = {
   org_id: string | null;
   club_name: string | null;
   club_handle: string | null;
+  /**
+   * Always false (Dec 2026): a setup link never checks the club it makes.
+   * A founder checks the club, then taps Verify club in Admin. Links saved
+   * as checked before then read as unchecked too (see `asLinkRow`).
+   */
   checked: boolean;
   max_signups: number;
   expires_at: string;
@@ -46,6 +51,15 @@ export type ClubLinkRow = {
 
 const LINK_COLUMNS =
   "id, kind, org_id, club_name, club_handle, checked, max_signups, expires_at, off_at, used_at, used_by, created_by, created_at";
+
+/**
+ * A row as the app reads it. `checked` is always false: the database makes
+ * every setup link's club unchecked (club_link_redeem_setup,
+ * 20261202120000), so nothing may show a link as checked either.
+ */
+function asLinkRow<T extends { checked: boolean }>(row: T): T {
+  return { ...row, checked: false };
+}
 
 /** Where a link stands, as the landing page tells it. */
 export type ClubLinkState = "live" | "used" | "expired" | "off";
@@ -73,7 +87,7 @@ export async function findClubLinkByCode(
     console.error("[club-links] find by code", error.message);
     return null;
   }
-  return (data as ClubLinkRow | null) ?? null;
+  return data ? asLinkRow(data as ClubLinkRow) : null;
 }
 
 export async function findClubLinkById(service: SupabaseClient, id: string): Promise<ClubLinkRow | null> {
@@ -82,7 +96,7 @@ export async function findClubLinkById(service: SupabaseClient, id: string): Pro
     console.error("[club-links] find by id", error.message);
     return null;
   }
-  return (data as ClubLinkRow | null) ?? null;
+  return data ? asLinkRow(data as ClubLinkRow) : null;
 }
 
 /** Is a handle free for a new setup link: no club has it and no live setup link holds it? */
@@ -105,10 +119,12 @@ export async function clubHandleFree(service: SupabaseClient, handle: string): P
 /**
  * A new setup link. Returns the code (shown once: only its hash is kept) and
  * the row. Retries a clash on the hash, which 80 random bits make theoretical.
+ * The club it makes starts unchecked, always: the founder checks the club,
+ * then taps Verify club in Admin.
  */
 export async function createSetupLink(
   service: SupabaseClient,
-  input: { name: string; handle: string; checked: boolean; actorId: string },
+  input: { name: string; handle: string; actorId: string },
 ): Promise<{ ok: true; code: string; link: ClubLinkRow } | { ok: false; reason: "failed" }> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const code = generateClubLinkCode();
@@ -119,14 +135,14 @@ export async function createSetupLink(
         code_hash: hashClubLinkCode(code),
         club_name: input.name,
         club_handle: input.handle,
-        checked: input.checked,
+        checked: false,
         max_signups: 1,
         expires_at: new Date(Date.now() + SETUP_LINK_TTL_DAYS * DAY_MS).toISOString(),
         created_by: input.actorId,
       })
       .select(LINK_COLUMNS)
       .single();
-    if (!error && data) return { ok: true, code, link: data as ClubLinkRow };
+    if (!error && data) return { ok: true, code, link: asLinkRow(data as ClubLinkRow) };
     if (error?.code !== "23505") {
       console.error("[club-links] create setup link", error?.message);
       return { ok: false, reason: "failed" };
@@ -135,13 +151,16 @@ export async function createSetupLink(
   return { ok: false, reason: "failed" };
 }
 
-export type SetupLinkListItem = ClubLinkRow & { club: { handle: string; name: string } | null };
+export type SetupLinkListItem = ClubLinkRow & {
+  /** The club the link made, and whether a founder has verified it since. */
+  club: { handle: string; name: string; verified: boolean } | null;
+};
 
 /** The founders' list in Admin › Clubs: newest first. */
 export async function listSetupLinks(service: SupabaseClient, limit = 100): Promise<SetupLinkListItem[]> {
   const { data, error } = await service
     .from("club_links")
-    .select(`${LINK_COLUMNS}, club:orgs(handle, name)`)
+    .select(`${LINK_COLUMNS}, club:orgs(handle, name, verified)`)
     .eq("kind", "setup")
     .order("created_at", { ascending: false })
     .limit(limit);
@@ -149,7 +168,10 @@ export async function listSetupLinks(service: SupabaseClient, limit = 100): Prom
     console.error("[club-links] list setup links", error.message);
     return [];
   }
-  return (data ?? []) as unknown as SetupLinkListItem[];
+  return ((data ?? []) as unknown as SetupLinkListItem[]).map((row) => ({
+    ...asLinkRow(row),
+    club: row.club ? { ...row.club, verified: row.club.verified === true } : null,
+  }));
 }
 
 /** Cancel a setup link that hasn't made its club. False when there is nothing to cancel. */

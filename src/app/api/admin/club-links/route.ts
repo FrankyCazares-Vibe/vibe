@@ -14,21 +14,24 @@ import { checkText } from "@/lib/moderation/text-filter";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 
-type Body = { name?: unknown; handle?: unknown; checked?: unknown };
+type Body = { name?: unknown; handle?: unknown };
 
 /**
  * Admin › Clubs › "New club setup link" (the club's view, wave 1).
  *
  * GET: the setup links, newest first: the club's name and handle, made,
- * ends, and where each stands (live / used, with the club it made /
- * expired / cancelled). Never a code: only its hash is kept.
+ * ends, and where each stands (live / used, with the club it made and
+ * whether it is verified yet / expired / cancelled). Never a code: only its
+ * hash is kept.
  *
- * POST { name, handle?, checked }: a new setup link. It works once, for 7
- * days, and lets one person past the closed waitlist; that person becomes
- * the owner of a club with this name and handle, checked (verified) when
- * `checked` is true ("We met in person"). The answer carries the link
- * itself, once: { ok, url, link }. The handle must be free: no club has it
- * and no live setup link holds it. The table keeps who made each link.
+ * POST { name, handle? }: a new setup link. It works once, for 7 days, and
+ * lets one person past the closed waitlist; that person becomes the owner
+ * of a club with this name and handle. THE CLUB STARTS UNCHECKED, always
+ * (Dec 2026): a founder checks the club, then taps Verify club, which logs
+ * who did it and when. A `checked` an older page still sends is ignored.
+ * The answer carries the link itself, once: { ok, url, link }. The handle
+ * must be free: no club has it and no live setup link holds it. The table
+ * keeps who made each link.
  */
 export async function GET() {
   const gate = await requirePlatformAdmin();
@@ -44,7 +47,7 @@ export async function GET() {
       id: l.id,
       name: l.club_name,
       handle: l.club_handle,
-      checked: l.checked,
+      checked: false,
       created_at: l.created_at,
       expires_at: l.expires_at,
       used_at: l.used_at,
@@ -82,10 +85,6 @@ export async function POST(req: Request) {
       "The handle is 3 to 31 lowercase letters, numbers, _ or -, starting with a letter or number.",
     );
   }
-  if (typeof body.checked !== "boolean") {
-    return adminFail(400, "invalid_body", "checked must be true or false");
-  }
-
   const limit = await rateLimit(adminWriteKey(gate.userId), ADMIN_WRITE_LIMIT);
   if (!limit.allowed) return tooManyRequests(limit, "Too many changes at once. Try again shortly.");
 
@@ -93,7 +92,7 @@ export async function POST(req: Request) {
   if (!(await clubHandleFree(service, handle))) {
     return adminFail(409, "handle_taken", `@${handle} is taken. Pick another handle.`);
   }
-  const made = await createSetupLink(service, { name, handle, checked: body.checked, actorId: gate.userId });
+  const made = await createSetupLink(service, { name, handle, actorId: gate.userId });
   if (!made.ok) return adminFail(500, "create_failed", "Couldn't make the link. Try again.");
 
   return NextResponse.json({
@@ -103,7 +102,7 @@ export async function POST(req: Request) {
       id: made.link.id,
       name: made.link.club_name,
       handle: made.link.club_handle,
-      checked: made.link.checked,
+      checked: false,
       created_at: made.link.created_at,
       expires_at: made.link.expires_at,
       used_at: null,

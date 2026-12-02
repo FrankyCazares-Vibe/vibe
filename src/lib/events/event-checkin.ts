@@ -58,6 +58,7 @@ export type CheckinErrorCode =
   | "checkin_not_on_list"
   | "checkin_too_many_tries"
   | "checkin_unavailable"
+  | "club_unchecked"
   | "request_failed";
 
 /** A refusal: `{ ok: false, code, error }`, `error` a sentence a person can read. */
@@ -80,7 +81,8 @@ export type CheckinViewerState = {
 /** GET /api/events/[id]/checkin */
 export type CheckinStateResponse = { ok: true; state: CheckinViewerState };
 /** POST /api/events/[id]/checkin: exactly one of the two. */
-export type CheckinPostBody = { code: string } | { token: string };
+/** `unchecked_club_ok`: the person saw the unchecked-club line and said yes (unchecked-club.ts). */
+export type CheckinPostBody = ({ code: string } | { token: string }) & { unchecked_club_ok?: true };
 export type CheckinPostResponse = { ok: true; already: boolean; state: CheckinViewerState };
 /** DELETE /api/events/[id]/checkin. `state` is null when the event can no longer be seen. */
 export type CheckinDeleteResponse = { ok: true; state: CheckinViewerState | null };
@@ -198,6 +200,9 @@ export const CHECKIN_ERRORS: Record<CheckinErrorCode, string> = {
   checkin_not_on_list: "You can mark people who said Going or Interested.",
   checkin_too_many_tries: "Too many tries today. If you said Going or Interested, ask someone running check-in to mark you as here.",
   checkin_unavailable: "Check-in is busy right now. Try again in a minute.",
+  // The same words as UNCHECKED_CLUB_LINE (unchecked-club.ts; this file
+  // imports nothing, and unchecked-club.test.ts keeps the two equal).
+  club_unchecked: "Vibe hasn't checked this club. Its officers can see your name.",
   request_failed: "Something went wrong. Try again.",
 };
 

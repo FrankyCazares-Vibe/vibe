@@ -23,6 +23,7 @@ import {
   type CampusWriteDecision,
 } from "@/lib/profile/profile-campus-write";
 import { changeHandleForUser } from "@/lib/profile/handle-change";
+import { isNameRuleRefusal, nameNotAllowedResponse, newNameRefused } from "@/lib/profile/name-rule-save";
 import { contentBlockedResponse, requireNotRestricted } from "@/lib/moderation/access";
 import { blockedProfileField } from "@/lib/moderation/profile-filter";
 import { checkText } from "@/lib/moderation/text-filter";
@@ -216,6 +217,12 @@ export async function PATCH(req: Request) {
   // next handle change.
   const blocked = await blockedProfileField(createSupabaseServiceClient(), user.id, patch);
   if (blocked) return contentBlockedResponse(blocked);
+
+  // The display name rule (name-rule.ts): a NEW name only, before anything
+  // is written, for the same reason as the word filter above.
+  if (typeof patch.name === "string" && (await newNameRefused(createSupabaseServiceClient(), user.id, patch.name))) {
+    return nameNotAllowedResponse();
+  }
 
   // The @handle too: it is the one piece of profile text that follows the
   // student onto every post, comment and profile card, and the 14-day cooldown
@@ -420,6 +427,8 @@ export async function PATCH(req: Request) {
       .update(writePatch)
       .eq("id", user.id);
     if (upErr) {
+      // The database's copy of the name rule, if a name got past the check.
+      if (isNameRuleRefusal(upErr)) return nameNotAllowedResponse();
       console.error("[me/profile PATCH]", upErr);
       return NextResponse.json({ ok: false, error: "Could not save profile" }, { status: 500 });
     }

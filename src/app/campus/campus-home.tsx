@@ -129,6 +129,7 @@ import {
   eventIconShape,
   type EventIconKey,
 } from "@/lib/events/event-icons";
+import { sendAfterUncheckedClubAsk, withUncheckedClubAck } from "@/lib/events/unchecked-club";
 import { captionSegments } from "@/lib/feed/caption-segments";
 import { copyText, type VibeFailure, type VibeResult, vibeRequest } from "@/lib/feedback/request";
 import { toast, type ToastInput } from "@/lib/feedback/toast";
@@ -10958,6 +10959,9 @@ export function EventIconTile({
   );
 }
 
+/** A "no" to the unchecked-club line: the RSVP is put back, with no error. */
+class UncheckedClubDeclined extends Error {}
+
 export function EventCard({
   ev,
   onMutate,
@@ -11028,9 +11032,16 @@ export function EventCard({
       // limit, a server error) is said too, with the helper's line: a button
       // that quietly flips back told the student nothing (feature report 3,
       // #11). vibeRequest never throws.
-      const r = next
-        ? await vibeRequest(`/api/events/${ev.id}/rsvp`, { method: "PUT", json: { status: next }, quiet: true, failure: "Couldn't save your RSVP." })
-        : await vibeRequest(`/api/events/${ev.id}/rsvp`, { method: "DELETE", quiet: true, failure: "Couldn't change your RSVP." });
+      // A club Vibe hasn't checked: the route answers with the line first,
+      // and the browser asks (unchecked-club.ts). A no puts the buttons back
+      // with no RSVP and no error.
+      const sent = next
+        ? await sendAfterUncheckedClubAsk("rsvp", (ok) =>
+            vibeRequest(`/api/events/${ev.id}/rsvp`, { method: "PUT", json: withUncheckedClubAck({ status: next }, ok), quiet: true, failure: "Couldn't save your RSVP." }),
+          )
+        : { asked: false, cancelled: false as const, result: await vibeRequest(`/api/events/${ev.id}/rsvp`, { method: "DELETE", quiet: true, failure: "Couldn't change your RSVP." }) };
+      if (sent.cancelled) throw new UncheckedClubDeclined();
+      const r = sent.result;
       if (!r.ok) {
         if (r.status === 403 && r.code === "campus_visiting") {
           setRefusedAway(true);
@@ -11043,7 +11054,7 @@ export function EventCard({
       onMutate();
       emitCalendarChanged();
     } catch (e) {
-      console.error("[events] rsvp", e);
+      if (!(e instanceof UncheckedClubDeclined)) console.error("[events] rsvp", e);
       // Roll back
       setStatus(prev);
       if (prev === "going" && next !== "going") setGoing((c) => c + 1);

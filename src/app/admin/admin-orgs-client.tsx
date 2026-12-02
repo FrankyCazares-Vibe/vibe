@@ -3,6 +3,10 @@
 /**
  * The clubs tab: verify a club, and take one out of sight.
  *
+ * VERIFY CLUB is how a club gets its check: a setup link never gives one
+ * (Dec 2026). A founder taps it after checking the club. The route logs who
+ * did it and when (moderation_actions, org_verify).
+ *
  * The surface, the header and the tab bar moved to admin-shell.tsx in wave 2 —
  * this file is the list and nothing else now.
  *
@@ -350,7 +354,7 @@ export function AdminOrgsClient({ initialOrgs }: { initialOrgs: AdminOrgRow[] })
                       onClick={() => toggleVerified(o)}
                       tone={o.verified ? "primary" : "plain"}
                     >
-                      {o.verified ? "Unverify" : "Verify"}
+                      {o.verified ? "Unverify" : "Verify club"}
                     </ActionButton>
                     <ActionButton
                       busy={busy === o.handle}

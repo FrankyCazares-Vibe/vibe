@@ -7,7 +7,12 @@
  * For the first 20 clubs a founder meets the president in person, types the
  * club's name here, makes a link and holds up its QR. The president scans it,
  * signs up past the closed waitlist and becomes the owner of a club with this
- * name and handle. "We met in person" makes that club checked (verified).
+ * name and handle.
+ *
+ * THE CLUB STARTS UNCHECKED (Dec 2026). A setup link never verifies a club,
+ * however it was made. Once a founder has checked the club, they tap Verify
+ * club on its row below (the same action as the clubs list, logged with who
+ * did it and when). Until then the row says "Not checked yet".
  *
  * THE LINK IS SHOWN ONCE. Only a hash of its code is kept, so the answer to
  * POST /api/admin/club-links is the one time the link exists in full. It stays
@@ -50,14 +55,15 @@ export type SetupLinkItem = {
   id: string;
   name: string | null;
   handle: string | null;
+  /** Always false: a setup link never checks its club. */
   checked: boolean;
   created_at: string;
   expires_at: string;
   used_at: string | null;
   /** "off" is the store's word for cancelled; the list route says "cancelled". */
   state: "live" | "used" | "expired" | "off" | "cancelled";
-  /** The club the link made, once it is used. */
-  club: { handle: string; name: string } | null;
+  /** The club the link made, once it is used, and whether it is verified yet. */
+  club: { handle: string; name: string; verified?: boolean } | null;
 };
 
 type ListResponse = { ok: boolean; links?: SetupLinkItem[] };
@@ -70,6 +76,12 @@ const HANDLE_RULE =
 
 /** Expired has no colour of its own on the desk: a quiet grey. */
 const GREY = "#A8A29A";
+
+/** The line under the form: what the link does, and the step after it. */
+export const SETUP_LINK_UNCHECKED_LINE =
+  "This link makes the club page. The club starts unchecked: check the club, then tap Verify club in the list below.";
+/** A used link whose club no founder has verified yet. */
+export const NOT_CHECKED_YET = "Not checked yet";
 
 function fetchLinks(): Promise<AdminResult<ListResponse>> {
   return adminGet<ListResponse>("/api/admin/club-links", "Couldn't load the setup links.");
@@ -137,7 +149,6 @@ export function ClubLinksCard() {
   const [name, setName] = useState("");
   /** What the founder typed in Handle; null while it still follows the name. */
   const [typedHandle, setTypedHandle] = useState<string | null>(null);
-  const [checked, setChecked] = useState(true);
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState<Said | null>(null);
   /** The link just made: the one time its full address exists anywhere. */
@@ -149,7 +160,7 @@ export function ClubLinksCard() {
   const [links, setLinks] = useState<SetupLinkItem[] | null>(null);
   const [listErr, setListErr] = useState<string | null>(null);
   const [reloading, setReloading] = useState(false);
-  /** The link whose Cancel is in flight, and the one waiting on a second press. */
+  /** The link whose Cancel or Verify club is in flight, and the one waiting on a second press. */
   const [rowBusy, setRowBusy] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<string | null>(null);
   /** One notice per link, rendered in that link's own row. */
@@ -212,7 +223,7 @@ export function ClubLinksCard() {
     setSaid(null);
     const r = await adminPost<MakeResponse>(
       "/api/admin/club-links",
-      { name: clean, handle, checked },
+      { name: clean, handle },
       `Couldn't make the link for ${clean}.`,
     );
     setBusy(false);
@@ -228,7 +239,33 @@ export function ClubLinksCard() {
     // Ready for the next club.
     setName("");
     setTypedHandle(null);
-    setChecked(true);
+  }
+
+  /**
+   * Verify club: the founder has checked it. The clubs list's own action
+   * (POST /api/admin/orgs/<handle>/verify), which logs who and when.
+   */
+  async function verifyClub(link: SetupLinkItem) {
+    const club = link.club;
+    if (!club || club.verified) return;
+    setRowBusy(link.id);
+    say(link.id, null);
+    const r = await adminPost<{ org?: { verified?: boolean } }>(
+      `/api/admin/orgs/${encodeURIComponent(club.handle)}/verify`,
+      { verified: true },
+      `Couldn't verify ${club.name}.`,
+    );
+    if (r.ok) {
+      const verified = r.data.org?.verified ?? true;
+      setLinks(
+        (prev) =>
+          prev?.map((l) => (l.id === link.id && l.club ? { ...l, club: { ...l.club, verified } } : l)) ?? prev,
+      );
+      say(link.id, { tone: "good", text: `${club.name} is verified.` });
+    } else {
+      say(link.id, { tone: "error", text: r.message });
+    }
+    setRowBusy(null);
   }
 
   async function cancel(link: SetupLinkItem) {
@@ -323,45 +360,7 @@ export function ClubLinksCard() {
           Permanent. The club&apos;s address: connectvibe.app/orgs/{handle || "…"}
           {handleBad ? <span style={{ display: "block", color: COLORS.warn }}>{HANDLE_RULE}</span> : null}
         </div>
-        <label style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, cursor: "pointer", padding: "4px 0" }}>
-          {/* A real checkbox, announced as a switch, drawn as one. */}
-          <span style={{ position: "relative", width: 40, height: 24, flex: "none" }}>
-            <input
-              type="checkbox"
-              role="switch"
-              aria-label="We met in person: the club is checked"
-              checked={checked}
-              onChange={(e) => setChecked(e.target.checked)}
-              style={{
-                appearance: "none",
-                WebkitAppearance: "none",
-                display: "block",
-                boxSizing: "border-box",
-                margin: 0,
-                width: 40,
-                height: 24,
-                borderRadius: 999,
-                cursor: "pointer",
-                background: checked ? COLORS.accent : "rgba(255,255,255,0.12)",
-                border: `1px solid ${checked ? COLORS.accent : COLORS.border}`,
-              }}
-            />
-            <span
-              aria-hidden
-              style={{
-                position: "absolute",
-                top: 3,
-                left: checked ? 19 : 3,
-                width: 18,
-                height: 18,
-                borderRadius: 999,
-                background: "#fff",
-                pointerEvents: "none",
-              }}
-            />
-          </span>
-          We met in person: the club is checked
-        </label>
+        <div style={{ fontSize: 13, lineHeight: 1.5, color: COLORS.text }}>{SETUP_LINK_UNCHECKED_LINE}</div>
         <div className="adm-actions">
           <ActionButton type="submit" tone="primary" busy={busy}>
             Make the link
@@ -393,7 +392,6 @@ export function ClubLinksCard() {
                   <span style={{ fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 16, overflowWrap: "anywhere" }}>
                     {labelOf(shown.link)}
                   </span>
-                  {shown.link.checked ? <Badge color={COLORS.verified}>checked</Badge> : null}
                 </div>
                 {shown.link.handle ? (
                   <div style={{ fontSize: 12, color: COLORS.muted, marginTop: 2 }}>@{shown.link.handle}</div>
@@ -476,7 +474,13 @@ export function ClubLinksCard() {
                         {l.name ?? "Unnamed club"}
                       </span>
                       <StateChip link={l} />
-                      {l.checked ? <Badge color={COLORS.verified}>checked</Badge> : null}
+                      {l.club ? (
+                        l.club.verified ? (
+                          <Badge color={COLORS.verified}>verified</Badge>
+                        ) : (
+                          <Badge color={GREY}>{NOT_CHECKED_YET}</Badge>
+                        )
+                      ) : null}
                     </div>
                     <div
                       style={{
@@ -497,6 +501,19 @@ export function ClubLinksCard() {
                       <span>made {fmtRelative(l.created_at)}</span>
                     </div>
                   </div>
+
+                  {l.club && !l.club.verified ? (
+                    <div className="adm-actions" style={{ flexShrink: 0 }}>
+                      <ActionButton
+                        tone="primary"
+                        busy={rowBusy === l.id}
+                        title="Only after you've met an officer and checked the club."
+                        onClick={() => void verifyClub(l)}
+                      >
+                        Verify club
+                      </ActionButton>
+                    </div>
+                  ) : null}
 
                   {live ? (
                     <div className="adm-actions" style={{ flexShrink: 0 }}>
