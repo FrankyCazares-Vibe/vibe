@@ -194,15 +194,21 @@ test("new accounts are counted per account and per UTC day, for 7 days, the same
 // 5e: the words on the screens are the policy's words.
 test("5e uses the screens' own words for requests and the switch", () => {
   assert.equal(REQUEST_FIRST_LINE, "One text until they accept or reply.");
-  assert.equal(DECLINE_CONFIRM, "Decline this request? They can't ask again for 30 days. You can still message them.");
+  assert.equal(
+    DECLINE_CONFIRM,
+    "Decline this request? They can't ask again for 30 days. You can still message them, unless they've turned off New message requests.",
+  );
   assert.equal(MESSAGE_REQUESTS_SWITCH.label, "New message requests");
   assert.equal(
     MESSAGE_REQUESTS_SWITCH.help,
-    "When this is off, people you're not connected with can't start a chat with you or send you a request, even in a chat they started before you turned it off.",
+    "When this is off, people you're not connected with can't start a chat with you or send you a request, even in a chat they started before you turned it off. The chats and requests you already have stay.",
   );
-  // The switch's help says what 5e says, in both copies: the same clause with
-  // the short forms written out.
-  const clause = MESSAGE_REQUESTS_SWITCH.help
+  // The switch's help says what 5e says, in both copies: its first sentence
+  // is 5e's clause with the short forms written out, and its second is 5e's
+  // own words.
+  const [first, stay, ...more] = MESSAGE_REQUESTS_SWITCH.help.split(/(?<=\.) /);
+  assert.ok(first && stay && more.length === 0, "two sentences");
+  const clause = first
     .replace(/^When this is off, /, "")
     .replace(/you're/g, "you are")
     .replace(/can't/g, "cannot");
@@ -212,6 +218,7 @@ test("5e uses the screens' own words for requests and the switch", () => {
   const page = between(readRoot(PAGE_DIR + fiveE.page[0]), fiveE.page[1], fiveE.page[2], fiveE.page[0]);
   for (const [where, text] of [["text", md], ["page", page]] as const) {
     assert.ok(text.includes(`turn off New message requests. Then ${clause}`), `the ${where}'s 5e doesn't say "${clause}"`);
+    assert.ok(text.includes(stay), `the ${where}'s 5e doesn't say "${stay}"`);
   }
   // A follow during a block is refused by the database itself.
   assert.ok(sql().includes("and (not public.is_blocked_either_way(follower_id, following_id)))"));

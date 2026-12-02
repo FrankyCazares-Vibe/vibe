@@ -8,7 +8,9 @@
  *   - the person who declined can still start a chat, and that ends their
  *     decline;
  *   - the New message requests switch also holds at a request's first text,
- *     so a chat opened before it went off stays empty.
+ *     so a chat opened before it went off stays empty;
+ *   - a chat from before the file is decided by the other person: until
+ *     they accept or write there, the pair's request rules apply.
  * And the two new files' ROLLBACK notes say what the app does after them.
  *
  * Run with:
@@ -134,7 +136,7 @@ test("the first text of a request: the switch as it is now, after the connected 
 /** dm_request_state's two branches: the request row of this chat, and a request from before the file. */
 function stateBranches(): { row: string; before: string } {
   const s = body("dm_request_state");
-  const split = at(s, "if v_mine is null then return 'none'; end if;", "dm_request_state");
+  const split = at(s, "select m.user_id into v_other", "dm_request_state");
   return { row: s.slice(0, split), before: s.slice(split) };
 }
 
@@ -175,6 +177,35 @@ test("dm_request_state answers what a send would: a live decline, then follows, 
   // One 'first' in each branch, after its switch check.
   assert.equal((row.match(/return 'first';/g) ?? []).length, 1);
   assert.equal((before.match(/return 'first';/g) ?? []).length, 1);
+});
+
+test("a chat from before the file: the other person decides, never the writer's own accepted_at", () => {
+  // The message trigger's branch for a chat with no request row of its own.
+  const m = body("dm_requests_message_sent");
+  const noRow = m.slice(at(m, "if not found then", "message_sent"), at(m, "if new.user_id = r.recipient_id then", "message_sent"));
+  inOrder(
+    noRow,
+    [
+      "if not found then select m.user_id into v_other from public.channel_members m where m.channel_id = new.channel_id and m.user_id <> new.user_id and m.accepted_at is null and not exists (select 1 from public.messages x where x.channel_id = new.channel_id and x.user_id = m.user_id) limit 1;",
+      "if v_other is null then return null; end if;",
+      "insert into public.dm_requests (sender_id, recipient_id, channel_id, text_sent_at) values (new.user_id, v_other, new.channel_id,",
+      "where q.sender_id = new.user_id and q.recipient_id = v_other for update;",
+    ],
+    "message_sent, a chat from before",
+  );
+  assert.equal((noRow.match(/return null;/g) ?? []).length, 1, "no limit only when the other person has accepted or written");
+  assert.doesNotMatch(noRow, /m\.user_id = new\.user_id/, "the writer's own row decides nothing");
+
+  // dm_request_state: the same, so the screen says what the send answers.
+  const { row, before } = stateBranches();
+  assert.ok(row.trimEnd().endsWith("return 'first'; end if;"), "nothing between this chat's request and the other person");
+  assert.ok(
+    before.startsWith(
+      "select m.user_id into v_other from public.channel_members m where m.channel_id = p_channel and m.user_id <> v_me and m.accepted_at is null and not exists (select 1 from public.messages x where x.channel_id = p_channel and x.user_id = m.user_id) limit 1; if v_other is null then return 'none'; end if;",
+    ),
+    "dm_request_state, a request from before",
+  );
+  assert.doesNotMatch(body("dm_request_state"), /v_mine|m\.user_id = v_me and m\.accepted_at/, "the caller's own accepted_at decides nothing");
 });
 
 test("every decline in this file lasts DECLINE_DAYS, as the group routes read it", async () => {

@@ -46,7 +46,8 @@ export const REQUEST_WARNING = "You're not connected. Check who this is before s
 /** The link under Accept and Decline. It opens the chat's own Block and Report. */
 export const BLOCK_OR_REPORT = "Block or report";
 /** Asked before a decline. */
-export const DECLINE_CONFIRM = "Decline this request? They can't ask again for 30 days. You can still message them.";
+export const DECLINE_CONFIRM =
+  "Decline this request? They can't ask again for 30 days. You can still message them, unless they've turned off New message requests.";
 
 /** The request bar's line: "{Name} sent you a message request." and the warning. */
 export function requestBarLine(name: string): string {
@@ -58,7 +59,7 @@ export function requestBarLine(name: string): string {
 export const MESSAGE_REQUESTS_SWITCH = Object.freeze({
   title: "Messages",
   label: "New message requests",
-  help: "When this is off, people you're not connected with can't start a chat with you or send you a request, even in a chat they started before you turned it off.",
+  help: "When this is off, people you're not connected with can't start a chat with you or send you a request, even in a chat they started before you turned it off. The chats and requests you already have stay.",
 });
 
 /** Any answer from `dm_request_state` that isn't one of the other three is "none". */

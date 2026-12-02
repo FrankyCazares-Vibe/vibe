@@ -231,7 +231,7 @@ async function resolveMembers(
  *   All group members are auto-accepted on creation. No find-or-reuse —
  *   each call creates a fresh group. Nobody who declined a message request
  *   from the viewer in the last 30 days is put in one: the same 403
- *   `chat_unavailable` as a refused chat start, naming nobody.
+ *   GROUP_CREATE_REFUSED as a block, naming nobody.
  */
 export async function POST(req: Request) {
   const supabase = await createSupabaseServerClient();
@@ -320,14 +320,14 @@ export async function POST(req: Request) {
     // A decline lasts 30 days on every path, a group chat too: nobody who
     // declined a message request from the creator in that time is put in a
     // group with them. The person who declined can still start one. The
-    // same answer as a refused chat start, and it names nobody.
+    // same answer as a block, and it names nobody.
     const decline = await loadLiveDecline(admin, user.id, memberIds);
     if (!decline.ok) {
       console.error("[threads.POST group decline-check]", decline.error);
       return NextResponse.json({ ok: false, error: "Request failed" }, { status: 500 });
     }
     if (decline.declined) {
-      return NextResponse.json(refusalBody("chat_unavailable"), { status: 403 });
+      return NextResponse.json({ ok: false, error: GROUP_CREATE_REFUSED }, { status: 403 });
     }
 
     const { data: chan, error: chanErr } = await admin
