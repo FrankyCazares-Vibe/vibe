@@ -276,8 +276,8 @@ end;
 $$;
 
 -- 5. One text until they accept or reply --------------------------------------
--- After the insert rules, so a refused outsider learns nothing. A refusal
--- undoes the whole insert. The request row is locked, so two sends at once
+-- Runs after the insert rules, so it only sees sends from the chat's own
+-- members. A refusal undoes the whole insert. The request row is locked, so two sends at once
 -- take turns and only one gets through.
 create or replace function public.dm_requests_message_sent()
 returns trigger
