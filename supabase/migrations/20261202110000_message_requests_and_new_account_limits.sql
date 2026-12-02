@@ -61,7 +61,7 @@
 -- ORDER: this file first, then the app.
 -- SAFE TO APPLY TWICE: every step checks what is there first.
 --
--- ROLLBACK (one transaction; the private tables can stay or go):
+-- ROLLBACK (one transaction):
 --   begin;
 --   drop trigger if exists dm_requests_message_sent on public.messages;
 --   drop trigger if exists dm_requests_member_added on public.channel_members;
@@ -80,8 +80,15 @@
 --   drop table if exists public.message_request_prefs;
 --   notify pgrst, 'reload schema';
 --   commit;
--- The app keeps working after a rollback: it starts chats the old way when
--- dm_start is missing, and the switch reads as on.
+-- What happens after this rollback while the new app is still deployed:
+--   - Chats still start and send. The app starts them the old way when
+--     dm_start is missing, and reads a missing dm_request_state as no limit.
+--   - The Messages card in Settings can't load or save. GET and PUT
+--     /api/me/message-requests answer 500, and the card shows "Couldn't load
+--     your message settings." with Try again. That is honest: with dm_start
+--     and the triggers gone, the switch controls nothing.
+--   - Everyone's switch choice is gone. If this file is applied again, every
+--     switch starts on.
 -- ---------------------------------------------------------------------------
 
 begin;

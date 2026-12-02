@@ -9,6 +9,7 @@
  *     decline;
  *   - the New message requests switch also holds at a request's first text,
  *     so a chat opened before it went off stays empty.
+ * And the two new files' ROLLBACK notes say what the app does after them.
  *
  * Run with:
  *   node --test src/lib/messages/requests-migration.test.ts
@@ -38,6 +39,16 @@ function at(hay: string, needle: string, where: string): number {
   const i = hay.indexOf(needle);
   assert.ok(i >= 0, `${where}: cannot find "${needle}"`);
   return i;
+}
+
+/** The header's notes: every `-- ` line before `begin;`. */
+function notes(sql: string): string {
+  return sql
+    .slice(0, sql.indexOf("\nbegin;"))
+    .split("\n")
+    .map((l) => l.replace(/^--\s?/, ""))
+    .join(" ")
+    .replace(/\s+/g, " ");
 }
 
 test("dm_start: a live decline from this sender is refused before who-follows-whom is read", () => {
@@ -100,4 +111,35 @@ test("the first text of a request: the switch as it is now, after the connected 
   assert.ok(connected < oneText, "people who follow each other have no limit");
   assert.ok(oneText < sw, "a request already sent keeps its own answer");
   assert.ok(sw < textOnly && sw < counted && sw < marked, "refused before the text rules and the count");
+});
+
+test("rollback notes: the message-requests file says what the Settings card does, not that the switch reads as on", () => {
+  const n = notes(raw);
+  const rollback = n.slice(at(n, "ROLLBACK", "header"));
+  assert.doesNotMatch(rollback, /switch reads as on/i);
+  assert.match(rollback, /drop table if exists public\.message_request_prefs;/);
+  // The card's own load line, word for word.
+  const card = read("src/components/settings/MessageRequestsCard.tsx");
+  const line = /const LOAD_LINE = "([^"]+)";/.exec(card)?.[1];
+  assert.ok(line, "the card's load line");
+  assert.ok(rollback.includes(`"${line}"`), `the note quotes "${line}"`);
+  assert.match(rollback, /GET and PUT \/api\/me\/message-requests answer 500/);
+  assert.match(rollback, /If this file is applied again, every switch starts on\./);
+  // The routes it describes still answer 500 on a read or write error.
+  const routeSrc = read("src/app/api/me/message-requests/route.ts");
+  assert.equal((routeSrc.match(/status: 500/g) ?? []).length, 2);
+});
+
+test("rollback notes: the safety-rules file keeps username_holds while the new app is deployed", () => {
+  const sql = read("supabase/migrations/20261202120000_safety_rules.sql");
+  const n = notes(sql);
+  const rollback = n.slice(at(n, "ROLLBACK", "header"));
+  assert.doesNotMatch(rollback, /nothing reads it/i);
+  assert.match(rollback, /The new app reads public\.username_holds on every quick-start sign-up and every username change/);
+  assert.match(rollback, /keep the tables while the new app is deployed/);
+  const drop = at(rollback, "drop table public.username_holds", "rollback");
+  const after = at(rollback, "only after the app from before this file is back", "rollback");
+  assert.ok(after < drop, "the condition comes before the drop");
+  // What the note says the app reads, it reads.
+  assert.match(read("src/lib/profile/handle-hold.ts"), /\.from\("username_holds"\)/);
 });
