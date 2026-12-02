@@ -464,10 +464,19 @@ test("the reset route sends nothing to a sign-in ID, and the reset for one goes 
   assert.equal(maskSignInEmail(`${"d4".repeat(16)}@signin.vibe.invalid`), null);
 
   const support = plain(readRoot("src/app/support/page.tsx"));
-  for (const phrase of [
-    // The @username signs in every account; an email signs in only the
-    // account that signs in with it (3a).
+  // Support's log-in line is the login page's own (src/app/auth/login/page.tsx).
+  const login = plain(readRoot("src/app/auth/login/page.tsx")).replace(/<\/?strong>/g, "");
+  assert.ok(login.includes("Log in with your @username or your email."), "the login page's lead line changed: update Support");
+  for (const old of [
     "Log in with your @username and your password. If your account signs in with an email, you can use that instead.",
+  ]) {
+    assert.ok(!support.includes(old), `Support still says "${old}"`);
+  }
+  for (const phrase of [
+    // The @username signs in every account. An account that joined with a
+    // username also signs in with an email it confirmed; an older account
+    // signs in with its own email (3a).
+    "Log in with your @username or your email. Joined with a username? Use it, or an email you've confirmed in Settings.",
     "and type the email you sign in with, or one you've confirmed on Vibe.",
     // A confirmed email that doesn't sign in gets the note in section 4.
     "We'll email you a link to set a new one, or tell you which email to use.",

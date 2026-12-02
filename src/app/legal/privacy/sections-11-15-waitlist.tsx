@@ -252,7 +252,7 @@ export function Section11Waitlist() {
           <strong>A club setup link.</strong> A cofounder makes it in the admin
           tools and hands it, in person, to the person who will run a new club.
           It works once, for up to 7 days. The person who signs up with it, or
-          who opens it signed in, is asked once whether to set up the club, and
+          who opens it signed in, is asked whether to set up the club, and
           taps &ldquo;Make me the owner&rdquo; to become the owner of the new
           club. &ldquo;Not me&rdquo; frees the link for someone else; a link
           freed twice is turned off. The new club starts unchecked, with no
@@ -270,6 +270,10 @@ export function Section11Waitlist() {
           to join the club.
         </li>
       </LegalUL>
+      <LegalP>
+        If you sign up through a club link, you are asked its question until
+        you answer, for up to 30 days after you sign up.
+      </LegalP>
       <LegalP>
         While your sign-up is under way, the link holds a place for you. That
         keeps one link from being used by two people at once, and counts the

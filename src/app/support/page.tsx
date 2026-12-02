@@ -144,8 +144,9 @@ export default function SupportPage() {
 
       <LegalH2>Trouble signing in</LegalH2>
       <LegalP>
-        Log in with your @username and your password. If your account signs
-        in with an email, you can use that instead. Forgot your password? Tap{" "}
+        Log in with your @username or your email. Joined with a username? Use
+        it, or an email you&apos;ve confirmed in Settings. Forgot your
+        password? Tap{" "}
         <strong>Forgot?</strong> next to the password box and type the email
         you sign in with, or one you&apos;ve confirmed on Vibe. We&apos;ll email
         you a link to set a new one, or tell you which email to use. If you
