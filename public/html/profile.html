@@ -623,7 +623,7 @@ body.edit-mode #metaMajor .meta-major-edit { display:inline-flex !important; }
 .meta-major-select { max-width:200px; }
 .meta-year-select  { max-width:120px; }
 
-/* Campus picker: the university comes from the verified school email; the campus is chosen within it (GET /api/campuses). Same display/edit flip as the major picker. */
+/* Campus picker: the campus is chosen within the university on the account (GET /api/campuses), with or without the school email check. Same display/edit flip as the major picker. */
 body.edit-mode #metaCampus [data-campus-display] { display:none; }
 body.edit-mode #metaCampus .meta-campus-edit { display:inline-flex !important; }
 body.edit-mode .meta-campus-hint { display:block !important; }
@@ -8578,9 +8578,11 @@ function _sortWorkExperienceByRecency(rows) {
 }
 
 // ── Campus picker ───────────────────────────────────────────────────────
-// The student's university comes from their verified school email, and the
-// campus is chosen within it. The options, the university and the saved
-// campus all come from GET /api/campuses; this page keeps no static mirror.
+// Anyone who may use Vibe picks a campus, with or without the school email
+// check, within the university on their account. The options, the
+// university, the saved campus and the line for "nothing to pick"
+// (`unavailable`) all come from GET /api/campuses; this page keeps no static
+// mirror of them.
 // Indianapolis is one community for IU and Purdue students. The 45-day
 // cooldown comes from the own bootstrap (`campusChangeAvailableAt`), since
 // /api/campuses has none. A save sends `campus_id` only when the student
@@ -8598,9 +8600,9 @@ function _sortWorkExperienceByRecency(rows) {
 // The state is `var` and lives ABOVE initProfilePage() on purpose: that IIFE
 // runs the moment the script is parsed and hydrates this picker, so a
 // `let`/`const` further down would still be in its temporal dead zone.
-//   _campusCtx         { system, campuses, currentCampusId, availableAt }, or
-//                      null while loading, after a failed load, or outside
-//                      the app shell
+//   _campusCtx         { system, campuses, currentCampusId, availableAt,
+//                      unavailable }, or null while loading, after a failed
+//                      load, or outside the app shell
 //   _campusCtxPromise  the context load (in flight or done); null = not
 //                      started, or failed (the next edit-mode entry retries)
 //   _campusPick        a different campus picked here that no sync has
@@ -8617,14 +8619,38 @@ function _campusUser() {
   return ((typeof vibeLoad === 'function') ? vibeLoad('vibe_user_v1') : null) || {};
 }
 
-// The server-rendered campus badge ("IU Indianapolis", "Bloomington"), or ''
-// when there is none or it only names the university ("IU verified").
-// build-vibe-user-v1.ts renders it (campusBadgeForProfile) for owners and
-// visitors alike.
-function _campusBadgeText(user) {
-  const s = user && user.studentVerification && user.studentVerification.school;
-  return typeof s === 'string' && s && !/^(IU|Purdue) verified$/.test(s) ? s : '';
+// campus-line:start
+// src/lib/profile/static-profile-campus.test.ts runs this block.
+// The account's campus ("IU Indianapolis", "IU Bloomington"), or '' when it
+// has none. From `campusLabel`, which build-vibe-user-v1.ts sends for owners
+// and visitors alike from the campus the account picked: the same with or
+// without the school email check, and never a word about the check (the
+// ring beside the name is the only mark of that).
+function _campusLineText(user) {
+  const s = user && user.campusLabel;
+  return typeof s === 'string' ? s.trim() : '';
 }
+
+// The server's "nothing to pick" line (`campusUnavailableLine` in
+// settings-campus-card.ts, sent by GET /api/campuses), or null. Only a
+// same-site path is kept as its link.
+function _campusUnavailableFrom(raw) {
+  if (!raw || typeof raw !== 'object' || typeof raw.text !== 'string' || !raw.text.trim()) return null;
+  const l = raw.link;
+  const link = (l && typeof l.label === 'string' && typeof l.href === 'string'
+    && l.href.charAt(0) === '/' && l.href.charAt(1) !== '/') ? { label: l.label, href: l.href } : null;
+  return { text: raw.text.trim(), link };
+}
+
+// What the owner's Campus row reads when there is no select to read instead:
+// their campus, else the prompt to pick one. Anyone who may use Vibe may
+// pick, check or no check. Shared by the display chip (normal mode) and the
+// static span (edit mode with no campus context), so the row never goes
+// blank on them.
+function _campusOwnerText(user) {
+  return _campusLineText(user) || 'Pick your campus';
+}
+// campus-line:end
 
 // Word for word campusChangeTooSoonCopy (profile-campus-write.ts).
 function _campusTooSoonCopy(iso) {
@@ -8671,6 +8697,7 @@ function _ensureCampusContext() {
         campuses,
         currentCampusId: current,
         availableAt: (b && typeof b.campusChangeAvailableAt === 'string') ? b.campusChangeAvailableAt : null,
+        unavailable: _campusUnavailableFrom(c.unavailable),
       };
     })
     .catch(() => {
@@ -8689,27 +8716,19 @@ function _ensureCampusContext() {
   return run;
 }
 
-// What the owner's Campus row reads when there is no select to read instead:
-// the server-rendered badge, else the prompt their state earns. Shared by the
-// display chip (normal mode) and the static span (edit mode with no campus
-// context), so the row never goes blank on them.
-function _campusOwnerText(user) {
-  return _campusBadgeText(user)
-    || ((user && user.studentVerification) ? 'Pick your campus' : 'Not set');
-}
 
 // The chip's display text (normal mode), then the edit-mode picker.
 function _hydrateCampusPicker(user) {
-  const badge = _campusBadgeText(user);
+  const campus = _campusLineText(user);
   const item = document.getElementById('metaCampus');
   const disp = item ? item.querySelector('[data-campus-display]') : null;
   const isVisitor = !!window.viewingRealUser;
   if (disp) {
-    disp.textContent = isVisitor ? badge : _campusOwnerText(user);
+    disp.textContent = isVisitor ? campus : _campusOwnerText(user);
   }
   // On someone else's profile there's no picker and no owner to prompt,
   // so a missing campus is just noise: drop the whole chip.
-  if (item) item.style.display = (isVisitor && !badge) ? 'none' : '';
+  if (item) item.style.display = (isVisitor && !campus) ? 'none' : '';
   const hint = document.querySelector('.meta-campus-hint');
   if (hint && isVisitor) hint.style.display = 'none';
   _renderCampusPicker(user);
@@ -8736,17 +8755,21 @@ function _renderCampusPicker(user) {
     sel.dataset.renderedFor = '';
     if (stat) {
       if (!ctx) {
-        // The same text the chip shows in normal mode, not just the badge:
-        // a verified student with no campus yet has no badge, and the edit
-        // row would otherwise read "Campus" and nothing at all.
+        // The same text the chip shows in normal mode, so a student with no
+        // campus yet never reads "Campus" and nothing at all.
         stat.textContent = _campusOwnerText(user || _campusUser());
       } else {
-        // No university proved yet: nothing to pick from (Settings' copy).
-        stat.textContent = 'Verify your school email to pick your campus. ';
-        const link = document.createElement('a');
-        link.href = '/auth/school-email';
-        link.textContent = 'Verify now →';
-        stat.appendChild(link);
+        // Nothing to pick from: the server's own line for why (Settings'
+        // words), with its link when it has one.
+        const line = ctx.unavailable;
+        stat.textContent = line ? line.text : '';
+        if (line && line.link) {
+          stat.appendChild(document.createTextNode(' '));
+          const link = document.createElement('a');
+          link.href = line.link.href;
+          link.textContent = line.link.label;
+          stat.appendChild(link);
+        }
       }
     }
     if (sub) sub.textContent = '';

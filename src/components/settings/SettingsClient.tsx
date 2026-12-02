@@ -543,10 +543,11 @@ function AccountCard({ profile }: { profile: Profile }) {
 }
 
 // Campus: the community whose clubs, events and map the app shows first.
-// It's chosen within the university the student's verified school email
-// proved (IU or Purdue), and Indianapolis is one community for both. The
-// rules and the option labels live in src/lib/profile/settings-campus-card.ts,
-// shared with the phone profile editor.
+// Anyone who may use Vibe picks one, with or without the school email check,
+// within the university on their account (IU or Purdue), and Indianapolis is
+// one community for both. The rules and the option labels live in
+// src/lib/profile/settings-campus-card.ts, shared with the phone profile
+// editor.
 //
 // Writes `campus_id` through PATCH /api/me/profile, which checks the
 // university's allowed set and the 45-day rule and stamps `campus_set_at`.
@@ -710,7 +711,7 @@ function CampusCard({ initial }: { initial: SettingsCampusInput | null }) {
 
       {!view ? (
         <LoadFailed compact failure={{ message: "Couldn't load your campus. Try again." }} />
-      ) : view.mode === "unverified" ? (
+      ) : view.mode === "unavailable" && view.unavailable ? (
         <p
           style={{
             fontFamily: "DM Sans, sans-serif",
@@ -720,13 +721,18 @@ function CampusCard({ initial }: { initial: SettingsCampusInput | null }) {
             lineHeight: 1.55,
           }}
         >
-          {"Verify your school email to pick your campus."}{" "}
-          <Link
-            href="/auth/school-email"
-            style={{ color: "var(--tag-ink)", fontWeight: 700, textDecoration: "none" }}
-          >
-            Verify now →
-          </Link>
+          {view.unavailable.text}
+          {view.unavailable.link ? (
+            <>
+              {" "}
+              <Link
+                href={view.unavailable.link.href}
+                style={{ color: "var(--tag-ink)", fontWeight: 700, textDecoration: "none" }}
+              >
+                {view.unavailable.link.label}
+              </Link>
+            </>
+          ) : null}
         </p>
       ) : (
         <>

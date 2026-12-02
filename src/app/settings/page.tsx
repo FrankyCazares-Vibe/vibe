@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { CampusAppShell } from "@/components/campus-app-shell";
 import { SettingsClient } from "@/components/settings/SettingsClient";
 import type { NotificationPrefs } from "@/components/settings/notifications-card-view";
+import { hasVibeAccess } from "@/lib/auth/open-access";
 import { isOttoOnboardingComplete } from "@/lib/auth/post-login";
 import { ownCampusFields } from "@/lib/profile/profile-campus-write";
 import type { SettingsCampusInput } from "@/lib/profile/settings-campus-card";
@@ -43,14 +44,16 @@ export default async function SettingsPage() {
   const { data: profile, error: profileErr } = await createSupabaseServiceClient()
     .from("users")
     .select(
-      "id,email,name,handle,handle_changed_at,school,school_email,school_verified,school_system,campus_id,campus_set_at,otto_answers,otto_settings,year,major,created_at",
+      "id,email,name,handle,handle_changed_at,school,school_email,school_verified,open_access,school_system,campus_id,campus_set_at,otto_answers,otto_settings,year,major,created_at",
     )
     .eq("id", user.id)
     .maybeSingle();
   if (profileErr) console.error("[settings profile read]", profileErr);
 
-  // Campus card (plan wave 3 B15). A failed read passes null, which the card
-  // renders as a load failure instead of "Verify your school email".
+  // Campus card (plan wave 3 B15). Anyone who may use Vibe picks a campus
+  // (`hasVibeAccess`: the school email check OR open_access), the check
+  // alone never decides it. A failed read passes null, which the card
+  // renders as a load failure instead of a wrong answer.
   let campus: SettingsCampusInput | null = null;
   if (profile && !profileErr) {
     const own = ownCampusFields({
@@ -61,7 +64,7 @@ export default async function SettingsPage() {
       campus_set_at: (profile.campus_set_at as string | null) ?? null,
     });
     campus = {
-      schoolVerified: Boolean(profile.school_verified),
+      vibeAccess: hasVibeAccess(profile),
       schoolSystem: own.schoolSystem,
       campusId: own.campusId,
       campusConfirmed: own.campusConfirmed,

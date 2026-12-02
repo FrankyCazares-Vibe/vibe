@@ -301,6 +301,13 @@ function pick<T>(...vals: (T | null | undefined)[]): T | null {
   return null;
 }
 
+/** The owner's edit mode is only ever on /profile, which lets no one in
+ *  without Vibe access (`enforceCampusAccess`: the school email check OR
+ *  open_access), so the owner here may use Vibe and may pick a campus, check
+ *  or no check. The server decides the save again
+ *  (`decideProfileCampusWrite`). */
+const OWNER_HAS_VIBE_ACCESS = true;
+
 /** The owner's campus, from the top-level fields of /api/me/profile-bootstrap
  *  (`ownCampusFields` in profile-campus-write.ts). */
 type OwnCampus = {
@@ -1374,7 +1381,7 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
       // the saved campus and saves nothing; edit mode stays open.
       const step = campusPickStep(
         settingsCampusCardView({
-          schoolVerified: user?.studentVerification?.status === "verified",
+          vibeAccess: OWNER_HAS_VIBE_ACCESS,
           schoolSystem: ownCampus.schoolSystem,
           campusId: ownCampus.campusId,
           campusConfirmed: ownCampus.campusConfirmed,
@@ -1626,6 +1633,8 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
   // Edit mode's campus and major pickers. Plain calls, not hooks; the JSX
   // reads them only inside `editMode && effectiveDraft`. `campusId` is the
   // draft pick, so the sub-line follows what the student just chose.
+  // Whoever may use Vibe picks a campus, with or without the school email
+  // check (OWNER_HAS_VIBE_ACCESS).
   // `onboarded: true`: this editor is past onboarding, so the 45-day rule
   // applies. A backfilled campus waiting on "Confirm your campus" ("confirm"
   // mode) edits like a set one; the confirm tap lives in Settings and on the
@@ -1633,7 +1642,7 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
   const campusView =
     !isVisitor && effectiveDraft
       ? settingsCampusCardView({
-          schoolVerified: user.studentVerification?.status === "verified",
+          vibeAccess: OWNER_HAS_VIBE_ACCESS,
           schoolSystem: ownCampus.schoolSystem,
           campusId: effectiveDraft.campus || null,
           campusConfirmed: ownCampus.campusConfirmed,
@@ -2262,10 +2271,9 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
                 <option value="6">Grad</option>
               </select>
             </div>
-            {/* Campus, chosen within the university your verified school
-                email proved. Same rules and copy as Settings
-                (settings-campus-card.ts). */}
-            {!campusView || campusView.mode === "unverified" ? (
+            {/* Campus, chosen within the university on your account. Same
+                rules and copy as Settings (settings-campus-card.ts). */}
+            {!campusView ? null : campusView.unavailable ? (
               <p
                 style={{
                   fontFamily: "DM Sans, sans-serif",
@@ -2275,13 +2283,18 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
                   margin: "-2px 4px 0",
                 }}
               >
-                {"Verify your school email to pick your campus."}{" "}
-                <Link
-                  href="/auth/school-email"
-                  style={{ color: "var(--tag-ink)", fontWeight: 700, textDecoration: "none" }}
-                >
-                  Verify now →
-                </Link>
+                {campusView.unavailable.text}
+                {campusView.unavailable.link ? (
+                  <>
+                    {" "}
+                    <Link
+                      href={campusView.unavailable.link.href}
+                      style={{ color: "var(--tag-ink)", fontWeight: 700, textDecoration: "none" }}
+                    >
+                      {campusView.unavailable.link.label}
+                    </Link>
+                  </>
+                ) : null}
               </p>
             ) : (
               <select
@@ -2318,10 +2331,10 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
                 ))}
               </select>
             )}
-            {campusView && campusView.mode !== "unverified" && campusView.sub ? (
+            {campusView && campusView.mode !== "unavailable" && campusView.sub ? (
               <p style={campusHintStyle}>{campusView.sub}</p>
             ) : null}
-            {campusView && campusView.mode !== "unverified" && campusView.locked && campusView.note ? (
+            {campusView && campusView.mode !== "unavailable" && campusView.locked && campusView.note ? (
               <p style={{ ...campusHintStyle, color: "var(--error-ink)" }}>{campusView.note}</p>
             ) : null}
             <p style={campusHintStyle}>

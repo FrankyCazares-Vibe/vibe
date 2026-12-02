@@ -41,14 +41,18 @@ registerHooks({
 
 const {
   CAMPUS_CONFIRM_LOCK_COPY,
+  CAMPUS_NEEDS_ACCESS_LINE,
+  CAMPUS_NO_SCHOOL_LINE,
   CAMPUS_SAVE_FAILURE_COPY,
   CAMPUS_SWITCH_LOCK_COPY,
   campusOptionLabel,
   campusPickStep,
   campusSaveFailure,
+  campusUnavailableLine,
   nextAvailableAfterWrite,
   settingsCampusCardView,
 } = await import("./settings-campus-card");
+const { CAMPUS_WRITE_COPY } = await import("./profile-campus-write");
 const { campusesForSystem } = await import("../iu/campuses");
 const { CAMPUS_CHANGE_COOLDOWN_DAYS, CAMPUS_CHANGE_COOLDOWN_MS } = await import("./onboarding-prefill");
 
@@ -59,9 +63,9 @@ const DAY = 24 * 60 * 60 * 1000;
 /** 2026-09-17, 8am in Indianapolis. */
 const NOW = Date.parse("2026-09-17T12:00:00.000Z");
 
-/** A verified IU student at Indianapolis, confirmed, onboarded, no clock running. */
+/** An IU student who may use Vibe, at Indianapolis, confirmed, onboarded, no clock running. */
 const BASE = {
-  schoolVerified: true,
+  vibeAccess: true,
   schoolSystem: "iu" as "iu" | "purdue" | null,
   campusId: "indianapolis" as string | null,
   campusConfirmed: true,
@@ -74,9 +78,9 @@ const view = (over: Partial<typeof BASE> = {}) =>
 
 // ── mode ─────────────────────────────────────────────────────────────────
 
-test("unverified: school email not verified, or no system → no options, no select value", () => {
-  for (const v of [view({ schoolVerified: false }), view({ schoolSystem: null })]) {
-    assert.equal(v.mode, "unverified");
+test("unavailable: no Vibe access, or no system → no options, no select value", () => {
+  for (const v of [view({ vibeAccess: false }), view({ schoolSystem: null })]) {
+    assert.equal(v.mode, "unavailable");
     assert.deepEqual(v.options, []);
     assert.equal(v.value, "");
     assert.equal(v.shortName, null);
@@ -84,6 +88,50 @@ test("unverified: school email not verified, or no system → no options, no sel
     assert.equal(v.locked, false);
     assert.equal(v.note, null);
   }
+});
+
+test("unavailable says why: no access links to the school email step; access with no university waits", () => {
+  assert.deepEqual(view({ vibeAccess: false }).unavailable, CAMPUS_NEEDS_ACCESS_LINE);
+  assert.deepEqual(view({ vibeAccess: false, schoolSystem: null }).unavailable, CAMPUS_NEEDS_ACCESS_LINE);
+  assert.deepEqual(view({ schoolSystem: null }).unavailable, CAMPUS_NO_SCHOOL_LINE);
+  // The no-university line is the server's own words for the same case, with no link.
+  assert.equal(CAMPUS_NO_SCHOOL_LINE.text, CAMPUS_WRITE_COPY.system_missing);
+  assert.equal(CAMPUS_NO_SCHOOL_LINE.link, null);
+  assert.deepEqual(CAMPUS_NEEDS_ACCESS_LINE.link, { label: "Verify now →", href: "/auth/school-email" });
+  // Every other mode carries no line.
+  for (const over of [{}, { campusId: null }, { campusConfirmed: false }]) {
+    assert.equal(view(over).unavailable, null, JSON.stringify(over));
+  }
+});
+
+test("join first, verify later: Vibe access picks a campus, and the check alone changes nothing", () => {
+  // An account made by the quick start (open_access, no check) and one with
+  // the check both reach the view as `vibeAccess: true`: same options, same
+  // modes, same lock. There is no input for the check at all.
+  const input = { ...BASE, campusId: null, campusConfirmed: false };
+  assert.equal(Object.hasOwn(input, "schoolVerified"), false);
+  const v = settingsCampusCardView(input, NOW);
+  assert.equal(v.mode, "pick");
+  assert.equal(v.unavailable, null);
+  assert.equal(v.options.length, campusesForSystem("iu").length);
+  assert.deepEqual(campusPickStep(v, true, "indianapolis"), {
+    kind: "stage",
+    title: "Make Indianapolis your campus?",
+    body: SWITCH_LINE,
+  });
+  // A Purdue student without the check picks within Purdue, the same way.
+  const purdue = view({ schoolSystem: "purdue", campusId: null, campusConfirmed: false });
+  assert.equal(purdue.mode, "pick");
+  assert.deepEqual(purdue.options.map((o) => o.id), campusesForSystem("purdue").map((c) => c.id));
+});
+
+test("campusUnavailableLine: null only with Vibe access and a known university", () => {
+  assert.equal(campusUnavailableLine(true, "iu"), null);
+  assert.equal(campusUnavailableLine(true, "purdue"), null);
+  assert.equal(campusUnavailableLine(true, null), CAMPUS_NO_SCHOOL_LINE);
+  assert.equal(campusUnavailableLine(true, "harvard"), CAMPUS_NO_SCHOOL_LINE);
+  assert.equal(campusUnavailableLine(false, "iu"), CAMPUS_NEEDS_ACCESS_LINE);
+  assert.equal(campusUnavailableLine(false, null), CAMPUS_NEEDS_ACCESS_LINE);
 });
 
 test("pick: no campus → value '', options start Indianapolis then 'Fort Wayne — not open yet'", () => {
@@ -227,11 +275,12 @@ test("campusPickStep: before onboarding is done a pick saves straight away", () 
   );
 });
 
-test("campusPickStep: locked, unverified, or a campus outside the university does nothing", () => {
+test("campusPickStep: locked, nothing to pick from, or a campus outside the university does nothing", () => {
   const locked = view({ campusChangeAvailableAt: new Date(NOW + 5 * DAY).toISOString() });
   assert.equal(locked.locked, true);
   assert.deepEqual(campusPickStep(locked, true, "fort-wayne"), { kind: "ignore" });
-  assert.deepEqual(campusPickStep(view({ schoolVerified: false }), true, "indianapolis"), { kind: "ignore" });
+  assert.deepEqual(campusPickStep(view({ vibeAccess: false }), true, "indianapolis"), { kind: "ignore" });
+  assert.deepEqual(campusPickStep(view({ schoolSystem: null }), true, "indianapolis"), { kind: "ignore" });
   assert.deepEqual(campusPickStep(view(), true, "purdue-west-lafayette"), { kind: "ignore" });
   assert.deepEqual(campusPickStep(view(), true, ""), { kind: "ignore" });
   assert.deepEqual(campusPickStep(view(), true, "nowhere"), { kind: "ignore" });
