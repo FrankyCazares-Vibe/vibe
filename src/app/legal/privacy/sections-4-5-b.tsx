@@ -52,7 +52,7 @@ export function Section5e() {
         rows={[
           [
             "Board",
-            "Every member reads. The club's owner and officers post. Any member can reply under a post. Its followers with a verified school email read the posts too, not the replies, shown as the club's. Not if the club turned that off, removed them as a follower or from the club, or its owner or an officer blocked them",
+            "Every member reads. The club's owner and officers post. Any member can reply under a post. Its followers, verified or not, read the posts too, not the replies, shown as the club's. Not if the club turned that off, removed them as a follower or from the club, or its owner or an officer blocked them",
           ],
           ["Lounge", "Every member reads and posts"],
           [

@@ -9,6 +9,8 @@ import {
   LegalUL,
 } from "@/components/legal/LegalLayout";
 
+import { LEGAL_PAGES_DATE } from "../pages-date";
+
 // Google Play's account-deletion URL (Data safety asks for a public page where
 // someone can ask for deletion without the app), and the page /support links
 // to. Under /legal/ on purpose: the proxy's restrictedPageAllowed lets /legal/*
@@ -89,7 +91,7 @@ export default function DeleteAccountPage() {
     <LegalLayout
       eyebrow="Your data"
       title="Delete your account"
-      effectiveDate="October 5, 2026"
+      effectiveDate={LEGAL_PAGES_DATE}
     >
       <LegalP>
         This page is for <strong>Vibe</strong>, the campus app run by{" "}
@@ -118,23 +120,27 @@ export default function DeleteAccountPage() {
         </li>
       </LegalOL>
       <LegalP>
-        Not verified a school email yet? The{" "}
-        <strong>Verify your campus</strong> screen has its own{" "}
-        <strong>Delete account</strong> button. If your account is suspended or
-        banned, the notice you see when you open Vibe has one too.
+        You don&apos;t need a verified school email to delete your account. If
+        Vibe stops you at the <strong>Verify your campus</strong> screen, it
+        has its own <strong>Delete account</strong> button. If your account is
+        suspended or banned, the notice you see when you open Vibe has one too.
       </LegalP>
 
       <LegalH2>Or ask us by email</LegalH2>
       <LegalP>
         If you cannot sign in, write to <HelpEmail /> and ask us to delete your
         account. That covers an account that never confirmed its email or
-        never finished setting up. Write from the address you sign in with if
-        you can, so we can find the account.
+        never finished setting up. Tell us your @username. If you joined with
+        a code, write from the email you used if you can, so we can find the
+        account.
       </LegalP>
       <LegalP>
-        We reply to your sign-in email, and we delete the account only after
-        you answer that reply. If you can no longer read mail at that address,
-        we ask for other proof that the account is yours. The cofounder with
+        We reply to your sign-in email. If you joined without a code, we reply
+        to an email you verified or added on Vibe instead. We delete the account
+        only after you answer that reply. If there is no such email, or you can
+        no longer read mail at it, we ask for other proof that the account is
+        yours. A school email you only typed at sign-up is not proof. The
+        cofounder with
         direct access to our systems then deletes the account by hand: its
         files first, then its records. We write back when it is done.
       </LegalP>
@@ -154,7 +160,9 @@ export default function DeleteAccountPage() {
       <LegalP>
         A comment has no delete button yet. Your messages in a chat or club you
         have left are out of your reach too. To have either deleted, write to{" "}
-        <HelpEmail /> from your sign-in email. We reply to that address, and
+        <HelpEmail /> from your sign-in email, or, if you joined without a
+        code, from an email you verified or added on Vibe. We reply to that
+        address, and
         once you answer that reply we aim to delete the comment or the messages
         by hand.
       </LegalP>
@@ -210,9 +218,9 @@ export default function DeleteAccountPage() {
           you.
         </li>
         <li>
-          <strong>Your sign-in:</strong> both email addresses saved on your
-          account (sign-in and school), the scrambled version of your
-          password, and the record of when you agreed to the Terms and the
+          <strong>Your sign-in:</strong> the email addresses saved on your
+          account, any school email you typed when you joined without a code,
+          your sign-in ID if you have one, the scrambled version of your password, and the record of when you agreed to the Terms and the
           Privacy Policy. One log is not tied to the account, so deleting does
           not reach it. It can still hold your email address (see &quot;The
           sign-in log&quot; below).

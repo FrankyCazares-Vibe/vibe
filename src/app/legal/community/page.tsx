@@ -12,6 +12,8 @@ import {
   LegalUL,
 } from "@/components/legal/LegalLayout";
 
+import { LEGAL_PAGES_DATE } from "../pages-date";
+
 export const metadata = {
   title: "Community Guidelines · Vibe",
   description: "What Vibe is for, what isn't allowed, and how reporting works.",
@@ -28,11 +30,15 @@ export default function CommunityGuidelinesPage() {
     <LegalLayout
       eyebrow="Safety"
       title="Community Guidelines"
-      effectiveDate="October 5, 2026"
+      effectiveDate={LEGAL_PAGES_DATE}
     >
       <LegalP>
-        Vibe is a campus app. Everyone who posts here verified a school email
-        address. These guidelines sit alongside the{" "}
+        Vibe is a campus app for people 18 or older. You can use it before you
+        verify a school email, so not everyone who posts here has verified one.
+        A verified badge on a profile means the person typed a code we sent to
+        their IU or Purdue email. It doesn&apos;t prove who they are, that
+        they&apos;re a student, or how old they are. These guidelines sit
+        alongside the{" "}
         <Link href="/legal/terms" style={ACCENT_LINK}>
           Terms of Service
         </Link>
@@ -277,7 +283,8 @@ export default function CommunityGuidelinesPage() {
         <a href="mailto:help@connectvibe.app" style={ACCENT_LINK}>
           help@connectvibe.app
         </a>{" "}
-        from the address on your account and tell us what we missed. A person
+        and tell us your @username and what we missed. If your account has an
+        email, write from that address. A person
         reads it. If we made a mistake, we undo it.
       </LegalP>
 

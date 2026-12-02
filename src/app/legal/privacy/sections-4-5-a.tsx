@@ -21,7 +21,7 @@ export function Sections5aTo5d() {
           each with any title the club gave you and the month you joined it on
           Vibe, unless you hid that club, the title or your whole Clubs
           section. Your role in a club is
-          not shown there. Not shown: either email address, résumés,
+          not shown there. Not shown: any email address or sign-in ID, résumés,
           &ldquo;here for&rdquo; answers, the clubs you hid or your list of the
           clubs you follow.
         </li>
@@ -86,8 +86,8 @@ export function Sections5aTo5d() {
           event&apos;s cover photo is shown to whoever can see the event.
         </li>
         <li>
-          Search finds verified accounts that finished setting up, across both
-          universities. The Map lists people by campus and major. For a club
+          Search finds accounts that finished setting up, verified or not,
+          across both universities. The Map lists people by campus and major. For a club
           that anyone can join, it also lists the members who show that club on
           their profile.
         </li>

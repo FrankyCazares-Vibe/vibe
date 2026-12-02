@@ -78,7 +78,8 @@ export function Section3d() {
         <li>
           <strong>Abuse counts.</strong> We count how often some actions happen,
           mostly per account. A few counts are kept under a scrambled code
-          made from an email address, not under the address. A few are kept
+          made from an email address or a username, not under the address or
+          the username. A few are kept
           under a scrambled code made from a network (an IP address or part of
           one), the day and a secret only our servers hold, and a
           network&apos;s code changes every day. The network counts include
