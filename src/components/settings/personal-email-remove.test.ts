@@ -1,15 +1,18 @@
 /**
- * Settings > Account info > "Personal email" > Remove. For an account with a
- * sign-in ID (the quick start) and no confirmed school email, the personal
- * email is the only place a password reset can go, so Remove asks first:
+ * Settings > Account info > "Personal email" > Remove. When no password reset
+ * would reach the account without its personal email, Remove asks first:
  * "This is your only way to reset your password. Remove it anyway?", with
- * "Keep it" and "Remove". Every other account removes it at once, as before.
+ * "Keep it" and "Remove". GET /api/me/personal-email answers that by the
+ * reset's own rule (`reset_without_personal`, route.test.ts). Every other
+ * account removes it at once, as before.
  *
- *  1. removeAsksFirst: only a sign-in ID with no confirmed school email;
+ *  1. removeAsksFirst: only when the route says no reset would reach it;
  *  2. RemoveAsk, rendered: the question names the group, "Keep it" comes
  *     first, and while the removal is out both answers wait;
- *  3. the row asks through removeAsksFirst before it removes, and Settings
- *     tells it whether the school email is confirmed.
+ *  3. the row asks through removeAsksFirst before it removes, reads the
+ *     route's answer, and puts focus back on the Remove that was pressed
+ *     after a failed removal;
+ *  4. when the question opens it scrolls into view above the phone tab bar.
  *
  * Run with:
  *   node --test src/components/settings/personal-email-remove.test.ts
@@ -82,21 +85,13 @@ registerHooks({
 
 // A specifier in a variable, so the type checker leaves the `.tsx` path alone.
 const componentPath = "./PersonalEmail.tsx";
-const { REMOVE_ASK, RemoveAsk, removeAsksFirst } = (await import(componentPath)) as typeof import("./PersonalEmail");
+const { REMOVE_ASK, RemoveAsk, removeAsksFirst, tabBarCover, tabBarScroll } = (await import(componentPath)) as typeof import("./PersonalEmail");
 
-const SIGNIN_ID = { schoolSignIn: false, signinId: true };
-const SCHOOL = { schoolSignIn: true, signinId: false };
-const OTHER = { schoolSignIn: false, signinId: false };
-
-test("Remove asks first only for a sign-in ID with no confirmed school email", () => {
-  assert.equal(removeAsksFirst(SIGNIN_ID, false), true);
-  // A confirmed school email is the other place its reset can go.
-  assert.equal(removeAsksFirst(SIGNIN_ID, true), false);
-  for (const account of [SCHOOL, OTHER]) {
-    for (const schoolConfirmed of [false, true]) {
-      assert.equal(removeAsksFirst(account, schoolConfirmed), false, JSON.stringify({ account, schoolConfirmed }));
-    }
-  }
+test("Remove asks first only when the route says no reset would reach the account without it", () => {
+  assert.equal(removeAsksFirst({ resetWithoutPersonal: false }), true);
+  assert.equal(removeAsksFirst({ resetWithoutPersonal: true }), false);
+  // A missing answer asks.
+  assert.equal(removeAsksFirst({} as { resetWithoutPersonal: boolean }), true);
 });
 
 test("the question says what Remove costs, in plain words", () => {
@@ -135,21 +130,65 @@ test("while the removal is out, both answers wait and Remove says so", () => {
   for (const b of buttons) assert.match(b.attrs, /disabled=""/);
 });
 
-test("the row asks through removeAsksFirst before it removes, and Settings says if the school email is confirmed", () => {
-  const src = readFileSync(new URL("./PersonalEmail.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
-  const row = src.slice(src.indexOf("export function PersonalEmailRow("), src.indexOf("const DISMISS_KEY"));
-  assert.match(row, /const pressRemove = \(\) => \{ if \(removeAsksFirst\(state, schoolConfirmed\)\) setAsking\(true\); else void remove\(\); \};/);
-  // The Remove link asks through pressRemove, and steps aside while the question is up.
-  assert.match(row, /\{asking \? null : \( <button ref=\{removeRef\} type="button" style=\{quiet\} onClick=\{pressRemove\} disabled=\{busy\}>/);
-  assert.match(row, /\{asking \? <RemoveAsk busy=\{busy\} onRemove=\{\(\) => void remove\(\)\} onKeep=\{keep\} \/> : null\}/);
-  assert.equal(row.match(/onClick=\{\(\) => void remove\(\)\}/g), null, "nothing removes without pressRemove");
-  // "Keep it" puts focus back on Remove.
-  assert.match(row, /const keep = \(\) => \{ refocusRemove\.current = true; setAsking\(false\); \};/);
-  assert.match(row, /if \(asking \|\| !refocusRemove\.current\) return; refocusRemove\.current = false; removeRef\.current\?\.focus\(\);/);
+const SRC = readFileSync(new URL("./PersonalEmail.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
+const ROW = SRC.slice(SRC.indexOf("export function PersonalEmailRow("), SRC.indexOf("const DISMISS_KEY"));
 
-  const settings = readFileSync(new URL("./SettingsClient.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
+test("the row asks through removeAsksFirst, from the route's answer, before it removes", () => {
+  assert.match(SRC, /resetWithoutPersonal: r\.data\.reset_without_personal === true,/);
+  assert.match(ROW, /const pressRemove = \(\) => \{ if \(removeAsksFirst\(state\)\) setAsking\(true\); else void remove\(\); \};/);
+  // Not the Settings prop: the route's answer is the reset's own rule.
+  assert.doesNotMatch(ROW, /schoolConfirmed\)/);
+  // The Remove link asks through pressRemove, and steps aside while the question is up.
+  assert.match(ROW, /\{asking \? null : \( <button ref=\{removeRef\} type="button" style=\{quiet\} onClick=\{pressRemove\} disabled=\{busy\}>/);
+  assert.match(ROW, /\{asking \? <RemoveAsk busy=\{busy\} onRemove=\{\(\) => void remove\(\)\} onKeep=\{keep\} removeRef=\{askRemoveRef\} \/> : null\}/);
+  assert.equal(ROW.match(/onClick=\{\(\) => void remove\(\)\}/g), null, "nothing removes without pressRemove");
+});
+
+test("focus goes back to the Remove that was pressed: after Keep it, and after a failed removal", () => {
+  assert.match(ROW, /const keep = \(\) => \{ focusNext\.current = "link"; setAsking\(false\); \};/);
+  // A failed removal from the question goes back to the question's Remove, once it is no longer busy.
+  assert.match(ROW, /if \(r\.ok\) \{ setAsking\(false\); setPersonal\(null\); \} else \{ focusNext\.current = asking \? "ask" : "link"; \} setBusy\(false\);/);
   assert.match(
-    settings,
-    /<PersonalEmailRow labelStyle=\{ROW_LABEL\} schoolConfirmed=\{profile\.school_verified && !!profile\.school_email\} \/>/,
+    ROW,
+    /const target = focusNext\.current; if \(busy \|\| !target\) return; const button = target === "ask" \? \(asking \? askRemoveRef\.current : null\) : asking \? null : removeRef\.current; if \(!button\) return; focusNext\.current = null; button\.focus\(\); \}, \[busy, asking\]\);/,
   );
+  // The question's Remove button is the one the row holds.
+  const ask = SRC.slice(SRC.indexOf("export function RemoveAsk("), SRC.indexOf("function failureLine("));
+  assert.match(ask, /<button ref=\{removeRef\} type="button" onClick=\{onRemove\} disabled=\{busy\} style=\{danger\(busy\)\}>/);
+});
+
+test("when the question opens, it scrolls into view above the phone tab bar", () => {
+  const ask = SRC.slice(SRC.indexOf("export function RemoveAsk("), SRC.indexOf("function failureLine("));
+  // Focus first without its own scroll, then the scroll that clears the bar.
+  assert.match(ask, /keepRef\.current\?\.focus\(\{ preventScroll: true \}\); if \(groupRef\.current\) scrollClearOfTabBar\(groupRef\.current\);/);
+  assert.match(ask, /<div ref=\{groupRef\} role="group"/);
+  // It scrolls only when tabBarScroll says so, with room kept for the bar.
+  assert.match(
+    SRC,
+    /const cover = tabBarCover\(barTop, window\.innerHeight\); const block = tabBarScroll\(el\.getBoundingClientRect\(\), window\.innerHeight, cover\); if \(!block\) return; el\.style\.scrollMarginTop = `\$\{CLEAR_GAP\}px`; el\.style\.scrollMarginBottom = `\$\{cover \+ CLEAR_GAP\}px`; el\.scrollIntoView\(\{ block \}\);/,
+  );
+  assert.match(SRC, /document\.querySelector<HTMLElement>\("\.vibe-mobile-tabbar"\)/);
+  // A hidden bar (display: none) has no boxes, so it covers nothing.
+  assert.match(SRC, /bar && bar\.getClientRects\(\)\.length > 0 \? bar\.getBoundingClientRect\(\)\.top : null/);
+});
+
+test("tabBarCover: how much of the window's bottom the bar covers", () => {
+  assert.equal(tabBarCover(null, 700), 0);
+  assert.equal(tabBarCover(636, 700), 64);
+  assert.equal(tabBarCover(602.4, 700), 98);
+  // A bar below the window covers nothing.
+  assert.equal(tabBarCover(720, 700), 0);
+});
+
+test("tabBarScroll: in view stays put; under the bar or below the window scrolls to its end; too tall or above scrolls to its start", () => {
+  // A 375x667 phone, a 59px bar (top at 608): the floor is 608 - 12 = 596.
+  assert.equal(tabBarScroll({ top: 400, bottom: 590 }, 667, 59), null);
+  // Its box is on screen, but its bottom is under the bar.
+  assert.equal(tabBarScroll({ top: 495, bottom: 618 }, 667, 59), "end");
+  assert.equal(tabBarScroll({ top: 640, bottom: 760 }, 667, 59), "end");
+  assert.equal(tabBarScroll({ top: -40, bottom: 80 }, 667, 59), "start");
+  assert.equal(tabBarScroll({ top: 10, bottom: 600 }, 667, 59), "start");
+  // No bar (a desktop window): only the window's edge counts.
+  assert.equal(tabBarScroll({ top: 600, bottom: 650 }, 800, 0), null);
+  assert.equal(tabBarScroll({ top: 700, bottom: 820 }, 800, 0), "end");
 });

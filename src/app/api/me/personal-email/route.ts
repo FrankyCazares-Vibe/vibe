@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 
 import {
@@ -8,7 +9,8 @@ import {
 } from "@/lib/auth/personal-email";
 import { LIMIT_LINES, PERSONAL_EMAIL_LINES, WAIT_LINES } from "@/lib/auth/personal-email-lines";
 import { isSchoolVerifySecretConfigured } from "@/lib/auth/school-email-token";
-import { isSigninId } from "@/lib/auth/signin-id";
+import { atSigninIdDomain, isSigninId } from "@/lib/auth/signin-id";
+import { findByConfirmedEmail } from "@/lib/auth/signin-id-lookup";
 import { isMissingColumnError } from "@/lib/db/missing-column";
 import { sendPersonalEmailCodeEmail } from "@/lib/email/resend-transactional";
 import { limitFor } from "@/lib/limits/budgets";
@@ -30,12 +32,16 @@ import { createSupabaseServiceClient, isSupabaseServiceConfigured } from "@/lib/
  * Private: `users.personal_email` has no client grant (20261008130000), so
  * every read and write is here, service role, scoped to the session's user.
  *
- *   GET     { ok, available, personal_email, suggested, school_sign_in, signin_id }
+ *   GET     { ok, available, personal_email, suggested, school_sign_in, signin_id,
+ *             reset_without_personal }
  *           `available` false until the columns exist. `school_sign_in`: the
  *           sign-in email is a school address. `signin_id`: the account signs
  *           in with a sign-in ID. Both let the page say what the address does
  *           for this account. `suggested`: a school sign-in and no personal
  *           one set, which is when the app offers the step.
+ *           `reset_without_personal`: a password reset still reaches this
+ *           account with no personal email (`resetReachesWithoutPersonal`).
+ *           False means Remove asks first.
  *   POST    { email }        → emails an 8-digit code to it. Answers ok and
  *           sends NOTHING when another account already uses the address, so
  *           the route never says whose an address is.
@@ -50,7 +56,15 @@ const TAG = "me/personal-email";
 const COLUMNS = ["personal_email", "personal_email_verified_at"] as const;
 const NO_STORE = { "cache-control": "no-store" } as const;
 const NOT_YET = "Adding a personal email isn't available yet.";
-const NOT_AVAILABLE = { ok: true, available: false, personal_email: null, suggested: false, school_sign_in: false, signin_id: false };
+const NOT_AVAILABLE = {
+  ok: true,
+  available: false,
+  personal_email: null,
+  suggested: false,
+  school_sign_in: false,
+  signin_id: false,
+  reset_without_personal: false,
+};
 const SEND_WINDOW_SEC = 3600;
 const TRY_WINDOW_SEC = 900;
 
@@ -90,14 +104,40 @@ async function readBody(req: Request): Promise<Record<string, unknown> | null> {
   }
 }
 
+/**
+ * True when a password reset still reaches this account without its personal
+ * email (api/auth/password-reset), by the reset's own rule:
+ *   - it signs in with a real email: the reset goes there;
+ *   - it signs in with a sign-in ID: only when its confirmed school email
+ *     finds it (findByConfirmedEmail: no other account holds that address,
+ *     and none signs in with it).
+ * False when the lookup fails, so Remove asks.
+ */
+async function resetReachesWithoutPersonal(
+  service: SupabaseClient,
+  user: { id: string; email?: string | null },
+  school: { email: unknown; verified: unknown },
+): Promise<boolean> {
+  if (!isSigninId(user.email)) return !!user.email && !atSigninIdDomain(user.email);
+  if (school.verified !== true || typeof school.email !== "string" || !school.email) return false;
+  try {
+    const found = await findByConfirmedEmail(service, school.email);
+    return found?.id === user.id;
+  } catch {
+    console.error(`[${TAG} GET reset check] lookup failed`);
+    return false;
+  }
+}
+
 export async function GET() {
   const user = await signedIn();
   if (!user) return fail(401, "unauthorized", "Unauthorized");
   if (!isSupabaseServiceConfigured()) return json(NOT_AVAILABLE);
 
-  const { data, error } = await createSupabaseServiceClient()
+  const service = createSupabaseServiceClient();
+  const { data, error } = await service
     .from("users")
-    .select("personal_email")
+    .select("personal_email, school_email, school_verified")
     .eq("id", user.id)
     .maybeSingle();
   if (error) {
@@ -114,6 +154,10 @@ export async function GET() {
     suggested: !personal && schoolSignIn,
     school_sign_in: schoolSignIn,
     signin_id: isSigninId(user.email),
+    reset_without_personal: await resetReachesWithoutPersonal(service, user, {
+      email: data?.school_email,
+      verified: data?.school_verified,
+    }),
   });
 }
 
