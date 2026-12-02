@@ -217,8 +217,8 @@ export function Sections9To10() {
           usernames, with no link to your account. Nobody else can take it for
           90 days. An @username you changed from stays on the list too, until
           its own 90 days end. An account deleted before it finished setting up
-          leaves nothing there. The list is cleared only when someone takes a
-          username (<Sec to="8">section 8</Sec>).
+          leaves nothing there. Each username is deleted from the list once
+          its 90 days end (<Sec to="8">section 8</Sec>).
         </li>
         <li>
           <strong>The record that you used a shared access code,</strong> if you

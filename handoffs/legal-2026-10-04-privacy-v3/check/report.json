@@ -1,6 +1,6 @@
 {
   "pass": true,
-  "url": "http://localhost:3313/legal/privacy",
+  "url": "http://127.0.0.1:3345/legal/privacy",
   "md": "../privacy-policy-final.md",
   "counts": {
     "mdSentences": 1414,

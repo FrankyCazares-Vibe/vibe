@@ -156,11 +156,6 @@ export function NotDeletedYet() {
           us (<Sec to="9">section 9</Sec>).
         </li>
         <li>
-          A hold on an old @username once its 90 days end (
-          <Sec to="9">section 9</Sec>). It stays on our private list of held
-          usernames until someone takes that username.
-        </li>
-        <li>
           The record of which accounts used a shared access code (
           <Sec to="11">section 11</Sec>).
         </li>

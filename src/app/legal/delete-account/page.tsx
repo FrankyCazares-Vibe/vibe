@@ -42,13 +42,15 @@ import { LEGAL_PAGES_DATE } from "../pages-date";
 //     column); orgs.owner_id is ON DELETE SET NULL; the signup_allowlist
 //     row is deleted by DELETE /api/me; auth.audit_log_entries has no FK to auth.users;
 //     username_holds gets the handle of an account that finished setup, held
-//     90 days with user_id null (users_handle_hold_on_delete), and expired
-//     holds go only when someone takes that handle; signup_code_uses keeps
-//     code_id, user_id and used_at with no FK to the account (both in
-//     20261202120000_safety_rules.sql).
+//     90 days with user_id null (users_handle_hold_on_delete), and the daily
+//     /api/cron/waitlist-purge deletes each hold once its 90 days end
+//     (purgeExpiredHandleHolds in src/lib/profile/handle-hold.ts);
+//     signup_code_uses keeps code_id, user_id and used_at with no FK to the
+//     account (both in 20261202120000_safety_rules.sql).
 // Two numbers of days: the abuse counts (rate_limits) are deleted within
 // three days, by rate_limits_purge from both daily crons; policy 3d says the
-// same. A username is held for 90 days (policy section 9). Nothing else gets one: the evidence and report records have no end
+// same. A username is held for 90 days and then deleted (policy sections 8
+// and 9). Nothing else gets one: the evidence and report records have no end
 // date until the lawyer sets one, there are no database backups, and nobody
 // has confirmed how long Vercel, Sentry and Resend keep their logs.
 // Still open, and each one would let a line leave this page (rows of
@@ -353,8 +355,8 @@ export default function DeleteAccountPage() {
           <strong>Your old @username.</strong> It stays on our private list of
           held usernames, with no link to your account, so nobody else can take
           it for 90 days. An @username you changed from stays on the list too,
-          until its own 90 days end. The list is cleared only when someone
-          takes a username.
+          until its own 90 days end. Each username is deleted from the list
+          once its 90 days end.
         </li>
         <li>
           <strong>The record that you used a shared access code,</strong> if
