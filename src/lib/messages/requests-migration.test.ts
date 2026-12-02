@@ -131,6 +131,59 @@ test("the first text of a request: the switch as it is now, after the connected 
   assert.ok(sw < textOnly && sw < counted && sw < marked, "refused before the text rules and the count");
 });
 
+/** dm_request_state's two branches: the request row of this chat, and a request from before the file. */
+function stateBranches(): { row: string; before: string } {
+  const s = body("dm_request_state");
+  const split = at(s, "if v_mine is null then return 'none'; end if;", "dm_request_state");
+  return { row: s.slice(0, split), before: s.slice(split) };
+}
+
+/** Each needle in order in `hay`. */
+function inOrder(hay: string, needles: string[], where: string) {
+  const places = needles.map((n) => at(hay, n, where));
+  for (let i = 1; i < places.length; i += 1) {
+    assert.ok(places[i - 1]! < places[i]!, `${where}: "${needles[i - 1]}" comes before "${needles[i]}"`);
+  }
+}
+
+test("dm_request_state answers what a send would: a live decline, then follows, then waiting, then the switch, then first", () => {
+  const { row, before } = stateBranches();
+  inOrder(
+    row,
+    [
+      "if r.sender_id <> v_me then return 'none';",
+      "if r.state = 'declined' and r.closed_at > now() - interval '30 days' then return 'waiting';",
+      "b.follower_id = r.recipient_id and b.following_id = r.sender_id) then return 'none';",
+      "if r.state = 'declined' or r.text_sent_at is not null then return 'waiting';",
+      "if exists (select 1 from public.message_request_prefs p where p.user_id = r.recipient_id and not p.requests_on) then return 'unavailable';",
+      "return 'first';",
+    ],
+    "dm_request_state, this chat's request",
+  );
+  inOrder(
+    before,
+    [
+      "if v_other is null then return 'none';",
+      "where q.sender_id = v_me and q.recipient_id = v_other and q.state = 'declined' and q.closed_at > now() - interval '30 days') then return 'waiting';",
+      "b.follower_id = v_other and b.following_id = v_me) then return 'none';",
+      "x.user_id = v_me) then return 'waiting';",
+      "if exists (select 1 from public.message_request_prefs p where p.user_id = v_other and not p.requests_on) then return 'unavailable';",
+      "return 'first';",
+    ],
+    "dm_request_state, a request from before",
+  );
+  // One 'first' in each branch, after its switch check.
+  assert.equal((row.match(/return 'first';/g) ?? []).length, 1);
+  assert.equal((before.match(/return 'first';/g) ?? []).length, 1);
+});
+
+test("every decline in this file lasts DECLINE_DAYS, as the group routes read it", async () => {
+  const { DECLINE_DAYS } = (await import("./requests.ts" as string)) as typeof import("./requests");
+  const days = [...flat.matchAll(/closed_at\s*(?:>|<|<=)\s*(?:now\(\)|v_now) - interval '(\d+) days'/g)].map((m) => Number(m[1]));
+  assert.ok(days.length >= 6, `found ${days.length}`);
+  for (const d of days) assert.equal(d, DECLINE_DAYS);
+});
+
 test("rollback notes: the message-requests file says what the Settings card does, not that the switch reads as on", () => {
   const n = notes(raw);
   const rollback = n.slice(at(n, "ROLLBACK", "header"));

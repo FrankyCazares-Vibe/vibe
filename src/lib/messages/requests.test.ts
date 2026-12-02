@@ -76,6 +76,35 @@ test("the read's viewer: first adds request, waiting turns the box off with its 
   for (const v of ["none", "declined", null, undefined, 3]) assert.equal(R.asRequestState(v), "none");
 });
 
+test("the read's viewer: unavailable turns the box off with the refused send's own words, and never offers the one text", () => {
+  assert.equal(R.asRequestState("unavailable"), "unavailable");
+  const v = R.viewerWithRequest(DM_VIEWER, "unavailable");
+  assert.deepEqual(v, { ...DM_VIEWER, can_post: false, post_line: "You can't message this person right now." });
+  assert.equal("request" in v, false, "no one-text line, no waiting line");
+  // The same words as the send's 403 chat_unavailable.
+  assert.equal(R.REQUEST_UNAVAILABLE_LINE, REFUSAL_SENTENCES.chat_unavailable);
+});
+
+test("all three screens print the viewer's post_line in place of the message box", () => {
+  // Phone view: the first read and the 2 s refresh both take it, and the
+  // quiet line prints it.
+  const phone = read("src/components/mobile/messages/ConversationView.tsx");
+  assert.equal((phone.match(/setCanPost\(viewer\.can_post !== false\)|viewer \? viewer\.can_post !== false/g) ?? []).length, 2);
+  assert.equal((phone.match(/const line = viewer\.post_line;/g) ?? []).length, 2);
+  assert.match(phone, /: postLine \|\| REFUSAL_SENTENCES\.room_closed\}/);
+  // Static messages page.
+  const html = read("public/html/messages.html");
+  assert.match(html, /__realDM\.T\[channelId\]\.canPost = j\.viewer\.can_post !== false;/);
+  assert.match(html, /__realDM\.T\[channelId\]\.postLine = typeof j\.viewer\.post_line === 'string' \? j\.viewer\.post_line : '';/);
+  assert.match(html, /quiet\.textContent = canPost \? '' : \(typeof d\.postLine === 'string' && d\.postLine\)/);
+  // Small desktop chat.
+  const mini = read("public/html/_miniMessenger.js");
+  assert.match(mini, /state\.canPost = j\.viewer\.can_post !== false;/);
+  assert.match(mini, /state\.postLine = typeof j\.viewer\.post_line === "string" \? j\.viewer\.post_line : "";/);
+  assert.match(mini, /comp\.style\.display = state\.canPost \? "" : "none";/);
+  assert.match(mini, /quiet\.textContent = state\.postLine \|\|/);
+});
+
 // ── loadLiveDecline: the group routes' read of a decline ─────────────────────
 
 const ASKER = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -158,6 +187,7 @@ test("the words: plain, short, the same warning for everyone, and no badge talk"
   const all = [
     R.REQUEST_FIRST_LINE,
     R.REQUEST_WAITING_LINE,
+    R.REQUEST_UNAVAILABLE_LINE,
     R.REQUEST_WARNING,
     R.DECLINE_CONFIRM,
     R.MESSAGE_REQUESTS_SWITCH.label,

@@ -106,12 +106,17 @@ export async function POST(req: Request) {
   // A message request the caller started (Dec 2, 2026): text only until the
   // other person accepts or replies, so no upload is signed for a file that
   // could never be sent. The send and the database refuse it too. A state
-  // that can't be read goes on: the send still holds the rule.
+  // that can't be read goes on: the send still holds the rule. When the
+  // first text can't go at all (the other person has since turned off New
+  // message requests), the answer is the send's own: 403 chat_unavailable.
   if (!member.isOrgChannel) {
     const { data: requestState, error: stateErr } = await supabase.rpc("dm_request_state", {
       p_channel: channelId,
     });
     const state = stateErr ? "none" : asRequestState(requestState);
+    if (state === "unavailable") {
+      return NextResponse.json(refusalBody("chat_unavailable"), { status: 403 });
+    }
     if (state !== "none") {
       return NextResponse.json(
         refusalBody(state === "first" ? "request_text_only" : "request_one_text"),

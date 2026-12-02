@@ -46,7 +46,12 @@ const STUBS: Record<string, string> = {
   ),
   "@/lib/r2": dataModule(
     "export const GROUP_PHOTO_KEY_PREFIX = 'groups/';\nexport function isR2Configured() { return false; }\n" +
-      "export async function signGroupPhotoGetUrl() { throw new Error('unused'); }",
+      "export async function signGroupPhotoGetUrl() { throw new Error('unused'); }\n" +
+      "export const MESSAGE_MEDIA_KEY_PREFIX = 'messages/';\nexport async function signMessageMediaPutUrl() { throw new Error('unused'); }",
+  ),
+  // The upload link's membership gate: a member of a one-to-one chat.
+  "@/lib/messages/channel-access": dataModule(
+    "export async function ensureMember() { return { ok: true, isOrgChannel: false, orgId: null, accepted_at: '2026-12-02T00:00:00Z', cleared_at: null, kind: null, eventId: null }; }",
   ),
   "@/lib/rate-limit": dataModule(
     "export async function rateLimit() { return { allowed: true, retryAfterSec: 0, reason: null }; }\n" +
@@ -138,6 +143,7 @@ const prefs = (await import("../../app/api/me/message-requests/route.ts" as stri
 const members = (await import(new URL("app/api/me/threads/%5Bid%5D/members/route.ts", SRC_ROOT).href)) as {
   POST: (r: Request, c: unknown) => Promise<Res>;
 };
+const upload = (await import("../../app/api/me/messages-upload-url/route.ts" as string)) as { POST: (r: Request) => Promise<Res> };
 const { REFUSAL_SENTENCES } = (await import("../chat/types.ts" as string)) as typeof import("../chat/types");
 const { NEW_ACCOUNT_LIMIT_LINES } = (await import("../limits/new-account.ts" as string)) as typeof import("../limits/new-account");
 
@@ -328,6 +334,35 @@ test("group add: an older decline is added; someone already in is answered as be
   install(connectedCookie(), service);
   assert.deepEqual((await addTo({ target_id: OTHER })).body, { ok: true, already: true });
   assert.equal(service.log.filter((c) => c.table === "dm_requests").length, 0);
+});
+
+// ── POST /api/me/messages-upload-url in a request chat ──────────────────────
+
+function uploadWith(state: string) {
+  const cookie = fakeClient((table) => (table === "rpc:dm_request_state" ? { data: state } : {}));
+  install(cookie, fakeClient(() => ({})));
+}
+const pick = () => post({ channelId: CHAN, contentType: "image/jpeg", sizeBytes: 1000 });
+
+test("upload link: when the first text can't go, the same 403 and words as the send", async () => {
+  uploadWith("unavailable");
+  const res = await upload.POST(pick());
+  assert.equal(res.status, 403);
+  assert.deepEqual(res.body, { ok: false, error: REFUSAL_SENTENCES.chat_unavailable, code: "chat_unavailable" });
+});
+
+test("upload link: the one text is text only, and after it nothing; no request goes on", async () => {
+  uploadWith("first");
+  let res = await upload.POST(pick());
+  assert.equal(res.status, 409);
+  assert.equal(res.body.code, "request_text_only");
+  uploadWith("waiting");
+  res = await upload.POST(pick());
+  assert.equal(res.status, 409);
+  assert.equal(res.body.code, "request_one_text");
+  uploadWith("none");
+  res = await upload.POST(pick());
+  assert.equal(res.status, 503, "on to the storage check (not set up here)");
 });
 
 // ── POST /api/me/follow ─────────────────────────────────────────────────────

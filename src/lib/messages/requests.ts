@@ -21,8 +21,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { ViewerInRoom } from "../chat/types";
 
-/** Where the signed-in sender stands in a chat (`dm_request_state`). */
-export type RequestState = "first" | "waiting" | "none";
+/**
+ * Where the signed-in sender stands in a chat (`dm_request_state`).
+ * "unavailable": an empty request chat whose other person has since turned
+ * off New message requests, so the first text can't go.
+ */
+export type RequestState = "first" | "waiting" | "unavailable" | "none";
 
 /** How long a decline lasts, in days: dm_start, the message trigger, the daily purge and the group routes. */
 export const DECLINE_DAYS = 30;
@@ -31,6 +35,12 @@ export const DECLINE_DAYS = 30;
 export const REQUEST_FIRST_LINE = "One text until they accept or reply.";
 /** In place of the message box once it has gone (or was declined: the same words). */
 export const REQUEST_WAITING_LINE = "You've sent your one text. You can send more once they accept or reply.";
+/**
+ * In place of the message box when the first text can't go: the same words
+ * as the refused send (REFUSAL_SENTENCES.chat_unavailable in
+ * src/lib/chat/types.ts; the test checks they match).
+ */
+export const REQUEST_UNAVAILABLE_LINE = "You can't message this person right now.";
 /** The same warning on every request, whoever sent it. */
 export const REQUEST_WARNING = "You're not connected. Check who this is before sharing anything.";
 /** The link under Accept and Decline. It opens the chat's own Block and Report. */
@@ -51,21 +61,27 @@ export const MESSAGE_REQUESTS_SWITCH = Object.freeze({
   help: "When this is off, people you're not connected with can't start a chat with you. Your chats and any requests you already have stay the same.",
 });
 
-/** Any answer from `dm_request_state` that isn't one of the three is "none". */
+/** Any answer from `dm_request_state` that isn't one of the other three is "none". */
 export function asRequestState(value: unknown): RequestState {
-  return value === "first" || value === "waiting" ? value : "none";
+  return value === "first" || value === "waiting" || value === "unavailable" ? value : "none";
 }
 
 /**
  * The thread read's `viewer` for a one-to-one chat, given the sender's
  * request state. "first" adds `request: "first"` (the screens hide the
  * paperclip and show REQUEST_FIRST_LINE). "waiting" turns the message box
- * off with REQUEST_WAITING_LINE. "none" is the viewer as it was.
+ * off with REQUEST_WAITING_LINE. "unavailable" turns it off with
+ * REQUEST_UNAVAILABLE_LINE; the phone view, the static messages page and the
+ * small desktop chat all print `post_line` in its place. "none" is the
+ * viewer as it was.
  */
 export function viewerWithRequest(viewer: ViewerInRoom, state: RequestState): ViewerInRoom {
   if (state === "first") return { ...viewer, request: "first" };
   if (state === "waiting") {
     return { ...viewer, can_post: false, post_line: REQUEST_WAITING_LINE, request: "waiting" };
+  }
+  if (state === "unavailable") {
+    return { ...viewer, can_post: false, post_line: REQUEST_UNAVAILABLE_LINE };
   }
   return viewer;
 }
