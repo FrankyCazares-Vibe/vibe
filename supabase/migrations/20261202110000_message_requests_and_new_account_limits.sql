@@ -13,17 +13,19 @@
 --      person asked (the primary key is the unique rule): one open request per
 --      person. Until the other person accepts or replies, the sender can send
 --      one text, with no files. A decline is kept for 30 days: the sender can't
---      ask again until then, but the person who declined can still start a
---      chat. Accepting or replying ends the request. People who follow each
---      other have no limit. Club rooms and group chats keep their own rules.
+--      ask again until then, even if the two follow each other since, but the
+--      person who declined can still start a chat. Accepting or replying ends
+--      the request. People who follow each other have no limit. Club rooms
+--      and group chats keep their own rules.
 --   2. NEW MESSAGE REQUESTS SWITCH (public.message_request_prefs, private). On
 --      unless the person turns it off. Off: people they're not connected with
 --      can't start a chat with them. Chats and requests they have stay.
 --   3. public.dm_start(actor, target): starts or finds a one-to-one chat for
 --      the server. A lock on the pair means two tries at once make one chat.
---      An existing chat is always returned, as today. A new chat with someone
---      you're not connected with follows rule 1 and rule 2, and a block either
---      way stops it. Server only: browser roles are refused inside.
+--      An existing chat is always returned, as today. A block either way or a
+--      decline (rule 1) stops a new chat. A new chat with someone you're not
+--      connected with also follows rule 2. Server only: browser roles are
+--      refused inside.
 --   4. public.dm_request_state(channel): 'first', 'waiting' or 'none' for the
 --      signed-in sender, so the screens can show the one-text line. A declined
 --      request reads 'waiting', the same as one still open.
@@ -467,17 +469,26 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'unavailable');
   end if;
 
+  -- A decline lasts 30 days, even if the two follow each other since.
+  delete from public.dm_requests q
+   where q.sender_id = p_actor and q.recipient_id = p_target
+     and q.state = 'declined' and q.closed_at <= v_now - interval '30 days';
+  if exists (select 1 from public.dm_requests q
+              where q.sender_id = p_actor and q.recipient_id = p_target
+                and q.state = 'declined') then
+    return jsonb_build_object('ok', false, 'reason', 'unavailable');
+  end if;
+
   v_connected := exists (select 1 from public.connections a
                           where a.follower_id = p_actor and a.following_id = p_target)
              and exists (select 1 from public.connections b
                           where b.follower_id = p_target and b.following_id = p_actor);
 
   if v_connected then
-    delete from public.dm_requests q where q.sender_id = p_actor and q.recipient_id = p_target;
-  else
+    -- An open request from before they followed each other is over.
     delete from public.dm_requests q
-     where q.sender_id = p_actor and q.recipient_id = p_target
-       and q.state = 'declined' and q.closed_at <= v_now - interval '30 days';
+     where q.sender_id = p_actor and q.recipient_id = p_target and q.state = 'open';
+  else
     if exists (select 1 from public.dm_requests q
                 where q.sender_id = p_actor and q.recipient_id = p_target)
        or exists (select 1 from public.message_request_prefs p
