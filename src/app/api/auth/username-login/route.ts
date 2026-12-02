@@ -1,3 +1,5 @@
+import { createHmac } from "node:crypto";
+
 import { NextResponse } from "next/server";
 
 import {
@@ -33,6 +35,8 @@ const PER_WIDE_NETWORK = 100;
 const PER_TYPED = 30;
 /** 4. Tries for what was typed from one network, right or wrong. */
 const PER_ACCOUNT_ON_NETWORK = 8;
+/** 5. Wrong passwords from one known device, wherever it is, before it counts like a new one. */
+const PER_KNOWN_DEVICE = 10;
 /** 6. Password comparisons in the database, for everyone together. */
 const COMPARISONS = 3000;
 const COMPARISONS_KEY = "username-login:comparisons";
@@ -124,7 +128,9 @@ async function findAccount(
  * 5. A device that signed in to this account before, here or when the
  * account was made (src/lib/auth/known-device.ts), with the password it has
  * now, skips 2 and 3, and 6 counts it but never refuses it, so its owner
- * gets in while someone else spends those counts. 1 and 4 still apply. For
+ * gets in while someone else spends those counts. 1 and 4 still apply. It
+ * has its own count of 10 wrong passwords, wherever its cookie is sent
+ * from; after that it counts like a new device until the window ends. For
  * any other account, or after the password changes, the cookie changes
  * nothing.
  */
@@ -174,7 +180,8 @@ export async function POST(req: Request) {
     // set below stops working after any later password change. Asked whether
     // or not an account was found, so both take as long.
     const stamp = await knownDeviceStamp(admin, account?.id ?? null, secret);
-    const knownDevice = account !== null && knownDeviceMatches(knownDeviceFrom(req), account.id, stamp, secret, nowSec);
+    const cookie = knownDeviceFrom(req);
+    let knownDevice = account !== null && knownDeviceMatches(cookie, account.id, stamp, secret, nowSec);
 
     // Counts kept only for a wrong password. Giving back never throws.
     const held: string[] = [];
@@ -190,6 +197,16 @@ export async function POST(req: Request) {
         }),
       );
     };
+
+    // A known device has its own small count of wrong passwords, kept on a
+    // hash of its cookie, so copies of one cookie share it. Once it's spent,
+    // the device counts like a new one until the window ends.
+    if (knownDevice && cookie && secret) {
+      const deviceKey = `username-login-dev:${createHmac("sha256", secret).update(`known-device-count|${cookie}`).digest("hex").slice(0, 32)}`;
+      const perDevice = await rateLimit(deviceKey, { limit: PER_KNOWN_DEVICE, windowSec: WINDOW_SEC, failClosed: true });
+      if (perDevice.allowed) held.push(deviceKey);
+      else knownDevice = false;
+    }
 
     if (!knownDevice) {
       const typedKey = `username-login-id:${who}`;

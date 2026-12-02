@@ -433,6 +433,27 @@ test("a device that signed in before gets in while its @username's count is spen
   assert.equal(state.counts.get(COMPARISONS_KEY), 8);
 });
 
+test("a known device has its own 10 wrong passwords, shared by every copy of its cookie; then it counts like a new one", async () => {
+  let state = install();
+  const cookie = knownDevice(OWNER_ID);
+  // 10 wrong passwords from 10 networks with one cookie: compared, and not
+  // counted against what was typed.
+  for (let n = 0; n < 10; n += 1) assert.equal((await login("maya_rod", `guess-${n}`, `198.18.60.${n}`, { cookie })).status, 401);
+  assert.ok(![...state.counts.keys()].some((key) => TYPED_KEY.test(key)));
+  // The 11th, from yet another network: the device now counts like a new one.
+  assert.equal((await login("maya_rod", "guess-10", "198.18.60.10", { cookie })).status, 401);
+  assert.deepEqual([...state.counts.entries()].filter(([key]) => TYPED_KEY.test(key)).map(([, n]) => n), [1]);
+  // With the typed count spent too, the right password from that cookie waits.
+  for (let n = 0; n < 30; n += 1) await login("maya_rod", `junk-${n}`, `192.0.2.${n}`);
+  assert.equal((await login("maya_rod", OWNER.password, "198.18.60.20", { cookie })).body.code, "too_many_account");
+  // A right password gives its device count back: after 9 wrong and 1 right, the device is still known.
+  state = install();
+  for (let n = 0; n < 9; n += 1) await login("maya_rod", `guess-${n}`, `198.18.61.${n}`, { cookie });
+  assert.equal((await login("maya_rod", OWNER.password, "198.18.61.9", { cookie })).status, 200);
+  for (let n = 0; n < 31; n += 1) await login("maya_rod", `junk-${n}`, `192.0.2.${n}`);
+  assert.equal((await login("maya_rod", OWNER.password, "198.18.61.10", { cookie })).status, 200);
+});
+
 test("the known-device cookie names nobody: only when it was issued, and a signature", async () => {
   install();
   const value = cookieValue((await login("@Maya_Rod", OWNER.password, "203.0.113.27")).headers["set-cookie"])!;
