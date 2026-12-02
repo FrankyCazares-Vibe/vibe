@@ -36,11 +36,11 @@ import { useSignupOpen } from "@/lib/waitlist/use-signup-open";
 
 const NOT_CONFIRMED =
   "Confirm your email first: type the 8-digit code from the newest email we sent you.";
-// Also what someone sees after typing the school email they gave at the
-// quick sign-up but never confirmed: that address can't sign in, so the line
-// says what can, not that the address is wrong.
+// Also what someone sees after typing an email that doesn't log them in (a
+// school email typed at the quick sign-up and never confirmed, or an older
+// account's school email): the @username works for every account.
 const WRONG_CREDENTIALS =
-  "That didn't match. Use your @username, or an email you've confirmed on Vibe, and check your password.";
+  "That didn't match. Check your password, or try your @username.";
 const OFFLINE = "We couldn't reach Vibe. Check your connection and try again.";
 const TOO_MANY_TRIES =
   "Too many tries from this network. Wait a few minutes, then try again.";
@@ -228,8 +228,8 @@ function LoginForm() {
           window.location.assign(await destinationAfterSignIn(supabase, next));
           return;
         }
-        if (byEmail.status === 429) notChecked = TOO_MANY_TRIES;
-        else if (byEmail.status !== 401) notChecked = byEmail.error;
+        // Its own line for a limit (this network, or this account).
+        if (byEmail.status !== 401) notChecked = byEmail.error;
       }
       if (signErr) {
         const unconfirmed = signErr.code === "email_not_confirmed";
@@ -297,9 +297,7 @@ function LoginForm() {
   if (schoolVerifiedHint) {
     contextBanner = (
       <div className="vibe-auth-banner vibe-auth-banner--success">
-        <strong>Campus email verified.</strong> Sign in with your @username,
-        or an email you&apos;ve confirmed on Vibe. We&apos;ll take you right
-        back where you left off.
+        <strong>Campus email verified.</strong> Log in to keep going.
       </div>
     );
   } else if (confirmedNotice) {
@@ -326,8 +324,7 @@ function LoginForm() {
   } else if (nextPath === "/auth/verify-school") {
     contextBanner = (
       <div className="vibe-auth-banner vibe-auth-banner--info">
-        Sign in to finish verifying your school email. Use your @username, or
-        an email you&apos;ve confirmed on Vibe.
+        Log in to finish verifying your school email.
       </div>
     );
   } else if (nextPath === "/auth/school-email") {
@@ -353,8 +350,7 @@ function LoginForm() {
           Welcome back<span className="vibe-auth-dot">.</span>
         </h1>
         <p className="vibe-auth-sub">
-          Sign in with your <strong>@username</strong>, or an email you&apos;ve
-          confirmed on Vibe.
+          Log in with your <strong>@username</strong> or your email.
         </p>
 
         {signedIn ? (

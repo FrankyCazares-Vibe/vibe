@@ -304,11 +304,9 @@ test("the page: whole minutes rounded up, one is 'a minute'; an answer with no c
 test("forgot password: a reset goes to a confirmed email, and someone who never confirmed one is told where to get help", async () => {
   const { FORGOT_COPY, looksLikeUsername } = (await import(copySpecifier)) as typeof import("./password-reset-copy");
   // The school email typed at the quick sign-up never gets a reset: no promise for it.
-  for (const line of [FORGOT_COPY.sub, FORGOT_COPY.hint, FORGOT_COPY.empty]) {
-    assert.match(line, /confirmed/);
-    assert.doesNotMatch(line, /signed up with/);
-  }
-  assert.match(FORGOT_COPY.noEmailYet, /school email but never confirmed it/);
+  assert.match(FORGOT_COPY.sub, /the email you log in with, or one you've confirmed/);
+  for (const line of [FORGOT_COPY.sub, FORGOT_COPY.hint, FORGOT_COPY.empty]) assert.doesNotMatch(line, /signed up with/);
+  assert.match(FORGOT_COPY.noEmailYet, /never confirmed an email\? We can't email you\./);
   assert.ok(FORGOT_COPY.noEmailYet.includes(FORGOT_COPY.helpAddress));
   assert.equal(FORGOT_COPY.helpAddress, "help@connectvibe.app");
   for (const typed of ["maya_rod", "@maya_rod", " @Maya_Rod "]) assert.equal(looksLikeUsername(typed), true, typed);
