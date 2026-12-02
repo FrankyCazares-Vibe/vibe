@@ -239,7 +239,7 @@ test("Log in points at the newest email, not the one from sign-up", () => {
   const login = page("app/auth/login/page.tsx");
   assert.match(login, /const NOT_CONFIRMED = "Confirm your email first: type the 8-digit code from the newest email we sent you\.";/);
   assert.doesNotMatch(login, /when you signed up, or ask|personal email/);
-  assert.match(login, /<strong>Campus email verified\.<\/strong> Sign in with the email you signed up with\./);
+  assert.match(login, /<strong>Campus email verified\.<\/strong> Sign in with your @username and password\./);
 });
 
 test("club links ask for a school email, and a setup link says what to do after a wrong address", () => {

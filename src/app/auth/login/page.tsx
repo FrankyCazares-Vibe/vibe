@@ -36,8 +36,11 @@ import { useSignupOpen } from "@/lib/waitlist/use-signup-open";
 
 const NOT_CONFIRMED =
   "Confirm your email first: type the 8-digit code from the newest email we sent you.";
+// Also what someone sees after typing the school email they gave at the
+// quick sign-up but never confirmed: that address can't sign in, so the line
+// says what can, not that the address is wrong.
 const WRONG_CREDENTIALS =
-  "That email and password don't match. Use the email you signed up with.";
+  "That didn't match. Use your @username, or an email you've confirmed on Vibe, and check your password.";
 const OFFLINE = "We couldn't reach Vibe. Check your connection and try again.";
 const TOO_MANY_TRIES =
   "Too many tries from this network. Wait a few minutes, then try again.";
@@ -294,8 +297,8 @@ function LoginForm() {
   if (schoolVerifiedHint) {
     contextBanner = (
       <div className="vibe-auth-banner vibe-auth-banner--success">
-        <strong>Campus email verified.</strong> Sign in with the email you
-        signed up with. We&apos;ll take you right back where you left off.
+        <strong>Campus email verified.</strong> Sign in with your @username
+        and password. We&apos;ll take you right back where you left off.
       </div>
     );
   } else if (confirmedNotice) {
@@ -322,8 +325,8 @@ function LoginForm() {
   } else if (nextPath === "/auth/verify-school") {
     contextBanner = (
       <div className="vibe-auth-banner vibe-auth-banner--info">
-        Sign in to finish verifying your school email. Use the email you log in
-        with.
+        Sign in to finish verifying your school email. Use your @username, or
+        an email you&apos;ve confirmed on Vibe.
       </div>
     );
   } else if (nextPath === "/auth/school-email") {
@@ -349,8 +352,8 @@ function LoginForm() {
           Welcome back<span className="vibe-auth-dot">.</span>
         </h1>
         <p className="vibe-auth-sub">
-          Sign in with your <strong>@username</strong>, or the email you signed
-          up with.
+          Sign in with your <strong>@username</strong>, or an email you&apos;ve
+          confirmed on Vibe.
         </p>
 
         {signedIn ? (
