@@ -1,3 +1,4 @@
+import { hasVibeAccess } from "@/lib/auth/open-access";
 import { campusRowById, isSchoolSystem } from "@/lib/iu/campuses";
 import { CAMPUS_CHANGE_COOLDOWN_DAYS } from "@/lib/profile/onboarding-prefill";
 
@@ -5,9 +6,11 @@ import { CAMPUS_CHANGE_COOLDOWN_DAYS } from "@/lib/profile/onboarding-prefill";
  * Pure state for `CampusConfirmBanner` (wave plan B14t), kept out of the
  * component so node tests can load it (no React, no "server-only").
  *
- * The banner nudges a verified student whose campus was never CHOSEN
+ * The banner nudges a student whose campus was never CHOSEN
  * (`campus_confirmed` false: a silent backfill, or no campus at all) to
- * confirm or pick one. It reads `GET /api/me/onboarding-state`.
+ * confirm or pick one. Anyone who may use Vibe gets it (`hasVibeAccess`:
+ * the school email check OR `open_access`), the same as the Settings card.
+ * It reads `GET /api/me/onboarding-state`.
  */
 
 /** sessionStorage key "Not now" sets; the banner stays hidden for the tab's session. */
@@ -25,6 +28,7 @@ export const CAMPUS_CONFIRM_LOCK_NOTE = `Confirming locks your campus for ${CAMP
 /** The onboarding-state fields the banner reads. Values are untrusted JSON. */
 export type CampusConfirmState = {
   school_verified?: unknown;
+  open_access?: unknown;
   school_system?: unknown;
   campus_id?: unknown;
   campus_confirmed?: unknown;
@@ -47,8 +51,8 @@ export type CampusConfirmBannerView =
 
 /**
  * What the banner shows, or null for nothing: a failed load (pass null),
- * an unverified student, no university, an already-confirmed valid campus,
- * or a "Not now" this session.
+ * an account that may not use Vibe, no university, an already-confirmed
+ * valid campus, or a "Not now" this session.
  *
  * A `campus_id` the static table doesn't know is treated as no campus: the
  * student gets "Pick your campus", never "Is null still right?".
@@ -58,7 +62,7 @@ export function campusConfirmBannerView(
   dismissed: boolean,
 ): CampusConfirmBannerView | null {
   if (!state || dismissed) return null;
-  if (state.school_verified !== true) return null;
+  if (!hasVibeAccess(state)) return null;
   if (!isSchoolSystem(state.school_system)) return null;
 
   const row = campusRowById(typeof state.campus_id === "string" ? state.campus_id : null);
