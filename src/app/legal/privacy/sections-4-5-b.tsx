@@ -21,14 +21,14 @@ export function Section5e() {
           (Connected means you follow each other.) Until you accept or reply,
           they can send one text, with no photos or files. If you decline, they
           cannot ask you again for 30 days, even if they follow you. You can
-          still message them, and if you start a direct chat with them, the 30
-          days end.
+          still message them, unless they&apos;ve turned off New message
+          requests. If you start a direct chat with them, the 30 days end.
           The sender can see when you read it. In{" "}
           <PageLink href="/settings">Settings</PageLink> you can turn off New
           message requests. Then people you are not connected with cannot start
           a chat with you or send you a request, even in a chat they started
-          before you turned it off. Vibe tells them they can&apos;t message
-          you. The chats and requests you already have stay. In
+          before you turned it off. The chats and requests you already have
+          stay. If they try, Vibe tells them they can&apos;t message you. In
           a group chat, a person you are connected with can add you
           with no request first, unless you declined their request and those 30
           days have not ended. The others in that chat may be people you are

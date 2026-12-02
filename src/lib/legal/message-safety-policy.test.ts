@@ -94,11 +94,13 @@ const SECTIONS: ReadonlyArray<{ name: string; md: [string, string]; page: [strin
     says: [
       "Until you accept or reply, they can send one text, with no photos or files.",
       // A decline holds for its 30 days even after the sender follows back,
-      // until the person who declined starts a direct chat with them.
-      "If you decline, they cannot ask you again for 30 days, even if they follow you. You can still message them, and if you start a direct chat with them, the 30 days end.",
+      // until the person who declined starts a direct chat with them. Their
+      // switch still applies to the one who declined (dm_start reads it).
+      "If you decline, they cannot ask you again for 30 days, even if they follow you. You can still message them, unless they've turned off New message requests. If you start a direct chat with them, the 30 days end.",
       // With the switch off, a first text is refused in a chat opened earlier
-      // too, and the sender is told they can't message.
-      "you can turn off New message requests. Then people you are not connected with cannot start a chat with you or send you a request, even in a chat they started before you turned it off. Vibe tells them they can't message you. The chats and requests you already have stay.",
+      // too, and the sender is told they can't message. The switch's help
+      // ends on the same "stay" line, so it follows the clause directly.
+      "you can turn off New message requests. Then people you are not connected with cannot start a chat with you or send you a request, even in a chat they started before you turned it off. The chats and requests you already have stay. If they try, Vibe tells them they can't message you.",
       // A decline also stops the sender adding you to a group chat.
       "In a group chat, a person you are connected with can add you with no request first, unless you declined their request and those 30 days have not ended.",
       "While the block lasts, neither of you can follow the other.",

@@ -62,6 +62,9 @@ const PHRASES = [
   "A club that Vibe has checked can have one",
   "It stops working 3 weeks after it was made, once 150 people have signed up through it, or when they turn it off",
   "It asks the person who opens it to join the club",
+  // A sign-up through a link is asked again until it answers, for the
+  // 30 days club_link_pending looks back (see the test below).
+  "If you sign up through a club link, you are asked its question until you answer, for up to 30 days after you sign up",
   // Section 11: what is stored, and for how long.
   "we store the email address you typed and the time, with the link",
   "That keeps one link from being used by two people at once, and counts the 150",
@@ -123,7 +126,14 @@ for (const [name, read] of COPIES) {
 
   test(`${name}: the old club wording is gone`, () => {
     const text = oneLine(read());
-    for (const old of ["moderators the club picks", "Mods can also read", "not its mods", "owner, admins and mods"]) {
+    for (const old of [
+      "moderators the club picks",
+      "Mods can also read",
+      "not its mods",
+      "owner, admins and mods",
+      // A sign-up is asked again until it answers, not once.
+      "is asked once whether to set up the club",
+    ]) {
       assert.ok(!text.includes(old), `${name} still says "${old}"`);
     }
   });
@@ -151,4 +161,29 @@ test("the page and the text file carry the same effective date", () => {
   assert.ok(page, "page.tsx has no EFFECTIVE_DATE");
   assert.equal(text, page);
   assert.ok(page === "<SHIP DAY>" || REAL_DAY.test(page), `EFFECTIVE_DATE "${page}" is not a date`);
+});
+
+// Section 11: "asked its question until you answer, for up to 30 days after
+// you sign up". The question is open while club_link_pending finds the
+// place: taken in the last 30 days and not answered yet (joined_at and
+// dismissed_at are empty). The page after each sign-in asks for it
+// (post-login.ts, /api/club-links/waiting).
+test("section 11's question lasts as long as the code keeps asking", () => {
+  const sql = oneLine(readRoot("supabase/migrations/20261021110000_club_links.sql"));
+  const from = sql.indexOf("create function public.club_link_pending(");
+  const to = sql.indexOf("$$;", from);
+  assert.ok(from >= 0 && to > from, "club_link_pending is gone: update section 11");
+  const body = sql.slice(from, to);
+  for (const rule of [
+    "x.claimed_at > now() - interval '30 days'",
+    "and x.joined_at is null",
+    "and x.dismissed_at is null",
+  ]) {
+    assert.ok(body.includes(rule), `club_link_pending no longer says "${rule}": update section 11`);
+  }
+  assert.ok(readRoot("src/lib/auth/post-login.ts").includes('"/api/club-links/waiting"'), "post-login no longer asks after each sign-in");
+  assert.ok(
+    readRoot("src/app/api/club-links/waiting/route.ts").includes("clubLinkQuestionPath("),
+    "the waiting route no longer reads the open question",
+  );
 });

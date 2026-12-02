@@ -40,11 +40,19 @@ export function Sections6To8() {
 
       <SectionH2 n={7} />
       <LegalP>
-        <strong>Cookies.</strong> The only cookies Vibe sets are the ones that
-        keep you signed in. Our sign-in software, which is made by Supabase,
-        sets them on connectvibe.app. They last up to 400 days and are
-        refreshed as you use Vibe. There are no advertising or tracking
-        cookies. A short notice on the signed-out pages of the website says
+        <strong>Cookies.</strong> Vibe sets two kinds of cookies, and both are
+        strictly necessary (Vibe can&apos;t work safely without them). The
+        first kind keeps you signed in. Our sign-in software, which is made by
+        Supabase, sets these cookies on connectvibe.app. They last up to 400
+        days and are refreshed as you use Vibe. The second kind is one security
+        cookie, named vibe_known_device. Vibe sets it when you log in with your
+        @username or your email, and it lasts 90 days. It says which account
+        logged in on that browser, and our servers sign it, so it can&apos;t be
+        changed or made up. It lets that browser sign in to your account even
+        while we are slowing down wrong passwords tried from somewhere else
+        (<Sec to="3d">section 3d</Sec>). Signing out does not remove it. It
+        goes when its 90 days end, or when you clear your browser data for
+        Vibe. There are no advertising or tracking cookies. A short notice on the signed-out pages of the website says
         so. When you close it, your browser remembers that, so it is not shown
         again. Nothing about that is sent to us.
       </LegalP>
