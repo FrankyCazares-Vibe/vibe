@@ -95,8 +95,9 @@ const SECTIONS: ReadonlyArray<{ name: string; md: [string, string]; page: [strin
       "Until you accept or reply, they can send one text, with no photos or files.",
       // A decline holds for its 30 days even after the sender follows back,
       // until the person who declined starts a direct chat with them. Their
-      // switch still applies to the one who declined (dm_start reads it).
-      "If you decline, they cannot ask you again for 30 days, even if they follow you. You can still message them, unless they've turned off New message requests. If you start a direct chat with them, the 30 days end.",
+      // switch still applies to the one who declined, but only while the two
+      // aren't connected (dm_start; see "5e's caveat" below).
+      "If you decline, they cannot ask you again for 30 days, even if they follow you. You can still message them, unless they've turned off New message requests and you aren't connected. If you start a direct chat with them, the 30 days end.",
       // With the switch off, a first text is refused in a chat opened earlier
       // too, and the sender is told they can't message. The switch's help
       // ends on the same "stay" line, so it follows the clause directly.
@@ -179,6 +180,27 @@ test("a request ends on accept or reply, and a decline goes 30 days on, with the
     assert.ok(readRoot(cron).includes('.rpc("rate_limits_purge")'), `${cron} runs the purge`);
   }
   assert.ok(readRoot("vercel.json").includes('"path": "/api/cron/waitlist-purge"'), "the purge runs daily");
+});
+
+// 5e's caveat: the switch stops only people who aren't connected, so the
+// person who declined can still message a sender they now follow both ways.
+test("5e's caveat: dm_start reads the switch only when the two aren't connected", () => {
+  const start = between(sql(), "create or replace function public.dm_start(p_actor uuid, p_target uuid)", "$$;", MIGRATION);
+  const connected = start.indexOf("if v_connected then");
+  const otherwise = start.indexOf(" else ", connected);
+  const theSwitch = start.indexOf("where p.user_id = p_target and not p.requests_on");
+  assert.ok(connected >= 0 && otherwise > connected, "dm_start no longer asks whether the two are connected: update 5e");
+  assert.ok(theSwitch > otherwise, "dm_start reads the switch for connected people too: update 5e's \"and you aren't connected\"");
+  assert.equal(start.split("not p.requests_on").length - 1, 1, "dm_start reads the switch in one place");
+  for (const [where, text] of [
+    ["text", plain(readRoot(TEXT_FILE))],
+    ["page", plain(readRoot(`${PAGE_DIR}sections-4-5-b.tsx`))],
+  ] as const) {
+    assert.ok(
+      !text.includes("You can still message them, unless they've turned off New message requests. "),
+      `the ${where}'s 5e still leaves out "and you aren't connected"`,
+    );
+  }
 });
 
 // 3d: the two new-account counts, per account and per UTC day, first 7 days.

@@ -1,7 +1,9 @@
 /**
  * The cookie notice's rules (`src/components/legal/CookieNotice.tsx`).
  *
- * Vibe sets only the cookies that keep a person signed in, so there is no
+ * "Vibe only uses cookies that keep you signed in and your account safe. No
+ * ads, no trackers." Both kinds are strictly necessary (the sign-in cookies
+ * and the security cookie in src/lib/auth/known-device.ts), so there is no
  * consent to ask for and nothing to decline. The notice says so once, on the
  * signed-out pages. Closing it writes ONE note in the browser, under the key
  * below. Nothing is sent to Vibe, nothing is counted, and no cookie is set
@@ -17,7 +19,7 @@ const CLOSED = "1";
 /** The words on the notice. No "Accept" and no "Decline": there is no choice to make. */
 export const COOKIE_NOTICE_COPY = {
   label: "Cookie notice",
-  text: "Vibe only uses the cookies that keep you signed in. No ads, no trackers.",
+  text: "Vibe only uses cookies that keep you signed in and your account safe. No ads, no trackers.",
   link: "Privacy Policy",
   linkHref: "/legal/privacy",
   button: "Got it",

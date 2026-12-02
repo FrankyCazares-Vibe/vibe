@@ -22,7 +22,8 @@ export function Section5e() {
           they can send one text, with no photos or files. If you decline, they
           cannot ask you again for 30 days, even if they follow you. You can
           still message them, unless they&apos;ve turned off New message
-          requests. If you start a direct chat with them, the 30 days end.
+          requests and you aren&apos;t connected. If you start a direct chat
+          with them, the 30 days end.
           The sender can see when you read it. In{" "}
           <PageLink href="/settings">Settings</PageLink> you can turn off New
           message requests. Then people you are not connected with cannot start

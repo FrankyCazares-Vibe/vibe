@@ -272,7 +272,10 @@ export function Section11Waitlist() {
       </LegalUL>
       <LegalP>
         If you sign up through a club link, you are asked its question until
-        you answer, for up to 30 days after you sign up.
+        you answer, for up to 30 days after you sign up, unless the link is
+        turned off or replaced first. When a club replaces its members&apos;
+        link with a new one, the old link&apos;s unanswered questions are
+        closed, and we record that the same way as &ldquo;Not now&rdquo;.
       </LegalP>
       <LegalP>
         While your sign-up is under way, the link holds a place for you. That
