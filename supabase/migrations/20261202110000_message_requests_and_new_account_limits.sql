@@ -47,6 +47,8 @@
 --      Its md5 is checked first.
 --   8. Old open requests get a row now (one per pair), so they keep working:
 --      no more texts after the first until the other person accepts or replies.
+--      Another old chat of the same pair follows that row until the other
+--      person accepts or writes there.
 --
 -- WHO MAY CALL WHAT. dm_start is for the server: every API role keeps
 -- EXECUTE (the standing rule of 20260922090000) and browser roles are refused
@@ -323,13 +325,10 @@ begin
   select * into r from public.dm_requests q where q.channel_id = new.channel_id for update;
 
   if not found then
-    -- A request from before this file, if the sender is in and the other
-    -- person hasn't accepted or written yet. Otherwise an accepted chat.
-    if not exists (select 1 from public.channel_members m
-                    where m.channel_id = new.channel_id and m.user_id = new.user_id
-                      and m.accepted_at is not null) then
-      return null;
-    end if;
+    -- A chat from before this file. Decided by the other person: if they
+    -- have accepted or written here, there is no limit. Otherwise the
+    -- writer is asking, whatever their own accepted_at says, and the pair's
+    -- request decides (a decline, follows, the one text, the switch).
     select m.user_id into v_other
       from public.channel_members m
      where m.channel_id = new.channel_id and m.user_id <> new.user_id and m.accepted_at is null
@@ -571,7 +570,6 @@ set search_path = ''
 as $$
 declare
   v_me uuid := auth.uid();
-  v_mine timestamptz;
   v_other uuid;
   r public.dm_requests%rowtype;
 begin
@@ -582,10 +580,8 @@ begin
                   where c.id = p_channel and c.type = 'dm' and c.org_id is null) then
     return 'none';
   end if;
-  select m.accepted_at into v_mine
-    from public.channel_members m
-   where m.channel_id = p_channel and m.user_id = v_me;
-  if not found then
+  if not exists (select 1 from public.channel_members m
+                  where m.channel_id = p_channel and m.user_id = v_me) then
     return 'none';
   end if;
 
@@ -613,10 +609,8 @@ begin
     return 'first';
   end if;
 
-  -- A request from before this file.
-  if v_mine is null then
-    return 'none';
-  end if;
+  -- A chat from before this file: decided by the other person, as in the
+  -- message trigger (5), whatever the caller's own accepted_at says.
   select m.user_id into v_other
     from public.channel_members m
    where m.channel_id = p_channel and m.user_id <> v_me and m.accepted_at is null
