@@ -130,15 +130,21 @@ test("the name rule refuses what the Community Guidelines say, and keeps a name 
 });
 
 test("reserved usernames are the ones the Community Guidelines name, and one you have can stay", () => {
-  assert.deepEqual([...handles.RESERVED_HANDLE_STARTS], ["verified", "official", "support", "admin", "help", "staff", "team"]);
-  for (const reserved of ["vibe_maya", "verifiedmaya", "teammaya", "myvibeteam", "vibesupport"]) {
+  assert.deepEqual(
+    [...handles.RESERVED_HANDLE_WORDS],
+    ["support", "admin", "admins", "administrator", "help", "helpdesk", "staff", "team"],
+  );
+  for (const reserved of ["vibe_maya", "verifiedmaya", "mayaverified", "officialmaya", "team_maya", "staff1", "help_desk", "myvibeteam", "vibesupport"]) {
     assert.equal(handles.isReservedForNewHandle(reserved), true, reserved);
   }
-  assert.equal(handles.isReservedForNewHandle("maya_rod"), false);
-  assert.equal(handles.validateHandle("teammaya", { current: "teammaya" }).ok, true, "one you have can stay");
+  for (const allowed of ["maya_rod", "teammaya", "stafford_j", "helpful_hannah", "supportive"]) {
+    assert.equal(handles.isReservedForNewHandle(allowed), false, allowed);
+  }
+  assert.equal(handles.validateHandle("team_maya", { current: "team_maya" }).ok, true, "one you have can stay");
+  const page = community().replace(/\s+/g, " ");
   assert.ok(
-    community().includes(
-      "Some usernames are reserved, such as ones that start with vibe_, verified, official, support, admin, help, staff or team, or that join vibe to one of those words.",
+    page.includes(
+      "Some usernames are reserved, such as ones that start with vibe_, ones that say verified or official, the words support, admin, help, staff and team on their own or followed by _ or a number, and ones that join vibe to one of those words.",
     ),
   );
 });

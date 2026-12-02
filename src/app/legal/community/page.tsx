@@ -148,8 +148,10 @@ export default function CommunityGuidelinesPage() {
       </LegalP>
       <LegalP>
         <strong>Usernames.</strong> Some usernames are reserved, such as ones
-        that start with vibe_, verified, official, support, admin, help, staff
-        or team, or that join vibe to one of those words. When you change your
+        that start with vibe_, ones that say verified or official, the words
+        support, admin, help, staff and team on their own or followed by _ or
+        a number, and ones that join vibe to one of those words. When you
+        change your
         username after setting up, or delete your account, the old one is held
         for 90 days, and nobody else can take it then. After a change, you can
         take yours back.

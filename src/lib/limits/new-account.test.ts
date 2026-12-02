@@ -89,7 +89,10 @@ test("one text, text only, one open request per person, 30 days after a decline"
 
 test("it replaces two things, each only after its md5 check, and is safe to apply twice", () => {
   assert.ok(flat.includes("got <> 'b5cd9909246c7c4506a62f914926a3dc'"), "connections_insert_follower");
-  assert.ok(flat.includes("got <> 'b560409b4ae0f0f1ef5505c7f6338b6e'"), "rate_limits_purge");
+  assert.ok(
+    flat.includes("got not in ('b560409b4ae0f0f1ef5505c7f6338b6e', '0d7789c8da0636f7edb14816bdd44160')"),
+    "rate_limits_purge, with or without its comments",
+  );
   assert.ok(flat.includes("create table if not exists public.dm_requests"));
   assert.ok(flat.includes("create table if not exists public.message_request_prefs"));
   assert.ok(flat.includes("on conflict (sender_id, recipient_id) do nothing"));
