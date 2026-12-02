@@ -1114,7 +1114,10 @@ function HandleCard({
         </div>
       ) : null}
 
-      <div style={{ display: "flex", gap: 8, alignItems: "stretch" }}>
+      {/* The field and Save. The field may shrink (minWidth 0) and Save never
+          does, so "Available ✓" or a longer status can't push Save off a
+          phone screen; on a very narrow one, Save goes under the field. */}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "stretch" }}>
         <div
           style={{
             display: "flex",
@@ -1124,7 +1127,8 @@ function HandleCard({
             borderRadius: 10,
             border: "1px solid rgba(var(--scrim-rgb),0.12)",
             background: onCooldown ? "rgba(var(--scrim-rgb),0.04)" : "var(--paper)",
-            flex: 1,
+            flex: "1 1 200px",
+            minWidth: 0,
             opacity: onCooldown ? 0.55 : 1,
           }}
         >
@@ -1152,8 +1156,8 @@ function HandleCard({
             autoCapitalize="none"
             autoCorrect="off"
             style={{
-              flex: 1,
-              minWidth: 0,
+              flex: "1 1 96px",
+              minWidth: 96,
               padding: "10px 8px",
               border: "none",
               background: "transparent",
@@ -1203,6 +1207,7 @@ function HandleCard({
             cursor: canSave ? "pointer" : "default",
             boxShadow: canSave ? "0 4px 14px rgba(255,92,53,0.32)" : "none",
             whiteSpace: "nowrap",
+            flex: "0 0 auto",
           }}
         >
           {saving ? "Saving…" : "Save"}

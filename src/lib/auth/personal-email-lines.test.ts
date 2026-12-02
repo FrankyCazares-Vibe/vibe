@@ -8,8 +8,11 @@
  *  - the check-in route's own copies are the same sentences;
  *  - under the code box everyone sees the same help line, whether or not a
  *    code was sent;
- *  - the words say sign-in and password resets stay where they are, with the
- *    right email for the account, and never promise to keep the account;
+ *  - the words say what it does for this kind of account: sign-in and
+ *    password resets stay on a school or other sign-in email, and an account
+ *    with a sign-in ID can log in with it and get resets there. They never
+ *    promise to keep the account (the lines themselves are checked in
+ *    src/components/settings/personal-email-row.test.ts);
  *  - on a phone the form has the whole row, and its button can wrap.
  *
  * The component is TSX, which node can't load, so it's read as text.
@@ -130,19 +133,22 @@ test("under the code box everyone sees the same help line", () => {
   assert.equal(ROUTE.split("return json({ ok: true, sent: true });").length - 1, 1);
 });
 
-test("the words say what a personal email does, and that sign-in and resets stay put", () => {
+test("the words say what a personal email does for each kind of account", () => {
   assert.match(FORM, /const SIGN_IN_SCHOOL = "You'll still sign in and reset your password with your school email\.";/);
   // An account that signs in with another email is never told it's the school one.
   assert.match(FORM, /const SIGN_IN_SAME = "You'll still sign in and reset your password with the email you use now\.";/);
-  assert.match(FORM, /const signIn = state\.schoolSignIn \? SIGN_IN_SCHOOL : SIGN_IN_SAME;/);
+  // An account with a sign-in ID has no email it uses now: a confirmed one logs in and gets resets.
+  assert.match(FORM, /const SIGNIN_ID_ADD = "Add one so you can log in with it and get password resets there\.";/);
+  assert.match(FORM, /const SIGNIN_ID_ADDED = "Confirmed\. You can log in with it, and password resets go here\.";/);
+  assert.match(FORM, /if \(account\.signinId\) return `\$\{added \? SIGNIN_ID_ADDED : SIGNIN_ID_ADD\} \$\{ONLY_YOU\}`;/);
   const row = FORM.slice(FORM.indexOf("export function PersonalEmailRow("), FORM.indexOf("const DISMISS_KEY"));
-  assert.equal(row.split("{signIn}").length - 1, 2, "before and after one is added");
-  assert.doesNotMatch(row, /\{SIGN_IN_/);
+  assert.equal(row.split("{personalEmailRowLine(state, ").length - 1, 2, "before and after one is added");
+  assert.doesNotMatch(row, /\{SIGN_IN_|\{SIGNIN_ID_/);
   // The two Campus cards are only for accounts that sign in with a school email.
   const cards = FORM.slice(FORM.indexOf("export function PersonalEmailPrompt("));
   assert.equal(cards.split("{SIGN_IN_SCHOOL}").length - 1, 2);
   assert.match(ROUTE, /const schoolSignIn = !!user\.email && isSchoolAddress\(user\.email\);/);
-  assert.match(ROUTE, /suggested: !personal && schoolSignIn, school_sign_in: schoolSignIn,/);
+  assert.match(ROUTE, /suggested: !personal && schoolSignIn, school_sign_in: schoolSignIn, signin_id: isSigninId\(user\.email\),/);
   // Nothing says it keeps the account, works for signing in, or recovers it.
   // "Keep your account" is only the check-in's countdown title, where adding
   // one (or typing the code) really does stop the deletion.

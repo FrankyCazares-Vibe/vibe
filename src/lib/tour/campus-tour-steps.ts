@@ -144,15 +144,16 @@ export function campusTourSteps(
 
 /**
  * The school email tip (Franky, Dec 1, 2026): one more bubble, only for an
- * account without the check. It's optional and never blocks anything: the
- * words say everything works without it. They name the mark the way the
- * profile shows it, a ring that says "School email confirmed"
+ * account without the check. It's optional: the words say everything works
+ * without it except the one thing that doesn't, opening other people's
+ * résumés (api/resume, users/[handle]/bootstrap). They name the mark the way
+ * the profile shows it, a ring that says "School email confirmed"
  * (src/lib/profile/badge-marks.ts). Our own words and link only, as
  * everything here is rendered as HTML.
  */
 export const VERIFY_TIP_TITLE = `Want the school email ${accent("check")}?`;
 export const VERIFY_TIP_BODY =
-  'It\'s optional, and everything works without it. Confirm your school email in <a href="/settings#school-email" style="color:#FF5C35;font-weight:700;text-decoration:underline;">Settings</a> and your profile shows "School email confirmed."';
+  'It\'s optional. Everything works without it except opening other people\'s résumés. Confirm your school email in <a href="/settings#school-email" style="color:#FF5C35;font-weight:700;text-decoration:underline;">Settings</a> and your profile shows "School email confirmed."';
 
 /**
  * The tour with the tip added, for someone without the check: the tip goes

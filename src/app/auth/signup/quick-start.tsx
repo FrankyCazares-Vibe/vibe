@@ -21,8 +21,13 @@ import { AUTO_ADVANCE_MS, dotLanding, pillMotion, riseIn, stepMotion, type Direc
 
 const TRY_AGAIN = "Something went wrong. Try again in a minute.";
 const WAITLIST_PATH = "/waitlist";
-/** Settings' school email section, where a backup email is added (Settings owns it). */
-const BACKUP_EMAIL_HREF = "/settings#school-email";
+/**
+ * Under the password. Plain words, not a link: there's no account yet, so
+ * Settings would only open the log-in page, and leaving would lose what was
+ * typed here. It names the two rows Settings really has.
+ */
+const PASSWORD_NOTE =
+  "Save it. Until you confirm an email, we can't send you a reset. After you join, confirm your school email or add a personal email in Settings.";
 
 /** A whole IU or Purdue address, the moment it's typed (or filled in). */
 function looksDone(value: string): boolean {
@@ -153,6 +158,16 @@ export function QuickStart({
     url.searchParams.delete(ACCESS_CODE_URL_PARAM);
     window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
   }, []);
+
+  /**
+   * "You can keep going here too": the banner goes, and focus lands in this
+   * step's field (the banner only shows on the code and email steps), so a
+   * keyboard or screen reader isn't left on the page with the button gone.
+   */
+  function keepGoingHere() {
+    setInAppHidden(true);
+    (step === "code" ? codeInput : emailInput).current?.focus();
+  }
 
   function onCodeSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -335,7 +350,7 @@ export function QuickStart({
               <button type="button" className="vibe-auth-link vibe-press" onClick={() => void copyLink()}>
                 {IN_APP_COPY.copy}
               </button>
-              <button type="button" className="vibe-auth-link" onClick={() => setInAppHidden(true)}>
+              <button type="button" className="vibe-auth-link" onClick={keepGoingHere}>
                 {IN_APP_COPY.anyway}
               </button>
             </div>
@@ -572,11 +587,7 @@ export function QuickStart({
                         />
                       </label>
                       <p id="quick-password-note" className="vibe-auth-consent-note">
-                        {PASSWORD_HINT}. Save it: until you confirm an email, we can&apos;t send you a reset.{" "}
-                        <Link href={BACKUP_EMAIL_HREF} className="vibe-auth-link">
-                          Add a backup email in Settings
-                        </Link>{" "}
-                        after you join.
+                        {PASSWORD_HINT}. {PASSWORD_NOTE}
                       </p>
                     </Rise>
                     <Rise reduced={reduced} index={2}>

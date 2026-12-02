@@ -101,6 +101,7 @@ const REAL = new Set([
   "@/lib/pgrest",
   "@/lib/db/missing-column",
   "@/lib/auth/personal-email-lines",
+  "@/lib/auth/signin-id",
 ]);
 registerHooks({
   resolve(specifier, context, nextResolve) {
