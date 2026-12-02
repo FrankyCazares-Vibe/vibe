@@ -13,10 +13,12 @@
 --      person asked (the primary key is the unique rule): one open request per
 --      person. Until the other person accepts or replies, the sender can send
 --      one text, with no files. A decline is kept for 30 days: the sender can't
---      ask again until then, even if the two follow each other since, but the
+--      ask again until then, even if the two follow each other since, and
+--      can't write more in any chat of theirs that is still a request, but the
 --      person who declined can still start a chat. Accepting or replying ends
 --      the request. People who follow each other have no limit. Club rooms
---      and group chats keep their own rules.
+--      and group chats keep their own rules; the app's group routes also
+--      read a live decline before they put someone in a group.
 --   2. NEW MESSAGE REQUESTS SWITCH (public.message_request_prefs, private). On
 --      unless the person turns it off. Off: people they're not connected with
 --      can't start a chat with them, and a chat one of them opened earlier
@@ -356,6 +358,12 @@ begin
   end if;
   if new.user_id is distinct from r.sender_id then
     return null;
+  end if;
+
+  -- A decline lasts 30 days, even if the two follow each other since (in
+  -- any chat of theirs, an older one too): the same answer as before.
+  if r.state = 'declined' and r.closed_at > now() - interval '30 days' then
+    raise exception using errcode = 'P0001', message = 'request_one_text';
   end if;
 
   -- People who follow each other: no limit.

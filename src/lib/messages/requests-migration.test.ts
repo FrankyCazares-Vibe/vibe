@@ -96,10 +96,28 @@ test("dm_start: the person who declined can still start a chat, and that ends th
   assert.ok(ends > made, "after the chat is made");
 });
 
+test("the message trigger: a live decline is refused before people who follow each other get no limit", () => {
+  const m = body("dm_requests_message_sent");
+  const sender = at(m, "if new.user_id is distinct from r.sender_id then return null; end if;", "message_sent");
+  const declined = at(
+    m,
+    "if r.state = 'declined' and r.closed_at > now() - interval '30 days' then raise exception using errcode = 'p0001', message = 'request_one_text';",
+    "message_sent",
+  );
+  const connected = at(m, "b.follower_id = r.recipient_id and b.following_id = r.sender_id) then return null;", "message_sent");
+  const reply = at(m, "if new.user_id = r.recipient_id then", "message_sent");
+  assert.ok(reply < sender && sender < declined, "the person asked can still reply; only the sender is refused");
+  assert.ok(declined < connected, "the decline is read before the follows");
+});
+
 test("the first text of a request: the switch as it is now, after the connected and one-text checks, before anything is counted", () => {
   const m = body("dm_requests_message_sent");
   const connected = at(m, "b.follower_id = r.recipient_id and b.following_id = r.sender_id) then return null;", "message_sent");
-  const oneText = at(m, "message = 'request_one_text'", "message_sent");
+  const oneText = at(
+    m,
+    "if r.state = 'declined' or r.text_sent_at is not null or r.channel_id <> new.channel_id then raise exception using errcode = 'p0001', message = 'request_one_text';",
+    "message_sent",
+  );
   const sw = at(
     m,
     "if exists (select 1 from public.message_request_prefs p where p.user_id = r.recipient_id and not p.requests_on) then raise exception using errcode = 'p0001', message = 'chat_unavailable';",
