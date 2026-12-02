@@ -73,7 +73,8 @@ const SECTIONS: ReadonlyArray<{ name: string; md: [string, string]; page: [strin
     page: ["sections-1-3.tsx", '<SubH3 n="3c" />', "<Section3d />"],
     says: [
       "who asked whom, the chat, when, whether and when the one text was sent, and when a request was declined.",
-      "A request's record is deleted when the person asked accepts or replies. A decline is kept 30 days",
+      // Starting a direct chat with the sender ends a decline (dm_start).
+      "A request's record is deleted when the person asked accepts, replies or starts a direct chat with the sender. A decline is kept 30 days",
       "your New message requests setting and when you last changed it",
     ],
   },
@@ -92,10 +93,14 @@ const SECTIONS: ReadonlyArray<{ name: string; md: [string, string]; page: [strin
     page: ["sections-4-5-b.tsx", '<SubH3 n="5e" />', "<LegalTable"],
     says: [
       "Until you accept or reply, they can send one text, with no photos or files.",
-      // A decline holds for its 30 days even after the sender follows back.
-      "If you decline, they cannot ask you again for 30 days, even if they follow you. You can still message them.",
-      // With the switch off, a first text is refused in a chat opened earlier too.
-      "you can turn off New message requests. Then people you are not connected with cannot start a chat with you or send you a request, even in a chat they started before you turned it off. The chats and requests you already have stay.",
+      // A decline holds for its 30 days even after the sender follows back,
+      // until the person who declined starts a direct chat with them.
+      "If you decline, they cannot ask you again for 30 days, even if they follow you. You can still message them, and if you start a direct chat with them, the 30 days end.",
+      // With the switch off, a first text is refused in a chat opened earlier
+      // too, and the sender is told they can't message.
+      "you can turn off New message requests. Then people you are not connected with cannot start a chat with you or send you a request, even in a chat they started before you turned it off. Vibe tells them they can't message you. The chats and requests you already have stay.",
+      // A decline also stops the sender adding you to a group chat.
+      "In a group chat, a person you are connected with can add you with no request first, unless you declined their request and those 30 days have not ended.",
       "While the block lasts, neither of you can follow the other.",
     ],
   },
@@ -106,7 +111,7 @@ const SECTIONS: ReadonlyArray<{ name: string; md: [string, string]; page: [strin
     says: [
       "Five things are deleted on a schedule today",
       "a declined message request, 30 days after the decline",
-      "The person asked accepts or replies, or the chat or either account is deleted. A decline is kept 30 days",
+      "The person asked accepts, replies or starts a direct chat with the sender, or the chat or either account is deleted. A decline is kept 30 days",
     ],
   },
   {
@@ -151,9 +156,14 @@ test("a message request keeps what 3c lists, and the switch keeps its value and 
 });
 
 // 3c, 5e and 8: accepting or replying ends a request; a decline lasts 30
-// days, then the daily purge (both crons) deletes it.
+// days, then the daily purge (both crons) deletes it. The person who declined
+// starting a direct chat with the sender ends it sooner.
 test("a request ends on accept or reply, and a decline goes 30 days on, with the daily purge", () => {
   const s = sql();
+  const start = between(s, "create or replace function public.dm_start(p_actor uuid, p_target uuid)", "$$;", MIGRATION);
+  const made = start.indexOf("insert into public.channels (type, name) values ('dm', '') returning id into v_channel;");
+  const ends = start.indexOf("delete from public.dm_requests q where q.sender_id = p_target and q.recipient_id = p_actor;");
+  assert.ok(made >= 0 && ends > made, "a new direct chat from the person asked ends their request or decline (3c, 5e, 8)");
   const accepted = between(s, "create or replace function public.dm_requests_member_accepted()", "$$;", MIGRATION);
   assert.ok(accepted.includes("delete from public.dm_requests q where q.recipient_id = new.user_id"), "accepting deletes it");
   const sent = between(s, "create or replace function public.dm_requests_message_sent()", "$$;", MIGRATION);

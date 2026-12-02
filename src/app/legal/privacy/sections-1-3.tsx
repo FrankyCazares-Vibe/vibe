@@ -302,7 +302,8 @@ export function Sections1To3() {
           Message requests (<Sec to="5e">section 5e</Sec>): who asked whom, the
           chat, when, whether and when the one text was sent, and when a request
           was declined. A request&apos;s record is deleted when the person asked
-          accepts or replies. A decline is kept 30 days (
+          accepts, replies or starts a direct chat with the sender. A decline
+          is kept 30 days (
           <Sec to="8">section 8</Sec>).
         </li>
         <li>
