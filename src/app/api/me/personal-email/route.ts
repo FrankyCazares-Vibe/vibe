@@ -8,6 +8,7 @@ import {
 } from "@/lib/auth/personal-email";
 import { LIMIT_LINES, PERSONAL_EMAIL_LINES, WAIT_LINES } from "@/lib/auth/personal-email-lines";
 import { isSchoolVerifySecretConfigured } from "@/lib/auth/school-email-token";
+import { isSigninId } from "@/lib/auth/signin-id";
 import { isMissingColumnError } from "@/lib/db/missing-column";
 import { sendPersonalEmailCodeEmail } from "@/lib/email/resend-transactional";
 import { limitFor } from "@/lib/limits/budgets";
@@ -17,25 +18,31 @@ import { createSupabaseServiceClient, isSupabaseServiceConfigured } from "@/lib/
 
 /**
  * /api/me/personal-email — the personal address an account can add after
- * sign-up (school email first, S75). It ends the yearly school check-in
- * (src/lib/auth/school-checkin.ts) and changes nothing else: sign-in and
- * password resets stay on the sign-in email. Private: `users.personal_email`
- * has no client grant (20261008130000), so every read and write is here,
- * service role, scoped to the session's user.
+ * sign-up (school email first, S75). What a stored one does depends on the
+ * account's sign-in email:
+ *   - a school address: it ends the yearly school check-in
+ *     (src/lib/auth/school-checkin.ts); sign-in and password resets stay on
+ *     the school email;
+ *   - a sign-in ID (src/lib/auth/signin-id.ts): it is one more way to log in
+ *     (api/auth/username-login) and a password reset can go to it
+ *     (api/auth/password-reset);
+ *   - any other email: sign-in and password resets stay on that email.
+ * Private: `users.personal_email` has no client grant (20261008130000), so
+ * every read and write is here, service role, scoped to the session's user.
  *
- *   GET     { ok, available, personal_email, suggested, school_sign_in }
+ *   GET     { ok, available, personal_email, suggested, school_sign_in, signin_id }
  *           `available` false until the columns exist. `school_sign_in`: the
- *           sign-in email is a school address, so the page can say which
- *           email still signs in. `suggested`: that, and no personal one is
- *           set, which is when the app offers the step.
+ *           sign-in email is a school address. `signin_id`: the account signs
+ *           in with a sign-in ID. Both let the page say what the address does
+ *           for this account. `suggested`: a school sign-in and no personal
+ *           one set, which is when the app offers the step.
  *   POST    { email }        → emails an 8-digit code to it. Answers ok and
  *           sends NOTHING when another account already uses the address, so
  *           the route never says whose an address is.
  *   PUT     { email, code }  → stores the address, proven.
  *   DELETE                   → removes it.
  *
- * Only a proven address is ever stored. Nothing here changes how the account
- * signs in.
+ * Only a proven address is ever stored.
  */
 
 const TAG = "me/personal-email";
@@ -43,6 +50,7 @@ const TAG = "me/personal-email";
 const COLUMNS = ["personal_email", "personal_email_verified_at"] as const;
 const NO_STORE = { "cache-control": "no-store" } as const;
 const NOT_YET = "Adding a personal email isn't available yet.";
+const NOT_AVAILABLE = { ok: true, available: false, personal_email: null, suggested: false, school_sign_in: false, signin_id: false };
 const SEND_WINDOW_SEC = 3600;
 const TRY_WINDOW_SEC = 900;
 
@@ -85,7 +93,7 @@ async function readBody(req: Request): Promise<Record<string, unknown> | null> {
 export async function GET() {
   const user = await signedIn();
   if (!user) return fail(401, "unauthorized", "Unauthorized");
-  if (!isSupabaseServiceConfigured()) return json({ ok: true, available: false, personal_email: null, suggested: false, school_sign_in: false });
+  if (!isSupabaseServiceConfigured()) return json(NOT_AVAILABLE);
 
   const { data, error } = await createSupabaseServiceClient()
     .from("users")
@@ -93,7 +101,7 @@ export async function GET() {
     .eq("id", user.id)
     .maybeSingle();
   if (error) {
-    if (isMissingColumnError(error, COLUMNS)) return json({ ok: true, available: false, personal_email: null, suggested: false, school_sign_in: false });
+    if (isMissingColumnError(error, COLUMNS)) return json(NOT_AVAILABLE);
     console.error(`[${TAG} GET]`, error.code, error.message);
     return fail(500, "request_failed", "Request failed");
   }
@@ -105,6 +113,7 @@ export async function GET() {
     personal_email: personal,
     suggested: !personal && schoolSignIn,
     school_sign_in: schoolSignIn,
+    signin_id: isSigninId(user.email),
   });
 }
 

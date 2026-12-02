@@ -18,25 +18,50 @@ import { useIsMobile } from "@/lib/use-is-mobile";
  * so they are safe to ship before the database change is applied.
  *
  * The flow is the same in both: an address, "Send code", the 8-digit code,
- * "Add". Only a proven address is stored. Nothing here changes sign-in.
+ * "Add". Only a proven address is stored.
+ *
+ * What a stored one does depends on how the account signs in, and the row
+ * says exactly that (`personalEmailRowLine`):
+ *   - a school email: the yearly check-in ends; sign-in and password resets
+ *     stay on the school email;
+ *   - a sign-in ID (the quick start, src/lib/auth/signin-id.ts): it is one
+ *     more way to log in, and a password reset can go to it
+ *     (api/auth/username-login, api/auth/password-reset);
+ *   - any other email (older accounts): sign-in and resets stay on it.
+ * Nothing here may say or suggest that it keeps the account.
  */
 
-type State = { available: boolean; personal: string | null; suggested: boolean; schoolSignIn: boolean };
+type Account = { schoolSignIn: boolean; signinId: boolean };
+type State = Account & { available: boolean; personal: string | null; suggested: boolean };
 type Loaded = State | null;
 
-// Exactly what it changes: the yearly check-in ends. It isn't a way to sign
-// in, reset a password or get an account back, so nothing here may say or
-// suggest that it keeps the account.
 const WHY = "Once a year we check that you can still open your school email. Add a personal email and we won't need to.";
 const SIGN_IN_SCHOOL = "You'll still sign in and reset your password with your school email.";
 /** For an older account that signs in with another email, which is never checked. */
 const SIGN_IN_SAME = "You'll still sign in and reset your password with the email you use now.";
+/** For an account with a sign-in ID: before one is added, and once it's confirmed. */
+const SIGNIN_ID_ADD = "Add one so you can log in with it and get password resets there.";
+const SIGNIN_ID_ADDED = "Confirmed. You can log in with it, and password resets go here.";
+const ONLY_YOU = "Only you can see it.";
+
+/** The Settings row's words for this account, before one is added (`added` false) or after. */
+export function personalEmailRowLine(account: Account, added: boolean): string {
+  if (account.signinId) return `${added ? SIGNIN_ID_ADDED : SIGNIN_ID_ADD} ${ONLY_YOU}`;
+  if (account.schoolSignIn) return `${added ? "Confirmed, so there's no yearly check." : WHY} ${SIGN_IN_SCHOOL} ${ONLY_YOU}`;
+  return `${added ? "Confirmed." : "It's optional."} ${SIGN_IN_SAME} ${ONLY_YOU}`;
+}
 
 function usePersonalEmail(): { state: Loaded; setPersonal: (email: string | null) => void } {
   const [state, setState] = useState<Loaded>(null);
   useEffect(() => {
     let live = true;
-    void vibeRequest<{ available?: boolean; personal_email?: string | null; suggested?: boolean; school_sign_in?: boolean }>("/api/me/personal-email", {
+    void vibeRequest<{
+      available?: boolean;
+      personal_email?: string | null;
+      suggested?: boolean;
+      school_sign_in?: boolean;
+      signin_id?: boolean;
+    }>("/api/me/personal-email", {
       cache: "no-store",
       quiet: true,
       failure: "Couldn't load your personal email.",
@@ -47,6 +72,7 @@ function usePersonalEmail(): { state: Loaded; setPersonal: (email: string | null
         personal: r.data.personal_email ?? null,
         suggested: r.data.suggested === true,
         schoolSignIn: r.data.school_sign_in === true,
+        signinId: r.data.signin_id === true,
       });
     });
     return () => {
@@ -233,7 +259,6 @@ export function PersonalEmailRow({ labelStyle }: { labelStyle: React.CSSProperti
   const [busy, setBusy] = useState(false);
   if (!state || !state.available) return null;
   const wholeRow: React.CSSProperties = isMobile ? { gridColumn: "1 / -1" } : {};
-  const signIn = state.schoolSignIn ? SIGN_IN_SCHOOL : SIGN_IN_SAME;
 
   const remove = async () => {
     if (busy) return;
@@ -251,7 +276,7 @@ export function PersonalEmailRow({ labelStyle }: { labelStyle: React.CSSProperti
           <>
             <div style={{ fontFamily: "DM Sans, sans-serif", fontSize: 14, color: "var(--charcoal)", wordBreak: "break-word" }}>{state.personal}</div>
             <p style={small}>
-              {state.schoolSignIn ? "Confirmed, so there's no yearly check." : "Confirmed."} {signIn} Only you can see it.{" "}
+              {personalEmailRowLine(state, true)}{" "}
               <button type="button" style={quiet} onClick={() => void remove()} disabled={busy}>
                 {busy ? "Removing…" : "Remove"}
               </button>
@@ -259,9 +284,7 @@ export function PersonalEmailRow({ labelStyle }: { labelStyle: React.CSSProperti
           </>
         ) : (
           <>
-            <p style={small}>
-              {state.schoolSignIn ? WHY : "It's optional."} {signIn} Only you can see it.
-            </p>
+            <p style={small}>{personalEmailRowLine(state, false)}</p>
             <AddPersonalEmail onAdded={setPersonal} />
           </>
         )}
