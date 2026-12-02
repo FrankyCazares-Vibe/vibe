@@ -7,8 +7,10 @@ import { ConfirmCodeForm } from "@/components/auth/ConfirmCodeForm";
 import { JunkHelp } from "@/components/auth/JunkHelp";
 import { ResendConfirmation } from "@/components/auth/ResendConfirmation";
 import {
+  NAME_WAIT_MS,
   SIGNED_IN_AS_USERNAME,
   signedInAction,
+  withinTime,
   type SignedInAccount,
 } from "@/components/auth/signed-in-account";
 import { SignedInPrimary } from "@/components/auth/SignedInPrimary";
@@ -372,7 +374,12 @@ export function SignedInByLinkCard({
       .getSession()
       .then(async ({ data }) => {
         if (cancelled || !data.session) return;
-        const label = await readAccountLabel(supabase, data.session.user);
+        // Not named in time: the card offers log in instead of waiting on.
+        const label = await withinTime(
+          readAccountLabel(supabase, data.session.user),
+          NAME_WAIT_MS,
+          null,
+        );
         if (!cancelled) setUsername(label);
       })
       .catch(() => {});
@@ -507,7 +514,12 @@ export function EmailLinkProblemCard({
           setAccount({ status: "signed_out" });
           return;
         }
-        const label = await readAccountLabel(supabase, data.session.user);
+        // Not named in time: the card offers log in instead of waiting on.
+        const label = await withinTime(
+          readAccountLabel(supabase, data.session.user),
+          NAME_WAIT_MS,
+          null,
+        );
         if (!cancelled) setAccount({ status: "signed_in", label });
       })
       .catch(() => {

@@ -4,7 +4,8 @@
  * sign-in ID is never shown), and the card used to hold Continue grey until
  * an email arrived, which for those accounts was never. Three locks:
  *   1. signedInAction: Continue once the account is named, waiting while it
- *      is read, and "Log in with your @username" when it can't be named;
+ *      is read (three seconds at most), and "Log in with your @username"
+ *      when it can't be named;
  *   2. SignedInPrimary, rendered: that last one is a link to /auth/login,
  *      never a grey button;
  *   3. the card itself names the account through readAccountLabel and takes
@@ -84,6 +85,17 @@ test("Continue once the account is named; log in with the @username when it can'
   assert.deepEqual(pure.signedInAction({ status: "signed_out" }), LOG_IN);
 });
 
+test("naming the account waits three seconds at most", async () => {
+  assert.equal(pure.NAME_WAIT_MS, 3000);
+  const never = new Promise<string | null>(() => {});
+  const started = Date.now();
+  assert.equal(await pure.withinTime(never, 30, null), null);
+  assert.ok(Date.now() - started < 1000);
+  assert.equal(await pure.withinTime(Promise.resolve("@maya_rod"), 1000, null), "@maya_rod");
+  const slow = new Promise<string>((resolve) => setTimeout(() => resolve("@late"), 60));
+  assert.equal(await pure.withinTime(slow, 10, null), null);
+});
+
 /** The button or link as it is drawn. */
 function draw(action: ReturnType<typeof pure.signedInAction>, busy = false): string {
   return renderToStaticMarkup(createElement(SignedInPrimary, { action, continueLabel: "Continue", busy, onContinue: () => {} }));
@@ -111,8 +123,13 @@ test("the card names the account through readAccountLabel and takes its button f
   const card = readFileSync(new URL("./EmailLinkProblem.tsx", import.meta.url), "utf8")
     .replace(/\/\*[\s\S]*?\*\//g, "")
     .replace(/\/\/[^\n]*/g, "");
-  // Both cards read the label, never the session's email.
+  // Both cards read the label, never the session's email, and wait for it
+  // NAME_WAIT_MS at most.
   assert.equal(card.match(/readAccountLabel\(supabase, data\.session\.user\)/g)?.length, 2);
+  assert.equal(
+    card.match(/withinTime\(\s*readAccountLabel\(supabase, data\.session\.user\),\s*NAME_WAIT_MS,\s*null,?\s*\)/g)?.length,
+    2,
+  );
   assert.doesNotMatch(card, /\.user\.email\b/);
   assert.match(card, /<SignedInPrimary\s+action=\{signedInAction\(account\)\}/);
   // The old rule: Continue stayed grey until an email arrived.

@@ -8,7 +8,7 @@
  * can be read, the card can't name the account it would continue into, so it
  * sends them to log in with their @username instead of leaving them stuck.
  *
- * Pure, with no imports, so the test loads it directly.
+ * No imports, so the test loads it directly.
  */
 
 /** What the card knows about this browser's account. */
@@ -40,6 +40,23 @@ export function signedInAction(account: SignedInAccount): SignedInAction {
   if (account.status === "loading") return { kind: "continue", waiting: true };
   if (account.status === "signed_in" && account.label) return { kind: "continue", waiting: false };
   return { kind: "log_in", ...LOG_IN_WITH_USERNAME };
+}
+
+/**
+ * How long the card waits to name the account before it offers "Log in with
+ * your @username" instead. The username read retries a failed request for
+ * several seconds by itself; three is as long as the delete box waits for a
+ * handle (useOwnHandle).
+ */
+export const NAME_WAIT_MS = 3000;
+
+/** `work`'s answer, or `fallback` if it isn't back within `ms`. Never rejects when `work` doesn't. */
+export function withinTime<T>(work: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallback), ms);
+  });
+  return Promise.race([work, late]).finally(() => clearTimeout(timer));
 }
 
 /**
