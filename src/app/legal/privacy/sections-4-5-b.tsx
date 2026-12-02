@@ -20,11 +20,14 @@ export function Section5e() {
           message from someone you are not connected with arrives as a request.
           (Connected means you follow each other.) Until you accept or reply,
           they can send one text, with no photos or files. If you decline, they
-          cannot ask you again for 30 days, though you can still message them.
+          cannot ask you again for 30 days, even if they follow you. You can
+          still message them.
           The sender can see when you read it. In{" "}
           <PageLink href="/settings">Settings</PageLink> you can turn off New
           message requests. Then people you are not connected with cannot start
-          a chat with you, and the chats and requests you already have stay. In
+          a chat with you or send you a request, even in a chat they started
+          before you turned it off. The chats and requests you already have
+          stay. In
           a group chat, a person you are connected with can add you
           with no request first. The others in that chat may be people you are
           not connected with.

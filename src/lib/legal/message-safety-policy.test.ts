@@ -92,8 +92,10 @@ const SECTIONS: ReadonlyArray<{ name: string; md: [string, string]; page: [strin
     page: ["sections-4-5-b.tsx", '<SubH3 n="5e" />', "<LegalTable"],
     says: [
       "Until you accept or reply, they can send one text, with no photos or files.",
-      "If you decline, they cannot ask you again for 30 days, though you can still message them.",
-      "you can turn off New message requests. Then people you are not connected with cannot start a chat with you, and the chats and requests you already have stay.",
+      // A decline holds for its 30 days even after the sender follows back.
+      "If you decline, they cannot ask you again for 30 days, even if they follow you. You can still message them.",
+      // With the switch off, a first text is refused in a chat opened earlier too.
+      "you can turn off New message requests. Then people you are not connected with cannot start a chat with you or send you a request, even in a chat they started before you turned it off. The chats and requests you already have stay.",
       "While the block lasts, neither of you can follow the other.",
     ],
   },
