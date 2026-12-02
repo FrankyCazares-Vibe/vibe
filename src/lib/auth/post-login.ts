@@ -40,7 +40,8 @@ async function clubLinkQuestionAfterSignIn(): Promise<string | null> {
 /**
  * Where to send someone after a successful password login (or when no explicit `next`).
  * Order: verify school email → finish Otto → a club link's question they
- * walked away from (once per sign-in, until they answer it) → profile home.
+ * walked away from (each sign-in, until it's answered, for up to 30 days)
+ * → profile home.
  *
  * Runs in the browser with the anon/RLS client, which can no longer read
  * `otto_answers` (private column). The onboarding state comes from

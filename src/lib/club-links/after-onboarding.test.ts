@@ -1,7 +1,8 @@
 /**
- * After onboarding, a sign-up a club link let in is asked once on the welcome
+ * After onboarding, a sign-up a club link let in is asked on the welcome
  * page, "Join <club>?" or "Set up <club>?", whoever made the account: the
  * quick start (a sign-in ID) or anything else (Privacy Policy, section 11).
+ * It is asked until it's answered, for up to 30 days (walk-away.test.ts).
  * Nothing is joined or made until the person taps, and the place the sign-up
  * took stays held, so the tap still works once the link has filled or ended.
  * Against a small in-memory fake of the service client: no database here.

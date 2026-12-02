@@ -10,6 +10,7 @@ import { loadOrgBlocks } from "@/lib/orgs/org-blocks";
 import {
   clubLinkState,
   dismissMembersLink,
+  findClubLinkById,
   pendingClubLink,
   recordMembersLinkJoin,
   redeemSetupLink,
@@ -63,6 +64,16 @@ function refuse(status: number, code: RedeemRefusal): RedeemOutcome {
 /** The link page's words for a link that no longer works. */
 export function redeemRefusalCopy(code: RedeemRefusal): string {
   return COPY[code];
+}
+
+/**
+ * Whether a members' link can still bring people into its club: the club is
+ * there, not hidden, and checked by Vibe. Join refuses any other club, the
+ * link page reads its link as turned off (loadClubLinkView), and the
+ * question after sign-up isn't shown for it (loadClubLinkQuestion).
+ */
+function clubTakesLinkMembers(org: { hidden_at?: unknown; verified?: unknown }): boolean {
+  return !org.hidden_at && org.verified === true;
 }
 
 export async function redeemClubLink(
@@ -136,7 +147,7 @@ async function joinThroughLink(
     console.error("[club-links] join org", error.message);
     return refuse(500, "failed");
   }
-  if (!org || org.hidden_at || !org.verified) return refuse(410, "link_off");
+  if (!org || !clubTakesLinkMembers(org)) return refuse(410, "link_off");
 
   const ctx = await loadViewerOrgContext(service, org.id, userId);
   if (!ctx.ok) return refuse(500, "failed");
@@ -192,10 +203,12 @@ export function clubSetupPath(handle: string): string {
 
 /**
  * Where a sign-up goes when onboarding finishes, if a club link let it in:
- * the welcome page, which asks once, "Set up <club>?" (a setup link) or
- * "Join <club>?" (a members' link). Null when no link is waiting (the usual
- * next page then). Never throws: a failure here must not cost the person
- * their finished onboarding.
+ * the welcome page, which asks "Set up <club>?" (a setup link) or "Join
+ * <club>?" (a members' link). It keeps asking, after each sign-in and when
+ * they open the link, until they answer, for up to 30 days from the sign-up
+ * (clubLinkQuestionPath). Null when no question would show (the usual next
+ * page then). Never throws: a failure here must not cost the person their
+ * finished onboarding.
  *
  * Nothing is made or joined here, for any account (Privacy Policy, section
  * 11): the club is made or joined only when the person taps Make me the
@@ -211,15 +224,60 @@ export async function clubLinkNextAfterOnboarding(
   return clubLinkQuestionPath(service, userId);
 }
 
+/** The question the welcome page shows: the link, and its club's row once the club exists. */
+export type ClubLinkQuestion = {
+  link: ClubLinkRow;
+  org: { name: string; handle: string; logo_url: string | null; verified: unknown; hidden_at: string | null } | null;
+};
+
 /**
- * The welcome page while this account still has a club link's question open
- * (its sign-up came through the link, and it has tapped neither answer),
- * else null. With `linkId`, only when that link is the one waiting.
+ * The question /c/welcome shows this account, or null when it shows none
+ * (the page then sends the person to Campus). The one place that decides,
+ * so the page and every way back to it (clubLinkQuestionPath) agree.
+ *
+ * Shown for the link club_link_pending names (the sign-up came through it in
+ * the last 30 days, and the account has tapped neither answer), when:
+ * - the link is still there;
+ * - a setup link: its club isn't made yet, or that club isn't hidden;
+ * - a members' link: its club is there, not hidden and checked by Vibe
+ *   (clubTakesLinkMembers), the same rule Join uses. While it isn't, the
+ *   question waits (the place stays held) and comes back if the club does.
+ *
+ * With `linkId`, only when that link is the one waiting. Reads only.
+ */
+export async function loadClubLinkQuestion(
+  service: SupabaseClient,
+  userId: string,
+  opts: { linkId?: string } = {},
+): Promise<ClubLinkQuestion | null> {
+  const pending = await pendingClubLink(service, userId);
+  if (!pending) return null;
+  if (opts.linkId !== undefined && pending.linkId !== opts.linkId) return null;
+  const link = await findClubLinkById(service, pending.linkId);
+  if (!link) return null;
+  if (!link.org_id) return link.kind === "setup" ? { link, org: null } : null;
+
+  const { data: org, error } = await service
+    .from("orgs")
+    .select("name, handle, logo_url, verified, hidden_at")
+    .eq("id", link.org_id)
+    .maybeSingle();
+  if (error) console.error("[club-links] question club", error.message);
+  if (!org || org.hidden_at) return null;
+  if (link.kind === "members" && !clubTakesLinkMembers(org)) return null;
+  return { link, org: org as NonNullable<ClubLinkQuestion["org"]> };
+}
+
+/**
+ * The welcome page while it would show this account a club link's question
+ * (loadClubLinkQuestion), else null and the person lands where they
+ * normally would. With `linkId`, only when that link is the one waiting.
  *
  * Three places send the person back to the question this way, so walking
  * away from it never loses the place their sign-up took: the end of
  * onboarding, the link's own page opened signed in (even after the link has
- * ended or filled), and the page after each sign-in. Each only shows the
+ * ended or filled), and the page after each sign-in. It is asked until it's
+ * answered, for up to 30 days from the sign-up. Each only shows the
  * question: nothing is made or joined until they tap. Never throws.
  */
 export async function clubLinkQuestionPath(
@@ -228,10 +286,7 @@ export async function clubLinkQuestionPath(
   opts: { linkId?: string } = {},
 ): Promise<string | null> {
   try {
-    const pending = await pendingClubLink(service, userId);
-    if (!pending) return null;
-    if (opts.linkId !== undefined && pending.linkId !== opts.linkId) return null;
-    return CLUB_LINK_WELCOME_PATH;
+    return (await loadClubLinkQuestion(service, userId, opts)) ? CLUB_LINK_WELCOME_PATH : null;
   } catch (e) {
     console.error("[club-links] question waiting", e);
     return null;

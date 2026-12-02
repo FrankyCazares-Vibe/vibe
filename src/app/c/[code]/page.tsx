@@ -26,15 +26,17 @@ type Props = { params: Promise<{ code: string }> };
  * - Signed out: the quick start under the club's name (join first, verify
  *   later). The link is the way in, open or closed: the server holds its
  *   place for the new account in the step that makes it (never for the email
- *   typed), with the link's own limits. When onboarding finishes, the
- *   welcome page asks once, "Set up <club>?" or "Join <club>?", and nothing
- *   is made or joined until they tap. "Already on Vibe? Sign in" comes back
- *   here.
+ *   typed), with the link's own limits. From the end of onboarding, the
+ *   welcome page asks "Set up <club>?" or "Join <club>?" until it's
+ *   answered, for up to 30 days, and nothing is made or joined until they
+ *   tap. "Already on Vibe? Sign in" comes back here.
  * - Signed in: one button, "Make me the owner" or "Join <club>", once the
  *   account has finished setting up (enforceCampusAccess sends it through its
  *   steps and back). An account whose own sign-up came through this link and
  *   hasn't answered its question goes to that question (/c/welcome) instead,
- *   even after the link has ended or filled.
+ *   even after the link has ended or filled, whenever the welcome page would
+ *   show it (clubLinkQuestionPath). A link whose club is hidden or not
+ *   checked shows no question.
  * - A link that no longer works says so, and why, and never which account
  *   used it.
  *
@@ -89,8 +91,9 @@ export default async function ClubLinkPage({ params }: Props) {
     }
     // This account's own sign-up came through this link and hasn't answered
     // its question yet: back to the question, even once the link has ended
-    // or filled (the place stays held for the account). The question only:
-    // nothing is made or joined until they tap.
+    // or filled (the place stays held for the account), but only when the
+    // welcome page would show it. The question only: nothing is made or
+    // joined until they tap.
     const question = await clubLinkQuestionPath(service, user.id, { linkId: link.id });
     if (question) redirect(question);
     if (state !== "live") return <Gone state={state} kind={link.kind} />;
