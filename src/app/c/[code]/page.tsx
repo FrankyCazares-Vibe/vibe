@@ -5,7 +5,7 @@ import { KineticWordmark } from "@/components/brand/KineticWordmark";
 import { CookieNotice } from "@/components/legal/CookieNotice";
 import { enforceCampusAccess } from "@/lib/auth/campus-access";
 import { clubLinkPath } from "@/lib/club-links/code";
-import { clubSetupPath } from "@/lib/club-links/redeem";
+import { clubLinkQuestionPath, clubSetupPath } from "@/lib/club-links/redeem";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import { isSignupOpen } from "@/lib/waitlist/signup-open";
@@ -32,7 +32,9 @@ type Props = { params: Promise<{ code: string }> };
  *   here.
  * - Signed in: one button, "Make me the owner" or "Join <club>", once the
  *   account has finished setting up (enforceCampusAccess sends it through its
- *   steps and back).
+ *   steps and back). An account whose own sign-up came through this link and
+ *   hasn't answered its question goes to that question (/c/welcome) instead,
+ *   even after the link has ended or filled.
  * - A link that no longer works says so, and why, and never which account
  *   used it.
  *
@@ -85,6 +87,12 @@ export default async function ClubLinkPage({ params }: Props) {
         .maybeSingle();
       if (member) redirect(`/orgs/${encodeURIComponent(club.handle)}`);
     }
+    // This account's own sign-up came through this link and hasn't answered
+    // its question yet: back to the question, even once the link has ended
+    // or filled (the place stays held for the account). The question only:
+    // nothing is made or joined until they tap.
+    const question = await clubLinkQuestionPath(service, user.id, { linkId: link.id });
+    if (question) redirect(question);
     if (state !== "live") return <Gone state={state} kind={link.kind} />;
 
     return (
