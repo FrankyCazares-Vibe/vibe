@@ -57,24 +57,43 @@ const MIGRATION = readFileSync(new URL("supabase/migrations/20261202120000_safet
 const ME = "00000000-0000-4000-8000-0000000000aa";
 const OTHER = "00000000-0000-4000-8000-0000000000bb";
 
-test("reserved forms: a new handle can't start with the staff words, be a vibe_ handle, or say verified", () => {
+test("reserved forms: a staff word on its own or followed by _ . a digit or the end; official-sounding; vibe look-alikes", () => {
   const refused = [
-    "vibe_maya", "vibe_team", "vibeteam", "vibe_support", "vibesupport2", "v1be_help", "goodvibeteam",
+    // The staff words, whole or followed by "_", ".", a digit or the end.
+    "staff", "staff_1", "help_desk", "team.vibe",
+    "staff_sam", "staff1", "team_rocket", "team2026", "support", "support_desk", "admin_kat", "help_me", "help_im_maya",
+    "admins", "administrator", "helpdesk", "helpdesk_iu",
+    // Hidden by underscores or digits that read as letters.
+    "_staff_", "s_t_a_f_f", "5upport_me", "adm1n_kat", "he1p_desk", "t3am_maya", "5taff",
+    // Official-sounding.
     "verified_maya", "verifiedmaya", "ver1fied_iu", "verlfied_kat", "maya_verified", "mayaverified",
-    "official_iu", "officialmaya", "0fficial_kim", "maya_official",
-    "support_desk", "supportive", "5upport_me",
-    "admin_kat", "adm1n_kat", "administrator",
-    "help_desk", "helpme_now", "he1p_desk",
-    "staff_sam", "staffpick",
-    "team_rocket", "teamwork1", "t3am_maya",
+    "official_iu", "officialmaya", "0fficial_kim", "maya_official", "official",
+    // Vibe look-alikes.
+    "vibe_maya", "vibe_team", "vibeteam", "vibe_support", "vibesupport2", "v1be_help", "goodvibeteam",
   ];
   for (const handle of refused) assert.equal(h.isReservedForNewHandle(handle), true, handle);
   const allowed = [
+    // A staff word at the start of an ordinary name or word.
+    "stafford_j", "helpful_hannah", "teamo_x", "supportive",
+    "staffpick", "teamwork1", "helpme_now", "adminton", "teams_fan", "helper_bee", "supporters_club",
+    // Never reserved.
     "maya_rod", "vibecheck_maya", "good_vibes", "vibeke_larsen", "vibes_only", "iu_hoosier",
     "mayas_account1", "indiana_j", "clarifieds", "purdue_pete22", "helena_k", "teagan_m",
-    "officer_dan", "the_maya_lopez", "stuff_sam", "adam_minh",
+    "officer_dan", "the_maya_lopez", "stuff_sam", "adam_minh", "maya_team",
   ];
   for (const handle of allowed) assert.equal(h.isReservedForNewHandle(handle), false, handle);
+});
+
+test("the staff words are reserved only as words, the official-sounding ones wherever they start", () => {
+  // Every staff word: refused alone and before "_", ".", a digit; fine as the start of a longer word.
+  for (const w of h.RESERVED_HANDLE_WORDS) {
+    for (const handle of [w, `${w}_x`, `${w}.x`, `${w}7`]) assert.equal(h.isReservedForNewHandle(handle), true, handle);
+  }
+  for (const handle of ["staffordshire", "teamster_jo", "supportive", "helpful"]) {
+    assert.equal(h.isReservedForNewHandle(handle), false, handle);
+  }
+  assert.equal(h.validateHandle("stafford_j").ok, true);
+  assert.deepEqual(h.validateHandle("staff_1"), { ok: false, reason: h.HANDLE_RESERVED, reserved: true });
 });
 
 test("validateHandle: reserved forms refused as new, a handle someone already has stays theirs", () => {

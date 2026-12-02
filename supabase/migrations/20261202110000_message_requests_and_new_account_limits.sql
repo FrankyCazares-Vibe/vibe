@@ -40,6 +40,12 @@
 --   8. Old open requests get a row now (one per pair), so they keep working:
 --      no more texts after the first until the other person accepts or replies.
 --
+-- WHO MAY CALL WHAT. dm_start is for the server: every API role keeps
+-- EXECUTE (the standing rule of 20260922090000) and browser roles are refused
+-- inside. dm_request_state is for signed-in members. The five trigger
+-- functions are for no API role at all: EXECUTE is revoked from public, anon
+-- and authenticated (they only run as triggers).
+--
 -- ADD-ONLY. Nothing is dropped. One policy (connections_insert_follower) and
 -- one function (rate_limits_purge) are replaced, each after its md5 check.
 -- The app from before this file keeps working: it starts chats itself, the
@@ -589,6 +595,17 @@ grant execute on function public.dm_request_state(uuid) to anon, authenticated, 
 comment on function public.dm_request_state(uuid) is
   'The signed-in sender''s place in a message request (20261202110000): first, waiting or none. Only about the caller''s own chat; anon and the service role get none.';
 
+-- Trigger functions only ever run as triggers, so no API role may call
+-- them (as 20261028100000 does for events_check_cover_key). This is safe
+-- under the standing rule: REST can't reach a trigger function, and
+-- Postgres checks EXECUTE on one only when a trigger is made, never when it
+-- fires for a member's write.
+revoke all on function public.dm_requests_member_added() from public, anon, authenticated;
+revoke all on function public.dm_requests_member_accepted() from public, anon, authenticated;
+revoke all on function public.dm_requests_member_left() from public, anon, authenticated;
+revoke all on function public.dm_requests_message_sent() from public, anon, authenticated;
+revoke all on function public.connections_new_account_limit() from public, anon, authenticated;
+
 -- 9. Triggers (dropped first, so a second run makes the same ones) ------------
 drop trigger if exists dm_requests_member_added on public.channel_members;
 create trigger dm_requests_member_added
@@ -733,6 +750,18 @@ begin
      or not has_function_privilege('authenticated', 'public.dm_request_state(uuid)', 'execute') then
     raise exception 'message-requests: function grants are not the standing rule';
   end if;
+  -- The trigger functions: no API role may call them.
+  foreach fn in array array[
+    'public.dm_requests_member_added()', 'public.dm_requests_member_accepted()',
+    'public.dm_requests_member_left()', 'public.dm_requests_message_sent()',
+    'public.connections_new_account_limit()'] loop
+    if has_function_privilege('anon', fn, 'execute')
+       or has_function_privilege('authenticated', fn, 'execute')
+       or exists (select 1 from pg_proc p, aclexplode(p.proacl) x
+                   where p.oid = fn::regprocedure and x.grantee = 0) then
+      raise exception 'message-requests: an API role can call trigger function %', fn;
+    end if;
+  end loop;
 
   -- The five triggers, switched on.
   if (select count(*) from pg_trigger t

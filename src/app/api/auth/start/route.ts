@@ -9,10 +9,11 @@ import { isStartRefusal, startRefusalCopy, type StartRefusal } from "@/lib/auth/
 import { normalizeClubLinkCode } from "@/lib/club-links/code";
 import { TERMS_METADATA_KEYS, TERMS_VERSION } from "@/lib/legal/terms";
 import { tooShortForNewHandle, validateHandle } from "@/lib/profile/handle";
+import { handleAvailability, isHandleTakenError } from "@/lib/profile/handle-hold";
 import { clientNetworkCode, rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { isSameOriginJson } from "@/lib/security/same-origin-json";
 import { createSupabaseServiceClient, isSupabaseServiceConfigured } from "@/lib/supabase/service";
-import { ACCESS_CODE_METADATA_KEY, formatAccessCode, readTypedAccessCode } from "@/lib/waitlist/access-code";
+import { formatAccessCode, readTypedAccessCode } from "@/lib/waitlist/access-code";
 import { isSignupOpen } from "@/lib/waitlist/signup-open";
 
 export const dynamic = "force-dynamic";
@@ -48,9 +49,16 @@ function refuseClaim(reason: StartRefusal) {
  * skips the sign-up gate, so the database asks the gate's own questions for
  * the new account (public.start_claim, 20261202100000). A club link holds
  * its place for this account, an invite code is used by it, and a shared
- * code counts it, all in the same step that makes the account and never by
- * the email that was typed. With sign-up closed, one of them must say yes;
- * with it open, a link still takes its place, and nothing else is needed.
+ * code takes a place for it in the same count the gate uses
+ * (public.signup_code_claim, 20261202120000), all in the same step that
+ * makes the account and never by the email that was typed. The account
+ * itself never carries the code, so nothing counts it before that claim.
+ * With sign-up closed, one of them must say yes; with it open, a link still
+ * takes its place, and nothing else is needed.
+ *
+ * The username: taken, or held for 90 days after someone else let it go
+ * (src/lib/profile/handle-hold.ts), reads as taken, both before the account
+ * is made and when the database refuses it at the save.
  */
 export async function POST(req: Request) {
   if (!isSameOriginJson(req)) return refuse(403, "bad_request", TRY_AGAIN);
@@ -112,12 +120,10 @@ export async function POST(req: Request) {
   }
 
   const admin = createSupabaseServiceClient();
-  const taken = await admin.from("users").select("id").eq("handle", handle.handle).limit(1);
-  if (taken.error) {
-    console.error("[auth/start] username check", taken.error.code ?? "");
-    return refuse(503, "unavailable", TRY_AGAIN);
-  }
-  if ((taken.data ?? []).length > 0) {
+  // In use, or held for someone else: taken. A sign-up has no account yet.
+  const free = await handleAvailability(admin, handle.handle, null);
+  if (free === "failed") return refuse(503, "unavailable", TRY_AGAIN);
+  if (free === "taken") {
     return refuse(409, "username_taken", "That username is taken. Try another.", "username");
   }
 
@@ -131,10 +137,8 @@ export async function POST(req: Request) {
     user_metadata: {
       [TERMS_METADATA_KEYS.version]: TERMS_VERSION,
       [TERMS_METADATA_KEYS.age]: true,
-      // The account keeps the code's hash (a trigger swaps the code for it
-      // before the row is written), which is how a shared code counts its
-      // places. A club link sign-up never uses a code.
-      ...(code && !club ? { [ACCESS_CODE_METADATA_KEY]: formatAccessCode(code) } : {}),
+      // Never the access code: start_claim takes the place below, under the
+      // code's lock, and an account carrying a code would be counted first.
     },
   });
   const userId = made.data?.user?.id;
@@ -164,7 +168,8 @@ export async function POST(req: Request) {
       .maybeSingle();
     if (saved.error || !saved.data) {
       await undo();
-      if (saved.error?.code === "23505") {
+      // Taken a moment ago, or held (the database's username_held).
+      if (isHandleTakenError(saved.error)) {
         return refuse(409, "username_taken", "That username is taken. Try another.", "username");
       }
       console.error("[auth/start] save", saved.error?.code ?? "no row");
