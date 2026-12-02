@@ -30,6 +30,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { hasVibeAccess } from "@/lib/auth/open-access";
 import { isMissingColumnError } from "@/lib/db/missing-column";
 import {
   allowedCampusId,
@@ -50,10 +51,12 @@ import {
 /**
  * Service-role columns the write decision needs. `campus_set_at` and
  * `otto_answers` have no `authenticated` SELECT grant, so this read must use
- * the service client, scoped to the caller's id.
+ * the service client, scoped to the caller's id. `school_verified` and
+ * `open_access` together say whether the caller may use Vibe
+ * (`hasVibeAccess`), which is who may pick a campus.
  */
 export const PROFILE_CAMPUS_READ_COLUMNS =
-  "school,school_verified,school_system,campus_id,campus_set_at,otto_answers";
+  "school,school_verified,open_access,school_system,campus_id,campus_set_at,otto_answers";
 
 /** The M1 campus columns a bootstrap select adds (plan §5.1). */
 export const PROFILE_CAMPUS_COLUMNS = "school_system,campus_id,campus_set_at";
@@ -91,6 +94,7 @@ export type CampusWriteRejection = {
 export type CampusWriteRow = {
   school?: unknown;
   school_verified?: unknown;
+  open_access?: unknown;
   school_system?: unknown;
   campus_id?: unknown;
   campus_set_at?: unknown;
@@ -178,9 +182,12 @@ export function campusChangeTooSoonCopy(availableAt: string): string {
  *    `campus_invalid`; a legacy label under `campus_id` is accepted, as the
  *    onboarding step does.
  * 3. A campus is being chosen. The M1 columns must be on the row (else 503
- *    `campus_not_ready`); the student must be verified (403
- *    `school_unverified`) with a system (503 `system_missing`); the campus must
- *    be in that system's allowed set (400 `campus_not_in_system`).
+ *    `campus_not_ready`); the student must be able to use Vibe
+ *    (`hasVibeAccess`: the school email check OR `open_access`, else 403
+ *    `school_unverified`) and have a system (503 `system_missing`); the
+ *    campus must be in that system's allowed set (400
+ *    `campus_not_in_system`). With or without the check, the rules are the
+ *    same.
  * 4. The 45-day rule (`campusChangeDecision` on `campus_set_at`): noop for the
  *    same stamped campus, 429 `campus_change_too_soon` with `availableAt`, or
  *    write `campus_id` + `campus_set_at = now` + the dual-written label.
@@ -230,12 +237,9 @@ export function decideProfileCampusWrite(input: CampusWriteInput): CampusWriteDe
   if (row.school_system === undefined || row.campus_set_at === undefined) {
     return reject(503, "campus_not_ready");
   }
+  if (!hasVibeAccess(row)) return reject(403, "school_unverified");
   const system: SchoolSystem | null = isSchoolSystem(row.school_system) ? row.school_system : null;
-  if (!system) {
-    return row.school_verified === true
-      ? reject(503, "system_missing")
-      : reject(403, "school_unverified");
-  }
+  if (!system) return reject(503, "system_missing");
   if (!isCampusAllowed(nextId, system)) return reject(400, "campus_not_in_system");
 
   // A repair (see REPAIR above) writes the pair the row already implies and

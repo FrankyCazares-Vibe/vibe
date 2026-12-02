@@ -41,6 +41,7 @@ registerHooks({
 
 const {
   CAMPUS_WRITE_COPY,
+  PROFILE_CAMPUS_READ_COLUMNS,
   campusBadgeForProfile,
   campusChangeAvailableAt,
   campusChangeTooSoonCopy,
@@ -204,18 +205,48 @@ test("explicit: Purdue at Indianapolis dual-writes the Purdue label", () => {
   if (r.kind === "write") assert.equal(r.patch.school, "Purdue Indianapolis");
 });
 
-test("explicit: unverified → 403, verified without system → 503, missing columns → 503", () => {
+test("explicit: no Vibe access → 403, access without system → 503, missing columns → 503", () => {
   const unverified = decide({ campus_id: "indianapolis" }, { school_verified: false, school_system: null, campus_id: null, campus_set_at: null });
   assert.equal(unverified.kind === "reject" && unverified.rejection.code, "school_unverified");
   assert.equal(unverified.kind === "reject" && unverified.rejection.status, 403);
+  // No access at all: a university on the row doesn't open the picker by itself.
+  const noAccess = decide({ campus_id: "indianapolis" }, { school_verified: false, open_access: false, school_system: "iu", campus_id: null, campus_set_at: null });
+  assert.equal(noAccess.kind === "reject" && noAccess.rejection.code, "school_unverified");
   const noSystem = decide({ campus_id: "indianapolis" }, { school_verified: true, school_system: null, campus_id: null, campus_set_at: null });
   assert.equal(noSystem.kind === "reject" && noSystem.rejection.code, "system_missing");
+  // Without the check, access with no system is the same 503, never "verify first".
+  const openNoSystem = decide({ campus_id: "indianapolis" }, { school_verified: false, open_access: true, school_system: null, campus_id: null, campus_set_at: null });
+  assert.equal(openNoSystem.kind === "reject" && openNoSystem.rejection.code, "system_missing");
   const preM1 = decide({ school: "IU Bloomington" }, { school: "IU Indianapolis", school_verified: true });
   assert.equal(preM1.kind === "reject" && preM1.rejection.code, "campus_not_ready");
   // …but before M1 the legacy label on the row still makes a re-send a no-op.
   assert.deepEqual(decide({ school: "IU Indianapolis" }, { school: "IU Indianapolis", school_verified: true }), {
     kind: "noop",
   });
+});
+
+test("join first, verify later: an account without the check picks a campus exactly like one with it", () => {
+  // The quick start's account: open_access, a system from the typed address,
+  // no check. Same write, same stamp, same 45-day rule, same refusals.
+  const open = { school: "", school_verified: false, open_access: true, school_system: "iu", campus_id: null, campus_set_at: null };
+  const checked = { ...open, school_verified: true, open_access: false };
+  for (const body of [{ campus_id: "indianapolis" }, { campus_id: "iu-bloomington" }, { campus_id: "purdue-west-lafayette" }, { school: "IU Kokomo" }]) {
+    assert.deepEqual(decide(body, open), decide(body, checked), JSON.stringify(body));
+  }
+  const first = decide({ campus_id: "indianapolis" }, open);
+  assert.equal(first.kind, "write");
+  if (first.kind === "write") {
+    assert.equal(first.patch.campus_id, "indianapolis");
+    assert.equal(first.patch.school, "IU Indianapolis");
+    assert.equal(first.patch.campus_set_at, new Date(NOW).toISOString());
+  }
+  const outside = decide({ campus_id: "purdue-west-lafayette" }, open);
+  assert.equal(outside.kind === "reject" && outside.rejection.code, "campus_not_in_system");
+  const tooSoon = decide({ campus_id: "iu-bloomington" }, { ...open, campus_id: "indianapolis", campus_set_at: RECENT });
+  assert.equal(tooSoon.kind === "reject" && tooSoon.rejection.code, "campus_change_too_soon");
+  // The read the routes make asks for open_access, so the rule can see it.
+  assert.match(PROFILE_CAMPUS_READ_COLUMNS, /(^|,)open_access(,|$)/);
+  assert.match(PROFILE_CAMPUS_READ_COLUMNS, /(^|,)school_verified(,|$)/);
 });
 
 test("copy: CAMPUS_WRITE_COPY carries the plan's campus_not_in_system line", () => {

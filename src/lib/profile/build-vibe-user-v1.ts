@@ -89,6 +89,11 @@ export function buildVibeUserV1FromProfile(
     // present (`[]` when none). Routes that serve someone else's profile
     // blank `looking_for` before this runs (ruling H6: owner only).
     lookingFor: lookingForForDisplay(profile.looking_for),
+    // The desktop profile's Campus line: the campus this account picked, or
+    // "" when it has none. From `campus_id` + `school_system` alone, so it
+    // reads the same with or without the school email check, and it never
+    // says "verified" (the ring below is the only mark of the check).
+    campusLabel,
     _onboarded: true,
   };
 

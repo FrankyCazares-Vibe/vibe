@@ -79,7 +79,7 @@ export type InviteFact = {
 
 /** What the route read about one follower. */
 export type FollowerFacts = {
-  /** `users.school_verified === true`. */
+  /** May use Vibe: `hasVibeAccess` (the school email check OR `open_access`), never the check alone. */
   verified: boolean;
   /** `users.school_system`, or null when it isn't one we know. */
   system: "iu" | "purdue" | null;
