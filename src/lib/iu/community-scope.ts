@@ -66,10 +66,11 @@ import { campusRowById, isSchoolSystem, type SchoolSystem } from "./campuses";
  * (checked live, 2026-09-15). None of these columns may be echoed to a
  * client — the routes carry them only as far as this predicate.
  */
-export const DISCOVERABLE_USER_COLUMNS = "id,school_verified,otto_answers";
+export const DISCOVERABLE_USER_COLUMNS = "id,school_verified,open_access,otto_answers";
 
 export type DiscoverableRow = {
   school_verified?: unknown;
+  open_access?: unknown;
   otto_answers?: unknown;
 };
 
@@ -98,7 +99,7 @@ export type DiscoverableRow = {
  */
 export function isDiscoverableAccount(row: DiscoverableRow | null | undefined): boolean {
   if (!row) return false;
-  if (row.school_verified !== true) return false;
+  if (!(row.school_verified === true || row.open_access === true)) return false;
   return isOttoOnboardingComplete(row.otto_answers);
 }
 

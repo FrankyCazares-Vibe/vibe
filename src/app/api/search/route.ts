@@ -1,3 +1,4 @@
+import { VIBE_ACCESS_FILTER } from "@/lib/auth/open-access";
 import { NextResponse } from "next/server";
 
 import { isMissingColumnError } from "@/lib/db/missing-column";
@@ -208,7 +209,7 @@ export async function GET(req: Request) {
           .from("users")
           .select("id,name,handle,school,major,year,avatar_url")
           .neq("id", user.id)
-          .eq("school_verified", true)
+          .or(VIBE_ACCESS_FILTER)
           .or(usersPrefix)
           .limit(fetchLimit)
       : Promise.resolve({ data: [], error: null } as const),
@@ -217,7 +218,7 @@ export async function GET(req: Request) {
           .from("users")
           .select("id,name,handle,school,major,year,avatar_url")
           .neq("id", user.id)
-          .eq("school_verified", true)
+          .or(VIBE_ACCESS_FILTER)
           .or(usersContains)
           .limit(fetchLimit)
       : Promise.resolve({ data: [], error: null } as const),

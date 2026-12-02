@@ -14,6 +14,7 @@
  * names each one, and board-facts.test.ts reads the newest migration that
  * restates the function and fails when the two lists differ.
  */
+import { hasVibeAccess } from "@/lib/auth/open-access";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { isMissingColumnError } from "@/lib/db/missing-column";
@@ -133,7 +134,7 @@ export async function loadBoardFacts(
 
   if (!switchOn || a.hidden || board.is_private !== false || a.removed) return { ...NO_BOARD, boardId, boardReadable };
   const [userRes, barRes, blocks] = await Promise.all([
-    service.from("users").select("school_verified").eq("id", a.viewerId).maybeSingle(),
+    service.from("users").select("school_verified, open_access").eq("id", a.viewerId).maybeSingle(),
     service.from("org_board_bars").select("user_id").eq("org_id", a.orgId).eq("user_id", a.viewerId).maybeSingle(),
     loadOrgBlocks(service, a.orgId, a.viewerId),
   ]);
@@ -144,7 +145,7 @@ export async function loadBoardFacts(
   const facts: FollowerArmFacts = {
     board: true,
     boardPrivate: board.is_private,
-    verified: (userRes.data as { school_verified?: unknown } | null)?.school_verified === true,
+    verified: hasVibeAccess(userRes.data as { school_verified?: unknown; open_access?: unknown } | null),
     hidden: a.hidden,
     switchOn,
     barred: !!barRes.data,

@@ -1,3 +1,4 @@
+import { hasVibeAccess } from "@/lib/auth/open-access";
 import { NextResponse } from "next/server";
 
 import {
@@ -774,14 +775,14 @@ export async function POST(req: Request) {
   const service = createSupabaseServiceClient();
   const { data: viewerRow } = await service
     .from("users")
-    .select("school_verified, school, school_system, campus_id")
+    .select("school_verified, open_access, school, school_system, campus_id")
     .eq("id", user.id)
     .maybeSingle();
   // Kept, though `requireCanPublish` above now refuses an unverified account
   // first with the shared `school_email_required` code. This still guards the
   // case the gate can't see — the row missing entirely — and it costs nothing,
   // since the read below is needed for the campus stamp either way.
-  if (!viewerRow?.school_verified) {
+  if (!viewerRow || !hasVibeAccess(viewerRow)) {
     return fail(
       403,
       "school_unverified",

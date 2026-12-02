@@ -1,0 +1,154 @@
+import { randomBytes } from "node:crypto";
+
+import { NextResponse } from "next/server";
+
+import { newSchoolEmailRejection, newSchoolEmailSystem } from "@/lib/auth/new-school-email";
+import { passwordLengthProblem } from "@/lib/auth/password-rules";
+import { SIGNIN_ID_DOMAIN, typedUsername } from "@/lib/auth/signin-id";
+import { TERMS_METADATA_KEYS, TERMS_VERSION } from "@/lib/legal/terms";
+import { tooShortForNewHandle, validateHandle } from "@/lib/profile/handle";
+import { clientNetworkCode, rateLimit, tooManyRequests } from "@/lib/rate-limit";
+import { isSameOriginJson } from "@/lib/security/same-origin-json";
+import { createSupabaseServiceClient, isSupabaseServiceConfigured } from "@/lib/supabase/service";
+import { isSignupOpen } from "@/lib/waitlist/signup-open";
+
+export const dynamic = "force-dynamic";
+
+type Field = "email" | "username" | "password" | "agreed";
+
+function refuse(status: number, code: string, error: string, field?: Field) {
+  return NextResponse.json(
+    { ok: false, code, error, ...(field ? { field } : {}) },
+    { status, headers: { "cache-control": "no-store" } },
+  );
+}
+
+const TRY_AGAIN = "Something went wrong. Try again in a minute.";
+
+/**
+ * Makes an account with no emailed code (Franky, Dec 1, 2026: join first,
+ * verify later). The typed school email is only a private note: the account
+ * signs in with a random sign-in ID (src/lib/auth/signin-id.ts) and its
+ * @username. The school email check still needs the emailed code, later.
+ *
+ * Answers with a one-time token for the new account, which the browser trades
+ * for its session, so this route never sets a cookie. Nothing is left behind
+ * when a step fails: the account is deleted again.
+ */
+export async function POST(req: Request) {
+  if (!isSameOriginJson(req)) return refuse(403, "bad_request", TRY_AGAIN);
+
+  // Roomy, because a whole club table can share one campus network.
+  const perNetwork = await rateLimit(clientNetworkCode(req, "start-net"), {
+    limit: 60,
+    windowSec: 600,
+    failLocal: true,
+  });
+  if (!perNetwork.allowed) return tooManyRequests(perNetwork);
+
+  let body: Record<string, unknown>;
+  try {
+    body = (await req.json()) as Record<string, unknown>;
+  } catch {
+    return refuse(400, "bad_request", TRY_AGAIN);
+  }
+  const address = typeof body?.email === "string" ? body.email.trim().toLowerCase() : "";
+  const username = typeof body?.username === "string" ? typedUsername(body.username) : null;
+  const password = typeof body?.password === "string" ? body.password : "";
+
+  const rejected = newSchoolEmailRejection(address);
+  const system = newSchoolEmailSystem(address);
+  if (rejected || !system) {
+    return refuse(400, "email", rejected?.error ?? "Use your IU or Purdue email.", "email");
+  }
+  const handle = validateHandle(username ?? "");
+  if (!handle.ok || tooShortForNewHandle(handle.handle, null)) {
+    return refuse(
+      400,
+      "username",
+      handle.ok ? "Use at least 7 characters for your username." : handle.reason.replace("handle", "username").replace("Handle", "Username"),
+      "username",
+    );
+  }
+  const problem = passwordLengthProblem(password);
+  if (problem) return refuse(400, "password", problem.message, "password");
+  if (body.agreed !== true) {
+    return refuse(400, "agreed", "Check the box to agree before you continue.", "agreed");
+  }
+
+  if (!isSupabaseServiceConfigured()) return refuse(503, "unavailable", TRY_AGAIN);
+  if (!(await isSignupOpen())) {
+    return refuse(403, "closed", "Sign-up needs an access code right now. Reload the page to add yours.");
+  }
+
+  const admin = createSupabaseServiceClient();
+  const taken = await admin.from("users").select("id").eq("handle", handle.handle).limit(1);
+  if (taken.error) {
+    console.error("[auth/start] username check", taken.error.code ?? "");
+    return refuse(503, "unavailable", TRY_AGAIN);
+  }
+  if ((taken.data ?? []).length > 0) {
+    return refuse(409, "username_taken", "That username is taken. Try another.", "username");
+  }
+
+  const signinId = `${randomBytes(16).toString("hex")}@${SIGNIN_ID_DOMAIN}`;
+  const made = await admin.auth.admin.createUser({
+    email: signinId,
+    password,
+    // Marks the sign-in ID as usable, not the school email: it isn't an
+    // inbox, so schoolSignInState never reads it as school proof.
+    email_confirm: true,
+    user_metadata: {
+      [TERMS_METADATA_KEYS.version]: TERMS_VERSION,
+      [TERMS_METADATA_KEYS.age]: true,
+    },
+  });
+  const userId = made.data?.user?.id;
+  if (made.error || !userId) {
+    if (made.error?.code === "weak_password") {
+      return refuse(400, "password", "Choose a stronger password.", "password");
+    }
+    console.error("[auth/start] create", made.error?.code ?? made.error?.status ?? "");
+    return refuse(503, "unavailable", TRY_AGAIN);
+  }
+
+  const undo = async () => {
+    const gone = await admin.auth.admin.deleteUser(userId);
+    if (gone.error) console.error("[auth/start] undo", gone.error.code ?? gone.error.status ?? "");
+  };
+
+  try {
+    const saved = await admin
+      .from("users")
+      .update({ handle: handle.handle, school_system: system, open_access: true })
+      .eq("id", userId)
+      .select("id, terms_version")
+      .maybeSingle();
+    if (saved.error || !saved.data) {
+      await undo();
+      if (saved.error?.code === "23505") {
+        return refuse(409, "username_taken", "That username is taken. Try another.", "username");
+      }
+      console.error("[auth/start] save", saved.error?.code ?? "no row");
+      return refuse(503, "unavailable", TRY_AGAIN);
+    }
+    const note = await admin.from("typed_school_emails").insert({ user_id: userId, address });
+    if (note.error) {
+      await undo();
+      console.error("[auth/start] note", note.error.code ?? "");
+      return refuse(503, "unavailable", TRY_AGAIN);
+    }
+    const link = await admin.auth.admin.generateLink({ type: "magiclink", email: signinId });
+    const token = link.data?.properties?.hashed_token;
+    if (link.error || !token) {
+      await undo();
+      console.error("[auth/start] token", link.error?.code ?? "");
+      return refuse(503, "unavailable", TRY_AGAIN);
+    }
+    return NextResponse.json({ ok: true, token }, { headers: { "cache-control": "no-store" } });
+  } catch (err) {
+    await undo();
+    console.error("[auth/start]", err instanceof Error ? err.name : "failed");
+    return refuse(503, "unavailable", TRY_AGAIN);
+  }
+}

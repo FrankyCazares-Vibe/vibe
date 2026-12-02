@@ -9,13 +9,14 @@ import { createSupabaseServiceClient } from "@/lib/supabase/service";
 
 type StateUserRow = {
   school_verified?: unknown;
+  open_access?: unknown;
   otto_answers?: unknown;
   school_system?: unknown;
   campus_id?: unknown;
   campus_set_at?: unknown;
 };
 
-const BASE_COLUMNS = "school_verified, otto_answers";
+const BASE_COLUMNS = "school_verified, open_access, otto_answers";
 /** The campus columns come from migration M1 (plan §5.1). */
 const CAMPUS_COLUMNS = `${BASE_COLUMNS}, school_system, campus_id, campus_set_at`;
 
@@ -86,6 +87,8 @@ export async function GET() {
     {
       ok: true,
       school_verified: Boolean(row?.school_verified) || verifiedNow,
+      // May use Vibe without the check (src/lib/auth/open-access.ts).
+      open_access: row?.open_access === true,
       // Why a school sign-in email did or did not verify (school-sign-in.ts):
       // the school-email screen shows its "taken" state from this.
       school_signin: signIn,

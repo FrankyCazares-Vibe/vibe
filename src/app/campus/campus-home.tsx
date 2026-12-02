@@ -222,7 +222,9 @@ import { CLUB_TITLE_MAX, clubFlairLabel, normalizeClubTitle } from "@/lib/profil
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import {
   CLUBS_LOADING_SELECTOR,
+  CAMPUS_TOUR_TARGETS,
   campusTourSteps,
+  withVerifyTip,
   endsOnClubs,
   targetHasSize,
   tourStartDecision,
@@ -745,7 +747,15 @@ export function CampusHome({
         new Promise<null>((resolve) => window.setTimeout(() => resolve(null), 1500)),
       ]),
       waitUntil(() => !document.querySelector(CLUBS_LOADING_SELECTOR), 1500),
-    ]).then(([, viewer]) => {
+      // No school email check yet: the tour ends with the Settings tip.
+      Promise.race([
+        fetch("/api/me/onboarding-state", { cache: "no-store", credentials: "same-origin" })
+          .then((r) => (r.ok ? r.json() : null))
+          .then((j: { school_verified?: unknown } | null) => j?.school_verified === false)
+          .catch(() => false),
+        new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), 1500)),
+      ]),
+    ]).then(([, viewer, , needsCheck]) => {
       if (cancelled) return;
       if (!window.OttoTour) {
         lightAll();
@@ -753,7 +763,11 @@ export function CampusHome({
       }
       // From the fixed campus table (never the URL or a server string). Each
       // step brings its part of the page in as its bubble opens.
-      const steps = campusTourSteps(viewer?.campus?.shortName ?? null, targetHasSize, light);
+      const steps = withVerifyTip(
+        campusTourSteps(viewer?.campus?.shortName ?? null, targetHasSize, light),
+        CAMPUS_TOUR_TARGETS.otto,
+        needsCheck === true,
+      );
       if (!steps.length) {
         lightAll();
         // Nothing to point at: drop the flag rather than hold this visit's

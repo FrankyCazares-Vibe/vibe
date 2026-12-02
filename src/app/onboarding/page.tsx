@@ -1,3 +1,4 @@
+import { hasVibeAccess } from "@/lib/auth/open-access";
 import { redirect } from "next/navigation";
 
 import { isSafeRelativePath } from "@/lib/auth/login-next";
@@ -20,13 +21,14 @@ import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import { OnboardingSwitch } from "./OnboardingSwitch";
 
 /** Gates + prefill. `school_email` is read here and NEVER sent to the client. */
-const BASE_COLUMNS = `school_verified, otto_answers, ${CONSENT_COLUMNS}, ${ONBOARDING_PREFILL_COLUMNS}, school_email`;
+const BASE_COLUMNS = `school_verified, open_access, otto_answers, ${CONSENT_COLUMNS}, ${ONBOARDING_PREFILL_COLUMNS}, school_email`;
 /** The campus columns come from migration M1 (plan §5.1). */
 const CAMPUS_COLUMNS = `${BASE_COLUMNS},school_system,${ONBOARDING_PREFILL_CAMPUS_COLUMNS}`;
 
 type OnboardingPageRow = OnboardingPrefillRow &
   ConsentRow & {
     school_verified?: unknown;
+    open_access?: unknown;
     otto_answers?: unknown;
     school_system?: unknown;
     school_email?: unknown;
@@ -97,7 +99,7 @@ export default async function OnboardingPage({
       `/auth/terms?next=${encodeURIComponent(`/onboarding${replay ? "?replay=1" : ""}`)}`,
     );
   }
-  if (row?.school_verified !== true) {
+  if (!hasVibeAccess(row)) {
     redirect(next ? `/auth/school-email?next=${encodeURIComponent(next)}` : "/auth/school-email");
   }
   if (!replay && isOttoOnboardingComplete(row?.otto_answers)) {

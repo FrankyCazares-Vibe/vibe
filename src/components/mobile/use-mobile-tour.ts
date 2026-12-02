@@ -9,6 +9,7 @@ import {
   phoneCampusTourSteps,
   targetHasSize,
   tourStartDecision,
+  withVerifyTip,
   type CampusTourStep,
 } from "@/lib/tour/campus-tour-steps";
 import { light, lightAll, lightAllUnlessRunning, lightAllUnlessTourRunning } from "@/lib/tour/first-light";
@@ -177,6 +178,9 @@ const CAMPUS_NAME_TIMEOUT_MS = 1500;
  * The student's campus `shortName` for the feed bubble, or null on any
  * failure (timeout, non-2xx, bad body, unknown id). Never read from the URL.
  */
+/** The last campus read said this account has no school email check (the tip shows). */
+let needsSchoolCheck = false;
+
 async function loadCampusShortName(signal: AbortSignal): Promise<string | null> {
   const ctrl = new AbortController();
   const abort = () => ctrl.abort();
@@ -190,8 +194,9 @@ async function loadCampusShortName(signal: AbortSignal): Promise<string | null> 
       signal: ctrl.signal,
     });
     if (!res.ok) return null;
-    const j = (await res.json().catch(() => null)) as { campus_id?: unknown } | null;
+    const j = (await res.json().catch(() => null)) as { campus_id?: unknown; school_verified?: unknown } | null;
     const id = typeof j?.campus_id === "string" ? j.campus_id : null;
+    needsSchoolCheck = j?.school_verified === false;
     return campusRowById(id)?.shortName ?? null;
   } catch {
     return null;
@@ -308,7 +313,9 @@ export function useMobileTour(leg: Leg) {
             }
           }
           stripWelcomeParam();
-          const steps = campus ? campusTourSteps(campusName, targetHasSize, light) : STEPS_BY_LEG[leg];
+          const steps = campus
+            ? withVerifyTip(campusTourSteps(campusName, targetHasSize, light), "#otto-mobile-tour-tabs", needsSchoolCheck)
+            : STEPS_BY_LEG[leg];
           if (!steps.length) {
             // Nothing drawn to point at: no tour this visit, and nothing held.
             if (campus) lightAll();

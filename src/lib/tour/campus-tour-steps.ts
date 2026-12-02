@@ -142,6 +142,30 @@ export function campusTourSteps(
   return kept;
 }
 
+/**
+ * The school email tip (Franky, Dec 1, 2026): one more bubble, only for an
+ * account without the check. It's optional and never blocks anything. Our
+ * own words and link only, as everything here is rendered as HTML.
+ */
+export const VERIFY_TIP_TITLE = `Want the ${accent("check")}?`;
+export const VERIFY_TIP_BODY =
+  'Confirm your school email any time in <a href="/settings#school-email" style="color:#FF5C35;font-weight:700;text-decoration:underline;">Settings</a>. It adds a check to your profile, and it\'s optional.';
+
+/**
+ * The tour with the tip added, for someone without the check: the tip goes
+ * last and takes "Got it", or just before a "Show me clubs" ending, which
+ * stays last. Unchanged for everyone else, or when nothing can show it.
+ */
+export function withVerifyTip(steps: CampusTourStep[], selector: string, show: boolean): CampusTourStep[] {
+  if (!show || steps.length === 0) return steps;
+  const tip: CampusTourStep = { selector, title: VERIFY_TIP_TITLE, body: VERIFY_TIP_BODY };
+  const last = steps[steps.length - 1];
+  if (last.endLabel === SHOW_ME_CLUBS) return [...steps.slice(0, -1), tip, last];
+  const { endLabel: _done, ...rest } = last;
+  void _done;
+  return [...steps.slice(0, -1), rest, { ...tip, endLabel: "Got it" }];
+}
+
 /** True when the tour ends on clubs, so Done opens the Orgs tab. */
 export function endsOnClubs(steps: readonly CampusTourStep[]): boolean {
   return steps.length > 0 && steps[steps.length - 1]?.endLabel === SHOW_ME_CLUBS;

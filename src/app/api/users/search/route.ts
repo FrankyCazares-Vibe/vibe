@@ -1,3 +1,4 @@
+import { VIBE_ACCESS_FILTER } from "@/lib/auth/open-access";
 import { NextResponse } from "next/server";
 
 import { DISCOVERABLE_USER_COLUMNS, isDiscoverableAccount } from "@/lib/iu/community-scope";
@@ -115,14 +116,14 @@ export async function GET(req: Request) {
       .from("users")
       .select("id,name,handle,school,major,year,avatar_url")
       .neq("id", user.id)
-      .eq("school_verified", true)
+      .or(VIBE_ACCESS_FILTER)
       .or(prefixFilter)
       .limit(fetchLimit),
     supabase
       .from("users")
       .select("id,name,handle,school,major,year,avatar_url")
       .neq("id", user.id)
-      .eq("school_verified", true)
+      .or(VIBE_ACCESS_FILTER)
       .or(containsFilter)
       .limit(fetchLimit),
   ]);
