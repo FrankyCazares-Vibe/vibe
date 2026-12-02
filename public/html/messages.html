@@ -3189,7 +3189,7 @@ async function __dmDecline() {
   if (!channelId || __realDM.reqBusy) return;
   // Asked first: a decline can't be undone, and it lasts 30 days. The same
   // words as DECLINE_CONFIRM in src/lib/messages/requests.ts.
-  if (!window.confirm("Decline this request? They can't ask again for 30 days. You can still message them.")) return;
+  if (!window.confirm("Decline this request? They can't ask again for 30 days. You can still message them, unless they've turned off New message requests.")) return;
   __dmReqBarBusy(true);
   const r = await window.vibeRequest('/api/me/threads/' + encodeURIComponent(channelId) + '/decline', {
     method: 'POST',

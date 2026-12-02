@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 
-import { refusalBody } from "@/lib/chat/types";
 import { getFollowState } from "@/lib/connections/queries";
 import {
   GROUP_ADD_REFUSED,
@@ -46,8 +45,8 @@ type Body = {
  *
  * A DECLINE HOLDS HERE TOO (Dec 2, 2026; src/lib/messages/requests.ts): the
  * adder can't add someone who declined a message request from them in the
- * last 30 days. The same 403 `chat_unavailable` as a refused chat start,
- * naming nobody. The decline is read with the SERVICE client (the table is
+ * last 30 days. The same 403 GROUP_ADD_REFUSED as a block, naming
+ * nobody. The decline is read with the SERVICE client (the table is
  * private), only when the answer would otherwise be an add.
  */
 export async function POST(req: Request, ctx: RouteCtx) {
@@ -185,14 +184,15 @@ export async function POST(req: Request, ctx: RouteCtx) {
     return NextResponse.json({ ok: false, error: GROUP_ADD_REFUSED }, { status: 403 });
   }
 
-  // A decline lasts 30 days on every path, a group chat too.
+  // A decline lasts 30 days on every path, a group chat too. The same
+  // answer as a block.
   const decline = await loadLiveDecline(admin, user.id, [targetId]);
   if (!decline.ok) {
     console.error("[threads.members.POST decline-check]", decline.error);
     return NextResponse.json({ ok: false, error: "Request failed" }, { status: 500 });
   }
   if (decline.declined) {
-    return NextResponse.json(refusalBody("chat_unavailable"), { status: 403 });
+    return NextResponse.json({ ok: false, error: GROUP_ADD_REFUSED }, { status: 403 });
   }
 
   // Insert via service client (RLS blocks inserting another user's row).

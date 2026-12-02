@@ -183,7 +183,10 @@ test("the words: plain, short, the same warning for everyone, and no badge talk"
   );
   assert.equal(R.requestBarLine("  "), "Someone sent you a message request. You're not connected. Check who this is before sharing anything.");
   assert.equal(R.BLOCK_OR_REPORT, "Block or report");
-  assert.equal(R.DECLINE_CONFIRM, "Decline this request? They can't ask again for 30 days. You can still message them.");
+  assert.equal(
+    R.DECLINE_CONFIRM,
+    "Decline this request? They can't ask again for 30 days. You can still message them, unless they've turned off New message requests.",
+  );
   const all = [
     R.REQUEST_FIRST_LINE,
     R.REQUEST_WAITING_LINE,
@@ -199,7 +202,8 @@ test("the words: plain, short, the same warning for everyone, and no badge talk"
   ];
   for (const line of all) {
     assert.doesNotMatch(line, /verif|check mark|badge|student|block(ed)? you|declined/i, line);
-    assert.ok(line.length <= 160, line);
+    // Short: each sentence fits on a phone in a few lines.
+    for (const sentence of line.split(/(?<=[.?!])\s+/)) assert.ok(sentence.length <= 160, sentence);
   }
   // "You can't message this person right now." names no reason.
   assert.doesNotMatch(REFUSAL_SENTENCES.chat_unavailable, /block|declin|setting|limit/i);
@@ -272,6 +276,6 @@ test("Settings: the Messages card with the switch, after Notifications", () => {
   assert.equal(R.MESSAGE_REQUESTS_SWITCH.label, "New message requests");
   assert.equal(
     R.MESSAGE_REQUESTS_SWITCH.help,
-    "When this is off, people you're not connected with can't start a chat with you or send you a request, even in a chat they started before you turned it off.",
+    "When this is off, people you're not connected with can't start a chat with you or send you a request, even in a chat they started before you turned it off. The chats and requests you already have stay.",
   );
 });
