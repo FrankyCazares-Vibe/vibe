@@ -26,9 +26,10 @@ type Props = { params: Promise<{ code: string }> };
  * - Signed out: the quick start under the club's name (join first, verify
  *   later). The link is the way in, open or closed: the server holds its
  *   place for the new account in the step that makes it (never for the email
- *   typed), with the link's own limits. When onboarding finishes, the club
- *   is made (setup) or joined (members) and the person lands on it.
- *   "Already on Vibe? Sign in" comes back here.
+ *   typed), with the link's own limits. When onboarding finishes, the
+ *   welcome page asks once, "Set up <club>?" or "Join <club>?", and nothing
+ *   is made or joined until they tap. "Already on Vibe? Sign in" comes back
+ *   here.
  * - Signed in: one button, "Make me the owner" or "Join <club>", once the
  *   account has finished setting up (enforceCampusAccess sends it through its
  *   steps and back).

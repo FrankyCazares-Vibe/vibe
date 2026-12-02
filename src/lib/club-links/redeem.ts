@@ -2,17 +2,14 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { atSigninIdDomain } from "@/lib/auth/signin-id";
 import { allowedCampusId, isSchoolSystem, legacyLabel } from "@/lib/iu/campuses";
 import { audienceAllows, type OrgAudience } from "@/lib/orgs/join-state";
 import { admitMember, loadViewerOrgContext } from "@/lib/orgs/membership";
-import { requireCanPublish } from "@/lib/moderation/access";
 import { loadOrgBlocks } from "@/lib/orgs/org-blocks";
 
 import {
   clubLinkState,
   dismissMembersLink,
-  findClubLinkById,
   pendingClubLink,
   recordMembersLinkJoin,
   redeemSetupLink,
@@ -23,12 +20,12 @@ import {
 /**
  * What a club link does for a signed-in account (the club's view, wave 1):
  * a setup link makes its club with them as owner; a members' link makes them
- * a member. Shared by POST /api/club-links/redeem (the link page's button)
- * and POST /api/me/onboarding-complete (a sign-up the link let in).
+ * a member. Only ever after the person taps: POST /api/club-links/redeem,
+ * from the link page's button or the welcome page's (/c/welcome).
  *
- * The CALLER has already checked the account can publish (Terms, a verified
- * school email, no restriction): that is `requireCanPublish`. This file checks
- * the link and the club.
+ * The CALLER has already checked the account can publish (Terms, Vibe
+ * access, no restriction): that is `requireCanPublish`. This file checks the
+ * link and the club.
  */
 
 export type RedeemOutcome =
@@ -72,7 +69,7 @@ export async function redeemClubLink(
   service: SupabaseClient,
   link: ClubLinkRow,
   userId: string,
-  /** Only from the onboarding path: the gate let this account in through the link before it ended. */
+  /** Only for the link waiting for this account (the welcome page): its sign-up took a place on the link before it ended. */
   opts: { claimed?: boolean } = {},
 ): Promise<RedeemOutcome> {
   return link.kind === "setup" ? redeemSetup(service, link, userId) : joinThroughLink(service, link, userId, opts);
@@ -194,51 +191,27 @@ export function clubSetupPath(handle: string): string {
 }
 
 /**
- * Where a sign-up goes when onboarding finishes, if a club link let it in.
- * Null when no link is waiting (the usual next page then). Never throws: a
- * failure here must not cost the person their finished onboarding.
+ * Where a sign-up goes when onboarding finishes, if a club link let it in:
+ * the welcome page, which asks once, "Set up <club>?" (a setup link) or
+ * "Join <club>?" (a members' link). Null when no link is waiting (the usual
+ * next page then). Never throws: a failure here must not cost the person
+ * their finished onboarding.
  *
- * An account made by the quick start (POST /api/auth/start) took its place
- * on the link itself, in the step that made it, never by an email: the
- * person who opened the link is the person here. Its link is done for it
- * now, the same way the link page's button does it, and it goes straight
- * to the club (a members' link) or its setup list (a setup link). If that
- * can't be done, the welcome page asks, and shows why when they tap.
- *
- * Any other account is asked once on the welcome page, "Set up <club>?" or
- * "Join <club>?", and nothing is done on its own (sign-up pre-registration
- * fix, Oct 21): its place belongs to the ADDRESS that signed up through the
- * link, and whoever signed an address up first may not be the person who
- * now holds it.
+ * Nothing is made or joined here, for any account (Privacy Policy, section
+ * 11): the club is made or joined only when the person taps Make me the
+ * owner or Join. Until they answer, the place their sign-up took on the link
+ * stays held for the account, so the tap still works if the link has filled
+ * or ended since. Not me gives a setup link's place back; Not now only stops
+ * the question (declineClubLink).
  */
 export async function clubLinkNextAfterOnboarding(
   service: SupabaseClient,
   userId: string,
 ): Promise<string | null> {
   try {
-    const pending = await pendingClubLink(service, userId);
-    if (!pending) return null;
-    return (await finishOwnClubLink(service, pending.linkId, userId)) ?? CLUB_LINK_WELCOME_PATH;
+    return (await pendingClubLink(service, userId)) ? CLUB_LINK_WELCOME_PATH : null;
   } catch (e) {
     console.error("[club-links] after onboarding", e);
     return null;
   }
-}
-
-/**
- * The link an account made by the quick start is waiting on, done: the club
- * made (setup) or joined (members). The page to go to, or null when the
- * account wasn't made that way or the link can't be done (the welcome page
- * then asks). Checks what the link page's button checks first: Terms, Vibe
- * access and no restriction (`requireCanPublish`).
- */
-async function finishOwnClubLink(service: SupabaseClient, linkId: string, userId: string): Promise<string | null> {
-  const { data: row, error } = await service.from("users").select("email").eq("id", userId).maybeSingle();
-  if (error || !atSigninIdDomain(row?.email)) return null;
-  if (await requireCanPublish(userId)) return null;
-  const link = await findClubLinkById(service, linkId);
-  if (!link) return null;
-  const outcome = await redeemClubLink(service, link, userId, { claimed: true });
-  if (!outcome.ok) return null;
-  return outcome.kind === "setup" ? clubSetupPath(outcome.handle) : `/orgs/${encodeURIComponent(outcome.handle)}`;
 }
