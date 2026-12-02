@@ -499,10 +499,10 @@ function AccountCard({ profile }: { profile: Profile }) {
         {/* School email first (S75): an optional personal address. For an
             account with a sign-in ID it is a way to log in and to get password
             resets; for one that signs in with a school email it ends the
-            yearly check-in. `schoolConfirmed` (a confirmed school email, the
-            other place a sign-in ID account's reset can go) decides whether
-            Remove asks first. Renders nothing until the step exists. */}
-        <PersonalEmailRow labelStyle={ROW_LABEL} schoolConfirmed={profile.school_verified && !!profile.school_email} />
+            yearly check-in. Whether Remove asks first is the route's answer
+            (GET /api/me/personal-email), read again when Remove is pressed.
+            Renders nothing until the step exists. */}
+        <PersonalEmailRow labelStyle={ROW_LABEL} />
         {/* Campus deliberately isn't mirrored here — it's editable in the
             card directly below, and a read-only copy rendered from the
             server prop would go stale the moment the user changes it. */}
