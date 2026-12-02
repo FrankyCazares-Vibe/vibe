@@ -8,7 +8,11 @@
  *     email that was typed;
  *   - a refusal, or any later step that fails, gives the claim back
  *     (start_release) before the account is deleted;
- *   - a club link sign-up never carries an access code.
+ *   - the account never carries an access code (start_claim takes the
+ *     place, under the code's lock);
+ *   - a username in use, or held for someone else, is taken before any
+ *     account is made, and the database's own refusal at the save reads
+ *     the same; a failed read is a plain try again.
  * The real database side is tested on a local copy (the migration's own
  * post-check, and the local Auth and database run in this branch's notes).
  *
@@ -62,8 +66,21 @@ const TYPED = "mrod@iu.edu";
 
 type Claim = { ok: boolean; via?: string; why?: string };
 
+type World = {
+  open: boolean;
+  claim?: Claim;
+  linkFails?: boolean;
+  /** Who has the username now (users.handle). */
+  owner?: string;
+  /** Who it's held for (username_holds.user_id); null: held for nobody. */
+  holder?: string | null;
+  holdReadFails?: boolean;
+  /** The database refuses the username at the save (code and message). */
+  saveError?: { code: string; message: string };
+};
+
 /** The stand-ins for one request: every call in order, and what each answers. */
-function install(opts: { open: boolean; claim?: Claim; linkFails?: boolean }) {
+function install(opts: World) {
   const calls: string[] = [];
   const state = {
     open: opts.open,
@@ -72,12 +89,28 @@ function install(opts: { open: boolean; claim?: Claim; linkFails?: boolean }) {
     claimArgs: null as Record<string, unknown> | null,
     admin: {
       from: (table: string) => ({
-        select: () => ({ eq: () => ({ limit: async () => ({ data: [], error: null }) }) }),
+        select: () => {
+          // users.handle (who has it) and username_holds (who it's held for).
+          const read: Record<string, unknown> = {};
+          read.eq = () => read;
+          read.gt = () => read;
+          read.limit = async () => {
+            calls.push(`read ${table}`);
+            return { data: opts.owner ? [{ id: opts.owner }] : [], error: null };
+          };
+          read.maybeSingle = async () => {
+            calls.push(`read ${table}`);
+            if (opts.holdReadFails) return { data: null, error: { code: "57014" } };
+            return { data: opts.holder === undefined ? null : { user_id: opts.holder }, error: null };
+          };
+          return read;
+        },
         update: () => ({
           eq: () => ({
             select: () => ({
               maybeSingle: async () => {
                 calls.push(`update ${table}`);
+                if (opts.saveError) return { data: null, error: opts.saveError };
                 return { data: { id: USER, terms_version: "x" }, error: null };
               },
             }),
@@ -154,15 +187,56 @@ test("closed: a code or a club link that can't be one is told so, and nothing is
   assert.deepEqual(state.calls, []);
 });
 
-test("closed with an invite code: the account carries it, and the database is asked for the account, never the email", async () => {
-  const state = install({ open: false, claim: { ok: true, via: "code" } });
-  const answer = await start({ access_code: "vibe 7kq2 m9xd" });
-  assert.equal(answer.status, 200);
-  assert.equal(answer.body.token, "tok");
-  assert.equal(state.metadata?.access_code, "VIBE-7KQ2-M9XD");
-  assert.deepEqual(state.claimArgs, { p_user: USER, p_access_code: "VIBE-7KQ2-M9XD", p_club_code: null, p_probe: false });
-  assert.ok(!JSON.stringify(state.claimArgs).includes(TYPED), "the typed email never reaches the claim");
-  assert.deepEqual(state.calls, ["createUser", "update users", "insert typed_school_emails", "start_claim", "generateLink"]);
+test("closed with a code: the claim gets it for the account, never the email, and the account never carries it", async () => {
+  for (const via of ["code", "shared"]) {
+    const state = install({ open: false, claim: { ok: true, via } });
+    const answer = await start({ access_code: "vibe 7kq2 m9xd" });
+    assert.equal(answer.status, 200, via);
+    assert.equal(answer.body.token, "tok");
+    assert.ok(state.metadata, via);
+    for (const key of ["access_code", "access_code_hash"]) assert.equal(key in (state.metadata ?? {}), false, `${via}: ${key}`);
+    assert.ok(!JSON.stringify(state.metadata).includes("7KQ2"), `${via}: no code in the account`);
+    assert.deepEqual(state.claimArgs, { p_user: USER, p_access_code: "VIBE-7KQ2-M9XD", p_club_code: null, p_probe: false });
+    assert.ok(!JSON.stringify(state.claimArgs).includes(TYPED), "the typed email never reaches the claim");
+    assert.deepEqual(state.calls, [
+      "read users",
+      "read username_holds",
+      "createUser",
+      "update users",
+      "insert typed_school_emails",
+      "start_claim",
+      "generateLink",
+    ]);
+  }
+});
+
+test("a username in use, or held for someone else, is taken: nothing is made", async () => {
+  for (const world of [{ owner: "00000000-0000-4000-8000-0000000000bb" }, { holder: "00000000-0000-4000-8000-0000000000bb" }, { holder: null }]) {
+    const state = install({ open: true, ...world });
+    const answer = await start();
+    assert.deepEqual([answer.status, answer.body.code, answer.body.field], [409, "username_taken", "username"], JSON.stringify(world));
+    assert.equal(state.calls.includes("createUser"), false, JSON.stringify(world));
+  }
+});
+
+test("the username can't be read: a plain try again, and nothing is made", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const state = install({ open: true, holdReadFails: true });
+  const answer = await start();
+  assert.deepEqual([answer.status, answer.body.code], [503, "unavailable"]);
+  assert.equal(state.calls.includes("createUser"), false);
+});
+
+test("the database refuses the username at the save (taken or held): taken, and the account is undone", async () => {
+  for (const saveError of [
+    { code: "23505", message: "username_held: that username is taken" },
+    { code: "23505", message: 'duplicate key value violates unique constraint "users_handle_key"' },
+  ]) {
+    const state = install({ open: true, saveError });
+    const answer = await start();
+    assert.deepEqual([answer.status, answer.body.code, answer.body.field], [409, "username_taken", "username"], saveError.message);
+    assert.deepEqual(state.calls.slice(-3), ["update users", "start_release", "deleteUser"], saveError.message);
+  }
 });
 
 test("a club link: its code alone goes to the claim, and no access code rides along", async () => {
