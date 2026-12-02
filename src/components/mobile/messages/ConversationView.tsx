@@ -9,6 +9,13 @@ import { PushAsk } from "@/components/push/PushAsk";
 import { ReportSheet, type ReportTargetRef } from "@/components/safety/ReportSheet";
 import { REFUSAL_SENTENCES, type DeleteOwnResponse, type RoomKind, type ThreadMessagesResponse } from "@/lib/chat/types";
 import { useMessagePins } from "@/lib/chat/use-message-pins";
+import {
+  BLOCK_OR_REPORT,
+  DECLINE_CONFIRM,
+  REQUEST_FIRST_LINE,
+  REQUEST_WAITING_LINE,
+  requestBarLine,
+} from "@/lib/messages/requests";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 import {
@@ -135,6 +142,11 @@ export function ConversationView({
   // for an extra room whose rule leaves the viewer out: the quiet line then,
   // in place of "This chat is closed."
   const [postLine, setPostLine] = useState<string | null>(null);
+  // A chat this viewer started with someone they're not connected with
+  // (Dec 2, 2026; `viewer.request`): "first" while their one text is still to
+  // send (text only, no attach button), "waiting" once it has gone (the quiet
+  // line, from `viewer.post_line`). Null everywhere else.
+  const [requestMode, setRequestMode] = useState<"first" | "waiting" | null>(null);
   // One message, reported from the long-press picker. A single message is a
   // `message` target; the whole chat is handled by the ⋯ sheet.
   const [reportMessage, setReportMessage] = useState<ReportTargetRef | null>(null);
@@ -183,6 +195,7 @@ export function ConversationView({
     setRoomKind(thread?.room_kind ?? null);
     setCanPost(entryCanPost(thread));
     setPostLine(null);
+    setRequestMode(null);
     setPinnedOpen(false);
     setDeleteTarget(null);
   }
@@ -241,6 +254,7 @@ export function ConversationView({
         if (viewer) {
           const line = viewer.post_line;
           setPostLine(typeof line === "string" && line.trim() ? line : null);
+          setRequestMode(viewer.request === "first" || viewer.request === "waiting" ? viewer.request : null);
         }
         if (r.data.room?.kind) setRoomKind(r.data.room.kind);
         return;
@@ -299,13 +313,23 @@ export function ConversationView({
       const mine = ++gen;
       out = true;
       since = performance.now();
-      const r = await vibeRequest<{ messages?: MessageRow[] }>(
+      const r = await vibeRequest<{ messages?: MessageRow[] } & Partial<Pick<ThreadMessagesResponse, "room" | "viewer">>>(
         `/api/me/threads/${encodeURIComponent(threadId)}/messages?limit=50`,
         { cache: "no-store", quiet: true, failure: "Couldn't load this conversation." },
       );
       if (mine !== gen) return;
       out = false;
       if (stopped || !r.ok || !Array.isArray(r.data.messages)) return;
+      // A dm or a group (no room): a message request can end while the chat
+      // is open (they accepted or replied), so the message box follows the
+      // viewer on every read, not only the first.
+      const viewer = r.data.viewer;
+      if (viewer && !r.data.room) {
+        setCanPost(viewer.can_post !== false);
+        const line = viewer.post_line;
+        setPostLine(typeof line === "string" && line.trim() ? line : null);
+        setRequestMode(viewer.request === "first" || viewer.request === "waiting" ? viewer.request : null);
+      }
       const current = messagesRef.current;
       const next = applyThreadRefresh(current, startedWith, r.data.messages, meIdRef.current, busyRef.current > 0);
       if (!next) return;
@@ -557,6 +581,12 @@ export function ConversationView({
             setPostLine((cur) => cur ?? REFUSAL_SENTENCES.room_posters_only);
           }
           if (r.code === "board_officers_only" || r.code === "room_closed") setCanPost(false);
+          // A message request whose one text has already gone: the quiet line.
+          if (r.code === "request_one_text") {
+            setCanPost(false);
+            setPostLine(REQUEST_WAITING_LINE);
+            setRequestMode("waiting");
+          }
           return;
         }
         row = r.data.message;
@@ -570,6 +600,13 @@ export function ConversationView({
       if (isRequest) {
         setRequestState("accepted");
         onThreadsChanged?.();
+      }
+      // The one text of a request this viewer started has gone: no more
+      // until the other person accepts or replies.
+      if (requestMode === "first") {
+        setRequestMode("waiting");
+        setCanPost(false);
+        setPostLine(REQUEST_WAITING_LINE);
       }
       // A DM went out: offer "Know when they reply" (once per device,
       // PushAsk's call).
@@ -590,6 +627,7 @@ export function ConversationView({
     isRequest,
     isDm,
     onThreadsChanged,
+    requestMode,
   ]);
 
   // Accept / Decline a message request. The bar stays until the server
@@ -614,7 +652,7 @@ export function ConversationView({
     // decline can't be undone. The sender is never told.
     if (
       typeof window !== "undefined" &&
-      !window.confirm("Decline this request? It'll be removed from your inbox.")
+      !window.confirm(DECLINE_CONFIRM)
     )
       return;
     setReqBusy(true);
@@ -652,7 +690,8 @@ export function ConversationView({
   // Photos and videos attach in DMs and groups only: the upload route
   // checks channel_members, which org channels don't have, so it 403s there.
   // Never in a club's room, whatever its type says (club chat v1).
-  const canAttach = (thread?.type === "dm" || thread?.type === "group") && !roomKind;
+  // Text only while a message request's one text is still to send.
+  const canAttach = (thread?.type === "dm" || thread?.type === "group") && !roomKind && requestMode !== "first";
 
   // A picked photo or video, checked against the upload route's rules
   // before anything is sent. A new pick replaces the staged one.
@@ -1168,7 +1207,7 @@ export function ConversationView({
               textAlign: "center",
             }}
           >
-            {`${threadTitle(thread)} sent you a message request. You haven't connected yet — accept or decline.`}
+            {requestBarLine(threadTitle(thread))}
           </p>
           <div style={{ display: "flex", gap: 8 }}>
             <button
@@ -1215,6 +1254,29 @@ export function ConversationView({
               Decline
             </button>
           </div>
+          {/* The chat's own Block and Report, without accepting. */}
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            style={{
+              display: "block",
+              margin: "8px auto 0",
+              minHeight: 32,
+              padding: "6px 12px",
+              border: "none",
+              background: "transparent",
+              color: "var(--ink-2)",
+              fontFamily: "DM Sans, sans-serif",
+              fontSize: 13,
+              fontWeight: 600,
+              textDecoration: "underline",
+              textUnderlineOffset: 3,
+              cursor: "pointer",
+              WebkitTapHighlightColor: "transparent",
+            }}
+          >
+            {BLOCK_OR_REPORT}
+          </button>
         </div>
       ) : null}
 
@@ -1410,6 +1472,26 @@ export function ConversationView({
               : postLine || REFUSAL_SENTENCES.room_closed}
         </div>
       ) : (
+      <>
+      {requestMode === "first" ? (
+        // A message request this viewer started: one text, no files.
+        <div
+          role="note"
+          style={{
+            flexShrink: 0,
+            padding: "6px 16px 0",
+            background: onDark ? "rgba(14, 11, 22, 0.72)" : "rgba(250, 247, 242, 0.96)",
+            borderTop: onDark ? "1px solid rgba(255,255,255,0.08)" : "1px solid rgba(28,28,30,0.08)",
+            color: onDark ? "rgba(255,255,255,0.7)" : "var(--ink-2)",
+            fontFamily: "DM Sans, sans-serif",
+            fontSize: 12.5,
+            fontWeight: 600,
+            textAlign: "center",
+          }}
+        >
+          {REQUEST_FIRST_LINE}
+        </div>
+      ) : null}
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -1425,9 +1507,9 @@ export function ConversationView({
           background: onDark
             ? "rgba(14, 11, 22, 0.72)"
             : "rgba(250, 247, 242, 0.96)",
-          // The reply pill / staged chip above carries the top edge.
+          // The reply pill / staged chip / one-text line above carries the top edge.
           borderTop:
-            replyTo || staged
+            replyTo || staged || requestMode === "first"
               ? "none"
               : onDark
                 ? "1px solid rgba(255,255,255,0.08)"
@@ -1565,6 +1647,7 @@ export function ConversationView({
           </svg>
         </button>
       </form>
+      </>
       )}
 
       {/* Action sheet — pinned/muted toggles, view profile, clear,

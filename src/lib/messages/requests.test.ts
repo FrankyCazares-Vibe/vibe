@@ -1,0 +1,171 @@
+/**
+ * Message requests (Dec 2, 2026): the app's side of the rules in
+ * src/lib/messages/requests.ts, and the words on every screen that shows a
+ * request (the phone view, the static messages page, the small desktop chat).
+ *
+ * Run with:
+ *   node --test src/lib/messages/requests.test.ts
+ */
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+const R = (await import("./requests.ts" as string)) as typeof import("./requests");
+const { REFUSAL_SENTENCES } = (await import("../chat/types.ts" as string)) as typeof import("../chat/types");
+/** A dm's viewer, as VIEWER_OUTSIDE_ROOMS in src/lib/chat/message-read.ts has it. */
+const DM_VIEWER = Object.freeze({ role: null, can_post: true, can_reply: false, can_moderate: false });
+
+const root = new URL("../../../", import.meta.url);
+const read = (p: string) => readFileSync(new URL(p, root), "utf8");
+
+test("the database's send refusals are read by their exact words, and nothing else is", () => {
+  assert.equal(R.sendRefusalFrom({ code: "P0001", message: "request_one_text" }), "request_one_text");
+  assert.equal(R.sendRefusalFrom({ code: "P0001", message: "request_text_only" }), "request_text_only");
+  assert.equal(R.sendRefusalFrom({ code: "P0001", message: "new_chat_limit" }), "new_chat_limit");
+  assert.equal(R.sendRefusalFrom({ code: "P0001", message: "something else" }), null);
+  assert.equal(R.sendRefusalFrom({ code: "42501", message: "request_one_text" }), null);
+  assert.equal(R.sendRefusalFrom({ code: "PGRST204", message: "column media_url" }), null);
+  assert.equal(R.sendRefusalFrom(null), null);
+  assert.equal(R.sendRefusalFrom("request_one_text"), null);
+});
+
+test("each send refusal has its status, and its sentence in the chat table", () => {
+  assert.deepEqual({ ...R.SEND_REFUSAL_STATUS }, { request_one_text: 409, request_text_only: 409, new_chat_limit: 429 });
+  for (const code of Object.keys(R.SEND_REFUSAL_STATUS) as (keyof typeof R.SEND_REFUSAL_STATUS)[]) {
+    assert.ok(REFUSAL_SENTENCES[code], code);
+  }
+});
+
+test("dm_start's answer: a chat only with an id; four named reasons; anything else is bad_answer", () => {
+  assert.deepEqual(R.dmStartAnswer({ ok: true, channel_id: "c1", created: true }), { ok: true, channel_id: "c1", created: true });
+  assert.deepEqual(R.dmStartAnswer({ ok: true, channel_id: "c1", created: false }), { ok: true, channel_id: "c1", created: false });
+  assert.deepEqual(R.dmStartAnswer({ ok: true, channel_id: "c1" }), { ok: true, channel_id: "c1", created: false });
+  for (const reason of ["self", "not_found", "unavailable", "new_chat_limit"] as const) {
+    assert.deepEqual(R.dmStartAnswer({ ok: false, reason }), { ok: false, reason });
+  }
+  for (const odd of [null, "x", {}, { ok: true }, { ok: true, channel_id: "" }, { ok: false, reason: "blocked" }]) {
+    assert.deepEqual(R.dmStartAnswer(odd), { ok: false, reason: "bad_answer" }, JSON.stringify(odd));
+  }
+});
+
+test("a missing function is PGRST202 or 42883, nothing else", () => {
+  assert.equal(R.isMissingFunction({ code: "PGRST202" }), true);
+  assert.equal(R.isMissingFunction({ code: "42883" }), true);
+  assert.equal(R.isMissingFunction({ code: "42501" }), false);
+  assert.equal(R.isMissingFunction(null), false);
+});
+
+test("the read's viewer: first adds request, waiting turns the box off with its line, none changes nothing", () => {
+  const base = DM_VIEWER;
+  assert.deepEqual(R.viewerWithRequest(base, "first"), { ...base, request: "first" });
+  assert.deepEqual(R.viewerWithRequest(base, "waiting"), {
+    ...base,
+    can_post: false,
+    post_line: R.REQUEST_WAITING_LINE,
+    request: "waiting",
+  });
+  assert.equal(R.viewerWithRequest(base, "none"), base);
+  assert.equal(R.asRequestState("first"), "first");
+  assert.equal(R.asRequestState("waiting"), "waiting");
+  for (const v of ["none", "declined", null, undefined, 3]) assert.equal(R.asRequestState(v), "none");
+});
+
+test("the words: plain, short, the same warning for everyone, and no badge talk", () => {
+  assert.equal(
+    R.requestBarLine("Sam Example"),
+    "Sam Example sent you a message request. You're not connected. Check who this is before sharing anything.",
+  );
+  assert.equal(R.requestBarLine("  "), "Someone sent you a message request. You're not connected. Check who this is before sharing anything.");
+  assert.equal(R.BLOCK_OR_REPORT, "Block or report");
+  assert.equal(R.DECLINE_CONFIRM, "Decline this request? They can't ask again for 30 days. You can still message them.");
+  const all = [
+    R.REQUEST_FIRST_LINE,
+    R.REQUEST_WAITING_LINE,
+    R.REQUEST_WARNING,
+    R.DECLINE_CONFIRM,
+    R.MESSAGE_REQUESTS_SWITCH.label,
+    R.MESSAGE_REQUESTS_SWITCH.help,
+    REFUSAL_SENTENCES.request_one_text,
+    REFUSAL_SENTENCES.request_text_only,
+    REFUSAL_SENTENCES.chat_unavailable,
+    REFUSAL_SENTENCES.new_chat_limit,
+  ];
+  for (const line of all) {
+    assert.doesNotMatch(line, /verif|check mark|badge|student|block(ed)? you|declined/i, line);
+    assert.ok(line.length <= 160, line);
+  }
+  // "You can't message this person right now." names no reason.
+  assert.doesNotMatch(REFUSAL_SENTENCES.chat_unavailable, /block|declin|setting|limit/i);
+});
+
+test("phone: the request bar says the warning, offers Block or report under Accept and Decline, and asks before a decline", () => {
+  const src = read("src/components/mobile/messages/ConversationView.tsx");
+  const bar = src.slice(src.indexOf("{isRequest && thread ? ("), src.indexOf("{showPushAsk && isDm ? ("));
+  assert.match(bar, /requestBarLine\(threadTitle\(thread\)\)/);
+  const accept = bar.indexOf(">\n              Accept");
+  const decline = bar.indexOf("Decline\n            </button>");
+  const more = bar.indexOf("{BLOCK_OR_REPORT}");
+  assert.ok(accept > 0 && decline > accept && more > decline, "Block or report sits under Accept and Decline");
+  // It opens the chat's own sheet (Report and Block), and never accepts.
+  const moreButton = bar.slice(bar.lastIndexOf("<button", more), more);
+  assert.match(moreButton, /onClick=\{\(\) => setMenuOpen\(true\)\}/);
+  assert.doesNotMatch(moreButton, /acceptRequest/);
+  assert.match(src, /window\.confirm\(DECLINE_CONFIRM\)/);
+  assert.doesNotMatch(src, /You haven't connected yet/);
+});
+
+test("phone: one text, no attach button, then the waiting line; a refresh follows the viewer", () => {
+  const src = read("src/components/mobile/messages/ConversationView.tsx");
+  assert.match(src, /const canAttach = .*requestMode !== "first"/);
+  assert.match(src, /\{REQUEST_FIRST_LINE\}/);
+  assert.match(src, /r\.code === "request_one_text"/);
+  // The 2 s refresh reads the viewer too (a request can end while the chat is open).
+  const tick = src.slice(src.indexOf("const tick = async () => {"), src.indexOf("const timer = window.setInterval"));
+  assert.match(tick, /setCanPost\(viewer\.can_post !== false\)/);
+  assert.match(tick, /setRequestMode\(/);
+});
+
+test("static page: the same words, Block or report opening Chat info, a decline that asks first", () => {
+  const html = read("public/html/messages.html");
+  const bar = /<div class="req-bar" id="reqBar">[\s\S]*?<\/div><\/div>/.exec(html)?.[0] ?? "";
+  // The bar's markup holds both buttons and then the link, inside it.
+  const full = html.slice(html.indexOf('<div class="req-bar" id="reqBar">'), html.indexOf('<div class="msgs" id="msgsArea">'));
+  assert.ok(bar.length > 0);
+  assert.ok(full.indexOf("accReq()") < full.indexOf("decReq()") && full.indexOf("decReq()") < full.indexOf("Block or report"));
+  assert.match(full, /onclick="__dmPanelOpen\(\)">Block or report</);
+  assert.ok(html.includes(`" sent you a message request. ${R.REQUEST_WARNING}"`));
+  assert.ok(html.includes(`window.confirm("${R.DECLINE_CONFIRM}")`));
+  assert.ok(html.includes(`>${R.REQUEST_FIRST_LINE}<`));
+  assert.ok(html.includes(`const __DM_REQUEST_WAITING = "${R.REQUEST_WAITING_LINE}";`));
+  assert.match(html, /\.comp\.req-first \.comp-attach-btn\{display:none;\}/);
+  // Chat info has Report and Block for a one-to-one chat (what the link opens).
+  assert.match(html, /__dmReport\(\\'user\\',' \+ peerArg \+ '\)">Report '/);
+  assert.match(html, /window\.vibeBlock\(' \+ peerArg/);
+});
+
+test("static page and small desktop chat: each request refusal in their tables, word for word", () => {
+  const html = read("public/html/messages.html");
+  const mini = read("public/html/_miniMessenger.js");
+  for (const code of ["request_one_text", "request_text_only", "chat_unavailable", "new_chat_limit"] as const) {
+    const line = REFUSAL_SENTENCES[code];
+    const asJs = (q: string) => `${code}: ${q}${line}${q},`;
+    assert.ok(html.includes(asJs(line.includes("'") ? '"' : "'")), `messages.html ${code}`);
+    assert.ok(mini.includes(asJs('"')), `_miniMessenger.js ${code}`);
+  }
+});
+
+test("Settings: the Messages card with the switch, after Notifications", () => {
+  const client = read("src/components/settings/SettingsClient.tsx");
+  assert.ok(client.indexOf("<NotificationsCard") < client.indexOf("<MessageRequestsCard"));
+  assert.ok(client.indexOf("<MessageRequestsCard") < client.indexOf("<BlockedUsersCard"));
+  const card = read("src/components/settings/MessageRequestsCard.tsx");
+  assert.match(card, /role="switch"/);
+  assert.match(card, /"\/api\/me\/message-requests"/);
+  assert.match(card, /method: "PUT"/);
+  assert.equal(R.MESSAGE_REQUESTS_SWITCH.label, "New message requests");
+  assert.equal(
+    R.MESSAGE_REQUESTS_SWITCH.help,
+    "When this is off, people you're not connected with can't start a chat with you. Your chats and any requests you already have stay the same.",
+  );
+});
