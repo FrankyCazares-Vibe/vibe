@@ -13,7 +13,7 @@ import {
   MAX_GROUP_MEMBERS,
   groupSizeAllowed,
 } from "@/lib/messages/group-rules";
-import { dmStartAnswer, isMissingFunction } from "@/lib/messages/requests";
+import { dmStartAnswer, isMissingFunction, loadLiveDecline } from "@/lib/messages/requests";
 import { contentBlockedResponse, requireCanPublish } from "@/lib/moderation/access";
 import { checkText } from "@/lib/moderation/text-filter";
 import { orgAssetProxyUrl } from "@/lib/org-asset-url";
@@ -229,7 +229,9 @@ async function resolveMembers(
  * - With `{ type: "group", name?, members: [handles_or_ids] }`: creates a
  *   new group channel with the viewer as admin and listed users as members.
  *   All group members are auto-accepted on creation. No find-or-reuse —
- *   each call creates a fresh group.
+ *   each call creates a fresh group. Nobody who declined a message request
+ *   from the viewer in the last 30 days is put in one: the same 403
+ *   `chat_unavailable` as a refused chat start, naming nobody.
  */
 export async function POST(req: Request) {
   const supabase = await createSupabaseServerClient();
@@ -314,6 +316,18 @@ export async function POST(req: Request) {
     }
     if (conflict.blocked) {
       return NextResponse.json({ ok: false, error: GROUP_CREATE_REFUSED }, { status: 403 });
+    }
+    // A decline lasts 30 days on every path, a group chat too: nobody who
+    // declined a message request from the creator in that time is put in a
+    // group with them. The person who declined can still start one. The
+    // same answer as a refused chat start, and it names nobody.
+    const decline = await loadLiveDecline(admin, user.id, memberIds);
+    if (!decline.ok) {
+      console.error("[threads.POST group decline-check]", decline.error);
+      return NextResponse.json({ ok: false, error: "Request failed" }, { status: 500 });
+    }
+    if (decline.declined) {
+      return NextResponse.json(refusalBody("chat_unavailable"), { status: 403 });
     }
 
     const { data: chan, error: chanErr } = await admin

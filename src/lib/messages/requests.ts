@@ -6,19 +6,26 @@
  * with someone you're not connected with starts as a request: you can send
  * one text, with no files, until they accept or reply. One open request per
  * person. After a decline you can't ask that person again for 30 days, but
- * they can still message you. People can turn off new requests in Settings;
- * people they're connected with can still start a chat with them.
+ * they can still message you. That holds on every path: a new chat, a chat
+ * from before, and a group chat. People can turn off new requests in
+ * Settings; people they're connected with can still start a chat with them.
  *
- * The database holds every rule (dm_start, the triggers on channel_members
- * and messages). This module is the app's side: the words, and how a route
- * reads the database's answers. No `server-only` and no `@/` imports, so
- * `node --test` loads it directly.
+ * The database holds every rule for one-to-one chats (dm_start, the triggers
+ * on channel_members and messages). The group routes read declines with
+ * `loadLiveDecline` below. This module is the app's side: the words, and how
+ * a route reads the database's answers. No `server-only` and no `@/` imports,
+ * so `node --test` loads it directly.
  */
+
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { ViewerInRoom } from "../chat/types";
 
 /** Where the signed-in sender stands in a chat (`dm_request_state`). */
 export type RequestState = "first" | "waiting" | "none";
+
+/** How long a decline lasts, in days: dm_start, the message trigger, the daily purge and the group routes. */
+export const DECLINE_DAYS = 30;
 
 /** Under the message box while the one text is still to send. */
 export const REQUEST_FIRST_LINE = "One text until they accept or reply.";
@@ -61,6 +68,55 @@ export function viewerWithRequest(viewer: ViewerInRoom, state: RequestState): Vi
     return { ...viewer, can_post: false, post_line: REQUEST_WAITING_LINE, request: "waiting" };
   }
   return viewer;
+}
+
+/** A missing table: PostgREST's PGRST205, or Postgres's 42P01. */
+function isMissingTable(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const code = (error as { code?: unknown }).code;
+  return code === "PGRST205" || code === "42P01";
+}
+
+export type LiveDecline = { ok: true; declined: boolean } | { ok: false; error: unknown };
+
+/**
+ * Has any of `peerIds` declined a message request from `askerId` in the last
+ * DECLINE_DAYS days? The group routes ask before they put anyone into a group
+ * chat with the asker, so a decline holds there too. The answer says only
+ * yes or no, never who.
+ *
+ * Reads the private `dm_requests` table, so it takes the SERVICE client. The
+ * age is checked here, so a decline past its days that the daily purge hasn't
+ * deleted yet doesn't count, as in dm_start. Without the table (the migration
+ * isn't applied) nobody has declined. Any other error fails closed:
+ * `{ ok: false }`, and the route answers 500.
+ */
+export async function loadLiveDecline(
+  service: SupabaseClient,
+  askerId: string,
+  peerIds: string[],
+  nowMs: number = Date.now(),
+): Promise<LiveDecline> {
+  if (peerIds.length === 0) return { ok: true, declined: false };
+  try {
+    const { data, error } = await service
+      .from("dm_requests")
+      .select("recipient_id, closed_at")
+      .eq("sender_id", askerId)
+      .eq("state", "declined")
+      .in("recipient_id", peerIds);
+    if (error) return isMissingTable(error) ? { ok: true, declined: false } : { ok: false, error };
+    const since = nowMs - DECLINE_DAYS * 86_400_000;
+    const rows = (data ?? []) as Array<{ closed_at?: unknown }>;
+    const declined = rows.some((row) => {
+      // A row without a readable time counts: fail closed.
+      const at = typeof row?.closed_at === "string" ? Date.parse(row.closed_at) : NaN;
+      return !Number.isFinite(at) || at > since;
+    });
+    return { ok: true, declined };
+  } catch (error) {
+    return { ok: false, error };
+  }
 }
 
 /**

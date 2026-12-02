@@ -75,7 +75,7 @@ registerHooks({
 });
 
 type Res = { status: number; body: Record<string, unknown>; headers: Record<string, string> };
-type Answer = { data?: unknown; error?: unknown };
+type Answer = { data?: unknown; error?: unknown; count?: number };
 type Call = { table: string; calls: unknown[][] };
 
 /** A PostgREST stand-in: every chain resolves to `answer(table, calls)`. */
@@ -93,7 +93,7 @@ function fakeClient(answer: (table: string, calls: unknown[][]) => Answer, userI
       Promise.resolve()
         .then(() => {
           const a = answer(table, calls);
-          return { data: a.data ?? null, error: a.error ?? null };
+          return { data: a.data ?? null, error: a.error ?? null, count: a.count ?? null };
         })
         .then(resolve, reject);
     return b;
@@ -134,6 +134,9 @@ const follow = (await import("../../app/api/me/follow/route.ts" as string)) as {
 const prefs = (await import("../../app/api/me/message-requests/route.ts" as string)) as {
   GET: () => Promise<Res>;
   PUT: (r: Request) => Promise<Res>;
+};
+const members = (await import(new URL("app/api/me/threads/%5Bid%5D/members/route.ts", SRC_ROOT).href)) as {
+  POST: (r: Request, c: unknown) => Promise<Res>;
 };
 const { REFUSAL_SENTENCES } = (await import("../chat/types.ts" as string)) as typeof import("../chat/types");
 const { NEW_ACCOUNT_LIMIT_LINES } = (await import("../limits/new-account.ts" as string)) as typeof import("../limits/new-account");
@@ -231,6 +234,100 @@ test("a group chat never asks dm_start", async () => {
   install(cookie, service);
   await threads.POST(post({ type: "group", members: [THEM, "33333333-3333-4333-8333-333333333334"] }));
   assert.equal(service.log.filter((c) => c.table === "rpc:dm_start").length, 0);
+});
+
+// ── A decline holds in group chats too ──────────────────────────────────────
+
+const OTHER = "44444444-4444-4444-8444-444444444444";
+const GROUP = "55555555-5555-4555-8555-555555555555";
+const daysAgo = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString();
+/** The creator follows each person picked and each follows back. */
+const connectedCookie = () =>
+  fakeClient((table) => {
+    if (table === "connections") return { count: 1 };
+    if (table === "channels") return { data: { id: GROUP, type: "group" } };
+    if (table === "channel_members") return { data: { channel_id: GROUP } };
+    return {};
+  });
+/** The service client: no blocks, `declines` as the dm_requests read, a chat with ME and OTHER in it. */
+function groupService(declines: Answer) {
+  return fakeClient((table, calls) => {
+    if (table === "blocks") return { data: [] };
+    if (table === "dm_requests") return declines;
+    if (table === "channels") return { data: { id: GROUP } };
+    if (table === "channel_members" && calls[0]?.[0] === "select") return { data: [{ user_id: ME }, { user_id: OTHER }] };
+    return {};
+  });
+}
+const writes = (service: ReturnType<typeof fakeClient>) =>
+  service.log.filter((c) => (c.table === "channels" || c.table === "channel_members") && c.calls.some((x) => x[0] === "insert"));
+const addTo = (body: unknown) => members.POST(post(body), { params: Promise.resolve({ id: GROUP }) });
+
+test("group create: someone who declined the creator in the last 30 days isn't put in a group; the refused start's own answer, and nothing is made", async () => {
+  const service = groupService({ data: [{ recipient_id: THEM, closed_at: daysAgo(3) }] });
+  install(connectedCookie(), service);
+  const res = await threads.POST(post({ type: "group", members: [THEM, OTHER] }));
+  assert.equal(res.status, 403);
+  assert.deepEqual(res.body, { ok: false, error: REFUSAL_SENTENCES.chat_unavailable, code: "chat_unavailable" });
+  assert.ok(!JSON.stringify(res.body).includes(THEM), "names nobody");
+  assert.equal(writes(service).length, 0);
+  // The read: this creator's declines, toward the people picked.
+  const read = service.log.find((c) => c.table === "dm_requests")?.calls;
+  assert.deepEqual(read, [
+    ["select", "recipient_id, closed_at"],
+    ["eq", "sender_id", ME],
+    ["eq", "state", "declined"],
+    ["in", "recipient_id", [THEM, OTHER]],
+  ]);
+});
+
+test("group create: a decline over 30 days old, or none, and the group is made", async () => {
+  for (const declines of [{ data: [{ recipient_id: THEM, closed_at: daysAgo(31) }] }, { data: [] }]) {
+    const service = groupService(declines);
+    install(connectedCookie(), service);
+    const res = await threads.POST(post({ type: "group", members: [THEM, OTHER] }));
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.equal(res.body.channel_id, GROUP);
+    assert.equal(writes(service).length, 2, "the chat and its members");
+  }
+});
+
+test("group create: a decline read that fails is a 500 with nothing made; without the table (the migration isn't applied) the group is made", async (t) => {
+  t.mock.method(console, "error", () => {});
+  let service = groupService({ error: { code: "57014", message: "canceling statement" } });
+  install(connectedCookie(), service);
+  assert.equal((await threads.POST(post({ type: "group", members: [THEM, OTHER] }))).status, 500);
+  assert.equal(writes(service).length, 0);
+  service = groupService({ error: { code: "PGRST205", message: "Could not find the table" } });
+  install(connectedCookie(), service);
+  assert.equal((await threads.POST(post({ type: "group", members: [THEM, OTHER] }))).status, 200);
+});
+
+test("group add: someone who declined the adder in the last 30 days can't be added; the refused start's own answer, and no row is written", async () => {
+  const service = groupService({ data: [{ recipient_id: THEM, closed_at: daysAgo(1) }] });
+  install(connectedCookie(), service);
+  const res = await addTo({ target_id: THEM });
+  assert.equal(res.status, 403);
+  assert.deepEqual(res.body, { ok: false, error: REFUSAL_SENTENCES.chat_unavailable, code: "chat_unavailable" });
+  assert.equal(writes(service).length, 0);
+  const read = service.log.find((c) => c.table === "dm_requests")?.calls;
+  assert.deepEqual(read?.slice(1), [
+    ["eq", "sender_id", ME],
+    ["eq", "state", "declined"],
+    ["in", "recipient_id", [THEM]],
+  ]);
+});
+
+test("group add: an older decline is added; someone already in is answered as before, with no decline read", async () => {
+  let service = groupService({ data: [{ recipient_id: THEM, closed_at: daysAgo(40) }] });
+  install(connectedCookie(), service);
+  const res = await addTo({ target_id: THEM });
+  assert.deepEqual(res.body, { ok: true });
+  assert.equal(writes(service).length, 1);
+  service = groupService({ data: [{ recipient_id: OTHER, closed_at: daysAgo(1) }] });
+  install(connectedCookie(), service);
+  assert.deepEqual((await addTo({ target_id: OTHER })).body, { ok: true, already: true });
+  assert.equal(service.log.filter((c) => c.table === "dm_requests").length, 0);
 });
 
 // ── POST /api/me/follow ─────────────────────────────────────────────────────

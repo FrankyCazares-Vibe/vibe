@@ -76,6 +76,77 @@ test("the read's viewer: first adds request, waiting turns the box off with its 
   for (const v of ["none", "declined", null, undefined, 3]) assert.equal(R.asRequestState(v), "none");
 });
 
+// ── loadLiveDecline: the group routes' read of a decline ─────────────────────
+
+const ASKER = "aaaaaaaa-0000-4000-8000-000000000001";
+const PEER = "bbbbbbbb-0000-4000-8000-000000000002";
+const NOW = Date.parse("2026-12-02T12:00:00Z");
+const daysAgo = (n: number) => new Date(NOW - n * 86_400_000).toISOString();
+
+/** A service-client stand-in for one read of dm_requests. */
+function declines(answer: { data?: unknown; error?: unknown } | (() => never)) {
+  const calls: unknown[][] = [];
+  const client = {
+    from(table: string) {
+      calls.push(["from", table]);
+      const b: Record<string, unknown> = {};
+      for (const m of ["select", "eq", "in"]) {
+        b[m] = (...args: unknown[]) => {
+          calls.push([m, ...args]);
+          return b;
+        };
+      }
+      b.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
+        Promise.resolve()
+          .then(() => {
+            const a = typeof answer === "function" ? answer() : answer;
+            return { data: a.data ?? null, error: a.error ?? null };
+          })
+          .then(resolve, reject);
+      return b;
+    },
+  };
+  return { client: client as unknown as Parameters<typeof R.loadLiveDecline>[0], calls };
+}
+
+test("loadLiveDecline: a decline under 30 days counts; an older one, or none, doesn't", async () => {
+  assert.equal(R.DECLINE_DAYS, 30);
+  for (const [age, want] of [[0, true], [29.9, true], [30.1, false], [45, false]] as const) {
+    const { client } = declines({ data: [{ recipient_id: PEER, closed_at: daysAgo(age) }] });
+    assert.deepEqual(await R.loadLiveDecline(client, ASKER, [PEER], NOW), { ok: true, declined: want }, `${age} days`);
+  }
+  const { client } = declines({ data: [] });
+  assert.deepEqual(await R.loadLiveDecline(client, ASKER, [PEER], NOW), { ok: true, declined: false });
+});
+
+test("loadLiveDecline: asks for this asker's declines toward these people only", async () => {
+  const { client, calls } = declines({ data: [] });
+  await R.loadLiveDecline(client, ASKER, [PEER, "cccccccc-0000-4000-8000-000000000003"], NOW);
+  assert.deepEqual(calls, [
+    ["from", "dm_requests"],
+    ["select", "recipient_id, closed_at"],
+    ["eq", "sender_id", ASKER],
+    ["eq", "state", "declined"],
+    ["in", "recipient_id", [PEER, "cccccccc-0000-4000-8000-000000000003"]],
+  ]);
+});
+
+test("loadLiveDecline: no one to ask is no read; a missing table is no decline; any other error or a row it can't date fails closed", async () => {
+  const none = declines({ data: [] });
+  assert.deepEqual(await R.loadLiveDecline(none.client, ASKER, [], NOW), { ok: true, declined: false });
+  assert.equal(none.calls.length, 0);
+  for (const code of ["PGRST205", "42P01"]) {
+    const { client } = declines({ error: { code, message: "no such table" } });
+    assert.deepEqual(await R.loadLiveDecline(client, ASKER, [PEER], NOW), { ok: true, declined: false }, code);
+  }
+  const failed = await R.loadLiveDecline(declines({ error: { code: "57014", message: "canceled" } }).client, ASKER, [PEER], NOW);
+  assert.equal(failed.ok, false);
+  const thrown = await R.loadLiveDecline(declines(() => { throw new Error("network"); }).client, ASKER, [PEER], NOW);
+  assert.equal(thrown.ok, false);
+  const odd = declines({ data: [{ recipient_id: PEER, closed_at: null }] });
+  assert.deepEqual(await R.loadLiveDecline(odd.client, ASKER, [PEER], NOW), { ok: true, declined: true });
+});
+
 test("the words: plain, short, the same warning for everyone, and no badge talk", () => {
   assert.equal(
     R.requestBarLine("Sam Example"),
