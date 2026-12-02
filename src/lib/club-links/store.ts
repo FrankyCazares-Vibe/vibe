@@ -257,6 +257,10 @@ export async function getOrCreateMembersLink(
  * A new code for a club's members' link (the old one leaked, or went
  * somewhere it shouldn't): the old link stops working at once; the end date,
  * the 150 and the count of who joined stay with the club, and it is on.
+ * Sign-ups through the old code that haven't answered "Join <club>?" are no
+ * longer asked (answerOldCodePlaces), so only sign-ups through the new code
+ * are. False when there is no link, or either step failed (a retry makes
+ * another new code and finishes the job).
  */
 export async function renewMembersLinkCode(service: SupabaseClient, orgId: string): Promise<boolean> {
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -267,13 +271,37 @@ export async function renewMembersLinkCode(service: SupabaseClient, orgId: strin
       .eq("kind", "members")
       .eq("org_id", orgId)
       .select("id");
-    if (!error) return (data ?? []).length > 0;
+    if (!error) {
+      const linkId = (data as { id: string }[] | null)?.[0]?.id;
+      return linkId ? answerOldCodePlaces(service, linkId) : false;
+    }
     if (error.code !== "23505") {
       console.error("[club-links] renew members link", error.message);
       return false;
     }
   }
   return false;
+}
+
+/**
+ * New link's second step: every place on the link that is still unanswered
+ * (not joined, no Not now) counts as answered, as if Not now. It runs after
+ * the code has changed and before anyone has seen the new one, so each of
+ * those places came through the old code. The places still count toward the
+ * 150, and nobody is removed from the club.
+ */
+async function answerOldCodePlaces(service: SupabaseClient, linkId: string): Promise<boolean> {
+  const { error } = await service
+    .from("club_link_uses")
+    .update({ dismissed_at: new Date().toISOString() })
+    .eq("link_id", linkId)
+    .is("joined_at", null)
+    .is("dismissed_at", null);
+  if (error) {
+    console.error("[club-links] renew members link (old places)", error.message);
+    return false;
+  }
+  return true;
 }
 
 /** Turn a club's members' link off or back on. */

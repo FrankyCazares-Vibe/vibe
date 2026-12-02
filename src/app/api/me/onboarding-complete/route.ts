@@ -191,8 +191,9 @@ async function finishV2(userId: string, body: Body) {
     );
   }
 
-  // A sign-up a club link let in (the club's view, wave 1) is asked once:
-  // "Set up <club>?" or "Join <club>?".
+  // A sign-up a club link let in (the club's view, wave 1) is asked "Set up
+  // <club>?" or "Join <club>?", from now until it's answered, for up to 30
+  // days (clubLinkQuestionPath).
   const clubNext = await clubLinkNextAfterOnboarding(service, userId);
 
   return NextResponse.json({ ok: true, next: clubNext ?? ONBOARDING_NEXT_PATH });

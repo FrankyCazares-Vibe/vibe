@@ -68,11 +68,32 @@ const waiting = (await import(waitingPath)) as { GET: () => Promise<Res> };
 
 const USER = "u1";
 
-/** A service client whose club_link_pending answers `pending`; every call is noted, and any table read or write fails the test. */
+/** The links and the club the question reads: a setup link with no club yet, and a checked club's members' link. */
+const TABLES: Record<string, Row[]> = {
+  club_links: [
+    { id: "s1", kind: "setup", org_id: null, club_name: "Film Lab", expires_at: "2099-01-01T00:00:00.000Z", off_at: null, used_at: null },
+    { id: "m1", kind: "members", org_id: "o1", club_name: null, expires_at: "2099-01-01T00:00:00.000Z", off_at: null, used_at: null },
+  ],
+  orgs: [{ id: "o1", name: "Chess", handle: "chess", logo_url: null, verified: true, hidden_at: null }],
+};
+
+/**
+ * A service client whose club_link_pending answers `pending`; every call is
+ * noted. It reads the link and its club (TABLES); any write fails the test.
+ */
 function fakeService(opts: { pending?: Row | null; pendingError?: boolean }) {
   const calls: string[] = [];
   const from = (table: string) => {
-    throw new Error(`no table read expected here (${table})`);
+    const filters: [string, unknown][] = [];
+    const chain = {
+      select: () => (calls.push(`${table}.select`), chain),
+      eq: (col: string, value: unknown) => (filters.push([col, value]), chain),
+      maybeSingle: async () => ({
+        data: (TABLES[table] ?? []).find((row) => filters.every(([col, value]) => row[col] === value)) ?? null,
+        error: null,
+      }),
+    };
+    return chain;
   };
   const rpc = async (name: string) => {
     calls.push(`rpc.${name}`);
@@ -101,7 +122,7 @@ test("a question still open: the welcome page, for that link only", async () => 
   assert.equal(await clubLinkQuestionPath(fake.service, USER), CLUB_LINK_WELCOME_PATH);
   assert.equal(await clubLinkQuestionPath(fake.service, USER, { linkId: "s1" }), CLUB_LINK_WELCOME_PATH);
   assert.equal(await clubLinkQuestionPath(fake.service, USER, { linkId: "other" }), null, "another link's page stays that link's page");
-  assert.deepEqual(new Set(fake.calls), new Set(["rpc.club_link_pending"]), "it only asks which link is waiting");
+  assert.deepEqual(new Set(fake.calls), new Set(["rpc.club_link_pending", "club_links.select"]), "it only reads: no join, no write");
 });
 
 test("a members' link waiting: the same", async () => {
@@ -148,7 +169,7 @@ test("waiting: a question still open answers the question page, and nothing else
   assert.equal(res.status, 200);
   assert.deepEqual(res.body, { ok: true, next: "/c/welcome" }, "only a path: no link, no club");
   assert.equal(res.headers["cache-control"], "no-store");
-  assert.deepEqual(fake.calls, ["rpc.club_link_pending"], "asking joins and makes nothing");
+  assert.deepEqual(fake.calls, ["rpc.club_link_pending", "club_links.select", "orgs.select"], "asking only reads: it joins and makes nothing");
 });
 
 test("waiting: nothing open answers null, and so does a failed lookup", async () => {
