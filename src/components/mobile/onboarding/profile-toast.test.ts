@@ -4,10 +4,11 @@
  * of date, so it never sits over the next step.
  *
  *  1. profileToast (profile-toast.ts) keeps the id of the toast it showed,
- *     and `close` takes that toast away, never a newer one;
+ *     and `close` takes that toast away, never a newer one; `atStep` closes
+ *     it on a forward step and keeps it on Back;
  *  2. OnboardingMobile shows every such refusal through it, and closes it
- *     when the step changes and when the next profile save works (Continue,
- *     Finish and Save & skip).
+ *     on a forward step (never on Back) and when the next profile save works
+ *     (Continue, Finish and Save & skip).
  *
  * Run with:
  *   node --test src/components/mobile/onboarding/profile-toast.test.ts
@@ -94,7 +95,33 @@ test("the same words again at once are still the toast it closes", () => {
   assert.equal(onScreen(), null);
 });
 
-test("phone onboarding shows a profile refusal through it, and closes it on a step change and a good save", () => {
+test("a forward step closes it, and Back keeps it", () => {
+  const refusal = profileToast();
+  refusal.atStep(6);
+  const words = fresh("That includes words that aren't allowed on Vibe.");
+  refusal.show({ message: words, tone: "error" });
+  // Back from Finish toward the bio: the toast still says what to fix.
+  refusal.atStep(5);
+  refusal.atStep(4);
+  refusal.atStep(4);
+  assert.equal(onScreen(), words);
+  // Forward again: out of date.
+  refusal.atStep(5);
+  assert.equal(onScreen(), null);
+});
+
+test("the first step it sees, and the same step again, close nothing", () => {
+  const refusal = profileToast();
+  const words = fresh("Couldn't save your profile.");
+  refusal.show({ message: words, tone: "error" });
+  refusal.atStep(3);
+  refusal.atStep(3);
+  assert.equal(onScreen(), words);
+  refusal.atStep(4);
+  assert.equal(onScreen(), null);
+});
+
+test("phone onboarding shows a profile refusal through it, and closes it on a forward step and a good save", () => {
   const flow = readFileSync(new URL("../OnboardingMobile.tsx", import.meta.url), "utf8").replace(/\s+/g, " ");
   const at = flow.indexOf("const toastProfileFailure = (r: VibeFailure) => {");
   assert.ok(at > 0, "toastProfileFailure is there");
@@ -102,7 +129,9 @@ test("phone onboarding shows a profile refusal through it, and closes it on a st
   assert.equal(body.match(/refusalToast\.show\(/g)?.length, 2, "both of its toasts keep their id");
   assert.doesNotMatch(body, /[^.]toast\(/, "no toast without an id");
   assert.match(flow, /const \[refusalToast\] = useState\(profileToast\);/);
-  assert.match(flow, /useEffect\(\(\) => \{ refusalToast\.close\(\); \}, \[step, refusalToast\]\);/);
+  // Every step change goes through atStep, which closes it only on a forward step.
+  assert.match(flow, /useEffect\(\(\) => \{ refusalToast\.atStep\(step\); \}, \[step, refusalToast\]\);/);
+  assert.equal(flow.split("refusalToast.close()").length - 1, 3, "Continue, Finish and Save & skip");
   // Continue, then Finish, then Save & skip: a good profile save closes it.
   assert.match(flow, /const r = await postProfile\(\);[^}]*if \(r\.ok\) \{ refusalToast\.close\(\);/);
   const goodSaves = flow.match(/else toastProfileFailure\(rp\);[^}]*(?:return; )?\} refusalToast\.close\(\); setIdentitySaved\(true\);/g);
