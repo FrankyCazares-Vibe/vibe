@@ -14,20 +14,21 @@ const DEFAULT_RETRY_MINUTES = 15;
 
 /**
  * The forgot-password page's own words (join first, verify later, Dec 2026).
- * A reset goes only to an email the account signs in with or has confirmed:
- * an account made at the quick sign-up has no inbox until it confirms one,
- * and the school email typed there is not one. So the page asks for a
- * confirmed email, and promises nothing for a typed one. Its answer stays
- * the same for every address.
+ * POST /api/auth/password-reset emails a way back in to the email an account
+ * logs in with (a reset link), or to one it has confirmed: a reset link that
+ * names the @username for an account made at the quick sign-up, or a note
+ * naming the email to use for an older account. A school email only typed at
+ * the quick sign-up gets nothing, so a student with no confirmed email is
+ * sent to help. The answer stays the same for every address.
  */
 export const FORGOT_COPY = {
-  sub: "We'll send a link to an email you've confirmed on Vibe.",
-  hint: "one you've confirmed",
+  sub: "Type the email you log in with, or one you've confirmed in Settings. If it's on a Vibe account, we'll email you a way back in.",
+  hint: "not your @username",
   noEmailYet:
-    "Joined with your school email but never confirmed it in Settings? We can't send a reset there. Write to help@connectvibe.app and we'll help.",
+    "Joined with a username and never confirmed an email? We can't email you. Write to help@connectvibe.app.",
   helpAddress: "help@connectvibe.app",
-  username: "Type an email you've confirmed, not your @username.",
-  empty: "Type an email you've confirmed on Vibe.",
+  username: "Type your email, not your @username.",
+  empty: "Type the email you log in with.",
 } as const;
 
 /** True when what was typed is an @username, not an email: the page asks for an email instead. */

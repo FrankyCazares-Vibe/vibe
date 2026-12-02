@@ -2,7 +2,7 @@
 -- 20261202130000_username_login_check.sql
 --
 -- PLAIN ENGLISH
--- Two small helpers for the server, so it no longer signs in to Auth on a
+-- Three small helpers for the server, so it no longer signs in to Auth on a
 -- student's behalf.
 --
 --   1. public.username_login_check(p_sign_in, p_password) answers true or
@@ -21,21 +21,32 @@
 --      extensions.crypt, the way Auth stores it (bcrypt, "$2a$"), and is
 --      never stored or written anywhere.
 --   2. public.other_account_signs_in_with(p_address, p_account) answers true
---      when an account other than p_account signs in with p_address: in
---      Auth (auth.users.email) or in the app's copy (public.users.email).
---      A password reset for an email that an account with a sign-in ID
---      confirmed asks it first (src/lib/auth/signin-id-lookup.ts). On a yes,
---      the reset goes the usual way, to the account that signs in with it.
+--      when an account other than p_account can sign in with p_address:
+--      Auth has it as that account's email, the email is confirmed, and the
+--      account is not deleted. An address another account only typed, at a
+--      sign-up nobody confirmed, counts for nothing. A password reset for an
+--      email that an account with a sign-in ID confirmed asks it first
+--      (src/lib/auth/signin-id-lookup.ts). On a yes, the reset goes the
+--      usual way, to the account that signs in with it.
+--   3. public.rate_limit_refund(p_key, p_window_seconds) takes one back from
+--      a count public.rate_limit_hit made in the current window, never
+--      below zero. @username sign-in counts each try against the account
+--      before the password is checked, and gives the count back when the
+--      password was right or nothing was checked, so only wrong passwords
+--      stay counted.
 --
--- Both are service role only: anon and authenticated are refused inside,
--- and keep EXECUTE (the standing rule of 20260922090000: a missing EXECUTE
--- on a public function stops the database on this Postgres image).
+-- All three are service role only: anon and authenticated are refused
+-- inside, and keep EXECUTE (the standing rule of 20260922090000: a missing
+-- EXECUTE on a public function stops the database on this Postgres image).
 --
 -- The password reaches the database only as a query parameter, for this one
--- comparison. Supabase's database image logs no query parameters
--- (log_min_duration_statement -1, log_parameter_max_length_on_error 0,
--- pgaudit.log none). The post-check prints these settings, so applying the
--- file shows the database's own. Keep them that way.
+-- comparison. Nothing should log query parameters: log_min_duration_statement
+-- -1, log_parameter_max_length_on_error 0 and pgaudit.log none, and
+-- auto_explain must never reach its log_min_duration (it logs parameters in
+-- full when log_parameter_max_length is -1) before the statement_timeout of
+-- the role that runs the check stops it. The post-check prints all of these,
+-- with the statement_timeout set for authenticator and for service_role, so
+-- applying the file shows the database's own. Keep them that way.
 --
 -- ORDER: this file, then the app. Nothing calls these until the new app
 -- deploys. The new app without this file: @username sign-in answers "try
@@ -48,6 +59,7 @@
 -- ROLLBACK (after the app stops calling them):
 --   drop function public.username_login_check(text, text);
 --   drop function public.other_account_signs_in_with(text, uuid);
+--   drop function public.rate_limit_refund(text, integer);
 --   delete from supabase_migrations.schema_migrations where version = '20261202130000';
 --   notify pgrst, 'reload schema';
 -- ---------------------------------------------------------------------------
@@ -61,6 +73,7 @@ do $$
 declare
   chk regprocedure := to_regprocedure('public.username_login_check(text,text)');
   oth regprocedure := to_regprocedure('public.other_account_signs_in_with(text,uuid)');
+  ref regprocedure := to_regprocedure('public.rate_limit_refund(text,integer)');
 begin
   if to_regprocedure('extensions.crypt(text,text)') is null
      or to_regprocedure('extensions.gen_salt(text,integer)') is null then
@@ -72,14 +85,24 @@ begin
                              'deleted_at', 'is_sso_user', 'aud')) <> 7 then
     raise exception 'username-login-check: auth.users is not the shape this file reads';
   end if;
+  if to_regprocedure('public.rate_limit_hit(text,integer,integer)') is null
+     or (select count(*) from information_schema.columns
+          where table_schema = 'public' and table_name = 'rate_limits'
+            and column_name in ('key', 'window_start', 'count')) <> 3 then
+    raise exception 'username-login-check: public.rate_limits is not the shape this file writes';
+  end if;
   -- A second run replaces only what this file made.
   if chk is not null and md5(pg_get_functiondef(chk)) is distinct from '93c2c172a1e0e78333063251dc3f786b' then
     raise exception 'username-login-check: public.username_login_check was changed (md5 %); read it before replacing it',
       md5(pg_get_functiondef(chk));
   end if;
-  if oth is not null and md5(pg_get_functiondef(oth)) is distinct from 'ab29fe2bbe8817eeff611d93ca5eee51' then
+  if oth is not null and md5(pg_get_functiondef(oth)) is distinct from 'f5e8b74bec741c35004a1e57c9d23f54' then
     raise exception 'username-login-check: public.other_account_signs_in_with was changed (md5 %); read it before replacing it',
       md5(pg_get_functiondef(oth));
+  end if;
+  if ref is not null and md5(pg_get_functiondef(ref)) is distinct from '645317bae107d2f30aae54409a4312bc' then
+    raise exception 'username-login-check: public.rate_limit_refund was changed (md5 %); read it before replacing it',
+      md5(pg_get_functiondef(ref));
   end if;
 end $$;
 
@@ -141,23 +164,53 @@ begin
   if v_address = '' then
     return false;
   end if;
-  -- Auth's own record, and the app's copy, which a change made in Auth
-  -- does not update.
+  -- Only an account that can sign in with it: Auth's own record, with the
+  -- email confirmed and the account not deleted. An address that was only
+  -- typed, at a sign-up nobody confirmed, counts for nothing.
   return exists (select 1 from auth.users u
-                  where u.email = v_address and u.id is distinct from p_account)
-      or exists (select 1 from public.users pu
-                  where pu.email = v_address and pu.id is distinct from p_account);
+                  where u.email = v_address
+                    and u.id is distinct from p_account
+                    and u.email_confirmed_at is not null
+                    and u.deleted_at is null);
 end;
 $$;
 
 comment on function public.other_account_signs_in_with(text, uuid) is
-  'True when an account other than p_account signs in with p_address (auth.users or public.users). Service role only (20261202130000).';
+  'True when an account other than p_account can sign in with p_address (auth.users: email confirmed, not deleted). Service role only (20261202130000).';
+
+-- 3b. GIVING ONE BACK TO A COUNT ---------------------------------------------------
+create or replace function public.rate_limit_refund(p_key text, p_window_seconds integer)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if current_setting('role', true) in ('anon', 'authenticated') then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+  if p_key is null or p_window_seconds is null or p_window_seconds < 1 then
+    return;
+  end if;
+  -- The window public.rate_limit_hit counts in, worked out the same way.
+  update public.rate_limits
+     set count = count - 1
+   where key = p_key
+     and window_start = to_timestamp(floor(extract(epoch from now()) / p_window_seconds) * p_window_seconds)
+     and count > 0;
+end;
+$$;
+
+comment on function public.rate_limit_refund(text, integer) is
+  'Takes one back from the current window''s count for p_key (public.rate_limit_hit), never below zero. Service role only (20261202130000).';
 
 -- 4. GRANTS (the standing rule's shape) ---------------------------------------------
 revoke all on function public.username_login_check(text, text) from public;
 revoke all on function public.other_account_signs_in_with(text, uuid) from public;
+revoke all on function public.rate_limit_refund(text, integer) from public;
 grant execute on function public.username_login_check(text, text) to anon, authenticated, service_role;
 grant execute on function public.other_account_signs_in_with(text, uuid) to anon, authenticated, service_role;
+grant execute on function public.rate_limit_refund(text, integer) to anon, authenticated, service_role;
 
 -- 5. POST-CHECK (by behaviour; every test row is rolled back) ----------------------------
 do $$
@@ -165,6 +218,7 @@ declare
   bad   text := '';
   chk   regprocedure := 'public.username_login_check(text,text)'::regprocedure;
   oth   regprocedure := 'public.other_account_signs_in_with(text,uuid)'::regprocedure;
+  ref   regprocedure := 'public.rate_limit_refund(text,integer)'::regprocedure;
   pw    text := encode(extensions.gen_random_bytes(12), 'hex');
   hash  text := extensions.crypt(pw, extensions.gen_salt('bf', 4));
   decoy text := substring(pg_get_functiondef(chk) from '\$2a\$10\$[./A-Za-z0-9]{53}');
@@ -174,18 +228,26 @@ declare
   sid   text[] := array(select encode(extensions.gen_random_bytes(16), 'hex') || '@signin.vibe.invalid'
                           from generate_series(1, 7));
   other text := 'check-' || encode(extensions.gen_random_bytes(6), 'hex') || '@example.test';
+  rkey  text := 'username-login-check:' || encode(extensions.gen_random_bytes(8), 'hex');
   r     text;
+  n     integer;
+  db    oid := (select d.oid from pg_database d where d.datname = current_database());
+  t_au  text;
+  t_sr  text;
+  extra text;
   t0    timestamptz;
 begin
   if not (select p.prosecdef from pg_proc p where p.oid = chk)
-     or not (select p.prosecdef from pg_proc p where p.oid = oth) then
+     or not (select p.prosecdef from pg_proc p where p.oid = oth)
+     or not (select p.prosecdef from pg_proc p where p.oid = ref) then
     bad := bad || ' a function is not SECURITY DEFINER;';
   end if;
-  if exists (select 1 from pg_proc p, aclexplode(p.proacl) x where p.oid in (chk, oth) and x.grantee = 0) then
+  if exists (select 1 from pg_proc p, aclexplode(p.proacl) x where p.oid in (chk, oth, ref) and x.grantee = 0) then
     bad := bad || ' PUBLIC holds EXECUTE;';
   end if;
   foreach r in array array['anon', 'authenticated', 'service_role'] loop
-    if not has_function_privilege(r, chk, 'EXECUTE') or not has_function_privilege(r, oth, 'EXECUTE') then
+    if not has_function_privilege(r, chk, 'EXECUTE') or not has_function_privilege(r, oth, 'EXECUTE')
+       or not has_function_privilege(r, ref, 'EXECUTE') then
       bad := bad || format(' %s lost EXECUTE;', r);
     end if;
   end loop;
@@ -209,6 +271,14 @@ begin
         execute format('set local role %I', r);
         perform public.other_account_signs_in_with(sid[1], null);
         bad := bad || format(' %s could ask other_account_signs_in_with;', r);
+      exception when insufficient_privilege then
+        null;
+      end;
+      execute 'reset role';
+      begin
+        execute format('set local role %I', r);
+        perform public.rate_limit_refund(rkey, 300);
+        bad := bad || format(' %s could ask rate_limit_refund;', r);
       exception when insufficient_privilege then
         null;
       end;
@@ -254,17 +324,35 @@ begin
       bad := bad || ' an unknown address skipped the comparison;';
     end if;
 
-    -- Who else signs in with an address.
+    -- Who else signs in with an address: only an account whose email is
+    -- confirmed and that is not deleted.
     if public.other_account_signs_in_with(sid[1], ids[1]) is not false then bad := bad || ' an account counted as other than itself;'; end if;
     if public.other_account_signs_in_with(upper(sid[1]), ids[2]) is not true then bad := bad || ' another account in Auth was missed;'; end if;
-    update public.users set email = other where id = ids[2];
-    if public.other_account_signs_in_with(other, ids[1]) is not true then bad := bad || ' another account in users was missed;'; end if;
-    if public.other_account_signs_in_with(other, ids[2]) is not false then bad := bad || ' the users copy counted itself;'; end if;
+    if public.other_account_signs_in_with(sid[2], ids[1]) is not false then bad := bad || ' an unconfirmed sign-up counted;'; end if;
+    if public.other_account_signs_in_with(sid[6], ids[1]) is not false then bad := bad || ' a deleted account counted;'; end if;
+    if public.other_account_signs_in_with(sid[3], ids[1]) is not true then bad := bad || ' a banned account lost its address;'; end if;
+    update public.users set email = other where id = ids[1];
+    if public.other_account_signs_in_with(other, ids[2]) is not false then bad := bad || ' the users-table copy counted;'; end if;
     if public.other_account_signs_in_with(sid[7], ids[1]) is not false then bad := bad || ' an unknown address was held;'; end if;
     if public.other_account_signs_in_with('', ids[1]) is not false
        or public.other_account_signs_in_with(null, ids[1]) is not false then
       bad := bad || ' no address was held;';
     end if;
+
+    -- Giving one back: only to this window's count, and never below zero.
+    perform public.rate_limit_hit(rkey, 30, 300);
+    perform public.rate_limit_hit(rkey, 30, 300);
+    perform public.rate_limit_refund(rkey, 300);
+    select rl.count into n from public.rate_limits rl where rl.key = rkey;
+    if n is distinct from 1 then bad := bad || ' a refund did not take one back;'; end if;
+    perform public.rate_limit_refund(rkey, 300);
+    perform public.rate_limit_refund(rkey, 300);
+    select rl.count into n from public.rate_limits rl where rl.key = rkey;
+    if n is distinct from 0 then bad := bad || ' a refund went below zero;'; end if;
+    perform public.rate_limit_refund(rkey || 'x', 300);
+    perform public.rate_limit_refund(null, 300);
+    perform public.rate_limit_refund(rkey, 0);
+    if exists (select 1 from public.rate_limits rl where rl.key = rkey || 'x') then bad := bad || ' a refund made a count;'; end if;
 
     raise exception using errcode = 'VB004', message = 'username-login-check: undo the test rows';
   exception when sqlstate 'VB004' then
@@ -274,14 +362,36 @@ begin
   if bad <> '' then
     raise exception 'username-login-check post-check failed:%', bad;
   end if;
-  if exists (select 1 from auth.users where id = any (ids)) or exists (select 1 from public.users where id = any (ids)) then
+  if exists (select 1 from auth.users where id = any (ids)) or exists (select 1 from public.users where id = any (ids))
+     or exists (select 1 from public.rate_limits rl where rl.key in (rkey, rkey || 'x')) then
     raise exception 'username-login-check: a test row was left behind';
   end if;
+
+  -- What the database logs. The check runs as service_role through
+  -- authenticator, so their statement_timeout (pg_db_role_setting) must stop
+  -- a statement before auto_explain's log_min_duration is reached.
+  select string_agg(substr(c, length('statement_timeout=') + 1), ',') into t_au
+    from pg_db_role_setting s, unnest(s.setconfig) c
+   where s.setrole = to_regrole('authenticator') and s.setdatabase in (0, db) and c like 'statement_timeout=%';
+  select string_agg(substr(c, length('statement_timeout=') + 1), ',') into t_sr
+    from pg_db_role_setting s, unnest(s.setconfig) c
+   where s.setrole = to_regrole('service_role') and s.setdatabase in (0, db) and c like 'statement_timeout=%';
+  select string_agg(coalesce(r.rolname, 'every role') || ' ' || c, '; ' order by r.rolname nulls first, c) into extra
+    from pg_db_role_setting s
+    left join pg_roles r on r.oid = s.setrole
+    cross join lateral unnest(s.setconfig) c
+   where (s.setrole = 0 or r.rolname in ('authenticator', 'service_role'))
+     and s.setdatabase in (0, db)
+     and (c like 'log\_%' or c like 'auto\_explain.%' or c like 'pgaudit.%' or (s.setrole = 0 and c like 'statement\_timeout=%'));
   raise notice 'username-login-check: logs: log_statement %, log_min_duration_statement %, log_parameter_max_length_on_error %, pgaudit.log %',
     current_setting('log_statement', true), current_setting('log_min_duration_statement', true),
     current_setting('log_parameter_max_length_on_error', true), coalesce(current_setting('pgaudit.log', true), 'off');
-  raise notice 'username-login-check: username_login_check md5 is %; other_account_signs_in_with md5 is %',
-    md5(pg_get_functiondef(chk)), md5(pg_get_functiondef(oth));
+  raise notice 'username-login-check: auto_explain.log_min_duration %, auto_explain.log_parameter_max_length %; statement_timeout for authenticator %, for service_role %; other log settings on those roles: %',
+    coalesce(current_setting('auto_explain.log_min_duration', true), 'not loaded'),
+    coalesce(current_setting('auto_explain.log_parameter_max_length', true), 'not loaded'),
+    coalesce(t_au, 'not set'), coalesce(t_sr, 'not set (it runs under authenticator''s)'), coalesce(extra, 'none');
+  raise notice 'username-login-check: username_login_check md5 is %; other_account_signs_in_with md5 is %; rate_limit_refund md5 is %',
+    md5(pg_get_functiondef(chk)), md5(pg_get_functiondef(oth)), md5(pg_get_functiondef(ref));
 end $$;
 
 notify pgrst, 'reload schema';

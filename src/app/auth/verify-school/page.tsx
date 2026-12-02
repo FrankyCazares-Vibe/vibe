@@ -439,7 +439,7 @@ function VerifySchoolInner() {
       >
         School links often open in your email app&apos;s browser, which doesn&apos;t
         share cookies with Safari or Chrome. If we send you to log in, use your{" "}
-        <strong>sign-up email and password</strong> — then we&apos;ll continue
+        <strong>@username and password</strong> — then we&apos;ll continue
         where you left off.
       </p>
       <Link
