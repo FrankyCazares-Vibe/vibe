@@ -58,7 +58,7 @@ export function requestBarLine(name: string): string {
 export const MESSAGE_REQUESTS_SWITCH = Object.freeze({
   title: "Messages",
   label: "New message requests",
-  help: "When this is off, people you're not connected with can't start a chat with you. Your chats and any requests you already have stay the same.",
+  help: "When this is off, people you're not connected with can't start a chat with you or send you a request, even in a chat they started before you turned it off.",
 });
 
 /** Any answer from `dm_request_state` that isn't one of the other three is "none". */

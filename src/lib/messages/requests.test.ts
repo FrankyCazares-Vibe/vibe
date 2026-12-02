@@ -272,6 +272,6 @@ test("Settings: the Messages card with the switch, after Notifications", () => {
   assert.equal(R.MESSAGE_REQUESTS_SWITCH.label, "New message requests");
   assert.equal(
     R.MESSAGE_REQUESTS_SWITCH.help,
-    "When this is off, people you're not connected with can't start a chat with you. Your chats and any requests you already have stay the same.",
+    "When this is off, people you're not connected with can't start a chat with you or send you a request, even in a chat they started before you turned it off.",
   );
 });
