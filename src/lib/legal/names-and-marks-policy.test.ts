@@ -150,8 +150,8 @@ test("reserved usernames are the ones the Community Guidelines name, and one you
 });
 
 // The hold: 90 days, made only for an account that finished setting up, held
-// for that account after a change and for nobody after a deletion. Expired
-// holds are deleted only when that username is written again.
+// for that account after a change and for nobody after a deletion. Writing
+// the username again clears an ended hold, or the person's own.
 test("an old username is held 90 days after a change or a deletion, as both pages say", () => {
   assert.equal(holds.HANDLE_HOLD_DAYS, 90);
   const s = sql();
@@ -164,8 +164,7 @@ test("an old username is held 90 days after a change or a deletion, as both page
   }
   assert.ok(s.includes("user_id uuid references public.users (id) on delete set null,"), "no link once the account is gone");
   const deletes = s.match(/delete from public\.username_holds x where x\.handle = new\.handle[^;]*;/g) ?? [];
-  assert.equal(deletes.length, 2, "holds are deleted only when that username is written again");
-  assert.equal((s.match(/delete from public\.username_holds/g) ?? []).length, 2, "a purge of holds now exists: update sections 8 and 9");
+  assert.equal(deletes.length, 2, "writing the username clears an ended hold, or your own");
   assert.ok(
     community().includes(
       "When you change your username after setting up, or delete your account, the old one is held for 90 days, and nobody else can take it then. After a change, you can take yours back.",
@@ -175,8 +174,6 @@ test("an old username is held 90 days after a change or a deletion, as both page
     for (const phrase of [
       "When you change your @username after you finish setting up, your old one is held for you for 90 days: nobody else can take it, and you can take it back.",
       "on our private list of held usernames, with no link to your account. Nobody else can take it for 90 days.",
-      "An account deleted before it finished setting up leaves nothing there. The list is cleared only when someone takes a username",
-      "It stays on our private list of held usernames until someone takes that username.",
       "After its 90 days, someone else can take your old @username.",
     ]) {
       assert.ok(copy.includes(phrase), `the ${name}: ${phrase}`);
@@ -186,6 +183,93 @@ test("an old username is held 90 days after a change or a deletion, as both page
   const del = plain(readRoot("src/app/legal/delete-account/page.tsx"));
   assert.ok(del.includes("Your @username is held for 90 days, so nobody else can take it right away."));
   assert.ok(!del.includes("Your handle is not held for you"));
+});
+
+/** A stand-in for the service client that records the purge's one call. */
+function recordingClient(answer: { count: number | null; error: { code?: string; message: string } | null }) {
+  const calls: Array<[string, ...unknown[]]> = [];
+  const chain = {
+    delete(opts: unknown) {
+      calls.push(["delete", opts]);
+      return chain;
+    },
+    lt(column: string, value: string) {
+      calls.push(["lt", column, value]);
+      return chain;
+    },
+    abortSignal() {
+      return Promise.resolve(answer);
+    },
+  };
+  return {
+    calls,
+    client: {
+      from(table: string) {
+        calls.push(["from", table]);
+        return chain;
+      },
+    } as never,
+  };
+}
+
+// Sections 8 and 9, and the delete-account page: the daily job deletes each
+// hold once its 90 days end, so the words list it with the scheduled deletes
+// and never with what is kept.
+test("the daily job deletes each username hold once its 90 days end, as sections 8 and 9 and the delete page say", async () => {
+  const before = Date.now();
+  const { calls, client } = recordingClient({ count: 3, error: null });
+  assert.equal(await holds.purgeExpiredHandleHolds(client), 3);
+  assert.deepEqual(calls.slice(0, 2), [["from", "username_holds"], ["delete", { count: "exact" }]]);
+  const [op, column, cutoff] = calls[2] as [string, string, string];
+  assert.deepEqual([op, column], ["lt", "held_until"], "only holds whose 90 days are over");
+  const at = Date.parse(cutoff);
+  assert.ok(at >= before && at <= Date.now(), "the cut-off is now");
+  assert.equal(calls.length, 3, "nothing else is read or deleted");
+
+  // It runs every day, and the database lets the server delete holds.
+  const cron = readRoot("src/app/api/cron/waitlist-purge/route.ts");
+  assert.ok(cron.includes("if (service) await purgeExpiredHandleHolds(service);"), "the daily job runs the purge");
+  const jobs = JSON.parse(readRoot("vercel.json")) as { crons: Array<{ path: string; schedule: string }> };
+  assert.ok(
+    jobs.crons.some((c) => c.path === "/api/cron/waitlist-purge" && /^\d+ \d+ \* \* \*$/.test(c.schedule)),
+    "the purge runs once a day",
+  );
+  assert.ok(sql().includes("grant delete on table public.username_holds to service_role;"));
+
+  const SCHEDULE = "Five things are deleted on a schedule today";
+  const ON_SCHEDULE = "and a hold on an old @username, once its 90 days end";
+  const IN_SECTION_9 = "Each username is deleted from the list once its 90 days end";
+  const STALE = ["until someone takes that username", "cleared only when someone takes", "only when someone"];
+
+  const md = readRoot(TEXT_FILE);
+  const mdEight = plain(between(md, "\n## 8. ", "\n## 9. ", TEXT_FILE));
+  const mdNotYet = plain(between(md, "**What Vibe does not delete yet.**", "\n## 9. ", TEXT_FILE));
+  const mdNine = plain(between(md, "\n## 9. ", "\n## 10. ", TEXT_FILE));
+  const sixToEight = readRoot(PAGE_DIR + "sections-6-8.tsx");
+  const deleteLists = readRoot(PAGE_DIR + "sections-6-8-delete.tsx");
+  const pageEight = plain(between(sixToEight, "<SectionH2 n={8} />", "<DeleteOneThing />", "sections-6-8.tsx"));
+  const pageNotYet = plain(deleteLists.slice(deleteLists.indexOf("export function NotDeletedYet()")));
+  const pageNine = plain(between(readRoot(PAGE_DIR + "sections-9-10.tsx"), "<SectionH2 n={9} />", "<SectionH2 n={10} />", "sections-9-10.tsx"));
+  assert.ok(pageNotYet.includes("What Vibe does not delete yet."), "the page's list of what is not deleted yet");
+
+  for (const [name, eight, notYet, nine] of [
+    ["the text", mdEight, mdNotYet, mdNine],
+    ["the page", pageEight, pageNotYet, pageNine],
+  ] as const) {
+    assert.ok(eight.includes(SCHEDULE), `${name}, section 8: ${SCHEDULE}`);
+    assert.ok(eight.includes(ON_SCHEDULE), `${name}, section 8: ${ON_SCHEDULE}`);
+    assert.ok(!/@username|held username/.test(notYet), `${name}: a username hold is still under "What Vibe does not delete yet"`);
+    assert.ok(nine.includes(IN_SECTION_9), `${name}, section 9: ${IN_SECTION_9}`);
+  }
+  const del = plain(readRoot("src/app/legal/delete-account/page.tsx"));
+  assert.ok(del.includes(`${IN_SECTION_9}.`), `the delete-account page: ${IN_SECTION_9}`);
+  for (const [name, copy] of [
+    ["the text", plain(md)],
+    ["the page", plain(pageCopy())],
+    ["the delete-account page", del],
+  ] as const) {
+    for (const stale of STALE) assert.ok(!copy.includes(stale), `${name} still says "${stale}"`);
+  }
 });
 
 // Section 11: the list of accounts that used a shared code keeps the

@@ -404,7 +404,7 @@ These companies use providers of their own. Supabase and Resend, for example, ru
 
 The two words again: **deleted** means gone from Vibe's systems. **Removed** means hidden by the Vibe team or by a club, and still stored.
 
-Vibe does not delete things just because they are old. They stay until you, a club or we delete them. Four things are deleted on a schedule today: waitlist entries and any place on a club's link that was never tied to an account (section 11), the abuse counts, within three days (section 3d), and a declined message request, 30 days after the decline (section 5e). The page-open tally and the use totals (section 3d) are not deleted either, and deleting an account does not take anything out of them. They hold day and week totals, with no account in them.
+Vibe does not delete things just because they are old. They stay until you, a club or we delete them. Five things are deleted on a schedule today: waitlist entries and any place on a club's link that was never tied to an account (section 11), the abuse counts, within three days (section 3d), a declined message request, 30 days after the decline (section 5e), and a hold on an old @username, once its 90 days end (section 9). The page-open tally and the use totals (section 3d) are not deleted either, and deleting an account does not take anything out of them. They hold day and week totals, with no account in them.
 
 | What | Kept until |
 |---|---|
@@ -454,7 +454,6 @@ Vibe does not delete things just because they are old. They stay until you, a cl
 - The date you first followed a club. It stays after you unfollow, until the club or your account is deleted. While you are not following, no other user is shown it. If you follow again, the club's owner and officers see that first date (section 5f).
 - An account that never confirmed its email or never finished setting up. If you cannot sign in to delete it, write to help@connectvibe.app.
 - Our email log, the abuse counts, the sign-in log and emails you send us (section 9).
-- A hold on an old @username once its 90 days end (section 9). It stays on our private list of held usernames until someone takes that username.
 - The record of which accounts used a shared access code (section 11).
 - Reports, the moderation log (our record of what moderators did), suspension and ban records, and evidence files. No end date is set yet (section 9).
 
@@ -511,7 +510,7 @@ If step 1 or 2 fails, the account is not deleted and you can try again. If step 
 - **Our email log,** without the scrambled code or your account ID. It keeps the reference number Resend gave each message.
 - **The sign-in log.** The sign-in system's log of sign-in activity (section 3d) sits in our database at Supabase. It can hold your email address and IP address. It is not tied to your account, and nothing in Vibe clears it today.
 - **Abuse counts,** until they are cleared.
-- **Your old @username,** on our private list of held usernames, with no link to your account. Nobody else can take it for 90 days. An @username you changed from stays on the list too, until its own 90 days end. An account deleted before it finished setting up leaves nothing there. The list is cleared only when someone takes a username (section 8).
+- **Your old @username,** on our private list of held usernames, with no link to your account. Nobody else can take it for 90 days. An @username you changed from stays on the list too, until its own 90 days end. An account deleted before it finished setting up leaves nothing there. Each username is deleted from the list once its 90 days end (section 8).
 - **The record that you used a shared access code,** if you did: your old account ID and the time (section 11).
 - **Our list of payment events,** once billing is on.
 - **Anything a court order or the law makes us keep.** If we get a valid order to keep an account's records before you delete it, we copy and keep them.
