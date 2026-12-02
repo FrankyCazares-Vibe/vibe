@@ -1,0 +1,97 @@
+/* The quick start (quick-start.tsx). Its motion runs on the app's springs in
+   quick-start-motion.ts; this file only places things. Transform and
+   opacity are all that move. */
+
+.qs-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* The steps glide inside this box; the one leaving is taken out of the flow. */
+.qs-stage {
+  position: relative;
+}
+
+/* The step pill slides under the step it marks, so the active step's own
+   fill and ring give way to it. */
+.qs-steps .vibe-auth-step {
+  position: relative;
+}
+.qs-steps .vibe-auth-step--active {
+  background: transparent;
+  box-shadow: none;
+}
+.qs-steps .vibe-auth-step > :not(.qs-step-pill) {
+  position: relative;
+  z-index: 1;
+}
+.qs-step-pill {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  background: rgba(255, 92, 53, 0.08);
+  pointer-events: none;
+}
+
+/* The email field, and the coral dot that lands in it when the address is whole. */
+.qs-input-wrap {
+  position: relative;
+  display: block;
+}
+.qs-input-wrap .vibe-auth-input {
+  padding-right: 40px;
+}
+.qs-input-wrap .vibe-auth-input.qs-settled {
+  border-color: rgba(255, 92, 53, 0.55);
+}
+.qs-dot {
+  position: absolute;
+  top: 50%;
+  right: 16px;
+  width: 10px;
+  height: 10px;
+  margin-top: -5px;
+  border-radius: 50%;
+  background: #ff5c35;
+  pointer-events: none;
+}
+
+.qs-inapp {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.qs-inapp-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+}
+.qs-inapp-actions button {
+  min-height: 40px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.qs-code-added {
+  margin: -8px 0 0;
+}
+.qs-code-added button {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}

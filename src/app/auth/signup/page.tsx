@@ -2,12 +2,10 @@ import type { Metadata } from "next";
 
 import { CookieNotice } from "@/components/legal/CookieNotice";
 import { OpenBeacon } from "@/components/tally/OpenBeacon";
-import { formatAccessCode, readTypedAccessCode } from "@/lib/waitlist/access-code";
 import { isSignupOpen } from "@/lib/waitlist/signup-open";
 import { parseSignupOverride } from "@/lib/waitlist/types";
 
 import { QuickStart } from "./quick-start";
-import { SignupForm } from "./signup-form";
 
 export const dynamic = "force-dynamic";
 
@@ -30,20 +28,22 @@ function first(value: string | string[] | undefined): string | null {
 }
 
 /**
- * Sign-up. The form itself is the client component in signup-form.tsx; this
- * only reads what it needs on the server:
+ * Sign-up: the quick start (quick-start.tsx) for every way in. This only
+ * reads what it needs on the server:
  *
  * - whether sign-up is open for everyone (the `signup_open` switch, or the
- *   dev-only `?signup=open|closed`). Closed, the form shows an Access code
- *   field. The database hook is the real gate either way; this only decides
- *   what the page asks for.
- * - `?access_code=` from the invite email's button, to fill the field. Never
+ *   dev-only `?signup=open|closed`). Closed, the quick start asks for an
+ *   access code first and offers the waitlist to anyone without one, as the
+ *   old form did. The server's start step is the real gate either way.
+ * - `?access_code=` from the invite email's button, to fill the code. Never
  *   `?code=`: supabase-js would read that as a sign-in callback. Opening the
- *   link uses nothing up; the code is spent only when an account is made.
+ *   link uses nothing up; the code is used only when an account is made, and
+ *   by that account.
  *
- * `probe` (the dev override says closed) makes the hook act closed too, so
+ * `probe` (the dev override says closed) makes the server act closed too, so
  * the local browser pass sees the real refusals without flipping the shared
- * switch.
+ * switch. The old form (signup-form.tsx) is kept, but no page draws it now.
+ * signed-out view only if a later change brings it back; no page draws it.
  */
 export default async function SignupPage({ searchParams }: Props) {
   const params = await searchParams;
@@ -51,31 +51,10 @@ export default async function SignupPage({ searchParams }: Props) {
   const signupOpen = await isSignupOpen(override);
 
   const raw = first(params.access_code)?.trim() ?? "";
-  const normalized = raw ? readTypedAccessCode(raw) : null;
-  // A code that doesn't read as one (a link cut short: `VIBE-7KQ2`) is still
-  // shown, as it came, so the page can say why.
-  const initialAccessCode = normalized ? formatAccessCode(normalized) : raw.slice(0, 32);
-
-  // Join first, verify later (Franky, Dec 1, 2026): with sign-up open, the
-  // email, then a username and password, then onboarding. An invite link's
-  // code or a closed switch keeps the code form below.
-  if (signupOpen && !raw && override === null) {
-    return (
-      <>
-        <QuickStart />
-        <OpenBeacon page="signup" />
-        <CookieNotice />
-      </>
-    );
-  }
 
   return (
     <>
-      <SignupForm
-        signupOpen={signupOpen}
-        initialAccessCode={initialAccessCode}
-        probe={override === false}
-      />
+      <QuickStart open={signupOpen} initialAccessCode={raw.slice(0, 64)} probe={override === false} />
       {/* Counts this open in Vibe's own day totals. Only `?src=` is read: the access code stays here. */}
       <OpenBeacon page="signup" />
       {/* The one-time cookie notice of the signed-out pages (a notice, nothing to accept). */}
