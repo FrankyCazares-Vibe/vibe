@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { LoadFailed, asLoadFailure, type LoadFailure } from "@/components/feedback/LoadFailed";
+import { ClubSeal } from "@/components/marks/ClubSeal";
 import { OrgJoinControl } from "@/components/orgs/OrgJoinControl";
 import { vibeRequest } from "@/lib/feedback/request";
 import {
@@ -233,11 +234,8 @@ function OrgPickRow({
         <div style={rowTextStyle}>
           <div style={nameLineStyle}>
             <span style={nameStyle}>{row.name}</span>
-            {row.verified ? (
-              <span aria-label="Verified" title="Verified" style={verifiedStyle}>
-                ✓
-              </span>
-            ) : null}
+            {/* Onboarding is dark in both looks: the Night gold. */}
+            <ClubSeal verified={row.verified} tone="night" />
             {view.chip ? <span style={chipStyle}>{view.chip}</span> : null}
           </div>
           <div style={metaStyle}>{meta}</div>
@@ -371,20 +369,6 @@ const nameStyle: CSSProperties = {
   whiteSpace: "nowrap",
   overflow: "hidden",
   textOverflow: "ellipsis",
-};
-
-const verifiedStyle: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  flexShrink: 0,
-  width: 14,
-  height: 14,
-  borderRadius: "50%",
-  background: COLORS.green,
-  color: "#fff",
-  fontSize: 9,
-  fontWeight: 900,
 };
 
 const chipStyle: CSSProperties = {

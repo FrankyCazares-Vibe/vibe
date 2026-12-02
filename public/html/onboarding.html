@@ -52,6 +52,9 @@
      photo cropper's card is white in Light). This page itself is dark in
      both looks, so its own orange words keep var(--accent) (6:1 on it). */
   --on-coral:#160A06; --tag-ink:#B83A1A;
+  /* A club's gold seal, "Verified by Vibe" (src/lib/profile/badge-marks.ts).
+     This page is dark in both looks, so it is the Night gold in both. */
+  --club-seal:#F0B45A;
   /* S68 wave 5: the pieces cut from the page colour follow it into Night.
      --bg-rgb is --charcoal as channels (the top bar's fade); --surface and
      --surface-2 are the confirm card and the club/person logo disc;
@@ -411,10 +414,8 @@ input, textarea, [contenteditable="true"] { cursor:text!important; }
 .pick-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .pick-name-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .pick-name { font-size: 15px; font-weight: 700; line-height: 1.3; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pick-verified {
-  display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
-  width: 14px; height: 14px; border-radius: 50%; background: var(--green); color: #fff; font-size: 9px; font-weight: 900;
-}
+.pick-verified { display: inline-flex; align-items: center; flex-shrink: 0; color: var(--club-seal); }
+.pick-verified svg { display: block; }
 .pick-chip {
   flex-shrink: 0; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
   border-radius: 999px; padding: 2px 7px; white-space: nowrap;
@@ -1196,13 +1197,16 @@ const PHOTO_ERROR_COPY = Object.freeze({
   uploadFailed: "That photo didn't upload. Try again.",
 });
 
+/** The club seal's shape, word for word CLUB_SEAL_SVG.d in badge-marks.ts. */
+const ONB_CLUB_SEAL_PATH = "M8 .5l1.7 1.7L12 1.5l.5 2.3 2.3.5-.7 2.3 1.7 1.7-1.7 1.7.7 2.3-2.3.5-.5 2.3-2.3-.7L8 15.5l-1.7-1.7-2.3.7-.5-2.3-2.3-.5.7-2.3L.2 8l1.7-1.7-.7-2.3 2.3-.5.5-2.3L6.3 2.2 8 .5zm-.6 9.7 4-4-1-1L7.5 8 6 6.5l-1 1L7.5 10z";
 
 /**
  * The strings the phone keeps in its own step files rather than ONB_COPY,
  * character for character: StepCampus.tsx (SYSTEM_MISSING_COPY and the
  * switch's failure lines), OnboardingMobile.tsx (the two save failures),
  * StepProfile.tsx (hints, placeholders, year and "here for" options, the
- * handle check's failure line) and StepClubs.tsx (the verified check's label).
+ * handle check's failure line) and StepClubs.tsx (the club seal's label,
+ * CLUB_SEAL_LABEL in src/lib/profile/badge-marks.ts).
  */
 const ONB_LOCAL_COPY = Object.freeze({
   systemMissing: "We couldn't match your school email to a university yet. Try again later.",
@@ -1212,7 +1216,7 @@ const ONB_LOCAL_COPY = Object.freeze({
   campusSaveFailed: "Couldn't save your campus.",
   profileSaveFailed: "Couldn't save your profile.",
   handleCheckFailed: "Couldn't check that handle.",
-  verified: "Verified",
+  verified: "Verified by Vibe",
   hintHandle: "how friends find you (7-20, letters/numbers/_)",
   hintBio: "up to 600 characters",
   hintInterests: "up to 10 items — comma or new-line separated",
@@ -3665,13 +3669,27 @@ function renderClubRow(row) {
   name.className = 'pick-name';
   name.textContent = row.name;
   nameLine.appendChild(name);
-  if (row.verified) {
-    const check = document.createElement('span');
-    check.className = 'pick-verified';
-    check.setAttribute('aria-label', ONB_LOCAL_COPY.verified);
-    check.title = ONB_LOCAL_COPY.verified;
-    check.textContent = '✓';
-    nameLine.appendChild(check);
+  if (row.verified === true) {
+    // The club's gold seal (ClubSeal.tsx): one filled, scalloped shape with
+    // the check cut out, built with DOM calls. Path from badge-marks.ts.
+    const seal = document.createElement('span');
+    seal.className = 'pick-verified';
+    seal.setAttribute('role', 'img');
+    seal.setAttribute('aria-label', ONB_LOCAL_COPY.verified);
+    seal.title = ONB_LOCAL_COPY.verified;
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('width', '14');
+    svg.setAttribute('height', '14');
+    svg.setAttribute('viewBox', '0 0 16 16');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.setAttribute('focusable', 'false');
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('fill', 'currentColor');
+    path.setAttribute('d', ONB_CLUB_SEAL_PATH);
+    svg.appendChild(path);
+    seal.appendChild(svg);
+    nameLine.appendChild(seal);
   }
   if (view.chip) {
     const chip = document.createElement('span');
