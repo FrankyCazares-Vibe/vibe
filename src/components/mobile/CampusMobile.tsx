@@ -46,6 +46,7 @@ import { FriendRepostLine } from "@/components/feed/FriendRepostLine";
 // ("1.2K"), Oct 19, 2026 review r3, so "1.2K others" never sits over "1234".
 import { compactCount } from "@/lib/feed/compact-count";
 import { asLoadFailure, LoadFailed, type LoadFailure } from "@/components/feedback/LoadFailed";
+import { ClubSeal } from "@/components/marks/ClubSeal";
 import { CampusConfirmBanner } from "@/components/mobile/CampusConfirmBanner";
 import { EditPostSheet } from "@/components/mobile/EditPostSheet";
 // `campusLoadFailure`: a refused `?campus=` gets "Back home", not Retry.
@@ -82,6 +83,7 @@ import {
 } from "@/lib/orgs/join-copy";
 import type { JoinPolicy, JoinState, OrgAudience, OrgRole } from "@/lib/orgs/join-state";
 import type { EditedPost } from "@/lib/posts/edit";
+import { CLUB_SEAL_LABEL } from "@/lib/profile/badge-marks";
 import {
   beginEngagementTap,
   engagementFromFeedPost,
@@ -3697,7 +3699,7 @@ function OrgsPane({
     blocks.push(<LoadFailed key="discover:failed" failure={discoverFailed} onRetry={onRetry} />);
   } else {
     if (verified.length > 0) {
-      header("verified", "Verified");
+      header("verified", CLUB_SEAL_LABEL);
       for (const o of verified) blocks.push(orgRow(o));
     }
     if (others.length > 0) {
@@ -3866,27 +3868,7 @@ function OrgRow({
               >
                 {name}
               </span>
-              {verified ? (
-                <span
-                  aria-label="Verified"
-                  title="Verified"
-                  style={{
-                    display: "inline-flex",
-                    width: 14,
-                    height: 14,
-                    borderRadius: "50%",
-                    background: "#5BD18C",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    color: "#fff",
-                    fontSize: 9,
-                    fontWeight: 900,
-                    flexShrink: 0,
-                  }}
-                >
-                  ✓
-                </span>
-              ) : null}
+              <ClubSeal verified={verified} />
               {view.chip ? (
                 <span
                   style={{
@@ -5019,25 +5001,7 @@ function SearchOrgRow({ o, onPick }: { o: SearchOrg; onPick: () => void }) {
           >
             {o.name}
           </span>
-          {o.verified ? (
-            <span
-              aria-label="Verified"
-              style={{
-                width: 13,
-                height: 13,
-                borderRadius: "50%",
-                background: "#5BD18C",
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "#fff",
-                fontSize: 8.5,
-                fontWeight: 900,
-              }}
-            >
-              ✓
-            </span>
-          ) : null}
+          <ClubSeal verified={o.verified} size={13} />
         </div>
         <div
           style={{

@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useState, type CSSProperties, type JSX } from "react";
 
+import { ClubSeal } from "@/components/marks/ClubSeal";
+import { CLUB_SEAL_LABEL, clubHasSeal } from "@/lib/profile/badge-marks";
 import { clubFlairLabel, flairChips } from "@/lib/profile/club-flair";
 
 import type { FlairClub } from "./clubs-model";
@@ -29,7 +31,7 @@ export function ClubFlairChips({ clubs }: { clubs: readonly FlairClub[] }): JSX.
           <li key={club.handle} style={{ flexShrink: 0, listStyle: "none" }}>
             <Link
               href={`/orgs/${encodeURIComponent(club.handle)}`}
-              aria-label={`${label}. Open the club's page`}
+              aria-label={`${label}${clubHasSeal(club.verified) ? `, ${CLUB_SEAL_LABEL}` : ""}. Open the club's page`}
               style={chipStyle}
             >
               <ClubLogo name={club.name} url={club.logo_url} size={20} />
@@ -40,7 +42,7 @@ export function ClubFlairChips({ clubs }: { clubs: readonly FlairClub[] }): JSX.
                 </>
               ) : null}
               <span aria-hidden="true" style={labelStyle}>{club.name}</span>
-              {club.verified ? <VerifiedTick size={12} /> : null}
+              <ClubSeal verified={club.verified} size={12} />
             </Link>
           </li>
         );
@@ -83,33 +85,6 @@ export function ClubLogo({
       ) : (
         initial
       )}
-    </span>
-  );
-}
-
-/** The club's verified mark: a small green tick, as on the onboarding club list. */
-export function VerifiedTick({ size = 14 }: { size?: number }): JSX.Element {
-  return (
-    <span
-      role="img"
-      aria-label="Verified"
-      title="Verified"
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        flexShrink: 0,
-        width: size,
-        height: size,
-        borderRadius: "50%",
-        background: "var(--ok-ink)",
-        color: "var(--paper)",
-        fontSize: Math.round(size * 0.62),
-        fontWeight: 900,
-        lineHeight: 1,
-      }}
-    >
-      ✓
     </span>
   );
 }

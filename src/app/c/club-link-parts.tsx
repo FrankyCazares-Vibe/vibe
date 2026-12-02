@@ -1,11 +1,13 @@
 import Link from "next/link";
 
 import { KineticWordmark } from "@/components/brand/KineticWordmark";
+import { ClubSeal } from "@/components/marks/ClubSeal";
 
 /**
  * The pieces of the club link pages (the R2_Setup board, "The president scans
- * it"): the club's tile, its name as the headline, "Checked by Vibe", and the
- * page for a link that no longer works. Token colours only, so Night follows.
+ * it"): the club's tile, its name as the headline, the gold "Verified by
+ * Vibe" seal, and the page for a link that no longer works. Token colours
+ * only, so Night follows.
  */
 
 /** Decorative: the headline next to it names the club. */
@@ -37,23 +39,15 @@ export function ClubTile({ initials, logoUrl }: { initials: string; logoUrl: str
   );
 }
 
+/**
+ * The club's gold seal and "Verified by Vibe" (src/lib/profile/badge-marks.ts),
+ * the same mark the club's page and lists carry. No fill behind the gold
+ * words: on the light card that keeps them above 4.5:1.
+ */
 export function CheckedBadge() {
   return (
-    <span
-      style={{
-        alignSelf: "flex-start",
-        height: 26,
-        padding: "0 10px",
-        borderRadius: 999,
-        background: "rgba(79,208,138,0.14)",
-        color: "var(--ok-ink-2)",
-        fontSize: 12.5,
-        fontWeight: 600,
-        display: "inline-flex",
-        alignItems: "center",
-      }}
-    >
-      Checked by Vibe
+    <span style={{ alignSelf: "flex-start", display: "inline-flex", alignItems: "center", minHeight: 26 }}>
+      <ClubSeal verified label size={14} />
     </span>
   );
 }

@@ -77,6 +77,8 @@ import {
   visibilityHint,
   type EventVisibility,
 } from "@/components/events/members-only";
+import { ClubSeal } from "@/components/marks/ClubSeal";
+import { SchoolCheck } from "@/components/marks/SchoolCheck";
 import { useClubMute, type ClubMuteFn } from "@/components/mobile/PostViewerMobile";
 import { SharePostSheet } from "@/components/mobile/SharePostSheet";
 import { UserCard, type UserCardProps } from "@/components/network/UserCard";
@@ -219,6 +221,7 @@ import {
   usePostViewerFrame,
   type PostViewerCounts,
 } from "@/components/campus/PostViewerFrame";
+import { CLUB_SEAL_LABEL, clubHasSeal } from "@/lib/profile/badge-marks";
 import { CLUB_TITLE_MAX, clubFlairLabel, normalizeClubTitle } from "@/lib/profile/club-flair";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import {
@@ -764,10 +767,14 @@ export function CampusHome({
       }
       // From the fixed campus table (never the URL or a server string). Each
       // step brings its part of the page in as its bubble opens.
+      // The tip shows only when the read said "no check" (a failed read
+      // says nothing, so a verified student never sees it), and only with
+      // the Otto orb on the page to point at.
       const steps = withVerifyTip(
         campusTourSteps(viewer?.campus?.shortName ?? null, targetHasSize, light),
         CAMPUS_TOUR_TARGETS.otto,
         needsCheck === true,
+        targetHasSize,
       );
       if (!steps.length) {
         lightAll();
@@ -2643,21 +2650,25 @@ function SettingsMembers({
                 {!m.avatar_url ? initialsForOrg(m.name || m.handle || "?") : null}
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div
-                  style={{
-                    fontFamily: "DM Sans, sans-serif",
-                    fontSize: 14,
-                    fontWeight: 600,
-                    color: "#fff",
-                    whiteSpace: "nowrap",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                  }}
-                >
-                  {m.name || m.handle || "Unknown"}
-                  {m.school_verified ? (
-                    <span style={{ marginLeft: 6, fontSize: 11, color: "#9DD89D" }}>·verified</span>
-                  ) : null}
+                {/* The name truncates on its own; the green ring keeps its
+                    own spot after it (school_verified only), never inside. */}
+                <div style={{ display: "flex", alignItems: "center", gap: 2, minWidth: 0 }}>
+                  <span
+                    style={{
+                      fontFamily: "DM Sans, sans-serif",
+                      fontSize: 14,
+                      fontWeight: 600,
+                      color: "#fff",
+                      whiteSpace: "nowrap",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      minWidth: 0,
+                      unicodeBidi: "isolate",
+                    }}
+                  >
+                    {m.name || m.handle || "Unknown"}
+                  </span>
+                  <SchoolCheck confirmed={m.school_verified} tone="night" />
                 </div>
                 <div
                   style={{
@@ -4341,20 +4352,22 @@ function ChannelAccess({ org, channel }: { org: Org; channel: Channel }) {
               {!m.avatar_url ? initialsForOrg(m.name || m.handle || "?") : null}
             </div>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div
-                style={{
-                  fontFamily: "DM Sans, sans-serif",
-                  fontSize: 14,
-                  fontWeight: 600,
-                  color: "#fff",
-                }}
-              >
-                {m.name || m.handle || "Unknown"}
-                {m.school_verified ? (
-                  <span style={{ marginLeft: 6, fontSize: 11, color: "#9DD89D" }}>
-                    ·verified
-                  </span>
-                ) : null}
+              {/* The ring keeps its own spot after the name (school_verified only). */}
+              <div style={{ display: "flex", alignItems: "center", gap: 2, minWidth: 0 }}>
+                <span
+                  style={{
+                    fontFamily: "DM Sans, sans-serif",
+                    fontSize: 14,
+                    fontWeight: 600,
+                    color: "#fff",
+                    minWidth: 0,
+                    overflowWrap: "anywhere",
+                    unicodeBidi: "isolate",
+                  }}
+                >
+                  {m.name || m.handle || "Unknown"}
+                </span>
+                <SchoolCheck confirmed={m.school_verified} tone="night" />
               </div>
               <div
                 style={{
@@ -6521,7 +6534,7 @@ function CampusSearchBar({
                       name={o.name}
                       role={[
                         memberCountText(o.member_count),
-                        o.verified ? "Verified" : null,
+                        clubHasSeal(o.verified) ? CLUB_SEAL_LABEL : null,
                         o.join_policy && o.join_policy !== "open" ? policyChip(o.join_policy) : null,
                         o.audience ? audienceChip(o.audience) : null,
                       ]
@@ -8782,7 +8795,7 @@ function FeedRow({
               {displayName}
             </span>
           )}
-          {fromOrg && post.org?.verified ? <VerifiedBadge size={13} /> : null}
+          {fromOrg ? <ClubSeal verified={post.org?.verified} size={13} /> : null}
           {displayHandle ? (
             authorHref ? (
               <Link
@@ -11166,7 +11179,7 @@ export function EventCard({
               }}
             >
               by {ev.org.name}
-              {ev.org.verified ? <VerifiedBadge size={11} /> : null}
+              <ClubSeal verified={ev.org.verified} size={11} tone="night" />
             </Link>
           ) : ev.creator?.handle ? (
             <div
@@ -14353,22 +14366,18 @@ function OrgsTabBody({ onCreateOrg }: { onCreateOrg: () => void }) {
               ) : null}
               {verifiedOrgs.length > 0 ? (
                 <DiscoverGroup
-                  title="Verified"
+                  title={CLUB_SEAL_LABEL}
                   hint={
                     shownLabel
-                      ? `Clubs verified by Vibe at ${shownLabel}.`
-                      : "Clubs verified by Vibe."
+                      ? `Clubs at ${shownLabel} that Vibe checked.`
+                      : "Clubs that Vibe checked."
                   }
                   orgs={verifiedOrgs}
                   {...groupProps}
-                  // Gold gradient — matches the verified ✓ badge palette.
-                  titleStyle={{
-                    background:
-                      "linear-gradient(180deg, #F5C24A 0%, #C99526 100%)",
-                    WebkitBackgroundClip: "text",
-                    WebkitTextFillColor: "transparent",
-                    backgroundClip: "text",
-                  }}
+                  // The seal's gold, as words: the --club-seal token, 4.5:1
+                  // or more on the page in both looks (the old gradient was
+                  // under 2.5:1 on cream).
+                  titleStyle={{ color: "var(--club-seal)" }}
                 />
               ) : null}
               {communityOrgs.length > 0 ? (
@@ -14606,7 +14615,7 @@ function OrgQuickViewModal({
                 >
                   {org.name}
                 </span>
-                {org.verified ? <VerifiedBadge size={14} /> : null}
+                <ClubSeal verified={org.verified} size={14} tone="night" />
                 {view.chip ? <DiscoverChip label={view.chip} /> : null}
               </div>
               <div
@@ -15227,7 +15236,7 @@ function DiscoverCard({
             >
               {org.name}
             </span>
-            {org.verified ? <VerifiedBadge size={13} /> : null}
+            <ClubSeal verified={org.verified} size={13} tone="night" />
             {org.dormant ? (
               <span
                 style={{
@@ -16978,7 +16987,7 @@ function OrgCenterCluster({
                   }}
                 >
                   {o.name}
-                  {o.verified ? <VerifiedBadge size={10} /> : null}
+                  <ClubSeal verified={o.verified} size={10} tone="night" />
                 </div>
                 {/* Counts are public from 5 up: below that the server sends
                     null to anyone outside the club, and the line goes. */}
@@ -17783,7 +17792,7 @@ function ChannelRail({
             >
               {org.name}
             </span>
-            {org.verified ? <VerifiedBadge size={14} /> : null}
+            <ClubSeal verified={org.verified} size={14} tone="night" />
           </Link>
           <RoleChip role={org.role} />
         </div>
@@ -19018,28 +19027,6 @@ const ROLE_PERMS: Record<Role, string[]> = {
     "Leave the org any time",
   ],
 };
-
-function VerifiedBadge({ size = 14 }: { size?: number }) {
-  return (
-    <span
-      title="Verified by Vibe"
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        color: "#F0C84A",
-        flexShrink: 0,
-      }}
-    >
-      <svg width={size} height={size} viewBox="0 0 16 16" aria-hidden>
-        <path
-          fill="currentColor"
-          d="M8 .5l1.7 1.7L12 1.5l.5 2.3 2.3.5-.7 2.3 1.7 1.7-1.7 1.7.7 2.3-2.3.5-.5 2.3-2.3-.7L8 15.5l-1.7-1.7-2.3.7-.5-2.3-2.3-.5.7-2.3L.2 8l1.7-1.7-.7-2.3 2.3-.5.5-2.3L6.3 2.2 8 .5zm-.6 9.7 4-4-1-1L7.5 8 6 6.5l-1 1L7.5 10z"
-        />
-      </svg>
-    </span>
-  );
-}
 
 function RoleChip({ role }: { role: Role }) {
   const meta = ROLE_META[role];

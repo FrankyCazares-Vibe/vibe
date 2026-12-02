@@ -22,6 +22,8 @@ import {
   type DocBar,
 } from "@/components/mobile/ResumeViewerMobile";
 import { useMobileTour } from "@/components/mobile/use-mobile-tour";
+import { SchoolCheck } from "@/components/marks/SchoolCheck";
+import { SchoolCheckRow } from "@/components/marks/SchoolCheckRow";
 import { useTabScrollMemory } from "@/components/mobile/use-tab-scroll-memory";
 import { ClubSwitcherSheet } from "@/components/orgs/ClubSwitcherSheet";
 import { ClubFlairChips } from "@/components/profile/ClubFlair";
@@ -43,6 +45,7 @@ import {
 } from "@/lib/people/follow-label";
 import type { EditedPost } from "@/lib/posts/edit";
 import { DEFAULT_COVER_THEME_CSS, resolveCoverThemeCss } from "@/lib/profile/cover-themes";
+import { vibeUserHasSchoolCheck } from "@/lib/profile/badge-marks";
 import { postOpenLabel, profileCaptionParts } from "@/lib/profile/profile-caption";
 import { savedTileLabel, savedTileThumb } from "@/lib/profile/saved-tile";
 import {
@@ -378,7 +381,7 @@ const WIDGET_LABEL: Record<WidgetId, string> = {
 /** The 7px dot in front of each row. C0 tokens only, one ink per widget
  *  so the seven rows read apart at a glance; the two coral-family ones
  *  are Bio (brick) and Posts (coral), the profile's own colour. Clubs
- *  takes the green of a club's verified tick. */
+ *  takes the status green. */
 const WIDGET_DOT: Record<WidgetId, string> = {
   clubs: "var(--ok-ink)",
   bio: "var(--tag-ink)",
@@ -621,6 +624,10 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
   // only carries the rendered badge text). Owner only: the visitor bootstrap
   // sends none of them, and visitors can't edit anyway.
   const [ownCampus, setOwnCampus] = useState<OwnCampus>(NO_OWN_CAMPUS);
+  // "Add a school email check" (src/lib/profile/badge-marks.ts): the owner's
+  // own bootstrap says whether it shows (no check, and no Not now saved). A
+  // visitor's bootstrap never carries it, so it stays false there.
+  const [showCheckRow, setShowCheckRow] = useState(false);
   // Clubs (batch 2E, club model spec D). A visitor reads the clubs this
   // person shows from the same bootstrap (`?clubs=1`); null draws no Clubs
   // section. Your own profile reads `/api/me/clubs` instead, which also
@@ -655,6 +662,7 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
         campusChangeAvailableAt?: unknown;
         campusConfirmed?: unknown;
         clubs?: unknown;
+        showSchoolCheckRow?: unknown;
       }>(
         endpoint,
         { cache: "no-store", failure: line, quiet: true },
@@ -668,6 +676,7 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
       setUser(u);
       setVisitorClubs(isVisitor ? readPublicClubs(r.data.clubs) : null);
       setOwnCampus(isVisitor ? NO_OWN_CAMPUS : readOwnCampus(r.data));
+      setShowCheckRow(!isVisitor && r.data.showSchoolCheckRow === true);
       if (isVisitor && u._viewerFollowState) {
         setFollowState(u._viewerFollowState);
       }
@@ -1552,8 +1561,9 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
   const gradient = resolveCoverThemeCss(user.coverGradient) ?? DEFAULT_BANNER_GRADIENT;
   const location = pick(user.location);
   const bio = pick(user.bio);
-  const verified = user.studentVerification?.status === "verified";
-  const school = pick(user.studentVerification?.school);
+  // The green ring: from school_verified alone (the bootstrap sends
+  // studentVerification only then), never from open_access.
+  const verified = vibeUserHasSchoolCheck(user);
   // Widget order + hidden set. Sanitized here as well as on the server, so
   // an old cached bootstrap without the key still renders the default.
   const layout = sanitizeProfileLayout(user.profileLayout);
@@ -2038,7 +2048,8 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
               )}
             </h1>
           )}
-          {verified ? <VerifiedBadge school={school} /> : null}
+          {/* Its own spot after the name, never inside it. */}
+          <SchoolCheck confirmed={verified} variant="label" />
           {!isVisitor ? (
             <ClubSwitcherSheet
               open={switcherOpen}
@@ -2063,6 +2074,10 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
             @{handle}
           </div>
         ) : null}
+
+        {/* Your own profile without the school email check: one quiet,
+            optional row to Settings, with Not now. Never for a visitor. */}
+        {!isVisitor && !editMode ? <SchoolCheckRow show={showCheckRow} /> : null}
 
         {/* Club flair: up to 3 chips, titled clubs first, no dates
             ("President · SAE"). What a visitor sees, on your own profile
@@ -7010,27 +7025,6 @@ function StatTile({
         {label}
       </span>
     </div>
-  );
-}
-
-function VerifiedBadge({ school }: { school?: string | null }) {
-  return (
-    <span
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 6,
-        padding: "4px 10px",
-        background: "linear-gradient(135deg, #FFF0F0, #FFE5DB)",
-        border: "1px solid rgba(153,0,0,0.18)",
-        borderRadius: 999,
-        fontSize: 11,
-        fontWeight: 600,
-        color: "#990000",
-      }}
-    >
-      🎓 <strong style={{ color: "#1C1C1E", fontWeight: 700 }}>{school ?? "Verified"}</strong>
-    </span>
   );
 }
 

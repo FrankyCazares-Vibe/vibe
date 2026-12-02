@@ -1,3 +1,4 @@
+import { hasSchoolCheck } from "@/lib/profile/badge-marks";
 import { lookingForForDisplay } from "@/lib/profile/looking-for";
 import type { ProfileCampusColumns } from "@/lib/profile/normalize-profile-view";
 import {
@@ -91,7 +92,10 @@ export function buildVibeUserV1FromProfile(
     _onboarded: true,
   };
 
-  if (profile.school_verified) {
+  // The green ring ("School email confirmed", src/lib/profile/badge-marks.ts)
+  // is drawn from this object alone, and it comes only from school_verified,
+  // which only the emailed school code sets. `open_access` never adds it.
+  if (hasSchoolCheck(profile)) {
     u.studentVerification = {
       status: "verified",
       // Badge from the campus model (plan §2.5): "IU Indianapolis" /

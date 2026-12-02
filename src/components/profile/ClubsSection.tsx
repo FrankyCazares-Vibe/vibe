@@ -5,10 +5,11 @@ import { Fragment, useEffect, useId, useMemo, useState, type CSSProperties, type
 import { Drawer } from "vaul";
 
 import { LoadFailed, asLoadFailure, type LoadFailure } from "@/components/feedback/LoadFailed";
+import { ClubSeal } from "@/components/marks/ClubSeal";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 
-import { ClubLogo, VerifiedTick } from "./ClubFlair";
+import { ClubLogo } from "./ClubFlair";
 import {
   CLUBS_COPY,
   clubSheetActions,
@@ -508,7 +509,7 @@ function ClubRowLink({
       <span style={rowTextStyle}>
         <span style={nameLineStyle}>
           <span style={{ ...nameStyle, opacity: dim ? 0.6 : 1 }}>{club.name}</span>
-          {club.verified ? <VerifiedTick /> : null}
+          <ClubSeal verified={club.verified} />
         </span>
         {sub ? <span style={subStyle}>{sub}</span> : null}
         {marks.length > 0 ? (

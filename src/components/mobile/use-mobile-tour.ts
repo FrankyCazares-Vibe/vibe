@@ -174,17 +174,26 @@ export { tourStartDecision };
 /** How long the campus leg waits for the campus name before using the fallback. */
 const CAMPUS_NAME_TIMEOUT_MS = 1500;
 
-/**
- * The student's campus `shortName` for the feed bubble, or null on any
- * failure (timeout, non-2xx, bad body, unknown id). Never read from the URL.
- */
-/** The last campus read said this account has no school email check (the tip shows). */
-let needsSchoolCheck = false;
+/** What the campus leg reads before it starts. */
+type CampusFacts = {
+  /** The campus `shortName` for the feed bubble, or null. */
+  shortName: string | null;
+  /** True only when this read said the account has no school email check (the tip shows). */
+  needsSchoolCheck: boolean;
+};
 
-async function loadCampusShortName(signal: AbortSignal): Promise<string | null> {
+const NO_CAMPUS_FACTS: CampusFacts = { shortName: null, needsSchoolCheck: false };
+
+/**
+ * The student's campus `shortName` for the feed bubble and whether the
+ * school email tip shows, from this visit's own read. Any failure (timeout,
+ * non-2xx, bad body) gives no name and no tip, so a verified student never
+ * sees it because an earlier read said otherwise. Never read from the URL.
+ */
+async function loadCampusFacts(signal: AbortSignal): Promise<CampusFacts> {
   const ctrl = new AbortController();
   const abort = () => ctrl.abort();
-  if (signal.aborted) return null;
+  if (signal.aborted) return NO_CAMPUS_FACTS;
   signal.addEventListener("abort", abort);
   const timer = setTimeout(abort, CAMPUS_NAME_TIMEOUT_MS);
   try {
@@ -193,13 +202,15 @@ async function loadCampusShortName(signal: AbortSignal): Promise<string | null> 
       credentials: "same-origin",
       signal: ctrl.signal,
     });
-    if (!res.ok) return null;
+    if (!res.ok) return NO_CAMPUS_FACTS;
     const j = (await res.json().catch(() => null)) as { campus_id?: unknown; school_verified?: unknown } | null;
     const id = typeof j?.campus_id === "string" ? j.campus_id : null;
-    needsSchoolCheck = j?.school_verified === false;
-    return campusRowById(id)?.shortName ?? null;
+    return {
+      shortName: campusRowById(id)?.shortName ?? null,
+      needsSchoolCheck: j?.school_verified === false,
+    };
   } catch {
-    return null;
+    return NO_CAMPUS_FACTS;
   } finally {
     clearTimeout(timer);
     signal.removeEventListener("abort", abort);
@@ -272,7 +283,7 @@ export function useMobileTour(leg: Leg) {
         if (cancelled) return;
         // Campus leg: resolve the campus name (≤1.5 s) before starting, so
         // the feed bubble can say where the posts come from.
-        const campusName = campus ? await loadCampusShortName(aborter.signal) : null;
+        const facts = campus ? await loadCampusFacts(aborter.signal) : NO_CAMPUS_FACTS;
         if (cancelled) return;
         // The campus leg waits for every target it needs (its first, the Otto
         // tab, is in the tab bar on every page, before Campus has drawn its
@@ -313,8 +324,15 @@ export function useMobileTour(leg: Leg) {
             }
           }
           stripWelcomeParam();
+          // The school email tip, last, at the tabs: only when this visit's
+          // read said "no check", and only with the tabs drawn.
           const steps = campus
-            ? withVerifyTip(campusTourSteps(campusName, targetHasSize, light), "#otto-mobile-tour-tabs", needsSchoolCheck)
+            ? withVerifyTip(
+                campusTourSteps(facts.shortName, targetHasSize, light),
+                "#otto-mobile-tour-tabs",
+                facts.needsSchoolCheck,
+                targetHasSize,
+              )
             : STEPS_BY_LEG[leg];
           if (!steps.length) {
             // Nothing drawn to point at: no tour this visit, and nothing held.
