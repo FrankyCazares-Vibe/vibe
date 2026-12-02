@@ -468,8 +468,9 @@ export async function PATCH(req: Request) {
     );
   }
 
-  // email / school_email are private columns (no RLS read); self-read via
-  // the service role scoped to the caller's id.
+  // school_email is a private column (no RLS read); self-read via the
+  // service role scoped to the caller's id. Never `email`: for an account
+  // made with a username it is a sign-in ID, which no screen shows.
   //
   // This echo is the RAW row and stays campus-blind on purpose: it carries the
   // dual-written `school` label and no campus columns at all, so a client can't
@@ -478,7 +479,7 @@ export async function PATCH(req: Request) {
   const { data: row, error: selErr } = await createSupabaseServiceClient()
     .from("users")
     .select(
-      "id,email,name,handle,school,school_email,school_verified,year,major,department,bio,tagline,website,headline,location_text,banner_gradient,avatar_url,banner_url,resume_url,interests,skills,looking_for,work_experience",
+      "id,name,handle,school,school_email,school_verified,year,major,department,bio,tagline,website,headline,location_text,banner_gradient,avatar_url,banner_url,resume_url,interests,skills,looking_for,work_experience",
     )
     .eq("id", user.id)
     .single();

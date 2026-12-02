@@ -4,10 +4,13 @@ import type { ResumeDocRow } from "@/lib/profile/resume-docs";
 import type { RedactionBar } from "@/lib/profile/resume-redactions";
 import type { WorkExperienceRow } from "@/lib/profile/work-experience";
 
-/** Subset of `public.users` passed to the profile UI and API responses. */
+/**
+ * Subset of `public.users` passed to the profile UI and API responses.
+ * Never the sign-in email: for an account made with a username that is a
+ * sign-in ID, which no screen shows (src/lib/auth/signin-id.ts).
+ */
 export type ProfileView = {
   id: string;
-  email: string;
   name: string;
   handle: string;
   school: string;

@@ -5,10 +5,11 @@
  *      never, and "@username" stands in for it;
  *   2. readAccountLabel, the one way a page names the signed-in account,
  *      run against a stand-in Supabase client;
- *   3. a scan of every page and component under src/app/auth, src/app/c and
- *      src/app/admin: each place that reads a session's email passes it
- *      through one of those helpers on the same line. A component that
- *      rendered `user.email` as it came fails here.
+ *   3. a scan of every page and component under src/app and src/components
+ *      (the routes under src/app/api have their own scan, in
+ *      signin-id-responses.test.ts): each place that reads a session's email
+ *      passes it through one of those helpers on the same line. A component
+ *      that rendered `user.email` as it came fails here.
  *
  * Run with:
  *   node --test src/lib/auth/account-label.test.ts
@@ -106,11 +107,14 @@ test("readAccountLabel: nothing, never the sign-in ID, when the username can't b
 // ---------------------------------------------------------------------------
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url));
-const ROOTS = ["app/auth", "app/c", "app/admin"];
+const ROOTS = ["app", "components"];
+/** Answers, not screens: signin-id-responses.test.ts scans these. */
+const NOT_SCREENS = join(SRC, "app/api");
 
 function files(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
+    if (path === NOT_SCREENS) return [];
     if (statSync(path).isDirectory()) return files(path);
     return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
   });
@@ -138,7 +142,8 @@ test("every page here that reads a session's email passes it through a helper th
         });
     }
   }
-  assert.ok(scanned.length > 30, "the scan found the pages");
+  assert.ok(scanned.length > 300, "the scan found the pages and components");
+  assert.ok(scanned.some((path) => path.endsWith("components/auth/EmailLinkProblem.tsx")), "the email-link cards are scanned");
   assert.deepEqual(raw, []);
 });
 
