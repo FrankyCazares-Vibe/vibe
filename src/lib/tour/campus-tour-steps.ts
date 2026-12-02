@@ -144,20 +144,30 @@ export function campusTourSteps(
 
 /**
  * The school email tip (Franky, Dec 1, 2026): one more bubble, only for an
- * account without the check. It's optional and never blocks anything. Our
- * own words and link only, as everything here is rendered as HTML.
+ * account without the check. It's optional and never blocks anything: the
+ * words say everything works without it. They name the mark the way the
+ * profile shows it, a ring that says "School email confirmed"
+ * (src/lib/profile/badge-marks.ts). Our own words and link only, as
+ * everything here is rendered as HTML.
  */
-export const VERIFY_TIP_TITLE = `Want the ${accent("check")}?`;
+export const VERIFY_TIP_TITLE = `Want the school email ${accent("check")}?`;
 export const VERIFY_TIP_BODY =
-  'Confirm your school email any time in <a href="/settings#school-email" style="color:#FF5C35;font-weight:700;text-decoration:underline;">Settings</a>. It adds a check to your profile, and it\'s optional.';
+  'It\'s optional, and everything works without it. Confirm your school email in <a href="/settings#school-email" style="color:#FF5C35;font-weight:700;text-decoration:underline;">Settings</a> and your profile shows "School email confirmed."';
 
 /**
  * The tour with the tip added, for someone without the check: the tip goes
  * last and takes "Got it", or just before a "Show me clubs" ending, which
- * stays last. Unchanged for everyone else, or when nothing can show it.
+ * stays last. Unchanged for everyone else (`show` false: the check is there,
+ * or the read that would say otherwise failed), for an empty tour, or when
+ * the tip's target isn't drawn (`hasSize`), so it never floats mid-screen.
  */
-export function withVerifyTip(steps: CampusTourStep[], selector: string, show: boolean): CampusTourStep[] {
-  if (!show || steps.length === 0) return steps;
+export function withVerifyTip(
+  steps: CampusTourStep[],
+  selector: string,
+  show: boolean,
+  hasSize: (selector: string) => boolean = () => true,
+): CampusTourStep[] {
+  if (show !== true || steps.length === 0 || !hasSize(selector)) return steps;
   const tip: CampusTourStep = { selector, title: VERIFY_TIP_TITLE, body: VERIFY_TIP_BODY };
   const last = steps[steps.length - 1];
   if (last.endLabel === SHOW_ME_CLUBS) return [...steps.slice(0, -1), tip, last];

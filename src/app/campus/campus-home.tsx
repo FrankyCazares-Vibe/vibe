@@ -766,10 +766,14 @@ export function CampusHome({
       }
       // From the fixed campus table (never the URL or a server string). Each
       // step brings its part of the page in as its bubble opens.
+      // The tip shows only when the read said "no check" (a failed read
+      // says nothing, so a verified student never sees it), and only with
+      // the Otto orb on the page to point at.
       const steps = withVerifyTip(
         campusTourSteps(viewer?.campus?.shortName ?? null, targetHasSize, light),
         CAMPUS_TOUR_TARGETS.otto,
         needsCheck === true,
+        targetHasSize,
       );
       if (!steps.length) {
         lightAll();
