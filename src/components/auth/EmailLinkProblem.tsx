@@ -454,8 +454,8 @@ export function SignedInByLinkCard({
  *
  * `already_signed_in` names the account this browser holds (its real
  * email, or @username, never a sign-in ID) and offers "Not you? Sign out".
- * When it can't name the account, Continue becomes "Log in with your
- * @username" (signed-in-account.ts). Once signed out (or if the session turns
+ * When it can't name the account, Continue becomes "Log in with @username"
+ * (signed-in-account.ts). Once signed out (or if the session turns
  * out to be gone) the card becomes `signedOutProblem`: what the page would
  * have said with no session here.
  */
@@ -575,7 +575,7 @@ export function EmailLinkProblemCard({
             </Link>
           ) : (
             // Continue once the account it continues into is on screen;
-            // "Log in with your @username" when it can't be named.
+            // "Log in with @username" when it can't be named.
             <SignedInPrimary
               action={signedInAction(account)}
               continueLabel={copy.primaryLabel}

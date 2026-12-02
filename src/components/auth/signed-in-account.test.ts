@@ -4,7 +4,7 @@
  * sign-in ID is never shown), and the card used to hold Continue grey until
  * an email arrived, which for those accounts was never. Three locks:
  *   1. signedInAction: Continue once the account is named, waiting while it
- *      is read (three seconds at most), and "Log in with your @username"
+ *      is read (three seconds at most), and "Log in with @username"
  *      when it can't be named;
  *   2. SignedInPrimary, rendered: that last one is a link to /auth/login,
  *      never a grey button;
@@ -72,7 +72,7 @@ const paths = { pure: "./signed-in-account.ts", primary: "./SignedInPrimary.tsx"
 const pure = (await import(paths.pure)) as typeof import("./signed-in-account");
 const { SignedInPrimary } = (await import(paths.primary)) as typeof import("./SignedInPrimary");
 
-const LOG_IN = { kind: "log_in", label: "Log in with your @username", href: "/auth/login" };
+const LOG_IN = { kind: "log_in", label: "Log in with @username", href: "/auth/login" };
 
 test("Continue once the account is named; log in with the @username when it can't be", () => {
   assert.deepEqual(pure.signedInAction({ status: "signed_in", label: "@maya_rod" }), { kind: "continue", waiting: false });
@@ -104,7 +104,7 @@ function draw(action: ReturnType<typeof pure.signedInAction>, busy = false): str
 test("with no account to name, the way on is a link to log in, never a grey button", () => {
   const html = draw(pure.signedInAction({ status: "signed_in", label: null }));
   assert.match(html, /^<a [^>]*href="\/auth\/login"/);
-  assert.match(html, /Log in with your @username/);
+  assert.match(html, /Log in with @username/);
   assert.doesNotMatch(html, /disabled|<button/);
   // Busy (signing out) doesn't grey a link either.
   assert.doesNotMatch(draw(pure.signedInAction({ status: "unreadable" }), true), /disabled/);

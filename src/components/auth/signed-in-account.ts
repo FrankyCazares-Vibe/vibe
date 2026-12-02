@@ -20,7 +20,7 @@ export type SignedInAccount =
 
 /** The way on when the card can't name the account. */
 export const LOG_IN_WITH_USERNAME = {
-  label: "Log in with your @username",
+  label: "Log in with @username",
   href: "/auth/login",
 } as const;
 
@@ -34,7 +34,7 @@ export type SignedInAction =
  * "Continue" only once the account it continues into is on screen. Until the
  * read is back it waits; with nothing to name (an account with a username we
  * couldn't read, or a session we couldn't read at all) it is "Log in with
- * your @username".
+ * @username".
  */
 export function signedInAction(account: SignedInAccount): SignedInAction {
   if (account.status === "loading") return { kind: "continue", waiting: true };
@@ -44,7 +44,7 @@ export function signedInAction(account: SignedInAccount): SignedInAction {
 
 /**
  * How long the card waits to name the account before it offers "Log in with
- * your @username" instead. The username read retries a failed request for
+ * @username" instead. The username read retries a failed request for
  * several seconds by itself; three is as long as the delete box waits for a
  * handle (useOwnHandle).
  */
