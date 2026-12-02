@@ -223,9 +223,11 @@ async function sendSigninNote(
  * Accounts made without a code sign in with a sign-in ID, which is never an
  * inbox (signin-id.ts). A typed sign-in ID gets nothing at all. Before
  * anything else, the typed address is looked up among the emails those
- * accounts have CONFIRMED: exactly one, and its reset goes there
- * (`sendSigninIdReset`). An address only typed at sign-up and never
- * confirmed finds nothing and resets nothing.
+ * accounts have CONFIRMED: exactly one, with no other account signing in
+ * with that address, and its reset goes there (`sendSigninIdReset`).
+ * When another account signs in with it, the reset goes to that account,
+ * the usual way. An address only typed at sign-up and never confirmed finds
+ * nothing and resets nothing.
  */
 export async function POST(req: Request) {
   const generic = {

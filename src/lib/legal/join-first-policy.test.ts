@@ -367,6 +367,11 @@ function standInAdmin(rows: LookupRow[], tables: string[]) {
       };
       return q;
     },
+    // Does another account sign in with this email (20261202130000)? Each row's email is the one it signs in with.
+    rpc(name: string, args: { p_address: string; p_account: string }) {
+      assert.equal(name, "other_account_signs_in_with");
+      return Promise.resolve({ data: rows.some((r) => r.email === args.p_address && r.id !== args.p_account), error: null });
+    },
   };
 }
 
