@@ -144,11 +144,12 @@ export default function SupportPage() {
 
       <LegalH2>Trouble signing in</LegalH2>
       <LegalP>
-        Log in with your @username, or with an email you&apos;ve confirmed on
-        Vibe, and your password. Forgot your password? Tap{" "}
+        Log in with your @username and your password. If your account signs
+        in with an email, you can use that instead. Forgot your password? Tap{" "}
         <strong>Forgot?</strong> next to the password box and type the email
         you sign in with, or one you&apos;ve confirmed on Vibe. We&apos;ll email
-        you a link to set a new one. If you joined with a username and
+        you a link to set a new one, or tell you which email to use. If you
+        joined with a username and
         haven&apos;t confirmed an email yet, we can&apos;t email you a reset
         link, so keep your password somewhere safe. New accounts need an IU or
         Purdue school email. An older account that signs in with another email

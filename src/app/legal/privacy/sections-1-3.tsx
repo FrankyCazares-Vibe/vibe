@@ -197,7 +197,8 @@ export function Sections1To3() {
           signs in with. An account with a sign-in ID has no inbox of its own,
           so its reset goes to a school email it has verified or a personal
           email it has added, and the email names its @username. That works
-          only when no other account holds the same email. A reset never goes
+          only when no other account signs in with that email. A reset never
+          goes
           to a sign-in ID, or to a school email that was only typed at the quick
           sign-up. So until an account with a sign-in ID verifies a school email
           or adds a personal email, it cannot reset its password by email. Keep
@@ -231,7 +232,9 @@ export function Sections1To3() {
           one more way to sign in, and a password reset can go to it (above). We
           email it a code
           first, and store it once you type the code. It is shown to
-          you in Settings, where you can remove it. No other user is shown it.
+          you in Settings, where you can remove it. On an account with a
+          sign-in ID and no verified school email, removing it leaves no way to
+          reset the password by email. No other user is shown it.
         </li>
         <li>
           <strong>Proof that you agreed</strong> (<Sec to="13">section 13</Sec>)
@@ -299,7 +302,8 @@ export function Sections1To3() {
           Message requests (<Sec to="5e">section 5e</Sec>): who asked whom, the
           chat, when, whether and when the one text was sent, and when a request
           was declined. A request&apos;s record is deleted when the person asked
-          accepts or replies. A decline is kept 30 days (
+          accepts, replies or starts a direct chat with the sender. A decline
+          is kept 30 days (
           <Sec to="8">section 8</Sec>).
         </li>
         <li>

@@ -112,7 +112,7 @@ export function Sections6To8() {
           ],
           [
             "A message request",
-            "The person asked accepts or replies, or the chat or either account is deleted. A decline is kept 30 days",
+            "The person asked accepts, replies or starts a direct chat with the sender, or the chat or either account is deleted. A decline is kept 30 days",
           ],
           [
             "Messages",

@@ -122,6 +122,11 @@ const OLD = [
   "If you joined with a code",
   "any school email you typed when you joined without a code",
   "verified badge",
+  // A typed address never blocks a reset; only an account that signs in with
+  // the email does. And a confirmed email signs in only an account with a
+  // sign-in ID, so Support doesn't promise it to every account.
+  "only when no other account holds the same email",
+  "Log in with your @username, or with an email you've confirmed on Vibe",
 ] as const;
 
 test("no public page still says everyone verified, or that sign-up always sends a code", () => {
@@ -186,7 +191,7 @@ const SECTIONS: ReadonlyArray<{
       "an account with a sign-in ID uses an email it has verified or added instead.",
       "A password reset goes to the email your account signs in with.",
       "An account with a sign-in ID has no inbox of its own, so its reset goes to a school email it has verified or a personal email it has added, and the email names its @username.",
-      "That works only when no other account holds the same email.",
+      "That works only when no other account signs in with that email.",
       "A reset never goes to a sign-in ID, or to a school email that was only typed at the quick sign-up.",
       "So until an account with a sign-in ID verifies a school email or adds a personal email, it cannot reset its password by email.",
       "We keep it as a private note on your account. It is not verified, and it is not the school email above.",
@@ -327,9 +332,9 @@ test("a sign-in ID can never be an inbox", async () => {
 // 3a: "A password reset goes to the email your account signs in with. An
 // account with a sign-in ID has no inbox of its own, so its reset goes to a
 // school email it has verified or a personal email it has added, and the email
-// names its @username. That works only when no other account holds the same
-// email. A reset never goes to a sign-in ID, or to a school email that was only
-// typed at the quick sign-up." Section 4 adds that such an account is never
+// names its @username. That works only when no other account signs in with
+// that email. A reset never goes to a sign-in ID, or to a school email that was
+// only typed at the quick sign-up." Section 4 adds that such an account is never
 // sent the sign-in note, and Support says how to ask. The lookup is run here
 // on a stand-in database, so this follows what it does, not how it is spelled.
 
@@ -402,6 +407,38 @@ test("a reset finds an account with a sign-in ID only by an email it confirmed, 
   assert.equal(await usernameOf(named, "u-school"), "kmaya_23");
 });
 
+// 3a, Personal email: "On an account with a sign-in ID and no verified school
+// email, removing it leaves no way to reset the password by email." Removing
+// it in Settings clears the address and its confirmation together, and the
+// reset only looks at confirmed addresses.
+test("removing the only confirmed email of an account with a sign-in ID leaves no reset by email", async () => {
+  const route = plain(readRoot("src/app/api/me/personal-email/route.ts"));
+  const remove = route.slice(route.indexOf("export async function DELETE("));
+  assert.ok(
+    remove.includes(".update({ personal_email: null, personal_email_verified_at: null })"),
+    "Settings' Remove clears the personal email and its confirmation (3a)",
+  );
+  const path = "../auth/signin-id-lookup.ts";
+  const { findByConfirmedEmail } = (await import(path)) as typeof import("../auth/signin-id-lookup");
+  const find = (rows: LookupRow[], typed: string) =>
+    findByConfirmedEmail(standInAdmin(rows, []) as unknown as Parameters<typeof findByConfirmedEmail>[0], typed);
+  const account = {
+    id: "u-quick",
+    email: `${"e5".repeat(16)}@signin.vibe.invalid`,
+    school_email: "kmaya@iu.edu",
+    school_verified: false,
+    personal_email: "kmaya@example.com",
+    personal_email_verified_at: "2026-12-01T00:00:00Z",
+  };
+  assert.equal((await find([account], "kmaya@example.com"))?.id, "u-quick", "before: the reset reaches the personal email");
+  const removed = { ...account, personal_email: null, personal_email_verified_at: null };
+  for (const typed of ["kmaya@example.com", "kmaya@iu.edu"]) {
+    assert.equal(await find([removed], typed), null, `after: no reset reaches ${typed}`);
+  }
+  // With a verified school email left, that one still gets the reset.
+  assert.equal((await find([{ ...removed, school_verified: true }], "kmaya@iu.edu"))?.id, "u-quick");
+});
+
 test("the reset route sends nothing to a sign-in ID, and the reset for one goes to the email that found it", async () => {
   const reset = plain(readRoot("src/app/api/auth/password-reset/route.ts"));
   const after = reset.slice(reset.indexOf("after(async () => {"));
@@ -428,7 +465,12 @@ test("the reset route sends nothing to a sign-in ID, and the reset for one goes 
 
   const support = plain(readRoot("src/app/support/page.tsx"));
   for (const phrase of [
+    // The @username signs in every account; an email signs in only the
+    // account that signs in with it (3a).
+    "Log in with your @username and your password. If your account signs in with an email, you can use that instead.",
     "and type the email you sign in with, or one you've confirmed on Vibe.",
+    // A confirmed email that doesn't sign in gets the note in section 4.
+    "We'll email you a link to set a new one, or tell you which email to use.",
     "If you joined with a username and haven't confirmed an email yet, we can't email you a reset link",
   ]) {
     assert.ok(support.includes(phrase), `Support: ${phrase}`);
