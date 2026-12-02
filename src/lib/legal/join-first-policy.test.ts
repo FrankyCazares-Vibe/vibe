@@ -4,7 +4,10 @@
  * before it verifies a school email. It signs in with its @username and a
  * random sign-in ID (src/lib/auth/signin-id.ts), and the school email typed
  * there is only a private note (public.typed_school_emails). Only an emailed
- * code verifies an account and gives the verified badge.
+ * code verifies an account and gives it the green "School email confirmed"
+ * ring (src/lib/profile/badge-marks.ts). Since Dec 2 the sign-up page draws
+ * only the quick start, for access codes and club links too, and a password
+ * reset can reach an account with a sign-in ID through an email it confirmed.
  *
  * The Privacy Policy (the text file and the page's TSX), the Community
  * Guidelines, Child Safety, Support and Delete your account pages, the ban
@@ -109,6 +112,16 @@ const OLD = [
   "both email addresses",
   "Adding it does not change the email you use to sign in",
   "Sign-in is by email and password",
+  // Words from before the sign-up page drew only the quick start, and before
+  // a reset could reach an account with a sign-in ID.
+  "There are two ways to sign up.",
+  "Sign-up with a code.",
+  "This is how sign-up works while we let people in one group at a time (a wave).",
+  "even after it verifies a school email or adds a personal email",
+  "If you joined without a code, we can't email you a reset link",
+  "If you joined with a code",
+  "any school email you typed when you joined without a code",
+  "verified badge",
 ] as const;
 
 test("no public page still says everyone verified, or that sign-up always sends a code", () => {
@@ -133,7 +146,7 @@ const SECTIONS: ReadonlyArray<{
     says: [
       "A club's followers, verified or not, can also read the posts its owner and officers put on its Board",
       "It does not prove the person is a student, is who they say, or is 18 or older.",
-      "You can use Vibe before you verify, and an account that has not verified has no verified badge",
+      "You can use Vibe before you verify. Only a verified account shows the green ring that says \"School email confirmed\"",
     ],
   },
   {
@@ -147,17 +160,19 @@ const SECTIONS: ReadonlyArray<{
     md: ["\n## 2. ", "\n## 3. "],
     page: ["sections-1-3.tsx", "<SectionH2 n={2} />", "<SectionH2 n={3} />"],
     says: [
-      "While sign-up is open to everyone, it asks for your IU or Purdue school email, then a username, a password and the checkbox.",
+      "The sign-up page, which this policy calls the quick sign-up, asks for your IU or Purdue school email, then a username, a password and the checkbox.",
       "Your account is made right away, and we send no code.",
       "It does not verify you.",
-      "This is how sign-up works while we let people in one group at a time (a wave).",
-      "A link from our access code email and a club link use it too, even while sign-up is open.",
+      "While we let people in one group at a time (a wave), sign-up first asks for an access code",
+      "Your new account uses the code or the link, never the school email you typed.",
+      "Before this version of the policy, sign-up could work another way.",
       "that you are 18 or older,",
       "Apart from the test accounts below, only that code verifies an account. Typing a school email at sign-up does not.",
       "An account made with the quick sign-up can use Vibe before it verifies a school email.",
       "Like a verified account, it can post, comment, message, join and follow clubs, read a club's Board as a follower and show up in search.",
       "It cannot open other people's résumés until it verifies",
       "An account made any other way verifies a school email before it can use Vibe.",
+      "The limits on new accounts and on message requests are the same for every account, verified or not",
     ],
   },
   {
@@ -167,10 +182,13 @@ const SECTIONS: ReadonlyArray<{
     says: [
       "You can sign in with your @username, which is your public handle, and your password.",
       "An account made with the quick sign-up has no sign-in email.",
-      "It looks like an email address, but it is not an inbox, so we cannot reach you through it.",
+      "It looks like an email address, but it is not an inbox, so we cannot reach you through it, and we never send email to it.",
       "an account with a sign-in ID uses an email it has verified or added instead.",
-      "We send a password reset only to the email your account signs in with, never to a school email typed at the quick sign-up.",
-      "So an account with a sign-in ID cannot reset its password by email, even after it verifies a school email or adds a personal email.",
+      "A password reset goes to the email your account signs in with.",
+      "An account with a sign-in ID has no inbox of its own, so its reset goes to a school email it has verified or a personal email it has added, and the email names its @username.",
+      "That works only when no other account holds the same email.",
+      "A reset never goes to a sign-in ID, or to a school email that was only typed at the quick sign-up.",
+      "So until an account with a sign-in ID verifies a school email or adds a personal email, it cannot reset its password by email.",
       "We keep it as a private note on your account. It is not verified, and it is not the school email above.",
       "When your account is made, we read your school (IU or Purdue) from it.",
       "We never use it to sign you in, reset a password, find an account or stop anyone else from using that address, and two people can type the same one.",
@@ -262,8 +280,11 @@ function sourceFiles(dir = "src/"): Array<[string, string]> {
 // stop anyone else from using that address ... No other user is shown it. It
 // stays until your account is deleted." True while the app only ever writes
 // the note, once, when the account is made, the API roles cannot read it, and
-// only the account's own deletion removes it. Reading it anywhere, or deleting
-// it sooner, changes what 3a must say: change both copies, then this test.
+// only the account's own deletion removes it. A later database file may name
+// the table in one place only: its pre-flight check that the join-first file
+// is applied (to_regclass), which reads no row. Reading it anywhere, or
+// deleting it sooner, changes what 3a must say: change both copies, then this
+// test.
 test("the typed school email is only written, kept private and deleted with the account", () => {
   const users = sourceFiles().filter(([, text]) => text.includes("typed_school_emails"));
   assert.deepEqual(
@@ -275,13 +296,19 @@ test("the typed school email is only written, kept private and deleted with the 
   const uses = start.match(/\.from\("typed_school_emails"\)\.\w+\(/g) ?? [];
   assert.deepEqual(uses, ['.from("typed_school_emails").insert('], "the route only inserts the note");
 
-  const migrations = readdirSync(new URL("supabase/migrations/", root)).filter((f) =>
-    readRoot(`supabase/migrations/${f}`).includes("typed_school_emails"),
-  );
-  assert.deepEqual(migrations, ["20261201100000_join_first.sql"], "no later database change reads or deletes the note");
+  const migrations = readdirSync(new URL("supabase/migrations/", root))
+    .filter((f) => f.endsWith(".sql"))
+    .filter((f) => readRoot(`supabase/migrations/${f}`).includes("typed_school_emails"));
+  assert.equal(migrations[0], "20261201100000_join_first.sql", "the join-first file makes the note");
   const sql = plain(readRoot("supabase/migrations/20261201100000_join_first.sql"));
   assert.match(sql, /user_id uuid primary key references public\.users\(id\) on delete cascade/);
   assert.match(sql, /revoke all on public\.typed_school_emails from public, anon, authenticated;/);
+  for (const later of migrations.slice(1)) {
+    const text = readRoot(`supabase/migrations/${later}`);
+    const all = text.match(/typed_school_emails/g) ?? [];
+    const checks = text.match(/to_regclass\('public\.typed_school_emails'\) is null/g) ?? [];
+    assert.ok(all.length > 0 && all.length === checks.length, `${later} does more with the note than check it exists: update 3a`);
+  }
 });
 
 // 3a: the sign-in ID "is not an inbox". .invalid is a name the internet keeps
@@ -297,20 +324,114 @@ test("a sign-in ID can never be an inbox", async () => {
   assert.ok(start.includes("@${SIGNIN_ID_DOMAIN}`"), "the quick sign-up makes the account with a sign-in ID");
 });
 
-// 3a: "We send a password reset only to the email your account signs in with
-// ... So an account with a sign-in ID cannot reset its password by email, even
-// after it verifies a school email or adds a personal email." Support says the
-// same. True while the reset route makes its link for the typed address only
-// and never looks an account up by a confirmed email. When resets by a
-// confirmed email ship, change 3a and Support first, then this test.
-test("a reset goes only to the address an account signs in with", () => {
+// 3a: "A password reset goes to the email your account signs in with. An
+// account with a sign-in ID has no inbox of its own, so its reset goes to a
+// school email it has verified or a personal email it has added, and the email
+// names its @username. That works only when no other account holds the same
+// email. A reset never goes to a sign-in ID, or to a school email that was only
+// typed at the quick sign-up." Section 4 adds that such an account is never
+// sent the sign-in note, and Support says how to ask. The lookup is run here
+// on a stand-in database, so this follows what it does, not how it is spelled.
+
+type LookupRow = {
+  id: string;
+  email: string | null;
+  handle?: string | null;
+  school_email?: string | null;
+  school_verified?: boolean;
+  personal_email?: string | null;
+  personal_email_verified_at?: string | null;
+};
+
+/** A stand-in for the service client: exact-match reads on `users` only, and a note of every table asked for. */
+function standInAdmin(rows: LookupRow[], tables: string[]) {
+  return {
+    from(table: string) {
+      tables.push(table);
+      const keep: Array<(r: LookupRow) => boolean> = [];
+      const result = (n: number) => ({ data: rows.filter((r) => keep.every((k) => k(r))).slice(0, n), error: null });
+      const q = {
+        select: () => q,
+        eq(col: keyof LookupRow, value: unknown) {
+          keep.push((r) => r[col] === value);
+          return q;
+        },
+        not(col: keyof LookupRow, op: string, value: unknown) {
+          assert.equal(op, "is");
+          assert.equal(value, null);
+          keep.push((r) => r[col] !== null && r[col] !== undefined);
+          return q;
+        },
+        limit: (n: number) => Promise.resolve(result(n)),
+        maybeSingle: () => Promise.resolve({ data: result(1).data[0] ?? null, error: null }),
+      };
+      return q;
+    },
+  };
+}
+
+test("a reset finds an account with a sign-in ID only by an email it confirmed, and only when no one else holds it", async () => {
+  const path = "../auth/signin-id-lookup.ts";
+  const { findByConfirmedEmail, usernameOf } = (await import(path)) as typeof import("../auth/signin-id-lookup");
+  const id = (n: string) => `${n.repeat(16)}@signin.vibe.invalid`;
+  const find = async (rows: LookupRow[], typed: string) => {
+    const tables: string[] = [];
+    const admin = standInAdmin(rows, tables) as unknown as Parameters<typeof findByConfirmedEmail>[0];
+    const found = await findByConfirmedEmail(admin, typed);
+    assert.ok(tables.every((t) => t === "users"), `the lookup read ${tables.join(", ")}: only users may be read (3a)`);
+    return found;
+  };
+  const school = { id: "u-school", email: id("a1"), school_email: "kmaya@iu.edu", school_verified: true };
+  assert.deepEqual(await find([school], " KMaya@IU.edu "), { id: "u-school", email: id("a1"), address: "kmaya@iu.edu" });
+  // Only typed, never confirmed: nothing is found.
+  assert.equal(await find([{ ...school, school_verified: false }], "kmaya@iu.edu"), null);
+  const personal = { id: "u-personal", email: id("b2"), personal_email: "kmaya@example.com", personal_email_verified_at: "2026-12-01T00:00:00Z" };
+  assert.equal((await find([personal], "kmaya@example.com"))?.id, "u-personal");
+  assert.equal(await find([{ ...personal, personal_email_verified_at: null }], "kmaya@example.com"), null);
+  // An account that signs in with an email keeps the usual reset: not found here.
+  assert.equal(await find([{ ...school, email: "kmaya@iu.edu" }], "kmaya@iu.edu"), null);
+  // Two accounts hold the same email: no reset goes by this path.
+  assert.equal(await find([school, { id: "u-other", email: "other@example.com", personal_email: "kmaya@iu.edu", personal_email_verified_at: "2026-12-01T00:00:00Z" }], "kmaya@iu.edu"), null);
+  // The reset email names the @username.
+  const named = standInAdmin([{ id: "u-school", email: id("a1"), handle: "kmaya_23" }], []) as unknown as Parameters<typeof usernameOf>[0];
+  assert.equal(await usernameOf(named, "u-school"), "kmaya_23");
+});
+
+test("the reset route sends nothing to a sign-in ID, and the reset for one goes to the email that found it", async () => {
   const reset = plain(readRoot("src/app/api/auth/password-reset/route.ts"));
-  assert.match(reset, /generateLink\(\{ type: "recovery", email, \}\)/);
-  for (const other of ["signin-id-lookup", "findByConfirmedEmail", "typed_school_emails", "SIGNIN_ID_DOMAIN"]) {
-    assert.ok(!reset.includes(other), `the reset route now uses ${other}: update 3a's Password bullet and Support`);
+  const after = reset.slice(reset.indexOf("after(async () => {"));
+  // A typed sign-in ID stops before anything is looked up or sent.
+  assert.ok(after.indexOf("if (atSigninIdDomain(email)) return;") >= 0, "a typed sign-in ID gets nothing");
+  assert.ok(after.indexOf("if (atSigninIdDomain(email)) return;") < after.indexOf("findByConfirmedEmail("));
+  // The confirmed email is asked first, and its reset goes to that inbox.
+  assert.ok(after.indexOf("findByConfirmedEmail(admin, email)") < after.indexOf('generateLink({ type: "recovery", email, })'));
+  assert.match(reset, /await sendPasswordResetEmail\(account\.address, resetPageUrl\(hashedToken\), account\.id, await usernameOf\(admin, account\.id\)\);/);
+  assert.ok(!reset.includes("typed_school_emails"), "the reset route never reads the typed note (3a)");
+  // Every send stops at a sign-in ID, whoever calls it.
+  const guardPath = "../email/recipient-guard.ts";
+  const { namesSigninId } = (await import(guardPath)) as typeof import("../email/recipient-guard");
+  assert.equal(namesSigninId(`${"c3".repeat(16)}@signin.vibe.invalid`), true);
+  assert.equal(namesSigninId(["kmaya@iu.edu", ` Name <${"c3".repeat(16)}@SIGNIN.vibe.invalid.> `]), true);
+  assert.equal(namesSigninId("kmaya@iu.edu"), false);
+  for (const sender of ["src/lib/email/send-log-core.ts", "src/lib/email/resend-fetch.ts"]) {
+    assert.ok(readRoot(sender).includes("namesSigninId("), `${sender} asks the guard first`);
   }
+  // Section 4: no sign-in note names a sign-in ID.
+  const hintPath = "../auth/signin-hint.ts";
+  const { maskSignInEmail } = (await import(hintPath)) as typeof import("../auth/signin-hint");
+  assert.equal(maskSignInEmail(`${"d4".repeat(16)}@signin.vibe.invalid`), null);
+
   const support = plain(readRoot("src/app/support/page.tsx"));
-  assert.ok(support.includes("If you joined without a code, we can't email you a reset link"));
+  for (const phrase of [
+    "and type the email you sign in with, or one you've confirmed on Vibe.",
+    "If you joined with a username and haven't confirmed an email yet, we can't email you a reset link",
+  ]) {
+    assert.ok(support.includes(phrase), `Support: ${phrase}`);
+  }
+  const copies = [plain(readRoot(TEXT_FILE)), plain(pageCopy())];
+  for (const copy of copies) {
+    assert.ok(copy.includes("An account with a sign-in ID is never sent it: its reset goes to that email instead"), "section 4");
+  }
 });
 
 // Section 9: "An account that signs in with a personal email or a sign-in ID is

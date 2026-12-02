@@ -35,9 +35,11 @@ export default function CommunityGuidelinesPage() {
       <LegalP>
         Vibe is a campus app for people 18 or older. You can use it before you
         verify a school email, so not everyone who posts here has verified one.
-        A verified badge on a profile means the person typed a code we sent to
-        their IU or Purdue email. It doesn&apos;t prove who they are, that
-        they&apos;re a student, or how old they are. These guidelines sit
+        The same rules and the same limits apply either way. A green ring that
+        says &ldquo;School email confirmed&rdquo; means someone using the
+        account typed a code we sent to their IU or Purdue email. It
+        doesn&apos;t prove who they are, that they&apos;re a student, or how old
+        they are. These guidelines sit
         alongside the{" "}
         <Link href="/legal/terms" style={ACCENT_LINK}>
           Terms of Service
@@ -124,6 +126,37 @@ export default function CommunityGuidelinesPage() {
           and try again,&rdquo;
         </em>{" "}
         that&apos;s the filter, not a person. Edit and post.
+      </LegalP>
+
+      <LegalH2>Names, usernames and the two marks</LegalH2>
+      <LegalP>
+        <strong>The two marks.</strong> Vibe draws two marks beside a name,
+        never inside it. A green ring says &ldquo;School email
+        confirmed&rdquo;: someone using that account typed a code we sent to an
+        IU or Purdue email. A gold seal says &ldquo;Verified by Vibe&rdquo;: a
+        founder checked that club. A club made with a setup link starts
+        unchecked, with no seal, until a founder checks it. If you&apos;re not
+        in an unchecked club, Vibe reminds you that its officers can see your
+        name before you RSVP or check in at one of its events.
+      </LegalP>
+      <LegalP>
+        <strong>Names.</strong> Use any language, accents, nicknames and emoji.
+        A name can&apos;t copy those marks: no check marks, and no rings or
+        seals like them. It can&apos;t hold hidden characters, and it can&apos;t
+        say you&apos;re verified or official, or that you&apos;re part of the
+        Vibe team.
+      </LegalP>
+      <LegalP>
+        <strong>Usernames.</strong> Some usernames are reserved, such as ones
+        that start with vibe_, verified, official, support, admin, help, staff
+        or team, or that join vibe to one of those words. When you change your
+        username after setting up, or delete your account, the old one is held
+        for 90 days, and nobody else can take it then. After a change, you can
+        take yours back.
+      </LegalP>
+      <LegalP>
+        These rules apply when you set or change a name or username. One you
+        already have can stay.
       </LegalP>
 
       <LegalH2>How to report</LegalH2>
