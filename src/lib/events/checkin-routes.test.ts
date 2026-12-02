@@ -77,6 +77,7 @@ const REAL = new Set([
   "@/lib/events/checkin-route",
   "@/lib/events/event-checkin",
   "@/lib/events/event-item",
+  "@/lib/events/unchecked-club",
   "@/lib/limits/budgets",
   "@/lib/pgrest",
   "@/lib/auth/site-url",
@@ -304,14 +305,17 @@ test("POST: spaces and dashes are dropped from a code; the other field goes as n
   });
 });
 
-test("POST: ids, sign-in, then the limiter, then the restriction gate, then the service-role check", async () => {
+test("POST: ids, sign-in, then the limiter, then the restriction gate, then the club, then the service-role check", async () => {
   const w = setup();
   const r = await post({ code: CODE });
   assert.equal(r.status, 200, r.text);
-  assert.deepEqual(w.log.slice(0, 5), [
+  assert.deepEqual(w.log.slice(0, 6), [
     "getUser",
     `limit:budget-eventCheckin:${ME}`,
     "requireNotRestricted:me",
+    // The event's club, on the viewer's own client (unchecked-club.ts). An
+    // event with no club reads nothing more.
+    "from:cookie:events",
     "service",
     "rpc:service:event_checkin_self_as",
   ]);
@@ -319,7 +323,7 @@ test("POST: ids, sign-in, then the limiter, then the restriction gate, then the 
   // The state is read back on the viewer's own client, never the service one.
   const reads = w.rpcCalls.filter((c) => c.name === "event_checkin_state");
   assert.deepEqual(reads.map((c) => [c.who, c.args]), [["cookie", { p_event_ids: [EVENT] }]]);
-  assert.deepEqual(w.queries.map((q) => [q.who, q.table]), [["cookie", "events"]]);
+  assert.deepEqual(w.queries.map((q) => [q.who, q.table]), [["cookie", "events"], ["cookie", "events"]]);
 });
 
 test("POST: a bad event id is 400 before sign-in; signed out is 401 before the body is read", async () => {
@@ -410,10 +414,13 @@ test("POST: checked_in and already are 200 with the state read back; a failed re
   setup({ rpc: { event_checkin_self_as: () => ({ data: "already" }) } });
   assert.equal((await post({ token: TOKEN })).body.already, true);
 
+  // The read back fails only after the check (the club read before it is
+  // its own test, below).
+  const afterCheck = () => (globalThis as unknown as { __ci: World }).__ci.rpcCalls.some((c) => c.name === "event_checkin_self_as");
   for (const broken of [
     { rpc: { event_checkin_state: () => ({ error: BOOM }) } },
     { rpc: { event_checkin_state: () => ({ data: [] }) } },
-    { table: () => ({ error: BOOM }) },
+    { table: () => (afterCheck() ? { error: BOOM } : { data: VISIBLE_EVENT }) },
   ] as Partial<World>[]) {
     setup(broken);
     const r = await post({ token: TOKEN });
@@ -421,6 +428,69 @@ test("POST: checked_in and already are 200 with the state read back; a failed re
     assert.equal(r.text.includes(TOKEN), false);
     assert.deepEqual(r.body.state, { event_id: EVENT, open: true, checked_in: true, count: null, opens_at: "", closes_at: "" });
   }
+});
+
+// ── POST: the unchecked-club line (src/lib/events/unchecked-club.ts) ─────────
+
+const CLUB = "44444444-4444-4444-8444-444444444444";
+/** An event of a club, with what each read answers. */
+function clubWorld(o: { verified?: boolean; member?: boolean; rsvp?: boolean; here?: boolean; orgError?: boolean } = {}) {
+  return setup({
+    table: (q) => {
+      if (q.table === "events") return { data: { ...VISIBLE_EVENT, org_id: CLUB } };
+      if (q.table === "orgs") return o.orgError ? { error: BOOM } : { data: { verified: o.verified ?? false } };
+      if (q.table === "org_members") return { data: o.member ? { user_id: ME } : null };
+      if (q.table === "rsvps") return { data: o.rsvp ? { status: "going" } : null };
+      if (q.table === "event_checkins") return { data: o.here ? { user_id: ME } : null };
+      return { data: null };
+    },
+  });
+}
+
+test("POST at an unchecked club's event: the line first (409 club_unchecked), and no check", async () => {
+  const w = clubWorld();
+  const r = await post({ code: CODE });
+  assertFail(r, 409, "club_unchecked");
+  assert.equal(r.body.error, "Vibe hasn't checked this club. Its officers can see your name.");
+  assert.equal(w.rpcCalls.some((c) => c.name === "event_checkin_self_as"), false);
+  // The event on the viewer's own client; the club and the person through the service role.
+  assert.deepEqual(w.queries.map((q) => [q.who, q.table]), [
+    ["cookie", "events"],
+    ["service", "orgs"],
+    ["service", "org_members"],
+    ["service", "rsvps"],
+    ["service", "event_checkins"],
+  ]);
+  // The first try counts toward the day's 20, like any other.
+  assert.deepEqual(w.limits.map((l) => l.key), [`budget-eventCheckin:${ME}`]);
+});
+
+test("POST with the yes checks in, reading nothing about the club", async () => {
+  const w = clubWorld();
+  const r = await post({ token: TOKEN, unchecked_club_ok: true });
+  assert.equal(r.status, 200, r.text);
+  assert.equal(w.queries.some((q) => q.table === "orgs"), false);
+  const call = w.rpcCalls.find((c) => c.name === "event_checkin_self_as");
+  assert.deepEqual(call?.args, { p_user: ME, p_event_id: EVENT, p_code: null, p_token: TOKEN });
+});
+
+test("POST: never asked in the club, with an RSVP, already in, or at a checked club", async () => {
+  for (const o of [{ member: true }, { rsvp: true }, { here: true }]) {
+    clubWorld(o);
+    assert.equal((await post({ code: CODE })).status, 200, JSON.stringify(o));
+  }
+  const w = clubWorld({ verified: true });
+  assert.equal((await post({ code: CODE })).status, 200);
+  assert.equal(w.queries.some((q) => q.table === "org_members"), false, "a checked club costs one read");
+});
+
+test("POST: a failed club read is a 500 with no check, and the body's other fields still count", async () => {
+  const w = clubWorld({ orgError: true });
+  assertFail(await post({ code: CODE }), 500, "request_failed");
+  assert.equal(w.rpcCalls.some((c) => c.name === "event_checkin_self_as"), false);
+  // Only an exact true is a yes.
+  clubWorld();
+  assertFail(await post({ code: CODE, unchecked_club_ok: "true" }), 409, "club_unchecked");
 });
 
 // ── GET /api/events/[id]/checkin ────────────────────────────────────────────

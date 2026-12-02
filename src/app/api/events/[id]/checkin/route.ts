@@ -18,6 +18,7 @@ import type {
   CheckinPostResponse,
   CheckinStateResponse,
 } from "@/lib/events/event-checkin";
+import { clubMayNeedAsk, needsUncheckedClubAsk } from "@/lib/events/unchecked-club";
 import { limitFor } from "@/lib/limits/budgets";
 import { requireNotRestricted } from "@/lib/moderation/access";
 import { isUuid } from "@/lib/pgrest";
@@ -59,7 +60,14 @@ async function readState(ctx: RouteContext): Promise<Response> {
  * costs none of the day's 20 tries), then whether the service role is set
  * up at all, then the eventCheckin limiter (20 per account per UTC day,
  * fails closed: it is the only bound on guessing), then Terms and
- * restrictions, then the check itself.
+ * restrictions, then the unchecked-club line, then the check itself.
+ *
+ * THE UNCHECKED-CLUB LINE (Dec 2026, src/lib/events/unchecked-club.ts): at
+ * an event of a club Vibe hasn't verified, someone not in the club, with no
+ * RSVP and not checked in yet, gets 409 `club_unchecked` until the body says
+ * `unchecked_club_ok: true`. The screen shows the line and asks. The event
+ * is read on the viewer's own client, so an event they can't see answers as
+ * it always did.
  *
  * THE CHECK runs on the SERVICE client, in event_checkin_self_as, which
  * refuses every browser role: called from the browser over the database's
@@ -105,6 +113,9 @@ async function checkIn(req: Request, ctx: RouteContext): Promise<Response> {
   const gate = await requireNotRestricted(viewer.userId);
   if (gate) return gate;
 
+  const asked = await uncheckedClubAsk(viewer.client, viewer.userId, id, body.acknowledged);
+  if (asked) return asked;
+
   const { data, error } = await createSupabaseServiceClient().rpc("event_checkin_self_as", {
     p_user: viewer.userId,
     p_event_id: id,
@@ -126,6 +137,56 @@ async function checkIn(req: Request, ctx: RouteContext): Promise<Response> {
     state: read.ok ? read.state : checkedInFallback(id),
   };
   return NextResponse.json(res);
+}
+
+type ViewerClient = Extract<Awaited<ReturnType<typeof signedInViewer>>, { userId: string }>["client"];
+
+/**
+ * 409 `club_unchecked` when this check-in gets the unchecked-club line
+ * first; null to go on. The event on the viewer's own client (one read for
+ * every check-in); the club, and the person's place in it, through the
+ * service role, only for a club that isn't verified. A failed read is a 500.
+ */
+async function uncheckedClubAsk(
+  client: ViewerClient,
+  userId: string,
+  eventId: string,
+  acknowledged: boolean,
+): Promise<Response | null> {
+  if (acknowledged) return null;
+  const { data: event, error: eventErr } = await client.from("events").select("org_id").eq("id", eventId).maybeSingle();
+  if (eventErr) {
+    console.error("[events/:id/checkin club read]", eventErr.code);
+    return checkinFailed();
+  }
+  const orgId = (event as { org_id?: unknown } | null)?.org_id;
+  if (typeof orgId !== "string") return null;
+  const service = createSupabaseServiceClient();
+  const { data: org, error: orgErr } = await service.from("orgs").select("verified").eq("id", orgId).maybeSingle();
+  if (orgErr) {
+    console.error("[events/:id/checkin club read]", orgErr.code);
+    return checkinFailed();
+  }
+  const verified = (org as { verified?: unknown } | null)?.verified;
+  const orgVerified = typeof verified === "boolean" ? verified : null;
+  if (!clubMayNeedAsk(orgId, orgVerified, false)) return null;
+  const [member, rsvp, here] = await Promise.all([
+    service.from("org_members").select("user_id").eq("org_id", orgId).eq("user_id", userId).maybeSingle(),
+    service.from("rsvps").select("status").eq("event_id", eventId).eq("user_id", userId).maybeSingle(),
+    service.from("event_checkins").select("user_id").eq("event_id", eventId).eq("user_id", userId).maybeSingle(),
+  ]);
+  if (member.error || rsvp.error || here.error) {
+    console.error("[events/:id/checkin club read]", (member.error ?? rsvp.error ?? here.error)?.code);
+    return checkinFailed();
+  }
+  const ask = needsUncheckedClubAsk({
+    orgId,
+    orgVerified,
+    inClub: !!member.data,
+    alreadyThere: !!rsvp.data || !!here.data,
+    acknowledged,
+  });
+  return ask ? checkinFail(409, "club_unchecked") : null;
 }
 
 /**
