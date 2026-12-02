@@ -23,6 +23,8 @@ test("the database's send refusals are read by their exact words, and nothing el
   assert.equal(R.sendRefusalFrom({ code: "P0001", message: "request_one_text" }), "request_one_text");
   assert.equal(R.sendRefusalFrom({ code: "P0001", message: "request_text_only" }), "request_text_only");
   assert.equal(R.sendRefusalFrom({ code: "P0001", message: "new_chat_limit" }), "new_chat_limit");
+  // The first text to someone who has since turned New message requests off.
+  assert.equal(R.sendRefusalFrom({ code: "P0001", message: "chat_unavailable" }), "chat_unavailable");
   assert.equal(R.sendRefusalFrom({ code: "P0001", message: "something else" }), null);
   assert.equal(R.sendRefusalFrom({ code: "42501", message: "request_one_text" }), null);
   assert.equal(R.sendRefusalFrom({ code: "PGRST204", message: "column media_url" }), null);
@@ -31,7 +33,10 @@ test("the database's send refusals are read by their exact words, and nothing el
 });
 
 test("each send refusal has its status, and its sentence in the chat table", () => {
-  assert.deepEqual({ ...R.SEND_REFUSAL_STATUS }, { request_one_text: 409, request_text_only: 409, new_chat_limit: 429 });
+  assert.deepEqual(
+    { ...R.SEND_REFUSAL_STATUS },
+    { request_one_text: 409, request_text_only: 409, chat_unavailable: 403, new_chat_limit: 429 },
+  );
   for (const code of Object.keys(R.SEND_REFUSAL_STATUS) as (keyof typeof R.SEND_REFUSAL_STATUS)[]) {
     assert.ok(REFUSAL_SENTENCES[code], code);
   }

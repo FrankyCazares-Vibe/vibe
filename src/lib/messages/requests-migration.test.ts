@@ -6,7 +6,9 @@
  *     chat start reads it before it looks at who follows whom, and following
  *     each other ends only an open request;
  *   - the person who declined can still start a chat, and that ends their
- *     decline.
+ *     decline;
+ *   - the New message requests switch also holds at a request's first text,
+ *     so a chat opened before it went off stays empty.
  *
  * Run with:
  *   node --test src/lib/messages/requests-migration.test.ts
@@ -81,4 +83,21 @@ test("dm_start: the person who declined can still start a chat, and that ends th
   const made = at(s, "insert into public.channel_members", "dm_start");
   const ends = at(s, "delete from public.dm_requests q where q.sender_id = p_target and q.recipient_id = p_actor;", "dm_start");
   assert.ok(ends > made, "after the chat is made");
+});
+
+test("the first text of a request: the switch as it is now, after the connected and one-text checks, before anything is counted", () => {
+  const m = body("dm_requests_message_sent");
+  const connected = at(m, "b.follower_id = r.recipient_id and b.following_id = r.sender_id) then return null;", "message_sent");
+  const oneText = at(m, "message = 'request_one_text'", "message_sent");
+  const sw = at(
+    m,
+    "if exists (select 1 from public.message_request_prefs p where p.user_id = r.recipient_id and not p.requests_on) then raise exception using errcode = 'p0001', message = 'chat_unavailable';",
+    "message_sent",
+  );
+  const textOnly = at(m, "message = 'request_text_only'", "message_sent");
+  const counted = at(m, "'new-chats:'", "message_sent");
+  const marked = at(m, "set text_sent_at = now()", "message_sent");
+  assert.ok(connected < oneText, "people who follow each other have no limit");
+  assert.ok(oneText < sw, "a request already sent keeps its own answer");
+  assert.ok(sw < textOnly && sw < counted && sw < marked, "refused before the text rules and the count");
 });

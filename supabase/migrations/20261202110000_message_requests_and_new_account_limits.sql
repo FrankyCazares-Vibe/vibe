@@ -19,7 +19,9 @@
 --      and group chats keep their own rules.
 --   2. NEW MESSAGE REQUESTS SWITCH (public.message_request_prefs, private). On
 --      unless the person turns it off. Off: people they're not connected with
---      can't start a chat with them. Chats and requests they have stay.
+--      can't start a chat with them, and a chat one of them opened earlier
+--      but never wrote in can't get its first text. Chats and requests they
+--      have stay.
 --   3. public.dm_start(actor, target): starts or finds a one-to-one chat for
 --      the server. A lock on the pair means two tries at once make one chat.
 --      An existing chat is always returned, as today. A block either way or a
@@ -359,6 +361,12 @@ begin
 
   if r.state = 'declined' or r.text_sent_at is not null or r.channel_id <> new.channel_id then
     raise exception using errcode = 'P0001', message = 'request_one_text';
+  end if;
+  -- The first text of a request: the person's switch, as it is now. A chat
+  -- opened before they turned it off stays empty.
+  if exists (select 1 from public.message_request_prefs p
+              where p.user_id = r.recipient_id and not p.requests_on) then
+    raise exception using errcode = 'P0001', message = 'chat_unavailable';
   end if;
   if new.media_url is not null or new.media_kind is not null
      or new.attachment_id is not null or new.attachment_kind is not null

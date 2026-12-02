@@ -63,10 +63,19 @@ export function viewerWithRequest(viewer: ViewerInRoom, state: RequestState): Vi
   return viewer;
 }
 
-/** What the database refuses a send with, by its exact message. */
-export type SendRefusalCode = "request_one_text" | "request_text_only" | "new_chat_limit";
+/**
+ * What the database refuses a send with, by its exact message.
+ * `chat_unavailable`: the first text of a request to someone who has since
+ * turned off New message requests (the chat was opened before, empty).
+ */
+export type SendRefusalCode = "request_one_text" | "request_text_only" | "chat_unavailable" | "new_chat_limit";
 
-const SEND_REFUSALS: readonly SendRefusalCode[] = ["request_one_text", "request_text_only", "new_chat_limit"];
+const SEND_REFUSALS: readonly SendRefusalCode[] = [
+  "request_one_text",
+  "request_text_only",
+  "chat_unavailable",
+  "new_chat_limit",
+];
 
 /**
  * A send the message trigger refused, or null. PostgREST passes the trigger's
@@ -86,6 +95,7 @@ export function sendRefusalFrom(error: unknown): SendRefusalCode | null {
 export const SEND_REFUSAL_STATUS: Readonly<Record<SendRefusalCode, number>> = Object.freeze({
   request_one_text: 409,
   request_text_only: 409,
+  chat_unavailable: 403,
   new_chat_limit: 429,
 });
 
