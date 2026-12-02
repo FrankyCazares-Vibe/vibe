@@ -15,8 +15,9 @@ export function Sections3eTo3h() {
           you. Sentry is the one outside tool that measures how Vibe is used:
           errors, speed and visits (<Sec to="3d">section 3d</Sec>). One other
           outside tool looks at your browser, for one job: Cloudflare&apos;s
-          check that you are a person on the sign-in and sign-up pages (
-          <Sec to="6">section 6</Sec>). What Vibe itself
+          check that you are a person, on the Log in page and on screens that
+          offer &ldquo;Send a new email&rdquo; (<Sec to="6">section 6</Sec>).
+          What Vibe itself
           records about what you open is also in <Sec to="3d">section 3d</Sec>.
         </li>
         <li>
@@ -115,7 +116,7 @@ export function Sections3eTo3h() {
           companies&apos; apps or websites. Sentry&apos;s reports (
           <Sec to="3d">section 3d</Sec>) work the same inside the app. The
           check that you are a person (<Sec to="6">section 6</Sec>) runs inside
-          the apps too, because they show the same sign-in pages.
+          the apps too, because they show the same Log in page.
         </li>
         <li>
           <strong>The stores.</strong> If you install the app, Apple or Google

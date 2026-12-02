@@ -92,10 +92,12 @@ export function Sections6To8() {
       </LegalP>
       <LegalP>
         Vibe does not delete things just because they are old. They stay until
-        you, a club or we delete them. Three things are deleted on a schedule
+        you, a club or we delete them. Four things are deleted on a schedule
         today: waitlist entries and any place on a club&apos;s link that was
-        never tied to an account (<Sec to="11">section 11</Sec>), and the
-        abuse counts, within three days (<Sec to="3d">section 3d</Sec>). The page-open
+        never tied to an account (<Sec to="11">section 11</Sec>), the abuse
+        counts, within three days (<Sec to="3d">section 3d</Sec>), and a
+        declined message request, 30 days after the decline (
+        <Sec to="5e">section 5e</Sec>). The page-open
         tally and the use totals (<Sec to="3d">section 3d</Sec>) are not
         deleted either, and deleting an account does not take anything out of
         them. They hold day and week totals, with no account in them.
@@ -106,6 +108,10 @@ export function Sections6To8() {
           [
             "Who viewed a profile or post",
             "Either account or the post is deleted",
+          ],
+          [
+            "A message request",
+            "The person asked accepts or replies, or the chat or either account is deleted. A decline is kept 30 days",
           ],
           [
             "Messages",

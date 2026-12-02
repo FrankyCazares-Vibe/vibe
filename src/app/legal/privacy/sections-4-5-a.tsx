@@ -12,7 +12,8 @@ export function Sections5aTo5d() {
         <li>
           <strong>Your profile page:</strong> your name, handle, photos,
           tagline, location line, website link, interest tags, major and year,
-          campus and the verified badge. It also shows three counts: your
+          campus and, if you verified a school email, the green ring that says
+          &ldquo;School email confirmed&rdquo;. It also shows three counts: your
           followers, the people you follow, and your connections (people you
           follow who follow you back). Your published posts that were not made
           as a club show too, including which one you pinned. So do your bio,
@@ -40,7 +41,9 @@ export function Sections5aTo5d() {
         <li>
           <strong>Club pages:</strong> name, description, links, philanthropy,
           logo, banner, who can join, when it meets, and the member and
-          follower counts once each reaches 5.
+          follower counts once each reaches 5. A club that Vibe has checked
+          also shows a gold seal that says &ldquo;Verified by Vibe&rdquo; (
+          <Sec to="11">section 11</Sec>).
           Also the 12 newest posts with each author&apos;s name, handle and
           photo, even for clubs you must ask or be invited to join.
         </li>

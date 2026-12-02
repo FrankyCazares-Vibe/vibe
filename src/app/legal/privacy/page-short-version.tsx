@@ -111,8 +111,9 @@ export function ShortVersion() {
           &ldquo;Verified&rdquo; means an account could once read mail at an
           @iu.edu or @purdue.edu address. It does not prove the person is a
           student, is who they say, or is 18 or older. You can use Vibe before
-          you verify, and an account that has not verified has no verified badge
-          (<Sec to="2">section 2</Sec>). The age rule covers the waitlist too,
+          you verify. Only a verified account shows the green ring that says
+          &ldquo;School email confirmed&rdquo; (<Sec to="2">section 2</Sec>).
+          The age rule covers the waitlist too,
           and you confirm it with a checkbox.
         </li>
       </LegalOL>

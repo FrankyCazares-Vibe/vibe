@@ -12,7 +12,8 @@ export function Sections9To10() {
         <strong>See and change.</strong> You can edit your profile, and hide
         six parts of it: bio, experience, skills, &ldquo;Working on&rdquo;,
         résumé and your Clubs section. Your name, handle, photos, tagline, location line, website
-        link, interest tags, major, year, campus, verified badge, three counts
+        link, interest tags, major, year, campus, the green &ldquo;School email
+        confirmed&rdquo; ring, three counts
         (followers, following and connections) and posts cannot be hidden.
         Your clubs show on your profile unless you hide one, and hiding one
         takes it off at once. Hiding the Clubs section takes them all off,
@@ -24,7 +25,12 @@ export function Sections9To10() {
         <PageLink href="/settings">Settings</PageLink> lists the events you
         checked in at, and you can remove any of your check-ins there.{" "}
         <PageLink href="/settings">Settings</PageLink> shows your sign-in and
-        school emails, never a sign-in ID. To change your sign-in email, write
+        school emails, never a sign-in ID. Names and @usernames follow a few
+        rules, in the{" "}
+        <PageLink href="/legal/community">Community Guidelines</PageLink>. When
+        you change your @username after you finish setting up, your old one is
+        held for you for 90 days: nobody else can take it, and you can take it
+        back. To change your sign-in email, write
         to{" "}
         <Mail box="help" /> from your current sign-in email. We reply to that
         address, and change it only after you answer that reply.
@@ -103,7 +109,8 @@ export function Sections9To10() {
             </li>
             <li>everything you posted, sent, liked, saved or voted on;</li>
             <li>
-              your follows, club memberships and titles, RSVPs, event
+              your follows, message requests, club memberships and titles,
+              RSVPs, event
               check-ins, blocks and mutes, club mutes included;
             </li>
             <li>the records of what you viewed and of who viewed you;</li>
@@ -206,6 +213,18 @@ export function Sections9To10() {
           <strong>Abuse counts,</strong> until they are cleared.
         </li>
         <li>
+          <strong>Your old @username,</strong> on our private list of held
+          usernames, with no link to your account. Nobody else can take it for
+          90 days. An @username you changed from stays on the list too, until
+          its own 90 days end. An account deleted before it finished setting up
+          leaves nothing there. The list is cleared only when someone takes a
+          username (<Sec to="8">section 8</Sec>).
+        </li>
+        <li>
+          <strong>The record that you used a shared access code,</strong> if you
+          did: your old account ID and the time (<Sec to="11">section 11</Sec>).
+        </li>
+        <li>
           <strong>Our list of payment events,</strong> once billing is on.
         </li>
         <li>
@@ -232,7 +251,7 @@ export function Sections9To10() {
         <li>Stripe&apos;s payment records, once billing is on.</li>
       </LegalUL>
       <LegalP>
-        Your handle is not held for you. Someone else can take it right away.
+        After its 90 days, someone else can take your old @username.
       </LegalP>
       <LegalP>
         <strong>No end date yet.</strong> Reports, the moderation log,
