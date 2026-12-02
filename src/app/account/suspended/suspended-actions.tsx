@@ -2,11 +2,14 @@
 
 import { useEffect, useState } from "react";
 
+import { logsInWithUsername } from "@/lib/auth/account-label";
 import { clearDraft } from "@/lib/onboarding/draft";
 import { isTriggerDefaultHandle } from "@/lib/profile/onboarding-prefill";
 import { pushLogoutBody } from "@/lib/pwa/device-push";
 import { leaveDeviceClean } from "@/lib/pwa/leave-device-clean";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+
+import { deleteByEmailWords } from "./delete-by-email";
 
 const DELETE_FAILED = "Couldn't delete your account. Try again in a minute.";
 /** Settings' sign-out failure line, word for word. */
@@ -106,6 +109,34 @@ export function useOwnHandle(enabled: boolean, userId?: string): string | null |
   }, [enabled, userId]);
 
   return handle;
+}
+
+/**
+ * Whether the signed-in account logs in with its @username (it was made with
+ * a username, so its sign-in email is a sign-in ID with no inbox). Read from
+ * this browser's session, only when `enabled`: `undefined` until then, or
+ * when there's no session to read. Feeds deleteByEmailWords.
+ */
+export function useSignsInWithUsername(enabled: boolean): boolean | undefined {
+  const [answer, setAnswer] = useState<boolean | undefined>(undefined);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    getSupabaseBrowserClient()
+      .auth.getSession()
+      .then(({ data }) => {
+        if (!cancelled && data.session) setAnswer(logsInWithUsername(data.session.user));
+      })
+      .catch(() => {
+        // Unknown: the words that fit either kind.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled]);
+
+  return answer;
 }
 
 export type LeaveAccount = {
@@ -302,6 +333,7 @@ export function SuspendedActions({ handle }: { handle: string | null | undefined
   const [open, setOpen] = useState(false);
   const leave = useLeaveAccount(handle);
   const { expected, matches, deleting } = leave;
+  const signsInWithUsername = useSignsInWithUsername(open && !leave.loading && !leave.canConfirm);
 
   return (
     <div className="vibe-auth-recovery">
@@ -398,8 +430,7 @@ export function SuspendedActions({ handle }: { handle: string | null | undefined
               <a href={`mailto:${SUPPORT_EMAIL}`} className="vibe-auth-link">
                 {SUPPORT_EMAIL}
               </a>{" "}
-              from the address you sign in with and we&apos;ll delete the
-              account and everything in it for you.
+              {deleteByEmailWords(signsInWithUsername)}
             </p>
           )}
           {leave.error ? (
