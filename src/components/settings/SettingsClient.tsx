@@ -1203,6 +1203,25 @@ function HandleCard({
         </button>
       </div>
 
+      {/* Before a change is saved: the old one is held for you for 90 days
+          (src/lib/profile/handle-hold.ts). Automatic handles are never held. */}
+      {!onCooldown &&
+      savedHandle &&
+      !/^u[a-f0-9]{32}$/.test(savedHandle) &&
+      value.trim() !== "" &&
+      value.trim().toLowerCase() !== savedHandle ? (
+        <div
+          style={{
+            marginTop: 8,
+            fontFamily: "DM Sans, sans-serif",
+            fontSize: 12,
+            color: "var(--ink-muted)",
+          }}
+        >
+          Nobody else can take your old one for 90 days.
+        </div>
+      ) : null}
+
       {error ? (
         <div
           style={{

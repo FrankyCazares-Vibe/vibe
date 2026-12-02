@@ -7,7 +7,8 @@
  *  - the daily purge (GET /api/cron/waitlist-purge) runs it after its own
  *    job, and it is never that job's failure;
  *  - the service role may delete holds, never add or change them (the
- *    triggers do that).
+ *    triggers do that);
+ *  - Settings says, before a change is saved, that the old username is held.
  *
  * Run with:
  *   node --test src/lib/profile/handle-hold.test.ts
@@ -104,3 +105,14 @@ test("the service role may delete holds, never add or change them", () => {
   assert.match(migration, /has_table_privilege\('service_role', 'public\.username_holds', 'update'\)/);
 });
 
+test("Settings says the old username is held, before a change is saved", () => {
+  const src = read("src/components/settings/SettingsClient.tsx");
+  const card = src.slice(src.indexOf("function HandleCard("), src.indexOf("function leaveDeviceSafely("));
+  const line = card.indexOf("Nobody else can take your old one for 90 days.");
+  assert.ok(line > card.indexOf('placeholder="your_handle"'), "next to the username field");
+  const shown = card.slice(card.lastIndexOf("{!onCooldown &&", line), line);
+  // Only while a change waits to be saved, and never for an automatic handle.
+  assert.match(shown, /value\.trim\(\)\.toLowerCase\(\) !== savedHandle/);
+  assert.match(shown, /!\/\^u\[a-f0-9\]\{32\}\$\/\.test\(savedHandle\)/);
+  assert.equal(hold.HANDLE_HOLD_DAYS, 90);
+});
