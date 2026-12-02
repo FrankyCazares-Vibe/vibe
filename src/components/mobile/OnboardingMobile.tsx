@@ -37,6 +37,7 @@ import {
   type ProfileFields,
 } from "@/components/mobile/onboarding/StepProfile";
 import { ONB_COPY } from "@/components/mobile/onboarding/onb-copy";
+import { profileToast } from "@/components/mobile/onboarding/profile-toast";
 import {
   COLORS,
   primaryCtaStyle,
@@ -562,14 +563,23 @@ export function OnboardingMobile({
       failure: PROFILE_SAVE_FAILED,
     });
 
-  /** A profile refusal that isn't about one field. */
+  /**
+   * A profile refusal that isn't about one field. Its toast keeps its id
+   * (profile-toast.ts) and closes when the next profile save works or the
+   * step changes, so it never sits over the next step.
+   */
+  const [refusalToast] = useState(profileToast);
   const toastProfileFailure = (r: VibeFailure) => {
     if (r.code === "profile_invalid") {
-      toast({ message: r.error ?? r.message, tone: "error" });
+      refusalToast.show({ message: r.error ?? r.message, tone: "error" });
     } else {
-      toast({ message: r.message, tone: "error", action: r.action });
+      refusalToast.show({ message: r.message, tone: "error", action: r.action });
     }
   };
+
+  useEffect(() => {
+    refusalToast.close();
+  }, [step, refusalToast]);
 
   // ── Field handlers ───────────────────────────────────────────────────────
   const onField = <K extends keyof ProfileFields>(k: K, v: ProfileFields[K]) => {
@@ -683,6 +693,7 @@ export function OnboardingMobile({
     busyRef.current = false;
     setSavingProfile(false);
     if (r.ok) {
+      refusalToast.close();
       setIdentitySaved(true);
       profileDirty.current = false;
       goForward(4);
@@ -763,6 +774,7 @@ export function OnboardingMobile({
         else toastProfileFailure(rp);
         return;
       }
+      refusalToast.close();
       setIdentitySaved(true);
       profileDirty.current = false;
     }
@@ -861,6 +873,7 @@ export function OnboardingMobile({
         stop();
         return;
       }
+      refusalToast.close();
       setIdentitySaved(true);
       profileDirty.current = false;
     }
