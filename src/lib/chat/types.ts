@@ -110,6 +110,14 @@ export type ViewerInRoom = {
    * keeps its exact shape.
    */
   standing?: "follower";
+  /**
+   * A one-to-one chat the viewer started with someone they're not connected
+   * with, before the other person accepts or replies (Dec 2, 2026): "first"
+   * while their one text is still to send (no files then), "waiting" once it
+   * has gone (then `can_post` is false and `post_line` says why). The key is
+   * absent everywhere else.
+   */
+  request?: "first" | "waiting";
 };
 
 /** The `standing` of a reader of a club room: a member, or a follower reading the Board. */
@@ -155,7 +163,13 @@ export type RefusalCode =
   | "pin_not_allowed" // 403: a pin or unpin in a pending request; a pin in a blocked pair
   | "pins_chats_only" // 400: a pin route called on a club room
   | "room_posters_only" // 403: a send to an extra room whose post_policy leaves the sender out
-  | "room_limit"; // 409: a new extra room in a club that already has EXTRA_ROOM_CAP
+  | "room_limit" // 409: a new extra room in a club that already has EXTRA_ROOM_CAP
+  // Message requests (Dec 2, 2026; migration 20261202110000). The same for
+  // every account, with or without the school email check.
+  | "request_one_text" // 409: a second text before the other person accepts or replies
+  | "request_text_only" // 409: a file, a shared post or a blank first message in a request
+  | "chat_unavailable" // 403: a new chat that can't start (one answer for every reason)
+  | "new_chat_limit"; // 429: an account in its first 7 days, past 10 new chats today
 
 /**
  * The five codes `postRefusal` (room-rules.ts) picks from: section 6.2's
@@ -207,6 +221,11 @@ export const REFUSAL_SENTENCES: Readonly<Record<RefusalCode, string>> = Object.f
   pins_chats_only: "Pinning only works in direct messages and group chats.",
   room_posters_only: "Only some people can post here.",
   room_limit: "This club already has 5 extra rooms. Delete one first.",
+  // Message requests (Dec 2, 2026).
+  request_one_text: "You can send one text until they accept or reply.",
+  request_text_only: "You can only send text until they accept or reply.",
+  chat_unavailable: "You can't message this person right now.",
+  new_chat_limit: "You've messaged 10 new people today. You can message more tomorrow.",
 });
 
 /** Every refusal: `{ ok: false, error: <plain sentence>, code }`. */

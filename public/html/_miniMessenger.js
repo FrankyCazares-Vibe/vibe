@@ -149,6 +149,11 @@
     club_media_off: "Photos and videos are off in club chats for now.",
     board_post_missing: "That post is no longer there.",
     try_again: "Try again in a moment.",
+    // Message requests (Dec 2, 2026).
+    request_one_text: "You can send one text until they accept or reply.",
+    request_text_only: "You can only send text until they accept or reply.",
+    chat_unavailable: "You can't message this person right now.",
+    new_chat_limit: "You've messaged 10 new people today. You can message more tomorrow.",
   };
   function chatRefusalLine(body) {
     if (!body || typeof body.code !== "string") return "";

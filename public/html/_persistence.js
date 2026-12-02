@@ -254,6 +254,10 @@ function _vibeTopHere() {
     // in, nothing this one did. Twin of the anon_read_limited rule in
     // src/lib/feedback/failure-copy.ts; change both together.
     if (st === 429 && sig.code === 'anon_read_limited') return { message: "Vibe is getting a lot of visits from people who aren't signed in. Try again later, or sign in.", action: { label: 'Sign in', href: '/auth/login?next=' + next } };
+    // A new account's daily limits (follows, new chats): the server's own
+    // sentence, since tomorrow is the answer. Twin of DAY_LIMIT_CODES in
+    // src/lib/feedback/failure-copy.ts; change both together.
+    if (st === 429 && (sig.code === 'new_follow_limit' || sig.code === 'new_chat_limit') && isSentence(err)) return { message: err.trim() };
     if (st === 429) return { message: "You're going a little fast. " + retryLine(sig.retryAfterSec) };
     if (st === 403 && err === 'Unavailable') return { message: "You can't follow or message this person." };
     if (st === 403 && isSentence(err)) return { message: err.trim() };

@@ -12,6 +12,7 @@ import {
 } from "@/components/feedback/LoadFailed";
 import { AppearanceCard } from "@/components/settings/AppearanceCard";
 import { CheckinsCard } from "@/components/settings/CheckinsCard";
+import { MessageRequestsCard } from "@/components/settings/MessageRequestsCard";
 import { NotificationsCard } from "@/components/settings/NotificationsCard";
 import { PersonalEmailRow } from "@/components/settings/PersonalEmail";
 import { SessionsCard } from "@/components/settings/SessionsCard";
@@ -150,6 +151,7 @@ export function SettingsClient({
         cardStyle={CARD_GLASS}
         title={<SectionTitle>Notifications</SectionTitle>}
       />
+      <MessageRequestsCard cardStyle={CARD_GLASS} title={<SectionTitle>Messages</SectionTitle>} />
       <BlockedUsersCard />
       <CheckinsCard cardStyle={CARD_GLASS} title={<SectionTitle>{CHECKIN_COPY.settingsTitle}</SectionTitle>} />
       <HelpAndSafetyCard />

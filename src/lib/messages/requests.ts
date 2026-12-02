@@ -1,0 +1,122 @@
+/**
+ * Message requests (Dec 2, 2026; migration 20261202110000). The same rules
+ * for every account, with or without the school email check.
+ *
+ * Two people are connected when each follows the other. A one-to-one chat
+ * with someone you're not connected with starts as a request: you can send
+ * one text, with no files, until they accept or reply. One open request per
+ * person. After a decline you can't ask that person again for 30 days, but
+ * they can still message you. People can turn off new requests in Settings;
+ * people they're connected with can still start a chat with them.
+ *
+ * The database holds every rule (dm_start, the triggers on channel_members
+ * and messages). This module is the app's side: the words, and how a route
+ * reads the database's answers. No `server-only` and no `@/` imports, so
+ * `node --test` loads it directly.
+ */
+
+import type { ViewerInRoom } from "../chat/types";
+
+/** Where the signed-in sender stands in a chat (`dm_request_state`). */
+export type RequestState = "first" | "waiting" | "none";
+
+/** Under the message box while the one text is still to send. */
+export const REQUEST_FIRST_LINE = "One text until they accept or reply.";
+/** In place of the message box once it has gone (or was declined: the same words). */
+export const REQUEST_WAITING_LINE = "You've sent your one text. You can send more once they accept or reply.";
+/** The same warning on every request, whoever sent it. */
+export const REQUEST_WARNING = "You're not connected. Check who this is before sharing anything.";
+/** The link under Accept and Decline. It opens the chat's own Block and Report. */
+export const BLOCK_OR_REPORT = "Block or report";
+/** Asked before a decline. */
+export const DECLINE_CONFIRM = "Decline this request? They can't ask again for 30 days. You can still message them.";
+
+/** The request bar's line: "{Name} sent you a message request." and the warning. */
+export function requestBarLine(name: string): string {
+  const who = name.trim() || "Someone";
+  return `${who} sent you a message request. ${REQUEST_WARNING}`;
+}
+
+/** The Settings switch. */
+export const MESSAGE_REQUESTS_SWITCH = Object.freeze({
+  title: "Messages",
+  label: "New message requests",
+  help: "When this is off, people you're not connected with can't start a chat with you. Your chats and any requests you already have stay the same.",
+});
+
+/** Any answer from `dm_request_state` that isn't one of the three is "none". */
+export function asRequestState(value: unknown): RequestState {
+  return value === "first" || value === "waiting" ? value : "none";
+}
+
+/**
+ * The thread read's `viewer` for a one-to-one chat, given the sender's
+ * request state. "first" adds `request: "first"` (the screens hide the
+ * paperclip and show REQUEST_FIRST_LINE). "waiting" turns the message box
+ * off with REQUEST_WAITING_LINE. "none" is the viewer as it was.
+ */
+export function viewerWithRequest(viewer: ViewerInRoom, state: RequestState): ViewerInRoom {
+  if (state === "first") return { ...viewer, request: "first" };
+  if (state === "waiting") {
+    return { ...viewer, can_post: false, post_line: REQUEST_WAITING_LINE, request: "waiting" };
+  }
+  return viewer;
+}
+
+/** What the database refuses a send with, by its exact message. */
+export type SendRefusalCode = "request_one_text" | "request_text_only" | "new_chat_limit";
+
+const SEND_REFUSALS: readonly SendRefusalCode[] = ["request_one_text", "request_text_only", "new_chat_limit"];
+
+/**
+ * A send the message trigger refused, or null. PostgREST passes the trigger's
+ * `raise exception using errcode = 'P0001', message = '<code>'` through as
+ * `{ code: "P0001", message: "<code>" }`. Read before any retry that looks for
+ * a missing column: none of these words is one of those.
+ */
+export function sendRefusalFrom(error: unknown): SendRefusalCode | null {
+  if (!error || typeof error !== "object") return null;
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  if (code !== "P0001" || typeof message !== "string") return null;
+  const m = message.trim() as SendRefusalCode;
+  return SEND_REFUSALS.includes(m) ? m : null;
+}
+
+/** The HTTP status each refusal answers with. */
+export const SEND_REFUSAL_STATUS: Readonly<Record<SendRefusalCode, number>> = Object.freeze({
+  request_one_text: 409,
+  request_text_only: 409,
+  new_chat_limit: 429,
+});
+
+/** `dm_start`'s answer. */
+export type DmStartAnswer =
+  | { ok: true; channel_id: string; created: boolean }
+  | { ok: false; reason: "self" | "not_found" | "unavailable" | "new_chat_limit" | "bad_answer" };
+
+/** Reads `dm_start`'s jsonb. Anything else is `bad_answer`, never a chat. */
+export function dmStartAnswer(data: unknown): DmStartAnswer {
+  if (!data || typeof data !== "object") return { ok: false, reason: "bad_answer" };
+  const d = data as { ok?: unknown; channel_id?: unknown; created?: unknown; reason?: unknown };
+  if (d.ok === true && typeof d.channel_id === "string" && d.channel_id.length > 0) {
+    return { ok: true, channel_id: d.channel_id, created: d.created === true };
+  }
+  if (d.ok === false) {
+    const r = d.reason;
+    if (r === "self" || r === "not_found" || r === "unavailable" || r === "new_chat_limit") {
+      return { ok: false, reason: r };
+    }
+  }
+  return { ok: false, reason: "bad_answer" };
+}
+
+/**
+ * The database has no such function yet (this file's migration isn't
+ * applied): PostgREST's PGRST202, or Postgres's 42883. The routes then do
+ * what they did before it.
+ */
+export function isMissingFunction(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const code = (error as { code?: unknown }).code;
+  return code === "PGRST202" || code === "42883";
+}
