@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { clearAllArg, noticeIdOf, useUndoClear } from "@/lib/otto/clear-notifications";
 import type { DeskItem, DeskModel } from "@/lib/otto/desk";
 import { FEW } from "@/lib/otto/desk-lists";
@@ -44,7 +45,7 @@ function ReminderRow({ item, onReminderDone, busyId }: { item: DeskItem } & Hand
       </span>
       <button
         type="button"
-        className="dk-btn"
+        className={vbButton({ variant: "secondary", size: "sm" })}
         aria-label={`Done: ${item.title}`}
         aria-busy={busy || undefined}
         disabled={busy}
@@ -215,7 +216,7 @@ export function OttoDeskColumns({
           more={sawFew.more}
           foot={
             sawClearable ? (
-              <button type="button" className="dk-clear-all" onClick={clearAll}>
+              <button type="button" className={vbButton({ variant: "quiet", size: "sm" })} onClick={clearAll}>
                 Clear all
               </button>
             ) : null

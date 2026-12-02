@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type CSSProperties, type JSX } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest, type VibeFailure } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 import { ORG_COPY, fillCopy, leaveToastText, orgErrorCopy, orgMenuItems } from "@/lib/orgs/join-copy";
@@ -268,7 +269,14 @@ function LeaveDialog({
         </label>
         <LeaveWarning events={membersOnly} />
         <div style={{ display: "flex", gap: 10, marginTop: 4 }}>
-          <button ref={cancelRef} type="button" disabled={busy} onClick={onCancel} style={cancelStyle}>
+          <button
+            ref={cancelRef}
+            type="button"
+            disabled={busy}
+            onClick={onCancel}
+            className={vbButton({ variant: "secondary" })}
+            style={pillStyle}
+          >
             {ORG_COPY.menu.cancel}
           </button>
           <button
@@ -276,7 +284,8 @@ function LeaveDialog({
             disabled={busy}
             aria-busy={busy || undefined}
             onClick={() => onLeave(keep)}
-            style={{ ...leaveStyle, opacity: busy ? 0.7 : 1 }}
+            className={vbButton({ variant: "danger" })}
+            style={pillStyle}
           >
             {busy ? ORG_COPY.buttons.busy : ORG_COPY.menu.leaveConfirm}
           </button>
@@ -307,10 +316,11 @@ const triggerStyle: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
-  borderRadius: 12,
-  color: "rgba(255,255,255,0.9)",
-  background: "rgba(255,255,255,0.06)",
-  border: "1px solid rgba(255,255,255,0.14)",
+  // Round, with the secondary's line, like the pills beside it (vibe-button.css).
+  borderRadius: 999,
+  color: "rgba(246,241,234,0.95)",
+  background: "transparent",
+  border: "1px solid rgba(246,241,234,0.5)",
   WebkitTapHighlightColor: "transparent",
 };
 
@@ -397,28 +407,8 @@ const keepRowStyle: CSSProperties = {
   overflowWrap: "anywhere",
 };
 
+/** Cancel and Leave share the dialog's row (the set draws the pills). */
 const pillStyle: CSSProperties = {
   flex: "1 1 0",
   minWidth: 0,
-  minHeight: 44,
-  borderRadius: 999,
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 14,
-  fontWeight: 700,
-  cursor: "pointer",
-  WebkitTapHighlightColor: "transparent",
-};
-
-const cancelStyle: CSSProperties = {
-  ...pillStyle,
-  color: "var(--charcoal)",
-  background: "transparent",
-  border: "1px solid var(--hairline)",
-};
-
-const leaveStyle: CSSProperties = {
-  ...pillStyle,
-  color: "var(--paper)",
-  background: "var(--error-ink)",
-  border: "1px solid var(--error-ink)",
 };

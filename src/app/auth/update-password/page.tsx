@@ -23,6 +23,7 @@ import {
 import { logsInWithUsername, readAccountLabel } from "@/lib/auth/account-label";
 import { getPostLoginDestination } from "@/lib/auth/post-login";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { Arrow } from "@/components/brand/Arrow";
 
 /** How long "Password updated for …" stays up before we move on: long enough to read which account it was. */
 const SUCCESS_PAUSE_MS = 1500;
@@ -609,8 +610,8 @@ export default function UpdatePasswordPage() {
 
   return (
     <div className="vibe-auth-page">
-      <Link href="/auth/login" className="vibe-auth-back">
-        <span aria-hidden>←</span> back
+      <Link href="/auth/login" className="vb-btn vb-btn--quiet vb-btn--sm vibe-auth-back">
+        <Arrow direction="left" /> Back
       </Link>
 
       <div className="vibe-auth-card">
@@ -678,14 +679,12 @@ export default function UpdatePasswordPage() {
 
               <button
                 type="submit"
-                disabled={loading}
-                className="vibe-auth-submit"
+                disabled={loading} aria-busy={loading}
+                className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit"
               >
                 {loading ? "Saving…" : "Update password"}
                 {loading ? null : (
-                  <span aria-hidden style={{ marginLeft: 8 }}>
-                    →
-                  </span>
+                  <Arrow direction="right" />
                 )}
               </button>
             </form>
@@ -724,14 +723,12 @@ export default function UpdatePasswordPage() {
           <div className="vibe-auth-form">
             <button
               type="button"
-              className="vibe-auth-submit vibe-press"
-              disabled={continuing}
+              className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit"
+              disabled={continuing} aria-busy={continuing}
               onClick={() => void onContinue()}
             >
               Continue
-              <span aria-hidden style={{ marginLeft: 8 }}>
-                →
-              </span>
+              <Arrow direction="right" />
             </button>
           </div>
         ) : null}
@@ -759,18 +756,16 @@ export default function UpdatePasswordPage() {
             <div className="vibe-auth-form">
               <button
                 type="button"
-                className="vibe-auth-submit"
+                className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit"
                 onClick={onSetPasswordHere}
               >
                 Set a new password
-                <span aria-hidden style={{ marginLeft: 8 }}>
-                  →
-                </span>
+                <Arrow direction="right" />
               </button>
               <button
                 type="button"
-                className="vibe-auth-secondary"
-                disabled={continuing}
+                className="vb-btn vb-btn--secondary vb-btn--lg vb-btn--block vibe-auth-secondary"
+                disabled={continuing} aria-busy={continuing}
                 onClick={() => void onContinue()}
                 style={{ marginTop: 10 }}
               >
@@ -791,7 +786,7 @@ export default function UpdatePasswordPage() {
             </p>
             <Link
               href="/auth/forgot-password"
-              className="vibe-auth-submit"
+              className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit"
               style={linkButtonStyle}
             >
               Send a new reset link
@@ -810,7 +805,7 @@ export default function UpdatePasswordPage() {
             </p>
             <button
               type="button"
-              className="vibe-auth-submit"
+              className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit"
               onClick={() => window.location.reload()}
             >
               Try again

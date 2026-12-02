@@ -18,6 +18,7 @@
  */
 import Link from "next/link";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { Reveal } from "@/lib/motion/Reveal";
 
 import { ClubMark, IconChevron } from "./TonightBits";
@@ -46,7 +47,7 @@ export function YourClubsRow({ state, onFindClubs }: YourClubsPanelProps) {
         <div className="your-clubs-row-head">
           <h2 className="your-clubs-row-h">{TONIGHT_COPY.yourClubs}</h2>
           {rows.length > 0 ? (
-            <Link href="/messages" className="your-clubs-row-all vibe-press" aria-label={SEE_ALL_LABEL}>
+            <Link href="/messages" className={vbButton({ variant: "quiet", size: "sm" })} aria-label={SEE_ALL_LABEL}>
               {TONIGHT_COPY.seeAll}
               <IconChevron size={11} />
             </Link>
@@ -68,7 +69,7 @@ export function YourClubsRow({ state, onFindClubs }: YourClubsPanelProps) {
         ) : empty ? (
           <div className="your-clubs-row-empty">
             <p className="your-clubs-row-empty-line">{TONIGHT_COPY.noClubs}</p>
-            <button type="button" className="your-clubs-row-find tonight-focus vibe-press" onClick={onFindClubs}>
+            <button type="button" className={vbButton({ variant: "quiet", size: "sm" })} onClick={onFindClubs}>
               {TONIGHT_COPY.findClubs}
               <IconChevron size={12} />
             </button>

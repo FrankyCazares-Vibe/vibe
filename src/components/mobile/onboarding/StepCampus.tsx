@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type JSX, type RefObject } from "react";
 
 import { JunkHelp } from "@/components/auth/JunkHelp";
+import { vbButton } from "@/components/ui/vibe-button";
 import { offersCodeBox } from "@/lib/auth/school-code-life";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
@@ -29,8 +30,6 @@ import {
   hintBelowStyle,
   inputStyle,
   labelStyle,
-  primaryCtaStyle,
-  secondaryLinkStyle,
   subIntroStyle,
 } from "./onb-theme";
 
@@ -342,7 +341,7 @@ function PurdueSwitch(p: {
         style={inputStyle}
       />
       {!sent && (
-        <button type="button" style={panelPrimaryStyle} disabled={working} onClick={() => void send()}>
+        <button type="button" className={panelPrimary} style={{ marginTop: 4 }} disabled={working} aria-busy={sending} onClick={() => void send()}>
           {sending ? copy.switchSending : copy.switchSend}
         </button>
       )}
@@ -376,8 +375,10 @@ function PurdueSwitch(p: {
           />
           <button
             type="button"
-            style={panelPrimaryStyle}
+            className={panelPrimary}
+            style={{ marginTop: 4 }}
             disabled={working || code.length !== 8}
+            aria-busy={verifying}
             onClick={() => void verify()}
           >
             {verifying ? copy.switchVerifying : copy.switchVerify}
@@ -394,7 +395,7 @@ function PurdueSwitch(p: {
           {copy.switchHaveCode}
         </button>
       )}
-      <button type="button" style={switchCancelStyle} disabled={working} onClick={close}>
+      <button type="button" className={panelQuiet} disabled={working} onClick={close}>
         {copy.switchCancel}
       </button>
     </div>
@@ -484,8 +485,18 @@ const campusSoonStyle: CSSProperties = {
 };
 
 // ── Purdue switch ─────────────────────────────────────────────────────────
+// The way in is a sentence-long link (a question and its answer), so it keeps
+// the link look, and so does its twin "I already have a code" (purdue-wait.test.ts
+// pins that button's markup). The panel's buttons are the shared set (Dec 2, 2026).
 const switchLinkStyle: CSSProperties = {
-  ...secondaryLinkStyle,
+  display: "block",
+  width: "100%",
+  background: "transparent",
+  fontFamily: "inherit",
+  fontWeight: 500,
+  fontSize: 14,
+  border: "none",
+  textAlign: "center",
   minHeight: 44,
   marginTop: 10,
   padding: "10px 4px",
@@ -504,16 +515,9 @@ const panelStyle: CSSProperties = {
   background: "rgba(255,255,255,.03)",
   border: `1px solid ${COLORS.fieldBorder}`,
 };
-const panelPrimaryStyle: CSSProperties = {
-  ...primaryCtaStyle,
-  marginTop: 4,
-  boxShadow: "none",
-};
 const haveCodeStyle: CSSProperties = {
   ...switchLinkStyle,
   marginTop: 0,
 };
-const switchCancelStyle: CSSProperties = {
-  ...secondaryLinkStyle,
-  minHeight: 44,
-};
+const panelPrimary = vbButton({ variant: "primary", block: true });
+const panelQuiet = vbButton({ variant: "quiet", size: "sm", block: true });

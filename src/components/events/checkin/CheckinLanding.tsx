@@ -32,6 +32,7 @@ import {
   type CheckinDeleteResponse,
   type CheckinViewerState,
 } from "@/lib/events/event-checkin";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { SPRING_POP, SPRING_SOFT, RISE_PX } from "@/lib/motion/springs";
 
@@ -69,7 +70,7 @@ export function CheckinLanding({ event, initial, token }: Props) {
         ) : (
           <>
             <p style={{ ...lineStyle, marginTop: 12 }}>{CHECKIN_COPY.eventGone}</p>
-            <a href="/campus" className="vibe-press" style={primaryLinkStyle}>
+            <a href="/campus" className={KEY}>
               {CHECKIN_COPY.goToCampus}
             </a>
           </>
@@ -166,7 +167,7 @@ function LandingBody({ event, initial, token }: { event: CheckinLandingEvent; in
   const sub = [club, when].filter(Boolean).join(" · ");
   const ready = phase !== null;
   const goToEvent = (
-    <a href={eventAnchorPath(event.id)} className="vibe-press" style={primaryLinkStyle}>
+    <a href={eventAnchorPath(event.id)} className={KEY}>
       {CHECKIN_COPY.goToEvent}
     </a>
   );
@@ -223,19 +224,18 @@ function LandingBody({ event, initial, token }: { event: CheckinLandingEvent; in
                       {CHECKIN_COPY.removeConfirm}
                     </p>
                     <div style={{ display: "flex", gap: 8, justifyContent: "center", marginTop: 10 }}>
-                      <button type="button" className="vibe-press" disabled={removing} onClick={() => void remove()} style={{ ...outlineButtonStyle, color: "var(--error-ink)", opacity: removing ? 0.6 : 1 }}>
+                      <button type="button" className={vbButton({ variant: "danger" })} disabled={removing} aria-busy={removing || undefined} onClick={() => void remove()}>
                         {CHECKIN_COPY.removeYes}
                       </button>
                       <button
                         ref={keepRef}
                         type="button"
-                        className="vibe-press"
+                        className={vbButton({ variant: "secondary" })}
                         disabled={removing}
                         onClick={() => {
                           setConfirming(false);
                           focusNextRef.current = "remove";
                         }}
-                        style={outlineButtonStyle}
                       >
                         {CHECKIN_COPY.removeKeep}
                       </button>
@@ -245,8 +245,9 @@ function LandingBody({ event, initial, token }: { event: CheckinLandingEvent; in
                   <button
                     ref={removeRef}
                     type="button"
-                    className="vibe-press"
+                    className={vbButton({ variant: "danger", size: "sm" })}
                     disabled={removing}
+                    aria-busy={removing || undefined}
                     onClick={() => {
                       // The card's rule: no question while they could check in again.
                       if (state.open && phase === "open") void remove();
@@ -255,7 +256,7 @@ function LandingBody({ event, initial, token }: { event: CheckinLandingEvent; in
                         focusNextRef.current = "keep";
                       }
                     }}
-                    style={{ ...textButtonStyle, marginTop: 10, opacity: removing ? 0.6 : 1 }}
+                    style={{ marginTop: 10 }}
                   >
                     {CHECKIN_COPY.remove}
                   </button>
@@ -274,11 +275,11 @@ function LandingBody({ event, initial, token }: { event: CheckinLandingEvent; in
             ) : view === "not_open" ? (
               <>
                 <p style={lineStyle}>{CHECKIN_COPY.landingNotOpen}</p>
-                <button type="button" className="vibe-press" disabled={cooling} onClick={() => void tryAgain()} style={{ ...primaryButtonStyle, opacity: cooling ? 0.6 : 1 }}>
+                <button type="button" className={KEY} disabled={cooling} onClick={() => void tryAgain()}>
                   {CHECKIN_COPY.tryAgain}
                 </button>
                 <div style={{ textAlign: "center", marginTop: 10 }}>
-                  <a href={eventAnchorPath(event.id)} style={textLinkStyle}>
+                  <a href={eventAnchorPath(event.id)} className={vbButton({ variant: "quiet", size: "sm" })}>
                     {CHECKIN_COPY.goToEvent}
                   </a>
                 </div>
@@ -382,65 +383,11 @@ const successLineStyle: React.CSSProperties = {
 /** The status line while it has nothing to say: there, but taking no room. */
 const emptyStatusStyle: React.CSSProperties = { margin: 0 };
 
-const primaryBase: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  width: "100%",
-  minHeight: 48,
-  boxSizing: "border-box",
-  padding: "0 18px",
-  borderRadius: 999,
-  border: "none",
-  background: "var(--coral)",
-  color: "var(--on-coral)",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 15,
-  fontWeight: 800,
-  cursor: "pointer",
-  WebkitTapHighlightColor: "transparent",
-};
-
-const primaryLinkStyle: React.CSSProperties = { ...primaryBase, textDecoration: "none" };
-const primaryButtonStyle: React.CSSProperties = primaryBase;
-
-const textButtonStyle: React.CSSProperties = {
-  minHeight: 32,
-  padding: "6px 12px",
-  borderRadius: 999,
-  border: "none",
-  background: "transparent",
-  color: "var(--ink-2)",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 13.5,
-  fontWeight: 600,
-  textDecoration: "underline",
-  cursor: "pointer",
-};
-
-const textLinkStyle: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  minHeight: 32,
-  color: "var(--tag-ink)",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 13.5,
-  fontWeight: 700,
-  textDecoration: "none",
-};
-
-const outlineButtonStyle: React.CSSProperties = {
-  minHeight: 40,
-  padding: "0 18px",
-  borderRadius: 999,
-  border: "1px solid rgba(var(--scrim-rgb),0.18)",
-  background: "transparent",
-  color: "var(--charcoal)",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 14,
-  fontWeight: 700,
-  cursor: "pointer",
-};
+/**
+ * The page's buttons are the app's one set (vibe-button.css, Dec 2, 2026). A
+ * full-screen step, so its one way on is the large key across the column.
+ */
+const KEY = vbButton({ variant: "primary", size: "lg", block: true });
 
 const confirmBoxStyle: React.CSSProperties = {
   marginTop: 14,

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { LoadFailed } from "@/components/feedback/LoadFailed";
 import { RemovedContentCard, ReportSheet, type ReportTargetRef } from "@/components/safety/ReportSheet";
+import { vbButton } from "@/components/ui/vibe-button";
 import { asDeletedNote, withDeletedQuotes } from "@/lib/chat/deleted-note";
 import type { ChatMessage, DeleteOwnResponse, RemoveMessageResponse } from "@/lib/chat/types";
 import { useLayerHistory } from "@/lib/chat/use-layer-history";
@@ -258,7 +259,8 @@ export function BoardView({ poll, roomId, night, now, onOpenEventChat, scrollTok
           <button
             type="button"
             onClick={() => void poll.loadEarlier()}
-            style={{ alignSelf: "center", flexShrink: 0, height: 44, padding: "0 16px", border: "none", background: "transparent", color: t.secondary, fontFamily: FONT, fontSize: 13, fontWeight: 600, cursor: "pointer", WebkitTapHighlightColor: "transparent" }}
+            className={vbButton({ variant: "quiet", size: "sm" })}
+            style={{ alignSelf: "center", flexShrink: 0 }}
           >
             Earlier messages
           </button>

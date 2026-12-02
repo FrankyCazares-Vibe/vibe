@@ -133,7 +133,7 @@ test("nobody waiting is told to send again first, and they see what a resend cos
   const resend = page(RESEND);
   const cost = resend.indexOf("Still waiting? Check Junk first, and give the last email time. A new code cancels the old one.");
   assert.ok(resend.lastIndexOf("{isSchoolEmail(hideEmailField ? seedEmail : email) ? (", cost) > 0);
-  assert.ok(cost > 0 && cost < resend.indexOf('className="vibe-auth-secondary"'), "above the button");
+  assert.ok(cost > 0 && cost < resend.indexOf('vibe-auth-secondary"'), "above the button");
   assert.ok(resend.includes("Only the newest email works."), "and after a send");
   // Sign-up codes only. A school-step code is never cancelled by sending
   // again, so that page neither uses this resend nor says it is.

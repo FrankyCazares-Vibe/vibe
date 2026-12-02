@@ -73,14 +73,9 @@
     .vsa-text{width:100%;border:1.5px solid var(--hairline,rgba(28,28,30,.08));border-radius:10px;padding:10px 12px;font-family:inherit;font-size:13px;outline:none;resize:vertical;min-height:80px;margin-top:8px;}
     .vsa-text:focus{border-color:rgba(var(--scrim-rgb,28,28,30),.2);}
     .vsa-foot{padding:14px 20px;display:flex;gap:10px;justify-content:flex-end;border-top:1px solid var(--hairline,rgba(28,28,30,.08));}
-    .vsa-btn{padding:8px 18px;border-radius:100px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;cursor:pointer;border:none;}
-    .vsa-btn.ghost{background:none;border:1px solid rgba(var(--scrim-rgb,28,28,30),.12);color:var(--charcoal,#1C1C1E);}
-    .vsa-btn.ghost:hover{background:var(--cream,#FAF7F2);}
-    .vsa-btn.primary{background:#FF5C35;color:var(--on-coral, #160A06);}
-    .vsa-btn.primary:hover{filter:brightness(1.05);}
-    .vsa-btn.primary:disabled{opacity:.45;cursor:not-allowed;}
-    .vsa-btn.danger{background:#C0392B;color:white;}
-    .vsa-btn.danger:hover{filter:brightness(1.05);}
+    /* Cancel (the line) and Submit report (danger): the app's shared set
+       (vb-btn, Dec 2, 2026; /html/_buttons.css, which every page that loads
+       this file links). */
     .vsa-note{font-size:12.5px;color:var(--ink-muted, #6C6761);line-height:1.5;}
     /* A refusal the shared copy table can't speak for (see vibeOpenReportSheet
        below): it belongs beside the button that was just pressed, not in a
@@ -387,8 +382,8 @@
           <p class="vsa-error" id="vsaReportError" role="alert" style="display:none"></p>
         </div>
         <div class="vsa-foot">
-          <button class="vsa-btn ghost" type="button" onclick="window.__vsaCloseSheet()">Cancel</button>
-          <button class="vsa-btn danger" id="vsaReportSubmit" type="button" disabled>Submit report</button>
+          <button class="vb-btn vb-btn--secondary" type="button" onclick="window.__vsaCloseSheet()">Cancel</button>
+          <button class="vb-btn vb-btn--danger" id="vsaReportSubmit" type="button" disabled>Submit report</button>
         </div>
       `);
       const noteEl = document.getElementById("vsaReportNote");
@@ -435,6 +430,7 @@
         submit.disabled = !selected;
         submit.addEventListener("click", async () => {
           submit.disabled = true;
+          submit.setAttribute("aria-busy", "true");
           submit.textContent = "Sending…";
           if (noteEl) note = noteEl.value || "";
           showInline("");
@@ -473,6 +469,7 @@
             // The sheet stays open with the reason and note kept, so Submit
             // can just be pressed again.
             submit.disabled = false;
+            submit.removeAttribute("aria-busy");
             submit.textContent = "Submit report";
             return;
           }

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useMiniMessages } from "@/components/desktop/messages/MiniMessenger";
 import { scaleFrom } from "@/components/otto/otto-motion";
 import { OttoPlanet } from "@/components/otto/planet/OttoPlanet";
+import { vbButton } from "@/components/ui/vibe-button";
 
 import { OttoSidePanel, useOttoDeskFlag } from "./OttoSidePanel";
 import "./otto-corner.css";
@@ -394,19 +395,9 @@ export function OttoCorner() {
             <a
               href={`/posts/${encodeURIComponent(toast.postId)}`}
               onClick={() => setToast(null)}
-              style={{
-                flex: 1,
-                display: "inline-block",
-                textAlign: "center",
-                padding: "7px 12px",
-                borderRadius: 999,
-                background: "#FF5C35",
-                color: "var(--on-coral, #160A06)",
-                textDecoration: "none",
-                fontSize: 12,
-                fontWeight: 700,
-                letterSpacing: "0.04em",
-              }}
+              // The toast is dark in both looks, so its buttons read Night.
+              className={vbButton({ variant: "primary", size: "sm", className: "vb-night" })}
+              style={{ flex: 1 }}
             >
               Open post →
             </a>
@@ -414,17 +405,7 @@ export function OttoCorner() {
           <button
             type="button"
             onClick={() => setToast(null)}
-            style={{
-              padding: "7px 12px",
-              borderRadius: 999,
-              background: "transparent",
-              border: "1px solid rgba(255,255,255,0.18)",
-              color: "rgba(250,247,242,0.7)",
-              fontFamily: "DM Sans, sans-serif",
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
+            className={vbButton({ variant: "secondary", size: "sm", className: "vb-night" })}
           >
             Dismiss
           </button>

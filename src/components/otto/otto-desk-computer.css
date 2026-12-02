@@ -28,11 +28,9 @@
 
 /* Acting as: the chip and its small menu */
 .odc-as{position:relative;min-width:0;display:flex;align-items:center;gap:12px}
-/* "You · 2 waiting": quiet text beside the chip while acting as a club (walk fix, Nov 11) */
-.odc-as-you-wait{flex:none;min-height:40px;padding:0 4px;border:0;background:none;color:var(--ink-2);font:600 13px/1.2 var(--font-body);cursor:pointer;white-space:nowrap}
-.odc-as-you-wait:hover{color:var(--charcoal)}
-.odc-as-you-wait:focus-visible{outline:2px solid var(--charcoal);outline-offset:2px;border-radius:8px}
-.odc-as-you-wait:disabled{opacity:.6}
+/* "You · 2 waiting": quiet text beside the chip while acting as a club (walk fix, Nov 11); the app's quiet
+   button since Dec 2, 2026 (vb-btn--quiet vb-btn--sm), so layout only here */
+.odc-as-you-wait{flex:none}
 .odc-as-btn{max-width:360px;padding:0 12px 0 8px;gap:8px}
 .odc-as-btn>span:not(.dk-club){min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:500;color:var(--ink-2)}
 .odc-as-btn b{color:var(--charcoal);font-weight:700}

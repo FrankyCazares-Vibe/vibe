@@ -98,26 +98,12 @@ html[data-cookie-notice-room] .vibe-auth-page {
 .vibe-cookie-notice-link:hover {
   color: var(--cn-fg);
 }
-/* The pill: 36px to look at, 44px to tap (the landing's small button). */
+/* Got it is the shared set's small key (vb-btn--primary vb-btn--sm: 36px to
+   look at, 44px to tap); only its place in the row is set here. */
 .vibe-cookie-notice-btn {
-  position: relative;
   flex: none;
-  height: 36px;
-  padding: 0 20px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--coral, #FF5C35);
-  color: var(--on-coral, #160A06);
-  font: 700 13.5px/1 "DM Sans", sans-serif;
-  cursor: pointer;
 }
-.vibe-cookie-notice-btn::after {
-  content: "";
-  position: absolute;
-  inset: -4px 0;
-}
-.vibe-cookie-notice-link:focus-visible,
-.vibe-cookie-notice-btn:focus-visible {
+.vibe-cookie-notice-link:focus-visible {
   outline: 2px solid var(--cn-fg);
   outline-offset: 3px;
   border-radius: 999px;

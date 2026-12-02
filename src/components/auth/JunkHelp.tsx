@@ -38,7 +38,7 @@ export function JunkHelp({ email }: { email?: string | null }): JSX.Element {
         href={OUTLOOK_JUNK_URL}
         target="_blank"
         rel="noopener noreferrer"
-        className="vibe-auth-secondary"
+        className="vb-btn vb-btn--secondary vb-btn--lg vb-btn--block vibe-auth-secondary"
       >
         {JUNK_HELP.link}
         <span aria-hidden style={{ marginLeft: 8 }}>

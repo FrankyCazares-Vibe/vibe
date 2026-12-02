@@ -272,8 +272,8 @@ export function FilterBox({ value, onChange, label }: { value: string; onChange:
  * Where the sheets of a screen in the computer's tools panel go (Oct 22,
  * 2026; ClubToolsPanel.tsx provides it): along the bottom of the panel's
  * column, `width` wide, rather than the middle of the window, and dark like
- * the panel (`vibe-night-island`), in Light too. No provider (every phone
- * page), no change.
+ * the panel (`vibe-night-island`, with `vb-night` so the shared buttons in it
+ * read as Night too), in Light too. No provider (every phone page), no change.
  */
 export const ToolSheetPlacement = createContext<{ width: number } | null>(null);
 
@@ -299,7 +299,7 @@ export function ToolSheet({
       <Drawer.Portal>
         <Drawer.Overlay style={sheetOverlayStyle} />
         <Drawer.Content
-          className={inPanel ? "vibe-night-island" : undefined}
+          className={inPanel ? "vibe-night-island vb-night" : undefined}
           style={inPanel ? { ...sheetContentStyle, left: "auto", width: inPanel.width, maxWidth: inPanel.width, margin: 0 } : sheetContentStyle}
           aria-describedby={undefined}
         >

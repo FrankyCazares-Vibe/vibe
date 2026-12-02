@@ -2,8 +2,10 @@
  * The looks the club's own tools share (the club's view, wave 1): the setup
  * list at /orgs/<h>/setup and the members' link panel. Theme tokens only, so
  * Night mode follows, in the check-in page's family (CheckinLanding.tsx):
- * a cream page, charcoal words, one coral button per screen, outline pills
- * for everything else. Every tappable thing is at least 44px tall.
+ * a cream page, charcoal words. Every tappable thing is at least 44px tall.
+ * The buttons are the app's shared set since Dec 2, 2026
+ * (components/ui/vibe-button: one key per screen, line pills for the rest),
+ * so no button's look lives here any more.
  */
 import type { CSSProperties } from "react";
 
@@ -68,67 +70,6 @@ export const errorLineStyle: CSSProperties = {
   color: "var(--error-ink)",
 };
 
-const primaryBase: CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  width: "100%",
-  minHeight: 48,
-  boxSizing: "border-box",
-  padding: "0 18px",
-  borderRadius: 999,
-  border: "none",
-  background: "var(--coral)",
-  color: "var(--on-coral)",
-  fontFamily: SANS,
-  fontSize: 15,
-  fontWeight: 800,
-  cursor: "pointer",
-  textDecoration: "none",
-  WebkitTapHighlightColor: "transparent",
-};
-
-/** The screen's ONE main action. */
-export const primaryButtonStyle: CSSProperties = primaryBase;
-
-/** A step's own button ("Add", "Choose", "Share"), and the panels' smaller actions. */
-export const pillStyle: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  flexShrink: 0,
-  minHeight: 44,
-  padding: "0 16px",
-  boxSizing: "border-box",
-  borderRadius: 999,
-  border: "1px solid rgba(var(--scrim-rgb),0.18)",
-  background: "transparent",
-  color: "var(--charcoal)",
-  fontFamily: SANS,
-  fontSize: 14,
-  fontWeight: 700,
-  cursor: "pointer",
-  textDecoration: "none",
-  WebkitTapHighlightColor: "transparent",
-};
-
-/** A quiet underlined text action ("Skip for now", "Open the club page"). */
-export const textActionStyle: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  minHeight: 44,
-  padding: "0 4px",
-  border: "none",
-  background: "transparent",
-  color: "var(--ink-2)",
-  fontFamily: SANS,
-  fontSize: 13.5,
-  fontWeight: 600,
-  textDecoration: "underline",
-  textUnderlineOffset: 3,
-  cursor: "pointer",
-};
-
 export const inputStyle: CSSProperties = {
   width: "100%",
   minHeight: 44,
@@ -154,7 +95,10 @@ export const panelStyle: CSSProperties = {
   background: "rgba(var(--scrim-rgb),0.03)",
 };
 
-/** "Saving…" and friends: dimmed and not tappable while the request runs. */
+/**
+ * "Saving…" and friends on a list row or a switch: dimmed and not tappable
+ * while the request runs. (A button in the shared set takes aria-busy.)
+ */
 export function busyStyle(busy: boolean): CSSProperties {
   return busy ? { opacity: 0.6, cursor: "default" } : {};
 }

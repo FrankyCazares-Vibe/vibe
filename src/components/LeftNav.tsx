@@ -12,6 +12,7 @@ import {
   type LoadFailure,
 } from "@/components/feedback/LoadFailed";
 import { NavIdentityChip } from "@/components/nav-identity-chip";
+import { vbButton } from "@/components/ui/vibe-button";
 import { OttoPlanet } from "@/components/otto/planet/OttoPlanet";
 import {
   CAL_KIND_WORD,
@@ -356,7 +357,7 @@ export default function LeftNav({ campusHref }: { campusHref?: string } = {}) {
             <Link
               key={item.href}
               href={item.href === "/campus" && campusHref ? campusHref : item.href}
-              // The page slides in from this item's side (page-transition.tsx).
+              // The page slides in from the side of this item (page-transition.tsx).
               transitionTypes={navTransitionTypes(litIndex, i)}
               aria-current={i === litIndex ? (pathname === item.href ? "page" : "true") : undefined}
               onClick={(e) => {
@@ -373,7 +374,7 @@ export default function LeftNav({ campusHref }: { campusHref?: string } = {}) {
                 fontWeight: isActive ? "600" : "500",
                 color: isActive ? "var(--charcoal)" : "var(--ink-muted)",
                 textDecoration: "none",
-                // The lit background is the one pill below, not the item's.
+                // The lit background is the one pill below, not on the item itself.
                 position: "relative",
                 transition: "color 0.15s",
               }}
@@ -1060,22 +1061,9 @@ function CalendarModal({
               type="button"
               onClick={() => setExportOpen((v) => !v)}
               aria-label="Export calendar"
+              aria-expanded={exportOpen}
               title="Export calendar"
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 6,
-                padding: "8px 14px",
-                borderRadius: 999,
-                border: "1px solid rgba(var(--scrim-rgb),0.12)",
-                background: exportOpen ? "rgba(var(--scrim-rgb),0.06)" : "var(--paper)",
-                color: "var(--charcoal)",
-                fontFamily: "DM Sans, sans-serif",
-                fontWeight: 700,
-                fontSize: 13,
-                cursor: "pointer",
-                transition: "background 120ms ease",
-              }}
+              className={vbButton({ variant: "secondary", size: "sm" })}
             >
               <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
                 <path d="M8 1v9M4.5 6.5L8 10l3.5-3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -1090,21 +1078,7 @@ function CalendarModal({
           <button
             type="button"
             onClick={() => setShowAdd(true)}
-            style={{
-              padding: "8px 16px",
-              borderRadius: 999,
-              border: "none",
-              background: "#FF5C35",
-              color: "var(--on-coral, #160A06)",
-              fontFamily: "DM Sans, sans-serif",
-              fontWeight: 700,
-              fontSize: 13,
-              cursor: "pointer",
-              boxShadow: "0 4px 14px rgba(255,92,53,0.3)",
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 5,
-            }}
+            className={vbButton({ variant: "primary", size: "sm" })}
           >
             <span style={{ fontSize: 14, lineHeight: 1 }}>+</span> New Event
           </button>
@@ -1306,15 +1280,8 @@ function CalendarModal({
                       <button
                         type="button"
                         onClick={() => setShowAdd(true)}
-                        style={{
-                          marginTop: 10,
-                          background: "transparent",
-                          border: "none",
-                          color: "var(--tag-ink)",
-                          fontWeight: 700,
-                          fontSize: 13,
-                          cursor: "pointer",
-                        }}
+                        className={vbButton({ variant: "quiet", size: "sm" })}
+                        style={{ marginTop: 10 }}
                       >
                         + Add an event
                       </button>
@@ -1784,12 +1751,8 @@ function CalModalEventCard({
     textDecoration: "none",
     overflowWrap: "anywhere",
   };
-  const linkStyle: React.CSSProperties = {
-    fontSize: 11,
-    fontWeight: 600,
-    color: "var(--tag-ink)",
-    textDecoration: "none",
-  };
+  // The card's ways on are the app's quiet word, Delete its danger line (vibe-button.css, Dec 2, 2026).
+  const cardWord = vbButton({ variant: "quiet", size: "sm" });
 
   return (
     <div
@@ -1850,12 +1813,12 @@ function CalModalEventCard({
       ) : null}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 10, marginTop: 6 }}>
         {entry.kind === "rsvp" && entry.room_id ? (
-          <Link href={eventChatHref(entry.room_id)} onClick={go} style={linkStyle}>
+          <Link href={eventChatHref(entry.room_id)} onClick={go} className={cardWord}>
             Event chat
           </Link>
         ) : null}
         {entry.kind === "rsvp" ? (
-          <a href={`/api/events/${entry.id}/ics`} download style={linkStyle}>
+          <a href={`/api/events/${entry.id}/ics`} download className={cardWord}>
             Add to calendar app
           </a>
         ) : null}
@@ -1864,16 +1827,8 @@ function CalModalEventCard({
             type="button"
             onClick={remove}
             disabled={busy}
-            style={{
-              background: "transparent",
-              border: "none",
-              padding: 0,
-              color: "var(--danger-ink)",
-              fontSize: 11,
-              fontWeight: 600,
-              cursor: busy ? "default" : "pointer",
-              fontFamily: "inherit",
-            }}
+            aria-busy={busy || undefined}
+            className={vbButton({ variant: "danger", size: "sm" })}
           >
             Delete
           </button>
@@ -2066,17 +2021,7 @@ function AddPersonalEventForm({
             type="button"
             onClick={onClose}
             disabled={busy}
-            style={{
-              padding: "8px 14px",
-              borderRadius: 999,
-              border: "1px solid rgba(var(--scrim-rgb),0.12)",
-              background: "transparent",
-              color: "var(--charcoal)",
-              fontWeight: 600,
-              fontSize: 12,
-              fontFamily: "inherit",
-              cursor: busy ? "default" : "pointer",
-            }}
+            className={vbButton({ variant: "secondary" })}
           >
             Cancel
           </button>
@@ -2084,22 +2029,8 @@ function AddPersonalEventForm({
             type="button"
             onClick={submit}
             disabled={busy || !title.trim()}
-            style={{
-              padding: "8px 18px",
-              borderRadius: 999,
-              border: "none",
-              background:
-                title.trim() && !busy ? "#FF5C35" : "rgba(var(--scrim-rgb),0.18)",
-              color: title.trim() && !busy ? "var(--on-coral, #160A06)" : "#fff",
-              fontWeight: 700,
-              fontSize: 12,
-              fontFamily: "inherit",
-              cursor: busy || !title.trim() ? "default" : "pointer",
-              boxShadow:
-                title.trim() && !busy
-                  ? "0 4px 14px rgba(255,92,53,0.3)"
-                  : "none",
-            }}
+            aria-busy={busy || undefined}
+            className={vbButton({ variant: "primary" })}
           >
             {busy ? "Saving…" : "Save event"}
           </button>

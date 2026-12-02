@@ -60,7 +60,7 @@ export function ClubLinkAction({
           {error}
         </p>
       ) : null}
-      <button type="button" className="vibe-auth-submit vibe-press" disabled={busy !== null} onClick={() => void send(false)}>
+      <button type="button" className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit" disabled={busy !== null} aria-busy={busy !== null} onClick={() => void send(false)}>
         {busy === "go" ? "One moment…" : label}
       </button>
       {declineLabel ? (

@@ -372,20 +372,9 @@
   font-weight: 600;
   color: var(--ink-muted);
 }
+/* "All in Events ›" is the app's quiet button (vb-btn--quiet vb-btn--sm, Dec 2, 2026); layout only here. */
 .tonight-sheet-all {
   flex-shrink: 0;
-  min-height: 44px;
-  padding: 0 10px;
-  border: 0;
-  background: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--tag-ink);
-  cursor: pointer;
 }
 .tonight-sheet-empty {
   margin: 4px 0 0;

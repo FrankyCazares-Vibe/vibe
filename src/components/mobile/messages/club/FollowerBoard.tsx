@@ -1,6 +1,7 @@
 "use client";
 
 import { LoadFailed } from "@/components/feedback/LoadFailed";
+import { vbButton } from "@/components/ui/vibe-button";
 import { useEffect } from "react";
 
 import type { ChatMessage, OrgRef, PollCard } from "@/lib/chat/types";
@@ -101,7 +102,8 @@ export function FollowerBoard({ poll, club, night, now }: FollowerBoardProps) {
         <button
           type="button"
           onClick={() => void poll.loadEarlier()}
-          style={{ alignSelf: "center", flexShrink: 0, height: 44, padding: "0 16px", border: "none", background: "transparent", color: t.secondary, fontFamily: FONT, fontSize: 13, fontWeight: 600, cursor: "pointer", WebkitTapHighlightColor: "transparent" }}
+          className={vbButton({ variant: "quiet", size: "sm" })}
+          style={{ alignSelf: "center", flexShrink: 0 }}
         >
           Earlier messages
         </button>

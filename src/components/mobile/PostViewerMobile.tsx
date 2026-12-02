@@ -21,6 +21,7 @@ import {
   ReportSheet,
   type ReportTargetRef,
 } from "@/components/safety/ReportSheet";
+import { vbButton } from "@/components/ui/vibe-button";
 import { captionSegments } from "@/lib/feed/caption-segments";
 import { copyText, vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
@@ -1337,20 +1338,9 @@ export function PostViewerMobile({
             type="button"
             onClick={submitComment}
             disabled={posting || !draft.trim()}
-            style={{
-              padding: "9px 16px",
-              borderRadius: 999,
-              background:
-                draft.trim() && !posting ? "#FF5C35" : "rgba(var(--scrim-rgb),0.10)",
-              // Dark words on orange (6.3:1; white was 3.1:1). The grey is
-              // the switched-off button's own dimming, left as it was.
-              color: draft.trim() && !posting ? "var(--on-coral, #160A06)" : "#8A8580",
-              border: "none",
-              fontFamily: "DM Sans, sans-serif",
-              fontWeight: 700,
-              fontSize: 13,
-              cursor: posting || !draft.trim() ? "default" : "pointer",
-            }}
+            aria-busy={posting}
+            className={vbButton({ variant: "primary", size: "sm" })}
+            style={{ flexShrink: 0 }}
           >
             Post
           </button>

@@ -28,7 +28,7 @@ export default function NotFound() {
           The link may be old, mistyped, or for something that was taken down. Nothing of yours
           is affected.
         </p>
-        <Link href="/campus" className="vibe-auth-submit" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>
+        <Link href="/campus" className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit">
           Go to Campus <span aria-hidden>&rarr;</span>
         </Link>
         <p className="vibe-auth-tail">

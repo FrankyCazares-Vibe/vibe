@@ -11,6 +11,7 @@ import { appShellOnClient } from "@/lib/native/detect";
 import { clearDraft } from "@/lib/onboarding/draft";
 import { pushLogoutBody } from "@/lib/pwa/device-push";
 import { leaveDeviceClean } from "@/lib/pwa/leave-device-clean";
+import { Arrow } from "@/components/brand/Arrow";
 
 const GENERIC_ERROR = "Couldn't save your agreement. Please try again.";
 
@@ -235,14 +236,12 @@ export function AcceptTermsForm({
 
           <button
             type="submit"
-            disabled={loading || signingOut || !agreed}
-            className={`vibe-auth-submit${!agreed ? " vibe-auth-submit--locked" : ""}`}
+            disabled={loading || signingOut || !agreed} aria-busy={loading}
+            className={`vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit${!agreed ? " vibe-auth-submit--locked" : ""}`}
           >
             {loading ? "Saving…" : "Continue"}
             {loading ? null : (
-              <span aria-hidden style={{ marginLeft: 8 }}>
-                →
-              </span>
+              <Arrow direction="right" />
             )}
           </button>
         </form>

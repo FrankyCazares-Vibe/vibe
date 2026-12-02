@@ -222,14 +222,10 @@
   }
   .vpv-cedit textarea:focus { border-color: rgba(var(--scrim-rgb, 28,28,30), .35); }
   .vpv-cedit-row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 6px; }
-  .vpv-cedit-btn {
-    font: inherit; font-size: 12px; font-weight: 600; cursor: none;
-    padding: 5px 12px; border-radius: 999px;
-    border: 1px solid rgba(var(--scrim-rgb, 28,28,30), .18);
-    background: transparent; color: var(--charcoal, #1C1C1E);
-  }
-  .vpv-cedit-btn.primary { background: var(--charcoal, #1C1C1E); color: var(--on-ink, white); border-color: transparent; }
-  .vpv-cedit-btn:disabled { opacity: .5; }
+  /* A comment's Cancel / Save, a reply's and the composer's Post, the post
+     editor's Cancel / Save and the audience sheet's Show more: the app's
+     shared set (vb-btn, Dec 2, 2026; /html/_buttons.css, which every page
+     that loads this file links). */
   .vpv-creply-form {
     display: flex; gap: 6px; margin-top: 8px;
   }
@@ -239,12 +235,6 @@
     font-family: inherit; font-size: 12.5px;
     background: var(--paper, white); color: var(--charcoal, #1C1C1E); outline: none;
   }
-  .vpv-creply-form button {
-    background: var(--charcoal, #1C1C1E); color: var(--on-ink, white); border: none;
-    font-family: inherit; font-size: 11px; font-weight: 700;
-    padding: 6px 12px; border-radius: 999px; cursor: none;
-  }
-  .vpv-creply-form button[disabled] { opacity: .4; }
   .vpv-creplies {
     margin-top: 10px; padding-left: 10px;
     border-left: 2px solid rgba(var(--scrim-rgb, 28,28,30),.06);
@@ -265,12 +255,6 @@
     background: var(--paper, white); color: var(--charcoal, #1C1C1E); outline: none;
   }
   .vpv-composer textarea:focus { border-color: rgba(var(--scrim-rgb, 28,28,30),.35); }
-  .vpv-composer button {
-    background: var(--charcoal, #1C1C1E); color: var(--on-ink, white); border: none;
-    font-family: inherit; font-size: 12px; font-weight: 700;
-    padding: 8px 16px; border-radius: 999px; cursor: none;
-  }
-  .vpv-composer button[disabled] { opacity: .4; cursor: default; }
 
   /* ── Audience sheet ("Who saw this" / "Saves") ─────────────
      Its own overlay rather than the post modal's, because it opens ON TOP of
@@ -332,23 +316,13 @@
   .vpv-aud-empty, .vpv-aud-loading {
     padding: 26px 0; text-align: center; color: var(--ink-muted, #6C6761); font-size: 13px;
   }
-  .vpv-aud-more {
-    display: block; width: 100%; margin-top: 12px;
-    background: transparent; border: 1px solid rgba(var(--scrim-rgb, 28,28,30),.14);
-    border-radius: 999px; padding: 8px 0;
-    font-family: inherit; font-size: 12.5px; font-weight: 700;
-    color: var(--charcoal, #1C1C1E); cursor: none;
-  }
+  .vpv-aud-more { margin-top: 12px; }
   .vpv-aud-lock { padding: 28px 6px 12px; text-align: center; }
   .vpv-aud-lock-n { font-size: 34px; font-weight: 800; line-height: 1; }
   .vpv-aud-lock-label { font-size: 13px; color: var(--ink-muted, #6C6761); margin-top: 6px; }
   .vpv-aud-lock-line { font-size: 14px; font-weight: 600; margin-top: 16px; }
-  .vpv-aud-cta {
-    display: inline-block; margin-top: 14px;
-    background: #FF5C35; color: var(--on-coral, #160A06); text-decoration: none;
-    font-size: 12.5px; font-weight: 700; letter-spacing: .02em;
-    padding: 8px 18px; border-radius: 999px;
-  }
+  /* See Vibe+: the sheet's key in the shared set (vb-btn, Dec 2, 2026). */
+  .vpv-aud-cta { margin-top: 14px; }
 
   /* ── Inline post editor (the owner's "Edit post") ──────────────────
      Same tokens as the comment composer above. It takes the place of
@@ -367,13 +341,6 @@
   }
   .vpv-edit-hint { font-size: 12px; color: var(--ink-muted, #6C6761); min-width: 0; }
   .vpv-edit-actions { display: flex; gap: 6px; flex-shrink: 0; }
-  .vpv-edit-btn {
-    background: transparent; color: var(--charcoal, #1C1C1E); border: 1px solid rgba(var(--scrim-rgb, 28,28,30),.14);
-    font-family: inherit; font-size: 12px; font-weight: 700;
-    padding: 7px 14px; border-radius: 999px; cursor: none;
-  }
-  .vpv-edit-btn.primary { background: var(--charcoal, #1C1C1E); color: var(--on-ink, white); border-color: var(--charcoal, #1C1C1E); }
-  .vpv-edit-btn[disabled] { opacity: .4; cursor: default; }
 
   .vpv-toast {
     position: fixed; left: 50%; bottom: 32px; transform: translateX(-50%) translateY(20px);
@@ -507,7 +474,7 @@
         <div class="vpv-composer">
           <textarea id="vpvCommentInput" placeholder="Add a comment…" rows="1" maxlength="1000"
             oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,120)+'px'"></textarea>
-          <button id="vpvCommentSubmit" onclick="window.__vpvSubmitComment()">Post</button>
+          <button type="button" class="vb-btn vb-btn--primary vb-btn--sm" id="vpvCommentSubmit" onclick="window.__vpvSubmitComment()">Post</button>
         </div>
       </div>
       <div class="vpv-toast" id="vpvToast"></div>
@@ -1350,7 +1317,7 @@
         ${removedHtml}
         <div class="vpv-creply-form" id="vpv-reply-${esc(c.id)}" style="display:none">
           <input type="text" maxlength="1000" placeholder="Write a reply…" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();__vpvSubmitReply('${esc(c.id)}', this.parentNode)}else if(event.key==='Escape'){__vpvCancelReply('${esc(c.id)}')}">
-          <button type="button" onclick="__vpvSubmitReply('${esc(c.id)}', this.parentNode)">Post</button>
+          <button type="button" class="vb-btn vb-btn--primary vb-btn--sm" onclick="__vpvSubmitReply('${esc(c.id)}', this.parentNode)">Post</button>
         </div>
         ${repliesHtml}
       </div>
@@ -1400,9 +1367,9 @@
     const row = document.createElement("div");
     row.className = "vpv-cedit-row";
     const cancel = document.createElement("button");
-    cancel.type = "button"; cancel.className = "vpv-cedit-btn"; cancel.textContent = "Cancel";
+    cancel.type = "button"; cancel.className = "vb-btn vb-btn--secondary vb-btn--sm"; cancel.textContent = "Cancel";
     const save = document.createElement("button");
-    save.type = "button"; save.className = "vpv-cedit-btn primary"; save.textContent = "Save";
+    save.type = "button"; save.className = "vb-btn vb-btn--primary vb-btn--sm"; save.textContent = "Save";
     row.append(cancel, save);
     box.append(ta, row);
     ct.appendChild(box);
@@ -1417,10 +1384,12 @@
       if (!value) { toast("A comment can't be empty. Delete it instead."); return; }
       if (value === before.trim()) { close(before); return; }
       save.disabled = true;
+      save.setAttribute("aria-busy", "true");
       const r = await window.vibeRequest("/api/comments/" + encodeURIComponent(id), {
         method: "PATCH", json: { content: value }, failure: "Couldn't save your comment.",
       });
       save.disabled = false;
+      save.removeAttribute("aria-busy");
       if (!r.ok) {
         // The window shut: the editor goes, and so does Edit.
         if (r.status === 409) {
@@ -1696,12 +1665,12 @@
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.id = "vpvEditCancel";
-    cancel.className = "vpv-edit-btn";
+    cancel.className = "vb-btn vb-btn--secondary vb-btn--sm";
     cancel.textContent = "Cancel";
     const save = document.createElement("button");
     save.type = "button";
     save.id = "vpvEditSave";
-    save.className = "vpv-edit-btn primary";
+    save.className = "vb-btn vb-btn--primary vb-btn--sm";
     save.textContent = "Save";
     cancel.addEventListener("click", () => window.__vpvCancelEdit());
     save.addEventListener("click", () => window.__vpvSaveEdit());
@@ -1767,6 +1736,7 @@
     }
     if (save) {
       save.disabled = !editCanSave();
+      if (state.editSaving) save.setAttribute("aria-busy", "true"); else save.removeAttribute("aria-busy");
       save.textContent = state.editSaving ? "Saving…" : "Save";
     }
     if (cancel) cancel.disabled = state.editSaving;
@@ -1933,6 +1903,7 @@
     if (!isAppShell()) { toast("Sign in to comment"); return; }
     if (!isRealPostId(state.openId)) { toast("This post can't be interacted with"); return; }
     btn.disabled = true;
+    btn.setAttribute("aria-busy", "true");
     try {
       const r = await fetch(`/api/posts/${encodeURIComponent(state.openId)}/comments`, {
         method: "POST", credentials: "include",
@@ -1955,6 +1926,7 @@
       toast(e && e.message ? e.message : "Could not post comment");
     } finally {
       btn.disabled = false;
+      btn.removeAttribute("aria-busy");
     }
   };
 
@@ -2033,7 +2005,7 @@
     const submit = formEl.querySelector("button");
     const text = (input && input.value || "").trim();
     if (!text) return;
-    if (submit) submit.disabled = true;
+    if (submit) { submit.disabled = true; submit.setAttribute("aria-busy", "true"); }
     try {
       const r = await fetch("/api/posts/" + encodeURIComponent(state.openId) + "/comments", {
         method: "POST",
@@ -2060,7 +2032,7 @@
     } catch (e) {
       toast(e && e.message ? e.message : "Could not post reply");
     } finally {
-      if (submit) submit.disabled = false;
+      if (submit) { submit.disabled = false; submit.removeAttribute("aria-busy"); }
     }
   };
 
@@ -2304,7 +2276,7 @@
     // other one.
     subEl.textContent = aud.total === null ? "" : audPeopleLine(aud.total);
     moreEl.innerHTML = (!aud.failed && aud.hasMore)
-      ? `<button class="vpv-aud-more" onclick="window.__vpvAudMore()">Show more</button>`
+      ? `<button type="button" class="vb-btn vb-btn--secondary vb-btn--sm vb-btn--block vpv-aud-more" onclick="window.__vpvAudMore()">Show more</button>`
       : "";
   }
 
@@ -2343,7 +2315,7 @@
       <div class="vpv-aud-lock-n">${esc(String(total))}</div>
       <div class="vpv-aud-lock-label">${esc(label)}</div>
       ${inStoreApp ? "" : `<div class="vpv-aud-lock-line">Vibe+ shows you who.</div>
-      <a class="vpv-aud-cta" href="/plus?next=${next}"
+      <a class="vb-btn vb-btn--primary vb-btn--sm vpv-aud-cta" href="/plus?next=${next}"
         onclick="event.preventDefault();window.__vibeTopNav(this.getAttribute('href'))">See Vibe+</a>`}
     </div>`;
   }

@@ -342,11 +342,11 @@ export function ChoosePasswordForm({
 
           <button
             type="submit"
-            disabled={busy || !agreed}
-            className={`vibe-auth-submit${!agreed ? " vibe-auth-submit--locked" : ""}`}
+            disabled={busy || !agreed} aria-busy={busy}
+            className={`vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit${!agreed ? " vibe-auth-submit--locked" : ""}`}
           >
             {saving ? "Saving…" : "Save and continue"}
-            {saving ? null : <Arrow direction="right" style={{ marginLeft: 8 }} />}
+            {saving ? null : <Arrow direction="right" />}
           </button>
         </form>
 

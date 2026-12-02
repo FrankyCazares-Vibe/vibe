@@ -1,6 +1,9 @@
 /* The waitlist pages (/waitlist and /waitlist/confirm): the landing's Night
    look, one calm column. The colours and the panel come from landing.css
-   (.vln-root, .vln-panel, .vln-btn); this file adds only the form. */
+   (.vln-root, .vln-panel), the buttons from the shared set (vibe-button.css,
+   Night via .vb-night on the root); this file adds only the form. Every
+   button that was a .vln-btn carries data-keep-clear, so the cookie notice
+   still stands aside for it. */
 .vwl-bar { display: flex; align-items: center; justify-content: space-between; max-width: 600px; margin: 0 auto; padding: max(14px, env(safe-area-inset-top)) 20px 0; }
 .vwl-bar a.vln-wordmark { color: var(--cream); text-decoration: none; }
 .vwl-main { max-width: 600px; margin: 0 auto; padding: 22px 20px 64px; }
@@ -33,17 +36,15 @@ select.vwl-input option { color: var(--cream); background: #1A1817; }
 .vwl-notice a, .vwl-quiet a, a.vwl-quiet { color: rgba(246, 241, 234, 0.85); text-decoration: underline; text-decoration-color: rgba(246, 241, 234, 0.3); text-underline-offset: 3px; }
 .vwl-consents { display: grid; gap: 4px; }
 .vwl-error { display: block; margin: 0; font-size: 13.5px; line-height: 1.45; color: #FF9C80; }
-.vwl-form .vln-btn { width: 100%; border: 0; cursor: pointer; font-family: inherit; }
-.vwl-form .vln-btn:disabled { opacity: 0.6; cursor: wait; transform: none; box-shadow: none; }
-@media (min-width: 560px) { .vwl-form .vln-btn { width: auto; justify-self: start; } }
+.vwl-form .vwl-submit { width: 100%; }
+@media (min-width: 560px) { .vwl-form .vwl-submit { width: auto; justify-self: start; } }
 /* Bots fill every field; people never see this one. Off screen, not display:none, which some bots skip. */
 .vwl-hp { position: absolute; left: -10000px; top: auto; width: 1px; height: 1px; overflow: hidden; }
 
 .vwl-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 24px; }
-.vwl-actions .vln-btn { border: 0; cursor: pointer; font-family: inherit; }
-.vwl-actions .vln-btn-ghost { border: 1px solid rgba(255, 255, 255, 0.16); }
 .vwl-quiet { font-size: 14px; color: var(--muted); }
-button.vwl-quiet { padding: 0; min-height: 44px; border: 0; background: none; font-family: inherit; color: rgba(246, 241, 234, 0.85); text-decoration: underline; text-decoration-color: rgba(246, 241, 234, 0.3); text-underline-offset: 3px; cursor: pointer; }
+/* A quiet button on its own line: its words line up with the column's. */
+.vwl-root .vwl-flush { margin-left: -10px; }
 .vwl-more { display: grid; gap: 12px; margin-top: 22px; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.09); }
 .vln-panel .vwl-more p { margin: 0; font-size: 14px; line-height: 1.5; color: var(--muted); }
 /* Room for a thumb: each quiet link is 45px tall to tap, and with the 12px
@@ -51,6 +52,6 @@ button.vwl-quiet { padding: 0; min-height: 44px; border: 0; background: none; fo
    so the keyboard ring stays around the words. */
 .vwl-more a.vwl-quiet { display: inline-block; position: relative; margin: 6px 0; }
 .vwl-more a.vwl-quiet::after { content: ""; position: absolute; inset: -12px 0; }
-.vwl-root :is(input, select, button):focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
+.vwl-root :is(input, select, button:not(.vb-btn)):focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
 .vwl-root .vwl-input:focus-visible { outline: none; }
 .vwl-root .vln-footer { max-width: 600px; margin: 0 auto; box-sizing: border-box; border-top: 0; }

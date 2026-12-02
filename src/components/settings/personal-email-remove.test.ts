@@ -193,7 +193,10 @@ test("focus goes back to the Remove that was pressed: after Keep it, and after a
   );
   // The question's Remove button is the one the row holds.
   const ask = SRC.slice(SRC.indexOf("export function RemoveAsk("), SRC.indexOf("function failureLine("));
-  assert.match(ask, /<button ref=\{removeRef\} type="button" onClick=\{onRemove\} disabled=\{busy\} style=\{danger\(busy\)\}>/);
+  assert.match(
+    ask,
+    /<button ref=\{removeRef\} type="button" onClick=\{onRemove\} disabled=\{busy\} aria-busy=\{busy\} className=\{vbButton\(\{ variant: "danger", size: "sm" \}\)\} >/,
+  );
 });
 
 test("a slow check never takes focus from a student who moved on: the question then opens in place", () => {

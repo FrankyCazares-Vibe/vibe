@@ -173,7 +173,7 @@ export function ClubToolsArc({
       tabIndex={-1}
       onKeyDown={keepTabInside}
       data-hides-otto=""
-      className="vibe-night-island"
+      className="vibe-night-island vb-night"
       style={{ position: "fixed", inset: 0, zIndex: 1000, outline: "none", pointerEvents: present ? undefined : "none" }}
     >
       <motion.div

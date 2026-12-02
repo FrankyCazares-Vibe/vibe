@@ -336,8 +336,8 @@ function LoginForm() {
 
   return (
     <div className="vibe-auth-page">
-      <Link href="/" className="vibe-auth-back">
-        <Arrow direction="left" /> back
+      <Link href="/" className="vb-btn vb-btn--quiet vb-btn--sm vibe-auth-back">
+        <Arrow direction="left" /> Back
       </Link>
 
       <div className="vibe-auth-card">
@@ -366,13 +366,13 @@ function LoginForm() {
             ) : null}
             <button
               type="button"
-              className="vibe-auth-secondary"
-              disabled={continuing}
+              className="vb-btn vb-btn--secondary vb-btn--lg vb-btn--block vibe-auth-secondary"
+              disabled={continuing} aria-busy={continuing}
               onClick={() => void onContinue()}
-              style={{ display: "flex", width: "100%", marginTop: 10 }}
+              style={{ marginTop: 10 }}
             >
               Continue
-              <Arrow direction="right" style={{ marginLeft: 8 }} />
+              <Arrow direction="right" />
             </button>
           </div>
         ) : (
@@ -436,12 +436,12 @@ function LoginForm() {
           {/* While the box is still checking, the button waits and says so. */}
           <button
             type="submit"
-            disabled={loading || (humanWait !== null && !typedUsername(email))}
-            className="vibe-auth-submit"
+            disabled={loading || (humanWait !== null && !typedUsername(email))} aria-busy={loading}
+            className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit"
           >
             {loading ? "Signing in…" : typedUsername(email) ? "Sign in" : (humanWait ?? "Sign in")}
             {loading || (humanWait !== null && !typedUsername(email)) ? null : (
-              <Arrow direction="right" style={{ marginLeft: 8 }} />
+              <Arrow direction="right" />
             )}
           </button>
         </form>

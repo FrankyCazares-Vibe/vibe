@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { MembersOnlyChip } from "@/components/events/MembersOnlyChip";
 import { isMembersOnly, MEMBERS_ONLY_COPY } from "@/components/events/members-only";
+import { vbButton } from "@/components/ui/vibe-button";
 import { emitCalendarChanged } from "@/lib/calendar/calendar-sync";
 import type { EventCard, ThreadRoom } from "@/lib/chat/types";
 import { eventWhen, eventWhenSpoken } from "@/lib/chat/when";
@@ -142,28 +143,13 @@ export function EventCardView({ card, content, room, createdAt, author, isMine, 
         type="button"
         aria-pressed={pressed}
         aria-disabled={busy !== null || undefined}
+        aria-busy={spinning || undefined}
         onClick={() => void rsvp(status)}
-        style={{
-          height: 44,
-          minWidth: 0,
-          boxSizing: "border-box",
-          padding: "0 12px",
-          borderRadius: 999,
-          border: pressed ? "1px solid rgba(255,92,53,0.50)" : "1px solid rgba(var(--scrim-rgb),0.12)",
-          background: pressed ? "rgba(255,92,53,0.16)" : "rgba(var(--scrim-rgb),0.04)",
-          color: pressed ? t.ink : t.secondary,
-          fontFamily: "inherit",
-          fontSize: 14,
-          fontWeight: 700,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 7,
-          cursor: busy !== null ? "default" : "pointer",
-          WebkitTapHighlightColor: "transparent",
-        }}
+        className={vbButton({ variant: "secondary", size: "sm", block: true })}
+        style={{ minWidth: 0 }}
       >
-        {spinning ? <PillSpinner color={t.secondary} /> : pressed ? <CoralDisc dot={status === "maybe"} /> : <Ring color={t.ringGrey} />}
+        {/* The pressed one says so with its mark (the coral disc), not a coral fill. */}
+        {spinning ? <PillSpinner color="currentColor" /> : pressed ? <CoralDisc dot={status === "maybe"} /> : <Ring color={t.ringGrey} />}
         {text}
       </button>
     );
@@ -192,7 +178,8 @@ export function EventCardView({ card, content, room, createdAt, author, isMine, 
             <button
               type="button"
               onClick={() => onOpenEventChat(event.room_id as string)}
-              style={{ marginLeft: "auto", minHeight: 44, padding: 0, border: "none", background: "transparent", display: "inline-flex", alignItems: "center", gap: 3, fontFamily: "inherit", fontSize: 13, fontWeight: 700, color: t.coralText, cursor: "pointer", WebkitTapHighlightColor: "transparent" }}
+              className={vbButton({ variant: "quiet", size: "sm" })}
+              style={{ marginLeft: "auto" }}
             >
               {OPEN_EVENT_CHAT}
               <Chevron />

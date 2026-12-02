@@ -24,6 +24,12 @@
      (globals.css). planet-static-drift.test.ts holds both. The page paints the device's look
      (vibe_otto_look) onto its Ottos at start. -->
 <link rel="stylesheet" href="/html/_otto-planet.css">
+<!-- The app's one set of buttons (Dec 2, 2026): a byte copy of
+     src/components/ui/vibe-button.css (vibe-button.test.ts holds them equal).
+     This page is dark in both looks, so its buttons take the set's Night
+     look (.vb-night on the header, the steps and the skip sheet); the shared
+     sheets it loads (the photo cropper) follow the theme. -->
+<link rel="stylesheet" href="/html/_buttons.css">
 <style>
 :root{ --vibe-spring-pop: cubic-bezier(0.34, 1.56, 0.64, 1); --vibe-spring-soft: cubic-bezier(0.22, 1, 0.36, 1); }
 @supports (transition-timing-function: linear(0, 1)) {
@@ -130,15 +136,9 @@ input, textarea, [contenteditable="true"] { cursor:text!important; }
    was -0.03em). The twin of .vibe-wordmark in src/app/globals.css. */
 .onb-logo { font-family: "Vibe Wordmark", 'Fraunces', serif; font-size: 22px; font-weight: 900; font-variation-settings: "SOFT" 100, "opsz" 144; color: white; letter-spacing: clamp(0px, calc((60px - 1em) * 0.017), 0.04em); -webkit-font-smoothing: antialiased; text-decoration: none; }
 .onb-logo span { color: var(--accent); }
-.onb-skip {
-  justify-self: end; min-height: 44px; min-width: 44px;
-  font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 500;
-  color: rgba(255,255,255,.55); background: none; border: none;
-  padding: 8px 12px; border-radius: 100px; transition: color .15s, opacity .15s;
-}
+/* Skip and Sign out: quiet buttons in the shared set (vb-btn, Dec 2, 2026). */
+.onb-skip { justify-self: end; }
 .onb-top-end { justify-self: end; display: flex; align-items: center; }
-.onb-skip:hover:not(:disabled) { color: white; }
-.onb-skip:disabled { opacity: .4; }
 
 .replay-pill {
   position: fixed; top: 70px; left: 50%; transform: translateX(-50%); z-index: 11;
@@ -196,26 +196,9 @@ input, textarea, [contenteditable="true"] { cursor:text!important; }
 .intro { font-family: 'Fraunces', serif; font-style: italic; font-size: 17px; line-height: 1.6; color: rgba(255,255,255,.78); max-width: 480px; margin-bottom: 36px; }
 .sub-intro { font-family: 'Fraunces', serif; font-style: italic; font-size: 14px; color: rgba(255,255,255,.55); margin-bottom: 28px; max-width: 480px; line-height: 1.55; }
 
-/* CTAs */
+/* CTAs: the shared set (vb-btn, Dec 2, 2026). Each step's one main action
+   is the key at its largest size; the words beside or under it are quiet. */
 .cta-row { display: flex; gap: 10px; align-items: center; }
-.btn-coral {
-  font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 600;
-  padding: 13px 28px; background: var(--accent); color: var(--on-coral, #160A06);
-  border: none; border-radius: 100px; cursor: none;
-  box-shadow: 0 6px 20px rgba(255,92,53,.32);
-  transition: all .18s; letter-spacing: .2px;
-}
-.btn-coral:hover { background: #ff7055; transform: translateY(-1px); box-shadow: 0 8px 24px rgba(255,92,53,.42); }
-/* Greyed out, the fill is 30% orange over this dark page: a dark fill, not an
-   orange one. Its words stay white as before (10.9:1); the dark ink would be
-   1.8:1 there, and Verify sits greyed out the whole time a code is typed. */
-.btn-coral:disabled { background: rgba(255,92,53,.3); color: white; box-shadow: none; cursor: not-allowed; }
-.btn-skip-step {
-  font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 500;
-  padding: 13px 22px; color: rgba(255,255,255,.55); background: none; border: none;
-  border-radius: 100px; cursor: none; transition: color .15s;
-}
-.btn-skip-step:hover { color: white; }
 .note { font-size: 11px; color: rgba(255,255,255,.4); margin-top: 22px; letter-spacing: .2px; }
 .note.italic { font-style: italic; }
 
@@ -322,17 +305,15 @@ input, textarea, [contenteditable="true"] { cursor:text!important; }
 .confirm-body { font-size: 13px; color: rgba(255,255,255,.65); line-height: 1.55; margin-bottom: 18px; }
 .confirm-row { display: flex; gap: 8px; justify-content: center; }
 
-.confirm-card .btn-coral, .confirm-card .btn-skip-step { min-height: 44px; }
-.confirm-card .btn-coral:disabled { opacity: .7; }
 /* The identity variant asks for a name and handle before skipping. */
 .skip-identity {
   display: flex; flex-direction: column; gap: 12px;
   text-align: left; margin: 0 0 18px;
 }
 
-/* Shared step pieces: every tappable control is at least 44 px tall. */
+/* Shared step pieces: every tappable control is at least 44 px tall (the
+   shared set's sizes are). */
 .cta-row { flex-wrap: wrap; justify-content: center; }
-.btn-coral, .btn-skip-step { min-height: 44px; }
 .onb-step[data-step="2"], .onb-step[data-step="5"], .onb-step[data-step="6"] { max-width: 560px; }
 .onb-list { width: 100%; text-align: left; }
 [hidden] { display: none !important; }
@@ -370,8 +351,9 @@ input, textarea, [contenteditable="true"] { cursor:text!important; }
   display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding: 14px;
   border-radius: 14px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.10);
 }
-.purdue-panel .btn-coral { align-self: flex-start; }
-.purdue-panel .btn-skip-step { align-self: flex-start; padding-left: 4px; }
+.purdue-panel .vb-btn { align-self: flex-start; }
+/* Cancel is quiet: it steps back by its own padding to line up. */
+.purdue-panel .vb-btn--quiet { margin-left: -8px; }
 .purdue-panel .pf-hint { font-style: normal; }
 /* "Check Junk first": the words, link and written steps of
    src/lib/auth/junk-help.ts (junk-help.test.ts compares them). Dark in both
@@ -427,16 +409,10 @@ input, textarea, [contenteditable="true"] { cursor:text!important; }
 .pick-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
 .pick-actions.line { width: 100%; }
 .pick-actions.line .pick-btn { flex: 1 1 0; min-width: 0; }
-.pick-btn {
-  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
-  min-height: 44px; padding: 0 16px; border-radius: 999px;
-  font-family: 'DM Sans', sans-serif; font-size: 13.5px; font-weight: 700; line-height: 1.2;
-  text-align: center; text-decoration: none; white-space: nowrap; transition: opacity .15s, background .15s;
-}
-.pick-btn.filled { color: var(--on-coral, #160A06); background: var(--accent); border: 1px solid var(--accent); }
-.pick-btn.outline { color: #fff; background: transparent; border: 1px solid rgba(255,255,255,.28); }
-.pick-btn.quiet { color: rgba(255,255,255,.85); background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); }
-.pick-btn.locked { opacity: .6; }
+/* A row's Follow / Join / Request and the rest: the shared set (vb-btn, Dec 2,
+   2026) at its small size, as the phone's rows draw them (OrgJoinControl's
+   DARK_ROW): join-copy.ts's filled and outline tones are the line, quiet is
+   quiet. PICK_LOOK below maps them. */
 .pick-search { margin-bottom: 12px; }
 .pick-sparse { font-size: 13px; line-height: 1.5; color: rgba(255,255,255,.6); margin: 0 0 14px; text-align: center; }
 .skel { display: block; border-radius: 6px; background: rgba(255,255,255,.08); }
@@ -454,11 +430,7 @@ input, textarea, [contenteditable="true"] { cursor:text!important; }
 .onb-empty .sub-intro { margin: 0 auto 16px; }
 .people-top { width: 100%; text-align: center; margin-bottom: 16px; }
 .people-top .sub-intro { margin: 0 auto 12px; }
-.btn-share {
-  min-height: 44px; padding: 0 18px; border-radius: 999px;
-  font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 700;
-  color: #fff; background: transparent; border: 1px solid rgba(255,255,255,.28);
-}
+/* Share (the line) is in the shared set (vb-btn, Dec 2, 2026). */
 
 /* Step 4 — photo */
 .photo-circle {
@@ -529,7 +501,7 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
 <!-- Every word below comes from the copy tables in the script: `data-copy` is a
      dotted path into ONB_COPY, `data-local` into ONB_LOCAL_COPY,
      `data-desktop-copy` into ONB_DESKTOP_COPY (applyCopy). -->
-<header class="onb-top">
+<header class="onb-top vb-night">
   <button type="button" class="onb-back" id="onbBack"><span aria-hidden="true">←</span></button>
   <a href="/campus" class="onb-logo" id="onbLogo">vibe<span>.</span></a>
   <span></span>
@@ -537,8 +509,8 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
        holds its place, since this page has no other way out (first run,
        Oct 24 2026). -->
   <span class="onb-top-end">
-    <button type="button" class="onb-skip" id="onbSkip" data-copy="header.skip"></button>
-    <button type="button" class="onb-skip" id="onbSignOut" data-desktop-copy="header.signOut" hidden></button>
+    <button type="button" class="vb-btn vb-btn--quiet vb-btn--sm onb-skip" id="onbSkip" data-copy="header.skip"></button>
+    <button type="button" class="vb-btn vb-btn--quiet vb-btn--sm onb-skip" id="onbSignOut" data-desktop-copy="header.signOut" hidden></button>
   </span>
 </header>
 
@@ -554,7 +526,7 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
 
 <div class="replay-pill" id="replayPill" data-copy="header.replay" hidden></div>
 
-<main class="onb-shell">
+<main class="onb-shell vb-night">
   <div class="onb-bg-1" id="onbBg1"></div>
   <div class="onb-bg-2"></div>
 
@@ -566,7 +538,7 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
     <div class="h1">i'm <em>otto</em>.</div>
     <div class="intro" data-copy="hello.intro"></div>
     <div class="cta-row">
-      <button type="button" class="btn-coral onb-cta" id="onbHelloContinue" data-copy="hello.cta"></button>
+      <button type="button" class="vb-btn vb-btn--primary vb-btn--lg onb-cta" id="onbHelloContinue" data-copy="hello.cta"></button>
     </div>
     <div class="note" data-copy="hello.note"></div>
   </section>
@@ -591,7 +563,7 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
       <div class="purdue-panel" id="onbPurdueSwitch" hidden>
         <label class="pf-label" for="onbPurdueEmail" data-copy="campus.switchLabel"></label>
         <input type="email" id="onbPurdueEmail" class="pf-input" autocomplete="off" autocapitalize="off" spellcheck="false">
-        <button type="button" class="btn-coral" id="onbPurdueSend"></button>
+        <button type="button" class="vb-btn vb-btn--primary" id="onbPurdueSend"></button>
         <div id="onbPurdueCodeRow" hidden>
           <p class="pf-hint" role="status" id="onbPurdueSent" data-copy="campus.switchSent"></p>
           <p class="pf-hint" role="status" id="onbPurdueHaveNote" data-copy="campus.switchHaveCodeNote" hidden></p>
@@ -604,16 +576,16 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
           </div>
           <label class="pf-label" for="onbPurdueCode" data-copy="campus.switchCodeLabel"></label>
           <input type="text" id="onbPurdueCode" class="pf-input" inputmode="numeric" autocomplete="one-time-code" maxlength="8">
-          <button type="button" class="btn-coral" id="onbPurdueVerify" style="margin-top:8px"></button>
+          <button type="button" class="vb-btn vb-btn--primary" id="onbPurdueVerify" style="margin-top:8px"></button>
         </div>
         <p class="pf-error" id="onbPurdueMsg" role="alert" hidden></p>
         <button type="button" class="onb-text-btn" id="onbPurdueHave" data-copy="campus.switchHaveCode" style="margin-top:0" hidden></button>
-        <button type="button" class="btn-skip-step" id="onbPurdueCancel" data-copy="campus.switchCancel"></button>
+        <button type="button" class="vb-btn vb-btn--quiet vb-btn--sm" id="onbPurdueCancel" data-copy="campus.switchCancel"></button>
       </div>
     </div>
 
     <div class="cta-row" style="margin-top: 28px;">
-      <button type="button" class="btn-coral onb-cta" id="onbCampusContinue"></button>
+      <button type="button" class="vb-btn vb-btn--primary vb-btn--lg onb-cta" id="onbCampusContinue"></button>
     </div>
   </section>
 
@@ -690,7 +662,7 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
     </div>
 
     <div class="cta-row" style="margin-top: 28px;">
-      <button type="button" class="btn-coral onb-cta" id="onbProfileContinue"></button>
+      <button type="button" class="vb-btn vb-btn--primary vb-btn--lg onb-cta" id="onbProfileContinue"></button>
     </div>
     <div class="note italic" style="margin-top: 14px;" data-copy="profile.changeLater"></div>
   </section>
@@ -707,8 +679,8 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
     <!-- No `capture`: the picker offers the library and the camera. -->
     <input type="file" id="onbPhotoInput" accept="image/jpeg,image/png,image/webp" hidden>
     <div class="cta-row" style="margin-top: 28px;">
-      <button type="button" class="btn-coral onb-cta" id="onbPhotoPrimary"></button>
-      <button type="button" class="btn-skip-step onb-cta" id="onbPhotoSecondary"></button>
+      <button type="button" class="vb-btn vb-btn--primary vb-btn--lg onb-cta" id="onbPhotoPrimary"></button>
+      <button type="button" class="vb-btn vb-btn--quiet onb-cta" id="onbPhotoSecondary"></button>
     </div>
   </section>
 
@@ -729,7 +701,7 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
       </div>
     </div>
     <div class="cta-row" style="margin-top: 28px;">
-      <button type="button" class="btn-coral onb-cta" id="onbClubsContinue"></button>
+      <button type="button" class="vb-btn vb-btn--primary vb-btn--lg onb-cta" id="onbClubsContinue"></button>
     </div>
   </section>
 
@@ -743,13 +715,13 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
     <div class="onb-list">
       <div id="onbPeopleTop" class="people-top" hidden>
         <p class="sub-intro" data-copy="people.sparse"></p>
-        <button type="button" class="btn-share onb-share" data-copy="people.share"></button>
+        <button type="button" class="vb-btn vb-btn--secondary onb-share" data-copy="people.share"></button>
       </div>
       <div id="onbPeopleList"></div>
       <div id="onbPeopleEmpty" class="onb-empty" hidden>
         <p class="onb-empty-title" data-copy="people.emptyTitle"></p>
         <p class="sub-intro" id="onbPeopleEmptyBody"></p>
-        <button type="button" class="btn-share onb-share" data-copy="people.share"></button>
+        <button type="button" class="vb-btn vb-btn--secondary onb-share" data-copy="people.share"></button>
       </div>
     </div>
     <!-- Get Vibe on your phone (plan §8.7 F): a QR code for /get, which sends
@@ -768,7 +740,7 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
     <!-- School email only at sign-up (Nov 30, 2026): a personal one comes later, if they want it. -->
     <div class="note" style="font-size: 12px; color: rgba(255,255,255,.7);" data-copy="people.personalEmail"></div>
     <div class="cta-row" style="margin-top: 16px;">
-      <button type="button" class="btn-coral onb-cta" id="onbFinish"></button>
+      <button type="button" class="vb-btn vb-btn--primary vb-btn--lg onb-cta" id="onbFinish"></button>
     </div>
   </section>
 
@@ -777,7 +749,7 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
 
 <!-- Skip sheet: "saved" (Keep going / Skip anyway) or "identity" (name and
      handle first, then Save & skip). Its inputs mirror step 3's. -->
-<div class="confirm-overlay" id="skipOverlay">
+<div class="confirm-overlay vb-night" id="skipOverlay">
   <div class="confirm-card" role="dialog" aria-modal="true" aria-labelledby="skipTitle">
     <h2 class="confirm-title" id="skipTitle" data-copy="skip.title"></h2>
     <p class="confirm-body" id="skipBody"></p>
@@ -798,8 +770,8 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
       </div>
     </div>
     <div class="confirm-row">
-      <button type="button" class="btn-coral" id="skipPrimary"></button>
-      <button type="button" class="btn-skip-step" id="skipSecondary"></button>
+      <button type="button" class="vb-btn vb-btn--primary" id="skipPrimary"></button>
+      <button type="button" class="vb-btn vb-btn--quiet" id="skipSecondary"></button>
     </div>
   </div>
 </div>
@@ -2452,6 +2424,10 @@ function renderBusy() {
   $('onbCampusContinue').textContent = onb.savingCampus ? ONB_COPY.campus.saving : ONB_COPY.campus.continue;
   $('onbProfileContinue').textContent = onb.savingProfile ? ONB_COPY.profile.saving : ONB_COPY.profile.continue;
   $('onbFinish').textContent = onb.finishing ? ONB_COPY.people.finishing : ONB_COPY.people.finish;
+  // Working on it, in the shared set's look (busy beats disabled).
+  [['onbCampusContinue', onb.savingCampus], ['onbProfileContinue', onb.savingProfile], ['onbFinish', onb.finishing]].forEach(([id, on]) => {
+    if (on) $(id).setAttribute('aria-busy', 'true'); else $(id).removeAttribute('aria-busy');
+  });
   renderPurdue();
   renderPhoto();
   renderClubsFooter();
@@ -3626,14 +3602,20 @@ function createClubControl(a) {
   return node;
 }
 
+/** join-copy.ts's tones in the shared set, as the phone's rows (OrgJoinControl DARK_ROW). */
+const PICK_LOOK = { filled: 'vb-btn--secondary', outline: 'vb-btn--secondary', quiet: 'vb-btn--quiet' };
+function pickClass(tone) {
+  return 'vb-btn ' + (PICK_LOOK[tone] || 'vb-btn--secondary') + ' vb-btn--sm pick-btn';
+}
+
 function paintClubControl(node, a, busy, locked) {
   if (a.href) {
-    node.className = 'pick-btn ' + a.tone;
+    node.className = pickClass(a.tone);
     node.href = a.href;
     node.textContent = a.label;
     return;
   }
-  node.className = 'pick-btn ' + a.tone + (!a.disabled && locked && !busy ? ' locked' : '');
+  node.className = pickClass(a.tone) + (!a.disabled && locked && !busy ? ' locked' : '');
   node.textContent = busy ? ORG_COPY.buttons.busy : a.label;
   node.disabled = a.disabled || locked;
   if (busy) {
@@ -3984,7 +3966,7 @@ function personRow(person) {
 function paintPersonButton(btn, id) {
   const p = onb.people;
   const following = p.followed[id] === true;
-  btn.className = 'pick-btn ' + (following ? 'quiet' : 'filled');
+  btn.className = 'vb-btn ' + (following ? 'vb-btn--quiet' : 'vb-btn--secondary') + ' vb-btn--sm pick-btn';
   btn.textContent = following ? ONB_COPY.people.following : ONB_COPY.people.follow;
   btn.setAttribute('aria-pressed', following ? 'true' : 'false');
   if (p.busy[id]) btn.setAttribute('aria-busy', 'true');
@@ -4184,6 +4166,10 @@ function renderSkip() {
   }
   primary.disabled = busy;
   secondary.disabled = busy;
+  // The one that saves shows it is working (busy beats disabled in the set).
+  primary.removeAttribute('aria-busy');
+  secondary.removeAttribute('aria-busy');
+  if (busy) (variant === 'saved' ? secondary : primary).setAttribute('aria-busy', 'true');
   $('skipName').disabled = busy;
   $('skipHandle').disabled = busy;
   // On open (and when a refused save switches the variant), focus the primary

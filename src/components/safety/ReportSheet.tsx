@@ -35,6 +35,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Drawer } from "vaul";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import type { ToastAction } from "@/lib/feedback/failure-copy";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
@@ -236,12 +237,13 @@ function ReportBody({
               type="button"
               onClick={() => void form.block()}
               disabled={form.blocking}
-              style={{ ...dangerButtonStyle, opacity: form.blocking ? 0.6 : 1 }}
+              aria-busy={form.blocking || undefined}
+              className={DANGER_BTN}
             >
               {form.blocking ? "Blocking…" : `Block ${who}`}
             </button>
           ) : null}
-          <button type="button" onClick={onClose} style={ghostButtonStyle}>
+          <button type="button" onClick={onClose} className={LINE_BTN}>
             {form.blocked ? "Close" : "Done"}
           </button>
         </div>
@@ -349,18 +351,15 @@ function ReportBody({
         </div>
       ) : null}
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, padding: "12px 18px 14px" }}>
-        <button type="button" onClick={onClose} style={ghostButtonStyle}>
+        <button type="button" onClick={onClose} className={LINE_BTN}>
           Cancel
         </button>
         <button
           type="button"
           onClick={() => void form.submit()}
           disabled={!form.reason || form.sending}
-          style={{
-            ...dangerButtonStyle,
-            opacity: form.reason && !form.sending ? 1 : 0.45,
-            cursor: form.reason && !form.sending ? "pointer" : "default",
-          }}
+          aria-busy={form.sending || undefined}
+          className={DANGER_BTN}
         >
           {form.sending ? "Sending…" : "Submit report"}
         </button>
@@ -613,31 +612,9 @@ const headingStyle: React.CSSProperties = {
   color: "var(--charcoal)",
 };
 
-const ghostButtonStyle: React.CSSProperties = {
-  padding: "9px 18px",
-  borderRadius: 999,
-  border: "1px solid rgba(var(--scrim-rgb),0.12)",
-  background: "transparent",
-  fontFamily: FONT,
-  fontSize: 13,
-  fontWeight: 700,
-  color: "var(--charcoal)",
-  cursor: "pointer",
-  WebkitTapHighlightColor: "transparent",
-};
-
-const dangerButtonStyle: React.CSSProperties = {
-  padding: "9px 18px",
-  borderRadius: 999,
-  border: "none",
-  background: "#C0392B",
-  fontFamily: FONT,
-  fontSize: 13,
-  fontWeight: 700,
-  color: "#fff",
-  cursor: "pointer",
-  WebkitTapHighlightColor: "transparent",
-};
+/** The sheet's buttons are the app's one set (vibe-button.css, Dec 2, 2026): Cancel and Done the line; Submit report and Block the danger line. */
+const LINE_BTN = vbButton({ variant: "secondary" });
+const DANGER_BTN = vbButton({ variant: "danger" });
 
 /**
  * The author's view of their own removed post or comment.

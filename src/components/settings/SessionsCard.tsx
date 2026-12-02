@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 import { pushLogoutBody } from "@/lib/pwa/device-push";
@@ -120,18 +121,8 @@ export function SessionsCard() {
         type="button"
         onClick={() => void onSignOutOthers()}
         disabled={busy || only}
-        style={{
-          padding: "10px 18px",
-          borderRadius: 999,
-          border: "1px solid rgba(var(--scrim-rgb),0.14)",
-          background: "rgba(var(--scrim-rgb),0.04)",
-          color: "var(--charcoal)",
-          fontFamily: "DM Sans, sans-serif",
-          fontSize: 14,
-          fontWeight: 700,
-          cursor: busy ? "wait" : only ? "default" : "pointer",
-          opacity: busy || only ? 0.55 : 1,
-        }}
+        aria-busy={busy}
+        className={vbButton({ variant: "danger" })}
       >
         {busy ? "Signing out…" : "Sign out of other devices"}
       </button>

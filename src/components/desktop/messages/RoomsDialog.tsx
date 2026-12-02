@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { asLoadFailure, LoadFailed, type LoadFailure } from "@/components/feedback/LoadFailed";
+import { vbButton } from "@/components/ui/vibe-button";
 import { Switch } from "@/components/mobile/messages/compose/CardSheet";
 import { HomeSkeleton } from "@/components/mobile/messages/home/MessagesHome";
 import { chatRefusalLine } from "@/components/mobile/messages/send-failure";
@@ -117,10 +118,8 @@ const NEW_ROOM = "new";
 const ROOMS_CSS = `
 .vibe-rooms-row { background: transparent; }
 .vibe-rooms-row:not([aria-disabled="true"]):hover { background: rgba(var(--scrim-rgb), 0.045); }
-.vibe-rooms-word { background: rgba(var(--scrim-rgb), 0.06); }
-.vibe-rooms-word:not([aria-disabled="true"]):hover { background: rgba(var(--scrim-rgb), 0.1); }
 .vibe-rooms-row:focus-visible, .vibe-rooms-field:focus-visible { outline: 2px solid var(--coral); outline-offset: -2px; }
-.vibe-rooms-word:focus-visible, .vibe-rooms-cta:focus-visible, .vibe-rooms-option input:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
+.vibe-rooms-option input:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
 `;
 
 /** The chips' lock (`RoomChips`), at the row's 14px. */
@@ -152,10 +151,14 @@ function Chevron({ open, color }: { open: boolean; color: string }) {
   );
 }
 
-/** A quiet 30px pill: `New room`, `Cancel`, `Delete` (the people list's own buttons look the same). */
-function wordStyle(t: Palette, off: boolean): React.CSSProperties {
-  return { height: 30, boxSizing: "border-box", flexShrink: 0, padding: "0 12px", border: "none", borderRadius: 999, color: t.ink, fontFamily: "inherit", fontSize: 12.5, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 6, cursor: off ? "default" : "pointer", opacity: off ? 0.5 : 1 };
-}
+/**
+ * The dialog's buttons are the app's one set (vibe-button.css, Dec 2, 2026), at
+ * the in-card size: `New room`, `Cancel` the line, `Delete` the danger line, a
+ * form's `Save` / `Create room` and a question's answer the key.
+ */
+const LINE = vbButton({ variant: "secondary", size: "sm" });
+const DANGER = vbButton({ variant: "danger", size: "sm" });
+const KEY = vbButton({ variant: "primary", size: "sm" });
 
 /** A row's words: the mark and the name, the line (who sees it, who posts), and under a fixed room why nothing can be changed. */
 function RoomLines({ room, t, fixed = false }: { room: RoomRow; t: Palette; fixed?: boolean }) {
@@ -196,7 +199,7 @@ function Confirm({ line, yes, danger = false, busy, t, onYes, onNo }: { line: st
       <div style={{ display: "flex", gap: 8 }}>
         <button
           type="button"
-          className="vibe-rooms-word"
+          className={LINE}
           autoFocus
           aria-disabled={busy || undefined}
           onClick={(e) => {
@@ -204,19 +207,18 @@ function Confirm({ line, yes, danger = false, busy, t, onYes, onNo }: { line: st
             if (e.detail > 1) return;
             if (!busy) onNo();
           }}
-          style={wordStyle(t, busy)}
         >
           Cancel
         </button>
         <button
           type="button"
-          className="vibe-rooms-word"
+          className={danger ? DANGER : KEY}
           aria-disabled={busy || undefined}
+          aria-busy={busy || undefined}
           onClick={(e) => {
             if (e.detail > 1) return;
             if (!busy) onYes();
           }}
-          style={{ ...wordStyle(t, busy), color: danger ? "var(--danger-ink)" : t.ink }}
         >
           {yes}
         </button>
@@ -557,12 +559,11 @@ export function RoomsDialog({ orgHandle, clubName, night, onClose, onChanged }: 
               <button
                 id={`${baseId}-new`}
                 type="button"
-                className="vibe-rooms-word"
+                className={LINE}
                 aria-disabled={busy || undefined}
                 onClick={() => {
                   if (!busy) setOpenId(NEW_ROOM);
                 }}
-                style={wordStyle(t, busy)}
               >
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
                   <path d="M12 5v14M5 12h14" />
@@ -773,25 +774,19 @@ function RoomEditor({ room, others, night, busy, onSubmit, onDelete, onCancel, c
 
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           {/* `aria-disabled`, not `disabled`: after a save this button is off while it still holds focus, and a disabled button would swallow Esc and Tab. */}
-          <button
-            type="submit"
-            className="vibe-rooms-cta"
-            aria-disabled={!canSend || undefined}
-            style={{ height: 36, boxSizing: "border-box", padding: "0 18px", border: "none", borderRadius: 999, background: t.coralButton.bg, color: t.coralButton.ink, fontFamily: "inherit", fontSize: 14, fontWeight: 800, cursor: canSend ? "pointer" : "default", opacity: canSend ? 1 : 0.45 }}
-          >
+          <button type="submit" className={KEY} aria-disabled={!canSend || undefined} aria-busy={busy || undefined}>
             {room ? "Save" : "Create room"}
           </button>
           {onCancel ? (
             <button
               type="button"
-              className="vibe-rooms-word"
+              className={LINE}
               aria-disabled={busy || undefined}
               onClick={(e) => {
                 // Not the second click of a double click: the form is gone by then and the card has shrunk under the pointer.
                 if (e.detail > 1) return;
                 if (!busy) onCancel();
               }}
-              style={wordStyle(t, busy)}
             >
               Cancel
             </button>
@@ -830,12 +825,11 @@ function RoomEditor({ room, others, night, busy, onSubmit, onDelete, onCancel, c
             <button
               ref={deleteRef}
               type="button"
-              className="vibe-rooms-word"
+              className={DANGER}
               aria-disabled={busy || undefined}
               onClick={() => {
                 if (!busy) setConfirm("delete");
               }}
-              style={{ ...wordStyle(t, busy), color: "var(--danger-ink)" }}
             >
               Delete
             </button>

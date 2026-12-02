@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { useLayerHistory } from "@/lib/chat/use-layer-history";
 
 import type { DeleteCopy } from "./delete-rules";
@@ -83,17 +84,6 @@ export function DeleteConfirm({
       });
     };
   }, []);
-  const button: React.CSSProperties = {
-    flex: 1,
-    height: 44,
-    borderRadius: 999,
-    border: "none",
-    fontFamily: FONT,
-    fontSize: 14,
-    fontWeight: 700,
-    cursor: "pointer",
-    WebkitTapHighlightColor: "transparent",
-  };
   return (
     <div
       role="presentation"
@@ -130,7 +120,7 @@ export function DeleteConfirm({
           {copy.body}
         </p>
         <div style={{ display: "flex", gap: 8 }}>
-          <button ref={cancelRef} type="button" onClick={onCancel} style={{ ...button, background: "rgba(var(--scrim-rgb),0.07)", color: t.ink }}>
+          <button ref={cancelRef} type="button" onClick={onCancel} className={vbButton({ variant: "secondary" })} style={{ flex: 1 }}>
             Cancel
           </button>
           <button
@@ -140,7 +130,9 @@ export function DeleteConfirm({
               if (!busy) onConfirm();
             }}
             aria-disabled={busy}
-            style={{ ...button, background: "var(--danger-ink)", color: "var(--paper)", opacity: busy ? 0.6 : 1 }}
+            aria-busy={busy}
+            className={vbButton({ variant: "danger" })}
+            style={{ flex: 1 }}
           >
             {copy.confirm}
           </button>

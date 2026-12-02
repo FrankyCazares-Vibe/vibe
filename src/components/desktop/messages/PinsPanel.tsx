@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { asLoadFailure, LoadFailed, type LoadFailure } from "@/components/feedback/LoadFailed";
 import { FONT, palette, type Palette, SERIF } from "@/components/mobile/messages/v2-tokens";
+import { vbButton } from "@/components/ui/vibe-button";
 import type { PinnedMessage, SharedItem, SharedResponse } from "@/lib/chat/types";
 import { pinTextCut, useMessagePins } from "@/lib/chat/use-message-pins";
 import { rowTime } from "@/lib/chat/when";
@@ -56,14 +57,15 @@ const SHARED_LOAD_LINE = "Couldn't load shared photos, videos and posts.";
 const NOT_AVAILABLE = "Pinned messages aren't available yet.";
 
 /**
- * The focus ring sits inside a control, but outside two kinds: a tile (its
- * picture is positioned and paints over an inside ring) and `LoadFailed`'s
- * pill (coral itself). Both selectors outrank the line above them.
+ * The focus ring sits inside a control, but outside a tile (its picture is
+ * positioned and paints over an inside ring; that selector outranks the line
+ * above it). The app's set of buttons (`vb-btn`: Show more, Show all,
+ * `LoadFailed`'s Retry) keeps its own ink ring.
  */
 const PINS_CSS = `
 .vibe-pins button, .vibe-pins a { -webkit-tap-highlight-color: transparent; }
-.vibe-pins button:focus-visible, .vibe-pins a:focus-visible { outline: 2px solid var(--coral); outline-offset: -2px; }
-.vibe-pins .vibe-pins-tile:focus-visible, .vibe-pins [role="alert"] button:focus-visible { outline-offset: 2px; }
+.vibe-pins button:not(.vb-btn):focus-visible, .vibe-pins a:not(.vb-btn):focus-visible { outline: 2px solid var(--coral); outline-offset: -2px; }
+.vibe-pins .vibe-pins-tile:focus-visible { outline-offset: 2px; }
 .vibe-pins-hide { background: transparent; transition: background 240ms ease; }
 .vibe-pins-hide:hover { background: rgba(var(--scrim-rgb), 0.06); }
 .vibe-pins-card { background: rgba(var(--scrim-rgb), 0.05); transition: background 240ms ease; }
@@ -74,8 +76,6 @@ const PINS_CSS = `
 .vibe-pins-word:hover { text-decoration: underline; }
 .vibe-pins-tile { transition: opacity 240ms ease; }
 .vibe-pins-tile:hover { opacity: 0.86; }
-.vibe-pins-more { background: transparent; transition: background 240ms ease; }
-.vibe-pins-more:hover:not(:disabled) { background: rgba(var(--scrim-rgb), 0.06); }
 `;
 
 /** The `Shared` read of one chat. `items` null = the first read failed (`failure` says how). */
@@ -298,11 +298,11 @@ export function PinsPanel({ threadId, title, night, mode, refreshToken, missedId
                     ) : mine.hasMore ? (
                       <button
                         type="button"
-                        className="vibe-pins-more"
+                        className={vbButton({ variant: "secondary", size: "sm", block: true })}
                         onClick={() => void showMore()}
                         disabled={loadingMore}
                         aria-busy={loadingMore}
-                        style={{ marginTop: 10, width: "100%", height: 36, padding: 0, border: `1px solid ${t.hairline}`, borderRadius: 999, color: t.ink, fontFamily: "inherit", fontSize: 13, fontWeight: 700, cursor: loadingMore ? "default" : "pointer", opacity: loadingMore ? 0.6 : 1 }}
+                        style={{ marginTop: 10 }}
                       >
                         Show more
                       </button>
@@ -318,7 +318,11 @@ export function PinsPanel({ threadId, title, night, mode, refreshToken, missedId
   );
 }
 
-/** `Show all` and `Unpin`: a quiet word. */
+/**
+ * `Unpin`: a quiet word sized to the byline's 15px row it sits over, shown as
+ * the card is pointed at or focused. Not the app's quiet button (Dec 2, 2026):
+ * that is a 36px pill and would cover the quote above it.
+ */
 function wordStyle(color: string): React.CSSProperties {
   return { height: 24, padding: "0 8px", border: "none", borderRadius: 8, background: "transparent", color, fontFamily: "inherit", fontSize: 12, fontWeight: 700, cursor: "pointer" };
 }
@@ -383,7 +387,7 @@ function PinCard({
         </p>
       ) : opened === null && pinTextCut(pin) ? (
         <div style={{ padding: "0 4px 6px" }}>
-          <button type="button" className="vibe-pins-word" onClick={onShowAll} style={wordStyle(t.coralText)}>
+          <button type="button" className={vbButton({ variant: "quiet", size: "sm" })} onClick={onShowAll}>
             Show all
           </button>
         </div>

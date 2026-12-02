@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { LoadFailed } from "@/components/feedback/LoadFailed";
+import { vbButton } from "@/components/ui/vibe-button";
 import { RemovedContentCard, ReportSheet, type ReportTargetRef } from "@/components/safety/ReportSheet";
 import { asDeletedNote, withDeletedQuotes } from "@/lib/chat/deleted-note";
 import type { ChatMessage, DeleteOwnResponse, RemoveMessageResponse, RoomKind } from "@/lib/chat/types";
@@ -179,17 +180,6 @@ export function RemoveConfirm({ night, busy, onConfirm, onCancel }: { night: boo
       if (returnTo && returnTo.isConnected) returnTo.focus();
     };
   }, []);
-  const button: React.CSSProperties = {
-    flex: 1,
-    height: 44,
-    borderRadius: 999,
-    border: "none",
-    fontFamily: FONT,
-    fontSize: 14,
-    fontWeight: 700,
-    cursor: "pointer",
-    WebkitTapHighlightColor: "transparent",
-  };
   return (
     <div
       role="presentation"
@@ -214,10 +204,10 @@ export function RemoveConfirm({ night, busy, onConfirm, onCancel }: { night: boo
           Remove this message for everyone in the room?
         </p>
         <div style={{ display: "flex", gap: 8 }}>
-          <button ref={cancelRef} type="button" onClick={onCancel} style={{ ...button, background: "rgba(var(--scrim-rgb),0.07)", color: t.ink }}>
+          <button ref={cancelRef} type="button" onClick={onCancel} className={vbButton({ variant: "secondary" })} style={{ flex: 1 }}>
             Cancel
           </button>
-          <button ref={confirmRef} type="button" onClick={onConfirm} aria-disabled={busy} style={{ ...button, background: t.coralButton.bg, color: t.coralButton.ink, opacity: busy ? 0.6 : 1 }}>
+          <button ref={confirmRef} type="button" onClick={onConfirm} aria-disabled={busy} aria-busy={busy} className={vbButton({ variant: "danger" })} style={{ flex: 1 }}>
             Remove
           </button>
         </div>
@@ -392,7 +382,8 @@ export function RoomThread({ poll, roomId, roomKind, clubName, night, now, ancho
                     loadingEarlierRef.current = false;
                   });
                 }}
-                style={{ alignSelf: "center", height: 44, padding: "0 16px", border: "none", background: "transparent", color: t.secondary, fontFamily: FONT, fontSize: 13, fontWeight: 600, cursor: "pointer", WebkitTapHighlightColor: "transparent" }}
+                className={vbButton({ variant: "quiet", size: "sm" })}
+                style={{ alignSelf: "center" }}
               >
                 Earlier messages
               </button>

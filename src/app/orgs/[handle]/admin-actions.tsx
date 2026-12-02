@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { ImageCropperModal } from "@/components/ImageCropperModal";
+import { vbButton } from "@/components/ui/vibe-button";
 import { useHideTabBar } from "@/lib/chat/use-hide-tabbar";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
@@ -43,31 +44,6 @@ const inputStyle: React.CSSProperties = {
   fontSize: 14,
   outline: "none",
 };
-
-const buttonStyle = (variant: "primary" | "ghost" | "danger"): React.CSSProperties => ({
-  padding: "8px 14px",
-  borderRadius: 10,
-  fontFamily: "DM Sans, sans-serif",
-  fontWeight: 700,
-  fontSize: 13,
-  cursor: "pointer",
-  border:
-    variant === "primary"
-      ? "1px solid rgba(255,180,150,0.45)"
-      : variant === "danger"
-      ? "1px solid rgba(232,77,77,0.45)"
-      : "1px solid rgba(255,255,255,0.14)",
-  background:
-    variant === "primary"
-      ? "linear-gradient(180deg, rgba(255,92,53,0.55) 0%, rgba(255,92,53,0.22) 100%)"
-      : variant === "danger"
-      ? "rgba(232,77,77,0.18)"
-      : "rgba(255,255,255,0.06)",
-  color:
-    variant === "danger" ? "#FFD0CC" : "#fff",
-  boxShadow:
-    variant === "primary" ? "inset 0 1px 0 rgba(255,255,255,0.22)" : "none",
-});
 
 // ─── Edit page (photo, cover, description, when you meet, links, …) ──────
 
@@ -285,14 +261,15 @@ export function EditPageModal({
         <span className="vibe-edit-status" data-dirty={dirty ? "" : undefined}>
           {status}
         </span>
-        <button type="button" className="vibe-edit-cancel vibe-press" onClick={onClose}>
+        <button type="button" className={vbButton({ variant: "secondary", className: "vibe-edit-cancel" })} onClick={onClose}>
           Cancel
         </button>
         <button
           type="button"
-          className="vibe-edit-save vibe-press"
+          className={vbButton({ variant: "primary", className: "vibe-edit-save" })}
           onClick={() => void save()}
           disabled={busy}
+          aria-busy={busy}
         >
           {busy ? "Saving…" : "Save"}
         </button>
@@ -559,7 +536,7 @@ export function UploadAssetModal({
         {!previewUrl ? "Preview appears here" : null}
       </div>
 
-      <label style={{ ...buttonStyle("ghost"), display: "inline-block", textAlign: "center" }}>
+      <label className={vbButton({ variant: "secondary" })}>
         {file ? "Change file" : "Pick a file"}
         <input
           type="file"
@@ -573,14 +550,15 @@ export function UploadAssetModal({
       {err ? <ErrorBanner text={err} /> : null}
 
       <ModalFooter>
-        <button type="button" onClick={onClose} style={buttonStyle("ghost")}>
+        <button type="button" onClick={onClose} className={vbButton({ variant: "secondary" })}>
           Cancel
         </button>
         <button
           type="button"
           onClick={upload}
           disabled={busy || !file}
-          style={{ ...buttonStyle("primary"), opacity: busy || !file ? 0.6 : 1 }}
+          aria-busy={busy}
+          className={vbButton({ variant: "primary" })}
         >
           {busy ? "Uploading…" : "Save"}
         </button>
@@ -742,14 +720,7 @@ export function NewPostModal({
           }}
         />
       ) : null}
-      <label
-        style={{
-          ...buttonStyle("ghost"),
-          display: "inline-block",
-          textAlign: "center",
-          marginTop: previewUrl ? 8 : 0,
-        }}
-      >
+      <label className={vbButton({ variant: "secondary" })} style={{ marginTop: previewUrl ? 8 : 0 }}>
         {file ? "Change file" : "Pick image"}
         <input
           type="file"
@@ -763,14 +734,15 @@ export function NewPostModal({
       {err ? <ErrorBanner text={err} /> : null}
 
       <ModalFooter>
-        <button type="button" onClick={onClose} style={buttonStyle("ghost")}>
+        <button type="button" onClick={onClose} className={vbButton({ variant: "secondary" })}>
           Cancel
         </button>
         <button
           type="button"
           onClick={submit}
           disabled={busy}
-          style={{ ...buttonStyle("primary"), opacity: busy ? 0.6 : 1 }}
+          aria-busy={busy}
+          className={vbButton({ variant: "primary" })}
         >
           {busy ? "Publishing…" : "Publish"}
         </button>
@@ -801,7 +773,8 @@ export function NewPostModal({
  * dialog inside a transformed or blurred box would be pinned to that box
  * instead of the screen. Out there it is outside `.vibe-tabbar-page`, so it
  * hides the phone's tab bar itself (useHideTabBar), and it carries
- * `vibe-night-island` so theme tokens inside it read as Night, like the page.
+ * `vibe-night-island` so theme tokens inside it read as Night, like the page
+ * (and `vb-night`, so the shared buttons do too).
  *
  * Escape closes it when it is the top dialog (the cropper over it handles
  * its own). Focus moves into the panel and goes back where it was on close,
@@ -887,7 +860,7 @@ function ModalShell({
     return createPortal(
       <div
         ref={rootRef}
-        className="vibe-night-island vibe-edit-root"
+        className="vibe-night-island vb-night vibe-edit-root"
         onClick={(e) => {
           // A portal still bubbles React events to the page that opened it.
           e.stopPropagation();
@@ -935,7 +908,7 @@ function ModalShell({
   return createPortal(
     <div
       ref={rootRef}
-      className="vibe-night-island"
+      className="vibe-night-island vb-night"
       onClick={(e) => {
         // A portal still bubbles React events to the page that opened it.
         e.stopPropagation();
@@ -1282,7 +1255,8 @@ function LinksEditor({
             type="button"
             onClick={add}
             disabled={!draftLabel.trim() || !draftUrl.trim()}
-            style={buttonStyle("primary")}
+            className={vbButton({ variant: "secondary", size: "sm" })}
+            style={{ flexShrink: 0 }}
           >
             Add
           </button>

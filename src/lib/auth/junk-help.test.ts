@@ -160,7 +160,7 @@ test("every waiting screen shows it from the start, above the code box and above
   order("components/auth/ResendConfirmation.tsx", "return (", [
     "{junkHelp ? <JunkHelp email={hideEmailField ? junkEmail : seedEmail} /> : null}",
     "Still waiting? Check Junk first, and give the last email time. A new code cancels the old one.",
-    'className="vibe-auth-secondary"',
+    'vibe-auth-secondary"',
   ]);
 });
 

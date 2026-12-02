@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { logsInWithUsername } from "@/lib/auth/account-label";
 import { clearDraft } from "@/lib/onboarding/draft";
 import { isTriggerDefaultHandle } from "@/lib/profile/onboarding-prefill";
@@ -444,21 +445,8 @@ export function SuspendedActions({ handle }: { handle: string | null | undefined
                 type="button"
                 onClick={() => void leave.deleteAccount()}
                 disabled={!matches || deleting}
-                style={{
-                  padding: "10px 18px",
-                  borderRadius: 999,
-                  border: "1px solid rgba(220,60,60,0.55)",
-                  background:
-                    matches && !deleting
-                      ? "linear-gradient(180deg, #E04848 0%, #B83030 100%)"
-                      : "rgba(220,60,60,0.18)",
-                  color: matches && !deleting ? "#fff" : "var(--danger-ink)",
-                  fontFamily: "DM Sans, sans-serif",
-                  fontSize: 14,
-                  fontWeight: 700,
-                  cursor: matches && !deleting ? "pointer" : "not-allowed",
-                  opacity: deleting ? 0.7 : 1,
-                }}
+                aria-busy={deleting}
+                className={vbButton({ variant: "danger" })}
               >
                 {deleting ? "Deleting…" : "Permanently delete"}
               </button>
@@ -470,7 +458,7 @@ export function SuspendedActions({ handle }: { handle: string | null | undefined
                 leave.reset();
               }}
               disabled={deleting}
-              className="vibe-auth-link"
+              className={vbButton({ variant: "quiet" })}
             >
               Keep my account
             </button>

@@ -32,13 +32,8 @@ import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { LoadFailed, asLoadFailure, type LoadFailure } from "@/components/feedback/LoadFailed";
 import { OrgInviteSheet } from "@/components/orgs/OrgInviteSheet";
-import {
-  busyStyle,
-  pillStyle,
-  primaryButtonStyle,
-  quietStyle,
-  textActionStyle,
-} from "@/components/orgs/club-tool-styles";
+import { quietStyle } from "@/components/orgs/club-tool-styles";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest, type VibeFailure } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 import type { FollowerInvite, FollowerInviteState } from "@/lib/orgs/follower-invite";
@@ -511,14 +506,19 @@ export function FollowersScreen({ club }: { club: ToolsClub }) {
         </div>
         <div style={controlsStyle}>
           {button?.undo && sentId ? (
-            <button type="button" disabled={busyId !== null} onClick={() => void undo(row, sentId)} style={undoStyle}>
+            <button
+              type="button"
+              disabled={busyId !== null}
+              onClick={() => void undo(row, sentId)}
+              className={vbButton({ variant: "quiet", size: "sm" })}
+            >
               {COPY.undo}
             </button>
           ) : null}
           {button ? (
             <button
               type="button"
-              className={button.kind === "status" ? undefined : "vibe-press"}
+              className={vbButton({ variant: button.kind === "status" ? "quiet" : "secondary", size: "sm", status: button.kind === "status" })}
               disabled={tapLocked}
               aria-busy={busy || undefined}
               aria-label={button.kind === "status" ? undefined : `${button.label}: ${who}`}
@@ -526,20 +526,18 @@ export function FollowersScreen({ club }: { club: ToolsClub }) {
                 if (button.kind === "invite") void invite(row);
                 else if (button.kind === "approve") void approve(row);
               }}
-              style={{
-                ...(button.kind === "status" ? statusPillStyle : rowPillStyle),
-                ...(button.kind !== "status" ? busyStyle(tapLocked) : null),
-              }}
+              style={{ flexShrink: 0 }}
             >
               {busy ? ORG_COPY.buttons.busy : button.label}
             </button>
           ) : null}
+          {/* Quiet: the red, confirming Remove is the sheet's (ConfirmSheet). */}
           <button
             type="button"
             disabled={busyId === row.id}
             aria-label={`Remove ${who}`}
             onClick={() => setConfirm(row)}
-            style={{ ...removeStyle, ...busyStyle(busyId === row.id) }}
+            className={vbButton({ variant: "quiet", size: "sm" })}
           >
             Remove
           </button>
@@ -561,9 +559,9 @@ export function FollowersScreen({ club }: { club: ToolsClub }) {
         <button
           ref={inviteButtonRef}
           type="button"
-          className="vibe-press"
           onClick={() => setSheet(window.matchMedia(PHONE_QUERY).matches ? "sheet" : "modal")}
-          style={{ ...primaryButtonStyle, marginBottom: 14 }}
+          className={vbButton({ variant: "primary", block: true })}
+          style={{ marginBottom: 14 }}
         >
           Invite followers
         </button>
@@ -575,7 +573,7 @@ export function FollowersScreen({ club }: { club: ToolsClub }) {
       ) : gate?.failed ? (
         <div role="status" style={{ ...noteStyle, display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6 }}>
           <span>{STANDING_FAILED}</span>
-          <button type="button" onClick={reload} style={textActionStyle}>
+          <button type="button" onClick={reload} className={vbButton({ variant: "quiet", size: "sm" })}>
             Try again
           </button>
         </div>
@@ -589,7 +587,13 @@ export function FollowersScreen({ club }: { club: ToolsClub }) {
 
       {cursor ? (
         <div style={{ display: "flex", justifyContent: "center", marginTop: 14 }}>
-          <button type="button" className="vibe-press" disabled={loadingMore} onClick={() => void loadMore()} style={{ ...pillStyle, ...busyStyle(loadingMore) }}>
+          <button
+            type="button"
+            disabled={loadingMore}
+            aria-busy={loadingMore}
+            onClick={() => void loadMore()}
+            className={vbButton({ variant: "secondary" })}
+          >
             {loadingMore ? "Loading…" : "Load more"}
           </button>
         </div>
@@ -659,20 +663,11 @@ const controlsStyle: CSSProperties = {
   flexShrink: 0,
 };
 
-/** The row's one button: an outline pill (the screen's one coral button is "Invite followers"). */
-const rowPillStyle: CSSProperties = { ...pillStyle, padding: "0 14px", fontSize: 13.5 };
-
-/** Where they stand when there's nothing to tap: Invited, Declined, Not eligible. */
-const statusPillStyle: CSSProperties = {
-  ...rowPillStyle,
-  border: "1px solid transparent",
-  background: "rgba(var(--scrim-rgb),0.05)",
-  color: "var(--ink-2)",
-  cursor: "default",
-};
-
-const removeStyle: CSSProperties = { ...textActionStyle, padding: "0 8px", fontSize: 13 };
-
-const undoStyle: CSSProperties = { ...textActionStyle, padding: "0 8px", fontSize: 13, color: "var(--eyebrow-ink)" };
+/**
+ * Where they stand when there's nothing to tap: Invited, Declined, Not
+ * eligible. The done state of the row's Invite, so the set's words alone
+ * (quiet), like the invite sheet's (OrgInviteSheet.tsx); always disabled, so
+ * it keeps full strength rather than the set's dimmed disabled look.
+ */
 
 const noteStyle: CSSProperties = { ...quietStyle, margin: "0 2px 12px", fontSize: 13, color: "var(--ink-2)" };

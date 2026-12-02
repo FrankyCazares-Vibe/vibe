@@ -5,13 +5,15 @@
  * waiting to get in, oldest first, from the officer-only route
  * (GET /api/orgs/[slug]/requests). Each: photo, name, @handle, their note,
  * "Removed before", and why they can't be let in when they can't. Approve
- * is an outline pill with coral words (a coral button per row would be
- * too many), Deny a quiet pill. A row leaves the list once it's answered.
+ * is the row's line pill (a key per row would be too many; Dec 2, 2026, the
+ * shared buttons), Deny its quiet words. A row leaves the list once it's
+ * answered.
  */
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { LoadFailed, asLoadFailure, type LoadFailure } from "@/components/feedback/LoadFailed";
-import { busyStyle, lineStyle, pillStyle, quietStyle } from "@/components/orgs/club-tool-styles";
+import { lineStyle, quietStyle } from "@/components/orgs/club-tool-styles";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 
@@ -131,22 +133,22 @@ export function RequestsScreen({ club }: { club: ToolsClub }) {
               {canApprove ? (
                 <button
                   type="button"
-                  className="vibe-press"
                   disabled={isBusy}
+                  aria-busy={isBusy}
                   aria-label={`Approve ${row.name || row.handle || "this request"}`}
                   onClick={() => void act(row, "approve")}
-                  style={{ ...approveStyle, ...busyStyle(isBusy) }}
+                  className={vbButton({ variant: "secondary", size: "sm" })}
                 >
                   Approve
                 </button>
               ) : null}
               <button
                 type="button"
-                className="vibe-press"
                 disabled={isBusy}
+                aria-busy={isBusy}
                 aria-label={`Deny ${row.name || row.handle || "this request"}`}
                 onClick={() => void act(row, "deny")}
-                style={{ ...denyStyle, ...busyStyle(isBusy) }}
+                className={vbButton({ variant: "quiet", size: "sm" })}
               >
                 Deny
               </button>
@@ -158,8 +160,3 @@ export function RequestsScreen({ club }: { club: ToolsClub }) {
     </>
   );
 }
-
-/** Coral words on an outline: the row's yes, without a coral fill (`--tag-ink` reads on both themes). */
-const approveStyle: CSSProperties = { ...pillStyle, minWidth: 96, border: "1px solid var(--tag-ink)", color: "var(--tag-ink)" };
-
-const denyStyle: CSSProperties = { ...pillStyle, minWidth: 80, color: "var(--ink-2)", border: "1px solid var(--hairline)" };

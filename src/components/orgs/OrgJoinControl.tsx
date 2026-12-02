@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type CSSProperties, type JSX } from "react";
 
+import { vbButton, type VbSize, type VbVariant } from "@/components/ui/vibe-button";
 import { vibeRequest, type VibeFailure } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 import {
@@ -398,7 +399,10 @@ export function OrgJoinControl({
 /**
  * One club control: a link for Sign in and Verify, a button for everything
  * else, '…' while its tap waits. Exported for the Membership box (Oct 22,
- * 2026), which passes its own palette.
+ * 2026), which passes the club page's look (CLUB_PAGE_LOOK).
+ *
+ * Drawn by the app's one button set (vibe-button.tsx, Dec 2, 2026): the
+ * surface's look picks a variant for each tone `join-copy.ts` gives.
  */
 export function OrgControlButton({
   action: a,
@@ -418,9 +422,12 @@ export function OrgControlButton({
   fill: Fill;
   onPress: () => void;
 }): JSX.Element {
+  const className = vbButton({
+    variant: palette[a.tone],
+    size: palette.size,
+    className: palette.night ? "vb-night" : undefined,
+  });
   const style: CSSProperties = {
-    ...palette.base,
-    ...palette[a.tone],
     ...(fill === "equal" ? { flex: "1 1 0", minWidth: 0 } : null),
     ...(fill === "grow" ? { flex: "1 1 auto" } : null),
   };
@@ -431,6 +438,7 @@ export function OrgControlButton({
         href={a.href}
         // A row or card may itself be tappable; the link is its own tap.
         onClick={(e) => e.stopPropagation()}
+        className={className}
         style={style}
       >
         {a.label}
@@ -451,15 +459,11 @@ export function OrgControlButton({
         e.stopPropagation();
         onPress();
       }}
-      // Join / Follow press like every other tap (motion pass, Oct 18 2026).
-      className="vibe-press"
-      style={{
-        ...style,
-        cursor: disabled ? "default" : "pointer",
-        // A status label is disabled by nature and stays fully legible; only a
-        // control locked by a pending tap fades.
-        opacity: !a.disabled && locked && !busy ? 0.6 : 1,
-      }}
+      // A status label ("Member ✓", "Requested") is disabled by nature and
+      // stays fully legible (vb-btn--status); only a control locked by a
+      // pending tap fades.
+      className={a.disabled ? [className, "vb-btn--status"].filter(Boolean).join(" ") : className}
+      style={style}
     >
       {busy ? ORG_COPY.buttons.busy : a.label}
     </button>
@@ -468,35 +472,30 @@ export function OrgControlButton({
 
 // ── Looks ───────────────────────────────────────────────────────────────────
 //
-// No theme prop: each surface already has one look. The org page header and
-// desktop cards sit on dark glass, onboarding on charcoal, phone Orgs rows on
-// cream. Every control is at least 44px tall.
+// No theme prop: each surface already has one look. The club page (a night
+// island) and the desktop cards sit on dark glass, onboarding on charcoal:
+// dark whatever the app's theme, so the set reads Night there (`vb-night`).
+// The phone Orgs rows follow the theme. The tones map onto the shared set
+// (Dec 2, 2026): on the club page's row the one way in is the key (primary)
+// and its done states the line; in a row, a card or a list, Follow and Join
+// are the line and their done states words alone, all at the small size
+// (its tap area is still 44px).
 
-export type Palette = {
-  base: CSSProperties;
-  filled: CSSProperties;
-  outline: CSSProperties;
-  quiet: CSSProperties;
+/** A surface's look: the set's variant for each tone, one size. */
+export type ControlLook = {
+  filled: VbVariant;
+  outline: VbVariant;
+  quiet: VbVariant;
+  size: VbSize;
+  /** Dark in Light and Night alike: the set reads Night here. */
+  night: boolean;
+  /** The fine print under a control. */
   sub: CSSProperties;
 };
 
-export const PILL: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 6,
-  minHeight: 44,
-  padding: "0 16px",
-  boxSizing: "border-box",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 13.5,
-  fontWeight: 700,
-  lineHeight: 1.2,
-  textAlign: "center",
-  textDecoration: "none",
-  whiteSpace: "nowrap",
-  WebkitTapHighlightColor: "transparent",
-};
+export type Palette = ControlLook;
+
+/** "Member ✓", "Requested": a status, not a switched-off control. */
 
 const DARK_SUB: CSSProperties = {
   fontFamily: "DM Sans, sans-serif",
@@ -506,71 +505,39 @@ const DARK_SUB: CSSProperties = {
   textAlign: "center",
 };
 
-/** The org page and desktop cards: the org page's own translucent coral. */
-const GLASS: Palette = {
-  base: { ...PILL, borderRadius: 12 },
-  filled: {
-    color: "#fff",
-    background: "linear-gradient(180deg, rgba(255,92,53,0.55) 0%, rgba(255,92,53,0.22) 100%)",
-    border: "1px solid rgba(255,180,150,0.5)",
-    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.22)",
-  },
-  outline: {
-    color: "#fff",
-    background: "transparent",
-    border: "1px solid rgba(255,255,255,0.28)",
-  },
-  quiet: {
-    color: "rgba(255,255,255,0.85)",
-    background: "rgba(255,255,255,0.06)",
-    border: "1px solid rgba(255,255,255,0.14)",
-  },
+/** The club page's button row and Membership box: the one way in is the key. */
+export const CLUB_PAGE_LOOK: ControlLook = {
+  filled: "primary",
+  outline: "secondary",
+  quiet: "secondary",
+  size: "md",
+  night: true,
   sub: DARK_SUB,
 };
 
-/** Onboarding: charcoal, with the solid accent its primary buttons use. */
-const CHARCOAL: Palette = {
-  base: { ...PILL, borderRadius: 999 },
-  // Dark words on solid coral (6.3:1); white was 3.1:1.
-  filled: { color: "var(--on-coral, #160A06)", background: "#FF5C35", border: "1px solid #FF5C35" },
-  outline: {
-    color: "#fff",
-    background: "transparent",
-    border: "1px solid rgba(255,255,255,0.28)",
-  },
-  quiet: {
-    color: "rgba(255,255,255,0.85)",
-    background: "rgba(255,255,255,0.06)",
-    border: "1px solid rgba(255,255,255,0.12)",
-  },
+/** A card or a row on dark glass (the club page's Board and channels cards, desktop cards). */
+const DARK_ROW: ControlLook = {
+  filled: "secondary",
+  outline: "secondary",
+  quiet: "quiet",
+  size: "sm",
+  night: true,
   sub: DARK_SUB,
 };
 
-/** Phone Orgs rows: cream cards, like the MessagesMobile request bar. */
-const CREAM: Palette = {
-  base: { ...PILL, borderRadius: 999 },
-  filled: { color: "var(--on-coral, #160A06)", background: "#FF5C35", border: "1px solid #FF5C35" },
-  // C0 tokens (S67 wave 3): the phone Orgs row card is var(--glass), which
-  // turns near-black in Night. Light values are unchanged.
-  outline: {
-    color: "var(--charcoal)",
-    background: "transparent",
-    border: "1px solid rgba(var(--scrim-rgb),0.14)",
-  },
-  quiet: {
-    color: "var(--ink-2)",
-    background: "rgba(var(--scrim-rgb),0.05)",
-    border: "1px solid rgba(var(--scrim-rgb),0.10)",
-  },
+/** Phone Orgs rows: cream cards in Light, the theme's own in Night. */
+const THEMED_ROW: ControlLook = {
+  ...DARK_ROW,
+  night: false,
   sub: { ...DARK_SUB, color: "var(--ink-muted)" },
 };
 
-const PALETTES: Record<OrgJoinControlProps["variant"], Palette> = {
-  header: GLASS,
-  slot: GLASS,
-  card: GLASS,
-  onboarding: CHARCOAL,
-  phone_row: CREAM,
+const PALETTES: Record<OrgJoinControlProps["variant"], ControlLook> = {
+  header: DARK_ROW,
+  slot: CLUB_PAGE_LOOK,
+  card: DARK_ROW,
+  onboarding: DARK_ROW,
+  phone_row: THEMED_ROW,
 };
 
 const headerColumnStyle: CSSProperties = {

@@ -26,6 +26,7 @@ import { motion } from "motion/react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { visuallyHiddenStyle } from "@/components/mobile/messages/sheet-styles";
+import { vbButton } from "@/components/ui/vibe-button";
 import {
   CHECKIN_COPY,
   CHECKIN_ERRORS,
@@ -139,8 +140,9 @@ export function CheckinSlot({ ev }: { ev: CheckinCardEvent }) {
                 key="remove"
                 ref={removeRef}
                 type="button"
-                className="vibe-press"
+                className={DANGER}
                 disabled={removing}
+                aria-busy={removing || undefined}
                 onClick={() => {
                   // While check-in is open they can check in again, so no
                   // question; once it has closed, ask first.
@@ -150,7 +152,6 @@ export function CheckinSlot({ ev }: { ev: CheckinCardEvent }) {
                     focusNextRef.current = { target: "keep", onlyIfLost: false };
                   }
                 }}
-                style={{ ...subtlePillStyle, opacity: removing ? 0.6 : 1 }}
               >
                 {CHECKIN_COPY.remove}
               </button>
@@ -160,9 +161,8 @@ export function CheckinSlot({ ev }: { ev: CheckinCardEvent }) {
               key="checkin"
               ref={checkInRef}
               type="button"
-              className="vibe-press"
+              className={KEY}
               onClick={() => setSheetOpen(true)}
-              style={checkInPillStyle}
             >
               {CHECKIN_COPY.checkIn}
             </button>
@@ -175,23 +175,22 @@ export function CheckinSlot({ ev }: { ev: CheckinCardEvent }) {
               <span style={{ display: "inline-flex", gap: 6 }}>
                 <button
                   type="button"
-                  className="vibe-press"
+                  className={DANGER}
                   disabled={removing}
+                  aria-busy={removing || undefined}
                   onClick={() => void remove()}
-                  style={{ ...dangerPillStyle, opacity: removing ? 0.6 : 1 }}
                 >
                   {CHECKIN_COPY.removeYes}
                 </button>
                 <button
                   ref={keepRef}
                   type="button"
-                  className="vibe-press"
+                  className={LINE}
                   disabled={removing}
                   onClick={() => {
                     setConfirming(false);
                     focusNextRef.current = { target: "remove", onlyIfLost: false };
                   }}
-                  style={subtlePillStyle}
                 >
                   {CHECKIN_COPY.removeKeep}
                 </button>
@@ -268,53 +267,14 @@ const checkedInTextStyle: React.CSSProperties = {
   color: "#fff",
 };
 
-/** eventCardSubtleLink (campus-home.tsx:11021), raised to a 32 px hit area. */
-const subtlePillStyle: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 5,
-  minHeight: 32,
-  boxSizing: "border-box",
-  padding: "5px 12px",
-  borderRadius: 999,
-  border: "1px solid rgba(255,255,255,0.16)",
-  background: "rgba(255,255,255,0.06)",
-  color: "rgba(255,255,255,0.85)",
-  fontFamily: "DM Sans, sans-serif",
-  fontWeight: 600,
-  fontSize: 11.5,
-  cursor: "pointer",
-  WebkitTapHighlightColor: "transparent",
-};
-
-/** eventCardDangerLink (campus-home.tsx:11185), the same 32 px floor. */
-const dangerPillStyle: React.CSSProperties = {
-  ...subtlePillStyle,
-  border: "1px solid rgba(255,138,122,0.38)",
-  color: "#FFB1A8",
-  background: "rgba(196,43,28,0.14)",
-};
-
-/** "+ Create event" (OrgEventsSection.tsx:136-150): coral fill, dark words (4.8:1). */
-const checkInPillStyle: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  minHeight: 32,
-  boxSizing: "border-box",
-  padding: "6px 16px",
-  borderRadius: 999,
-  border: "none",
-  background: "linear-gradient(135deg,#FF7A4D 0%,#FF5C35 60%,#E04A26 100%)",
-  color: "var(--on-coral, #160A06)",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 12.5,
-  fontWeight: 800,
-  letterSpacing: "0.02em",
-  cursor: "pointer",
-  boxShadow: "0 6px 16px rgba(255,92,53,0.36)",
-  WebkitTapHighlightColor: "transparent",
-};
+/**
+ * The card's buttons are the app's one set (vibe-button.css, Dec 2, 2026), at
+ * the in-card size: Check in the key, Remove the danger line, Keep the line.
+ * The card is dark in both looks, so they read Night.
+ */
+const KEY = vbButton({ variant: "primary", size: "sm", className: "vb-night" });
+const DANGER = vbButton({ variant: "danger", size: "sm", className: "vb-night" });
+const LINE = vbButton({ variant: "secondary", size: "sm", className: "vb-night" });
 
 const confirmStyle: React.CSSProperties = {
   flexBasis: "100%",

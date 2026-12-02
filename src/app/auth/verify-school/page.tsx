@@ -9,6 +9,7 @@ import { readAccountLabel } from "@/lib/auth/account-label";
 import { sanitizeSchoolVerifyNextParam } from "@/lib/auth/login-next";
 import { leaveDeviceClean } from "@/lib/pwa/leave-device-clean";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { Arrow } from "@/components/brand/Arrow";
 
 const OFFLINE = "We couldn't reach Vibe. Check your connection and try again.";
 const INCOMPLETE =
@@ -301,11 +302,9 @@ function VerifySchoolInner() {
             signed in.
           </p>
           <div className="vibe-auth-form">
-            <Link href={loginHref} className="vibe-auth-submit">
+            <Link href={loginHref} className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit">
               Sign in here to finish
-              <span aria-hidden style={{ marginLeft: 8 }}>
-                →
-              </span>
+              <Arrow direction="right" />
             </Link>
             <p className="vibe-auth-tip">
               Or go back to the Vibe tab where you asked for the email and
@@ -344,8 +343,8 @@ function VerifySchoolInner() {
           <div className="vibe-auth-form">
             <button
               type="button"
-              className="vibe-auth-submit"
-              disabled={signingOut}
+              className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit"
+              disabled={signingOut} aria-busy={signingOut}
               onClick={() => void onSignOutAndSignIn()}
               style={{ textAlign: "center" }}
             >
@@ -382,11 +381,9 @@ function VerifySchoolInner() {
             {message}
           </p>
           <div className="vibe-auth-form">
-            <Link href="/auth/school-email" className="vibe-auth-submit">
+            <Link href="/auth/school-email" className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit">
               Send a new code
-              <span aria-hidden style={{ marginLeft: 8 }}>
-                →
-              </span>
+              <Arrow direction="right" />
             </Link>
           </div>
         </div>

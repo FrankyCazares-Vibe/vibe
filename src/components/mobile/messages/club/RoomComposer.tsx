@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { roomDisplayName } from "@/lib/chat/room-names";
 import type { ChatMessage, RoomKind, ViewerInRoom } from "@/lib/chat/types";
 import { useLayerHistory } from "@/lib/chat/use-layer-history";
@@ -472,10 +473,11 @@ function FollowerTile({ orgHandle, clubName, night, onJoined }: { orgHandle: str
   };
 
   const pill: React.CSSProperties = { minHeight: 44, flexShrink: 0, marginLeft: "auto", boxSizing: "border-box", padding: "0 16px", borderRadius: 999, display: "inline-flex", alignItems: "center", justifyContent: "center", fontFamily: FONT, fontSize: 13.5, fontWeight: 700, whiteSpace: "nowrap", textDecoration: "none", WebkitTapHighlightColor: "transparent" };
+  const place: React.CSSProperties = { flexShrink: 0, marginLeft: "auto" };
   let control: React.ReactNode = null;
   if (action && action.href) {
     control = (
-      <Link href={action.href} style={{ ...pill, border: `1px solid ${t.fieldBorder}`, background: t.surface, color: t.ink }}>
+      <Link href={action.href} className={vbButton({ variant: "secondary", size: "sm" })} style={place}>
         {action.label}
       </Link>
     );
@@ -483,7 +485,7 @@ function FollowerTile({ orgHandle, clubName, night, onJoined }: { orgHandle: str
     control = <span style={{ ...pill, border: `1px solid ${t.hairline}`, background: "rgba(var(--scrim-rgb),0.05)", color: t.secondary }}>{action.label}</span>;
   } else if (action) {
     control = (
-      <button type="button" aria-busy={busy || undefined} aria-disabled={busy || undefined} onClick={() => void press(action)} style={{ ...pill, border: "none", background: t.coralButton.bg, color: t.coralButton.ink, cursor: busy ? "default" : "pointer" }}>
+      <button type="button" aria-busy={busy || undefined} aria-disabled={busy || undefined} onClick={() => void press(action)} className={vbButton({ variant: "secondary", size: "sm" })} style={place}>
         {busy ? ORG_COPY.buttons.busy : action.label}
       </button>
     );

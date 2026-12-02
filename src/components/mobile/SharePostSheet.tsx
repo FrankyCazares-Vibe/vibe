@@ -8,6 +8,7 @@ import {
   LoadFailed,
   type LoadFailure,
 } from "@/components/feedback/LoadFailed";
+import { vbButton } from "@/components/ui/vibe-button";
 import { REFUSAL_SENTENCES, type RefusalCode, type RoomKind } from "@/lib/chat/types";
 import { vibeRequest } from "@/lib/feedback/request";
 
@@ -500,29 +501,9 @@ export function SharePostSheet({
               type="button"
               onClick={() => void send()}
               disabled={selectedIds.size === 0 || sending}
-              style={{
-                alignSelf: "flex-end",
-                padding: "9px 18px",
-                borderRadius: 999,
-                border: "none",
-                background:
-                  selectedIds.size === 0 || sending
-                    ? "rgba(var(--scrim-rgb),0.18)"
-                    : "#FF5C35",
-                // Dark words on orange (6.3:1; white was 3.1:1). While the
-                // pill is grey ("Pick a chat", "Sending…") it is not on
-                // orange and keeps its white words as before.
-                color:
-                  selectedIds.size === 0 || sending
-                    ? "#fff"
-                    : "var(--on-coral, #160A06)",
-                fontFamily: "DM Sans, sans-serif",
-                fontSize: 13.5,
-                fontWeight: 800,
-                cursor:
-                  selectedIds.size === 0 || sending ? "default" : "pointer",
-                WebkitTapHighlightColor: "transparent",
-              }}
+              aria-busy={sending}
+              className={vbButton({ variant: "primary" })}
+              style={{ alignSelf: "flex-end" }}
             >
               {sending
                 ? "Sending…"

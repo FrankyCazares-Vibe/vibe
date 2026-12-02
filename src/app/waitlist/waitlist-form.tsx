@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { SCHOOL_DOMAINS_HEADLINE_LABEL } from "@/lib/auth/school-email-domains";
 import { vibeRequest } from "@/lib/feedback/request";
 import {
@@ -240,7 +241,7 @@ export function WaitlistForm({ source, officer }: { source: string | null; offic
         </div>
 
         {errLine("form")}
-        <button type="submit" className="vln-btn" disabled={busy}>
+        <button type="submit" className={vbButton({ variant: "primary", size: "lg", className: "vwl-submit" })} disabled={busy} aria-busy={busy} data-keep-clear>
           {busy ? "Joining…" : "Join the waitlist"}
         </button>
       </form>

@@ -25,6 +25,7 @@
  */
 import { type CSSProperties, type Ref, useCallback, useEffect, useId, useRef, useState } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { type Backdrop, DEFAULT_BACKDROP, backdropFor } from "@/lib/orgs/backdrops";
 
 import { NAME_MAX, backdropName, radioStep } from "./look-section";
@@ -99,7 +100,8 @@ export function LookSection({
   const titleId = useId();
   const current = backdropFor(value);
   return (
-    <section aria-labelledby={titleId} className="vibe-look" data-phone={phone ? "" : undefined}>
+    // vb-night: the shared buttons here read as Night, like the dialog's tokens.
+    <section aria-labelledby={titleId} className="vibe-look vb-night" data-phone={phone ? "" : undefined}>
       {phone ? (
         <h3 id={titleId} className="vibe-look-eyebrow">
           Look
@@ -166,8 +168,11 @@ function coverPaint(bannerUrl: string | null): CSSProperties {
 
 /**
  * Photo and Cover. A computer gets the board's two rows (the picture, what
- * it is, a pill); a phone gets one grouped list with a chevron on each row.
+ * it is, a pill: the shared set's secondary, Dec 2, 2026); a phone gets one
+ * grouped list with a chevron on each row.
  */
+const assetButtonStyle: CSSProperties = { flexShrink: 0 };
+
 function AssetRows({
   phone,
   name,
@@ -217,7 +222,7 @@ function AssetRows({
           <span className="vibe-look-asset-title">Photo</span>
           <span className="vibe-look-asset-sub">Your club&apos;s logo</span>
         </span>
-        <button type="button" className="vibe-look-pill vibe-press" onClick={() => onChangeAsset("logo")}>
+        <button type="button" className={vbButton({ variant: "secondary", size: "sm" })} onClick={() => onChangeAsset("logo")} style={assetButtonStyle}>
           Change photo
         </button>
       </div>
@@ -227,7 +232,7 @@ function AssetRows({
           <span className="vibe-look-asset-title">Cover</span>
           <span className="vibe-look-asset-sub">Crops to 3:1</span>
         </span>
-        <button type="button" className="vibe-look-pill vibe-press" onClick={() => onChangeAsset("banner")}>
+        <button type="button" className={vbButton({ variant: "secondary", size: "sm" })} onClick={() => onChangeAsset("banner")} style={assetButtonStyle}>
           Change cover
         </button>
       </div>

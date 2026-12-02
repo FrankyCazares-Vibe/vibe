@@ -2,6 +2,16 @@
 
 import type { ReactNode } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
+
+/**
+ * A row's actions in the Otto room (Dec 2, 2026, the app's one button set).
+ * The room is dark glass in both looks, so they read Night. Rows repeat, so
+ * no key in them: the line for the row's yes, the word for its no.
+ */
+export const ROW_ACTION = vbButton({ variant: "secondary", size: "sm", className: "vb-night" });
+export const ROW_PASS = vbButton({ variant: "quiet", size: "sm", className: "vb-night" });
+
 type Props = {
   eyebrow: string;
   children: ReactNode;

@@ -11,6 +11,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { commentEditMsLeft, COMMENT_MAX_CHARS } from "@/lib/comments/edit-window";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
@@ -141,18 +142,6 @@ export function CommentEditBox({
     if (done) onCancel();
   };
 
-  const btn: React.CSSProperties = {
-    fontFamily: "DM Sans, sans-serif",
-    fontSize: 12,
-    fontWeight: 600,
-    padding: "5px 12px",
-    borderRadius: 999,
-    border: "1px solid rgba(var(--scrim-rgb),0.18)",
-    background: "transparent",
-    color: "var(--charcoal)",
-    cursor: "pointer",
-  };
-
   return (
     <div style={{ margin: "4px 0 6px" }}>
       <textarea
@@ -190,14 +179,15 @@ export function CommentEditBox({
         }}
       />
       <div style={{ display: "flex", justifyContent: "flex-end", gap: 6, marginTop: 6 }}>
-        <button type="button" onClick={onCancel} disabled={saving} style={btn}>
+        <button type="button" onClick={onCancel} disabled={saving} className={vbButton({ variant: "secondary", size: "sm" })}>
           Cancel
         </button>
         <button
           type="button"
           onClick={() => void save()}
           disabled={saving}
-          style={{ ...btn, background: "var(--charcoal)", color: "var(--paper)", borderColor: "transparent", opacity: saving ? 0.6 : 1 }}
+          aria-busy={saving || undefined}
+          className={vbButton({ variant: "primary", size: "sm" })}
         >
           Save
         </button>

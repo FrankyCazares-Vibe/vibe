@@ -311,8 +311,8 @@ export function ResendConfirmation({
       {/* While the box is still checking, the button waits and says so. */}
       <button
         type="button"
-        className="vibe-auth-secondary"
-        disabled={sending || cooling || humanWait !== null}
+        className="vb-btn vb-btn--secondary vb-btn--lg vb-btn--block vibe-auth-secondary"
+        disabled={sending || cooling || humanWait !== null} aria-busy={sending}
         onClick={() => void onSend()}
       >
         {sending

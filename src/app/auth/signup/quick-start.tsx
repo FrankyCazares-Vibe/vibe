@@ -324,12 +324,12 @@ export function QuickStart({
   return (
     <div className="vibe-auth-page">
       {firstScreen ? (
-        <Link href="/" className="vibe-auth-back">
-          <Arrow direction="left" /> back
+        <Link href="/" className="vb-btn vb-btn--quiet vb-btn--sm vibe-auth-back">
+          <Arrow direction="left" /> Back
         </Link>
       ) : (
-        <button type="button" className="vibe-auth-back" onClick={onBack}>
-          <Arrow direction="left" /> back
+        <button type="button" className="vb-btn vb-btn--quiet vb-btn--sm vibe-auth-back" onClick={onBack}>
+          <Arrow direction="left" /> Back
         </button>
       )}
 
@@ -347,10 +347,10 @@ export function QuickStart({
             <strong>{IN_APP_COPY.line}</strong>
             <span>{IN_APP_COPY.how}</span>
             <div className="qs-inapp-actions">
-              <button type="button" className="vibe-auth-link vibe-press" onClick={() => void copyLink()}>
+              <button type="button" className="vb-btn vb-btn--secondary vb-btn--sm" onClick={() => void copyLink()}>
                 {IN_APP_COPY.copy}
               </button>
-              <button type="button" className="vibe-auth-link" onClick={keepGoingHere}>
+              <button type="button" className="vb-btn vb-btn--quiet vb-btn--sm" onClick={keepGoingHere}>
                 {IN_APP_COPY.anyway}
               </button>
             </div>
@@ -422,9 +422,9 @@ export function QuickStart({
                       </a>{" "}
                       and we&apos;ll send a new one.
                     </p>
-                    <button type="submit" className="vibe-auth-submit vibe-press">
+                    <button type="submit" className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit">
                       Continue
-                      <Arrow direction="right" style={{ marginLeft: 8 }} />
+                      <Arrow direction="right" />
                     </button>
                   </form>
                   <p className="vibe-auth-tail">
@@ -508,9 +508,9 @@ export function QuickStart({
                         </button>
                       </p>
                     ) : null}
-                    <button type="submit" className="vibe-auth-submit vibe-press">
+                    <button type="submit" className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit">
                       Continue
-                      <Arrow direction="right" style={{ marginLeft: 8 }} />
+                      <Arrow direction="right" />
                     </button>
                   </form>
                   {header ? null : (
@@ -630,11 +630,11 @@ export function QuickStart({
                     <Rise reduced={reduced} index={3}>
                       <button
                         type="submit"
-                        disabled={loading || !agreed}
-                        className={`vibe-auth-submit vibe-press${!agreed ? " vibe-auth-submit--locked" : ""}`}
+                        disabled={loading || !agreed} aria-busy={loading}
+                        className={`vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit${!agreed ? " vibe-auth-submit--locked" : ""}`}
                       >
                         {loading ? "Making your account…" : "Continue"}
-                        {loading ? null : <Arrow direction="right" style={{ marginLeft: 8 }} />}
+                        {loading ? null : <Arrow direction="right" />}
                       </button>
                     </Rise>
                   </form>

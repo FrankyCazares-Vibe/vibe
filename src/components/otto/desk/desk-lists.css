@@ -20,9 +20,7 @@
 /* the pile's foot: Show all N / Show fewer on the left, Clear all on the right */
 .dk-pile-foot{display:flex;align-items:center;gap:8px;margin-top:-4px}
 .dk-pile-foot>:last-child:not(.dk-more),.dk-pile-foot>.dk-clear-all{margin-left:auto}
-.dk-more{min-height:44px;margin:0 0 0 -2px;padding:0 10px;border:0;border-radius:12px;background:none;color:var(--ink-2);font:600 14px/1 var(--font-body);cursor:pointer}
-.dk-more:hover{color:var(--charcoal);background:var(--otto-raise)}
-.dk-more:focus-visible{outline:2px solid var(--charcoal);outline-offset:0}
+/* Show all is the app's quiet button (vb-btn--quiet vb-btn--sm, Dec 2, 2026); .dk-more stays as the foot's hook */
 
 /* the time picker: three small segments; the chosen one is ink */
 .dk-range{display:flex;gap:2px;padding:2px;border-radius:999px;background:var(--otto-raise)}
@@ -31,7 +29,8 @@
 .dk-range button[aria-checked="true"]{background:var(--charcoal);color:var(--cream);font-weight:700}
 .dk-range button:focus-visible{outline:2px solid var(--charcoal);outline-offset:2px}
 
-/* Clear all: quiet ink text */
+/* Clear all: quiet ink text. The computer's desk and the side panel use the app's quiet button (Dec 2, 2026);
+   this rule is for the phone's (OttoDeskPanes.tsx) until it moves too */
 .dk-clear-all{min-height:44px;padding:0 6px;border:0;border-radius:10px;background:none;color:var(--ink-2);font:600 13px/1 var(--font-body);white-space:nowrap;cursor:pointer}
 .dk-clear-all:hover{color:var(--charcoal);text-decoration:underline;text-underline-offset:3px}
 .dk-clear-all:focus-visible{outline:2px solid var(--charcoal);outline-offset:0}

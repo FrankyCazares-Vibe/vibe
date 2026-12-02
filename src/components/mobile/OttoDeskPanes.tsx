@@ -12,6 +12,7 @@ import {
 } from "@/components/otto/desk/DeskSection";
 import { DeskTimeFilter, useDeskRange } from "@/components/otto/desk/DeskTimeFilter";
 import { PushAsk } from "@/components/push/PushAsk";
+import { vbButton } from "@/components/ui/vibe-button";
 import { clearAllArg, noticeIdOf, useUndoClear } from "@/lib/otto/clear-notifications";
 import type { DeskItem, DeskModel } from "@/lib/otto/desk";
 import { FEW } from "@/lib/otto/desk-lists";
@@ -166,7 +167,7 @@ function Panes({ desk, state }: { desk: DeskModel; state: DeskState }) {
           more={sawFew.more}
           foot={
             sawClearable ? (
-              <button type="button" className="dk-clear-all" onClick={clearAll}>
+              <button type="button" className={vbButton({ variant: "quiet", size: "sm" })} style={{ marginLeft: "auto" }} onClick={clearAll}>
                 Clear all
               </button>
             ) : null

@@ -9,6 +9,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { vbButton } from "@/components/ui/vibe-button";
+
 /**
  * Drop-in image cropper.
  *
@@ -577,24 +579,12 @@ export function ImageCropperModal({
         ) : null}
 
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+          {/* The card is white in both looks, so its buttons read Light (the app's set, Dec 2, 2026). */}
           <button
             type="button"
             onClick={onCancel}
             disabled={busy}
-            style={{
-              padding: "8px 14px",
-              // 44px is the minimum comfortable touch target; these were 29px
-              // tall, which is a miss-and-lose-your-crop on a phone.
-              minHeight: 44,
-              borderRadius: 999,
-              border: "1px solid rgba(28,28,30,0.12)",
-              background: "transparent",
-              color: "#1C1C1E",
-              fontFamily: "inherit",
-              fontSize: 12,
-              fontWeight: 600,
-              cursor: busy ? "default" : "pointer",
-            }}
+            className={vbButton({ variant: "secondary", className: "vb-light" })}
           >
             Cancel
           </button>
@@ -602,22 +592,8 @@ export function ImageCropperModal({
             type="button"
             onClick={confirm}
             disabled={busy || !imgDims}
-            style={{
-              padding: "8px 18px",
-              minHeight: 44,
-              borderRadius: 999,
-              border: "none",
-              background:
-                busy || !imgDims ? "rgba(28,28,30,0.18)" : "#FF5C35",
-              // Dark words on the coral fill (6.3:1); white was 3.1:1.
-              color: busy || !imgDims ? "#fff" : "var(--on-coral, #160A06)",
-              fontFamily: "inherit",
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: busy || !imgDims ? "default" : "pointer",
-              boxShadow:
-                busy || !imgDims ? "none" : "0 4px 14px rgba(255,92,53,0.32)",
-            }}
+            aria-busy={busy || undefined}
+            className={vbButton({ variant: "primary", className: "vb-light" })}
           >
             {busy ? "Saving…" : "Save"}
           </button>

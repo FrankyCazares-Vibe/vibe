@@ -51,7 +51,7 @@
   display:inline-flex; align-items:center; gap:4px; cursor:pointer; text-decoration:none; }
 .tonight-quiet-link:hover { text-decoration:underline; text-underline-offset:3px; }
 .tonight-side-foot { padding:12px 16px 14px; border-top:1px solid var(--hairline); }
-.tonight-side-foot .tonight-find { display:inline-flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer; text-align:left; }
+/* Find clubs › is the app's quiet button (vb-btn--quiet vb-btn--sm, Dec 2, 2026). */
 
 /* Content that replaces the skeleton keeps the panel's flex column, so the
    lists still scroll inside the capped height. */

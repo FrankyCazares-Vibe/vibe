@@ -48,7 +48,7 @@ export function ClubToolsPlanet({
   const hot = count !== null;
   return (
     <motion.div
-      className="vibe-arc-planet vibe-night-island"
+      className="vibe-arc-planet vibe-night-island vb-night"
       data-open={shown ? "" : undefined}
       initial={false}
       animate={{

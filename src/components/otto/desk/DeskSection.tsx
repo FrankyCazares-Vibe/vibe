@@ -8,6 +8,7 @@ import "./desk-fold-motion.css";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 import { prefersReducedMotion } from "@/components/otto/otto-motion";
+import { vbButton } from "@/components/ui/vibe-button";
 import { fewOf, readFolds, writeFold } from "@/lib/otto/desk-lists";
 import type { UndoToast } from "@/lib/otto/clear-notifications";
 import type { DeskItem } from "@/lib/otto/desk";
@@ -169,7 +170,7 @@ export function DeskSection({ title, count, empty, level = 2, className, id, fol
         {(more || foot) && !showEmpty ? (
           <div className="dk-pile-foot">
             {more ? (
-              <button type="button" className="dk-more" aria-controls={pileId} onClick={more.onToggle}>
+              <button type="button" className={vbButton({ variant: "quiet", size: "sm", className: "dk-more" })} aria-controls={pileId} onClick={more.onToggle}>
                 {more.all ? "Show fewer" : `Show all ${more.count}`}
               </button>
             ) : null}

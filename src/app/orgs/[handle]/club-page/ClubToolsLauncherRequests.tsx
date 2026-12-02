@@ -5,11 +5,12 @@ import type { JSX, ReactNode } from "react";
 import { LoadFailed } from "@/components/feedback/LoadFailed";
 import { ineligibleLine } from "@/components/orgs/tools/member-rules";
 import type { RequestRow } from "@/components/orgs/tools/types";
+import { vbButton } from "@/components/ui/vibe-button";
 import { ORG_COPY, shortDateText } from "@/lib/orgs/join-copy";
 
 import { arcTool, displayName, requestsSub } from "./club-tools-arc";
 import { panelOpener, type ArcCardProps } from "./ClubToolsLauncherCards";
-import { ArcCardFrame, ArcNote, ArcPageLink, ArcPersonRow, ArcRise, ArcSkeleton, ghostStyle, pillStyle, primaryStyle } from "./ClubToolsLauncherParts";
+import { ArcCardFrame, ArcNote, ArcPageLink, ArcPersonRow, ArcRise, ArcSkeleton } from "./ClubToolsLauncherParts";
 import { useJoinRequests } from "./use-join-requests";
 
 /**
@@ -145,22 +146,26 @@ function RequestLine({
             {canApprove ? (
               <button
                 type="button"
-                className="vibe-arc-primary"
+                // Up to four people per card, so the line, not a key per row
+                // (as on the Join requests screen, RequestsScreen.tsx).
+                className={vbButton({ variant: "secondary", size: "sm" })}
                 disabled={busy}
+                aria-busy={busy}
                 aria-label={`Approve ${who}`}
                 onClick={onApprove}
-                style={{ ...pillStyle, ...primaryStyle, flex: 1, opacity: busy ? 0.6 : 1 }}
+                style={{ flex: 1 }}
               >
                 {busy ? ORG_COPY.buttons.busy : "Approve"}
               </button>
             ) : null}
             <button
               type="button"
-              className="vibe-arc-ghost"
+              className={vbButton({ variant: "quiet", size: "sm" })}
               disabled={busy}
+              aria-busy={busy}
               aria-label={`Decline ${who}`}
               onClick={onDecline}
-              style={{ ...pillStyle, ...ghostStyle, flex: 1, opacity: busy ? 0.6 : 1 }}
+              style={{ flex: 1 }}
             >
               Decline
             </button>

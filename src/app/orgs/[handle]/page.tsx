@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { Arrow } from "@/components/brand/Arrow";
 import { LoadFailed } from "@/components/feedback/LoadFailed";
+import { vbButton } from "@/components/ui/vibe-button";
 import { chatDesktopFor } from "@/lib/chat/flag-desktop-server";
 import { clubSetupPath } from "@/lib/club-links/redeem";
 import { loadClubSetup } from "@/lib/club-links/setup";
@@ -599,7 +600,8 @@ export default async function OrgProfilePage({ params }: Params) {
         // outside the frame, the owner and officers get room for the Club
         // tools column on a wide screen (in it, globals.css keeps theirs at
         // 760 from 900px up: their tools come out of the right edge).
-        className="vibe-org-shell vibe-night-island"
+        // `vb-night` tells the shared buttons (vibe-button.css) the same.
+        className="vibe-org-shell vibe-night-island vb-night"
         // The Club tools planet is on the right edge: the cover keeps clear.
         data-club-tools={framed && officerRole ? "" : undefined}
         style={{
@@ -925,39 +927,11 @@ function TopNav({ signedIn, backHref }: { signedIn: boolean; backHref: string })
         vibe<span style={{ color: "#FF5C35" }}>.</span>
       </Link>
       {signedIn ? (
-        <Link
-          href={backHref}
-          style={{
-            color: "rgba(255,255,255,0.95)",
-            textDecoration: "none",
-            padding: "8px 16px",
-            borderRadius: 999,
-            border: "1px solid rgba(255,255,255,0.18)",
-            background: "rgba(255,255,255,0.08)",
-            fontWeight: 600,
-            fontSize: 13,
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-            backdropFilter: "blur(12px)",
-            WebkitBackdropFilter: "blur(12px)",
-          }}
-        >
+        <Link href={backHref} className={vbButton({ variant: "secondary", size: "sm" })}>
           <Arrow direction="left" /> Return to Organizations
         </Link>
       ) : (
-        <Link
-          href="/auth/login"
-          style={{
-            color: "rgba(255,255,255,0.85)",
-            textDecoration: "none",
-            padding: "6px 14px",
-            borderRadius: 999,
-            border: "1px solid rgba(255,255,255,0.14)",
-            background: "rgba(255,255,255,0.06)",
-            fontWeight: 600,
-          }}
-        >
+        <Link href="/auth/login" className={vbButton({ variant: "secondary", size: "sm" })}>
           Sign in
         </Link>
       )}

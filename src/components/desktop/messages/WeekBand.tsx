@@ -11,6 +11,7 @@ import { InterestedRing, RsvpDayMark } from "@/components/mobile/messages/home/R
 import { MONTH_SLIDE_CSS } from "@/components/mobile/messages/home/MonthBody";
 import { visuallyHiddenStyle } from "@/components/mobile/messages/sheet-styles";
 import { FONT, palette, type Palette, SERIF } from "@/components/mobile/messages/v2-tokens";
+import { vbButton } from "@/components/ui/vibe-button";
 import { clampWeekOffset, isSameLocalDay, sheetStartDay, startOfLocalDay, WEEK_MAX_OFFSET, WEEK_MIN_OFFSET, weekDays, weekOffsetOf, weekRangeAt, weekSpoken, weekTitle, weekWord } from "@/lib/chat/week";
 
 import type { WeekBandProps } from "./contracts";
@@ -88,7 +89,7 @@ const slideClass = (slide: -1 | 0 | 1): string | undefined => (slide === 1 ? "vi
 
 const BAND_CSS = `
 .vibe-band { transition: height 320ms cubic-bezier(0.2, 0.8, 0.2, 1); }
-.vibe-band button:focus-visible, .vibe-band a:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
+.vibe-band button:not(.vb-btn):focus-visible, .vibe-band a:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
 .vibe-band-quiet { background: transparent; }
 .vibe-band-quiet:hover { background: rgba(var(--scrim-rgb), 0.06); }
 .vibe-band-wash { background: rgba(var(--scrim-rgb), 0.05); }
@@ -544,7 +545,9 @@ function BandFailure({ failure, onRetry, control, folded, t }: { failure: LoadFa
             if (action) window.location.assign(action.href);
             else onRetry();
           }}
-          style={{ height: 26, flexShrink: 0, margin: 0, padding: "0 12px", border: "none", borderRadius: 999, background: t.coralButton.bg, color: t.coralButton.ink, fontFamily: "inherit", fontSize: 12, fontWeight: 700, letterSpacing: "0.02em", lineHeight: 1, whiteSpace: "nowrap", cursor: "pointer" }}
+          // The app's key at the in-row size (Dec 2, 2026): 36px fits the folded band's 44.
+          className={vbButton({ variant: "primary", size: "sm" })}
+          style={{ flexShrink: 0 }}
         >
           {action ? action.label : "Retry"}
         </button>

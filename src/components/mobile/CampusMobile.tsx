@@ -4539,11 +4539,11 @@ const ComposerFab = ({
           height: 56,
           borderRadius: 999,
           border: "none",
-          background: "linear-gradient(135deg,#FF7A4D 0%,#FF5C35 60%,#E04A26 100%)",
-          // The plus is the dark ink on orange: 6.3:1 at the middle of the
-          // gradient, 4.8:1 at its darkest corner (white was 3.1 and 4.1).
-          color: "var(--on-coral, #160A06)",
-          boxShadow: "0 12px 30px rgba(255,92,53,0.42)",
+          // The shared set's key: its ink with the page's colour on it, not
+          // coral (no button rests on coral since Dec 2, 2026).
+          background: "rgb(var(--btn-ink-rgb))",
+          color: "rgb(var(--btn-page-rgb))",
+          boxShadow: "0 12px 30px rgba(0,0,0,0.24)",
           cursor: "pointer",
           display: "inline-flex",
           alignItems: "center",

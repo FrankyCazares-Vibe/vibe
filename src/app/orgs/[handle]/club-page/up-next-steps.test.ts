@@ -216,7 +216,7 @@ test("the facts line on each step", () => {
   assert.equal(upNextLine("thanks", { ...blitz, checked_in_count: null }, FRIDAY_NOON), "Couldn't load who came.");
 });
 
-test("one coral primary that is the next thing to do, at most one quiet secondary", () => {
+test("one primary that is the next thing to do, at most one quiet secondary", () => {
   const view = (step: "going" | "checkin" | "thanks", e: StepEvent) =>
     upNextView({ event: e, step, nextUp: null }, THURSDAY_NINE_THIRTY);
   assert.deepEqual([view("going", blitz).primary, view("going", blitz).secondary], ["share", "edit"]);

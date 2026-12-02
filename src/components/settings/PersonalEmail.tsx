@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { knownLine } from "@/lib/auth/personal-email-lines";
 import { vibeRequest } from "@/lib/feedback/request";
 import { useIsMobile } from "@/lib/use-is-mobile";
@@ -192,20 +193,7 @@ const input: React.CSSProperties = {
 /** A field and its button: side by side when both fit, else the button goes under it (narrow phones, large text). */
 const fieldRow: React.CSSProperties = { display: "flex", flexWrap: "wrap", gap: 8 };
 const rowInput: React.CSSProperties = { ...input, flex: "1 1 200px", width: "auto", minWidth: 0 };
-const primary = (busy: boolean): React.CSSProperties => ({
-  minHeight: 40,
-  padding: "0 16px",
-  borderRadius: 10,
-  border: "none",
-  background: "#FF5C35",
-  color: "#140806",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 13.5,
-  fontWeight: 800,
-  cursor: busy ? "wait" : "pointer",
-  opacity: busy ? 0.7 : 1,
-  whiteSpace: "nowrap",
-});
+/** The Remove link at the end of the row's line: a link in a sentence, so it keeps this look. */
 const quiet: React.CSSProperties = {
   border: "none",
   background: "transparent",
@@ -219,13 +207,8 @@ const quiet: React.CSSProperties = {
   textUnderlineOffset: 3,
 };
 const small: React.CSSProperties = { fontFamily: "DM Sans, sans-serif", fontSize: 12.5, lineHeight: 1.5, color: "var(--ink-muted)", margin: 0 };
-/** Remove, once it has asked: outlined in the theme's danger ink. */
-const danger = (busy: boolean): React.CSSProperties => ({
-  ...primary(busy),
-  border: "1px solid var(--danger-ink)",
-  background: "transparent",
-  color: "var(--danger-ink)",
-});
+/** The small text actions under a step (another address, "Not now", "Later"): words alone. */
+const textAction = vbButton({ variant: "quiet", size: "sm" });
 
 /**
  * Remove's question (REMOVE_ASK) under the address, in place of the Remove
@@ -283,10 +266,17 @@ export function RemoveAsk({
         {REMOVE_ASK}
       </p>
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-        <button ref={keepRef} type="button" onClick={onKeep} disabled={busy} style={primary(busy)}>
+        <button ref={keepRef} type="button" onClick={onKeep} disabled={busy} className={vbButton({ variant: "primary", size: "sm" })}>
           Keep it
         </button>
-        <button ref={removeRef} type="button" onClick={onRemove} disabled={busy} style={danger(busy)}>
+        <button
+          ref={removeRef}
+          type="button"
+          onClick={onRemove}
+          disabled={busy}
+          aria-busy={busy}
+          className={vbButton({ variant: "danger", size: "sm" })}
+        >
           {busy ? "Removing…" : "Remove"}
         </button>
       </div>
@@ -304,8 +294,12 @@ function failureLine(r: { status: number; error: string | null; message: string 
   return knownLine(r) ?? r.message;
 }
 
-/** The two steps: the address, then the code. `onAdded` gets the stored address. */
-function AddPersonalEmail({ onAdded }: { onAdded: (email: string) => void }) {
+/**
+ * The two steps: the address, then the code. `onAdded` gets the stored address.
+ * `secondary`: its button is the line, not the key, because the card already
+ * has one (the school check-in's Confirm).
+ */
+function AddPersonalEmail({ onAdded, secondary = false }: { onAdded: (email: string) => void; secondary?: boolean }) {
   const [email, setEmail] = useState("");
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [code, setCode] = useState("");
@@ -337,6 +331,7 @@ function AddPersonalEmail({ onAdded }: { onAdded: (email: string) => void }) {
     if (r.ok && typeof r.data.personal_email === "string") onAdded(r.data.personal_email);
     else if (!r.ok) setError(failureLine(r));
   };
+  const stepButton = vbButton({ variant: secondary ? "secondary" : "primary" });
 
   return (
     <form
@@ -361,7 +356,7 @@ function AddPersonalEmail({ onAdded }: { onAdded: (email: string) => void }) {
               aria-label="8-digit code"
               style={{ ...rowInput, letterSpacing: "2px" }}
             />
-            <button type="submit" disabled={busy} style={primary(busy)}>
+            <button type="submit" disabled={busy} aria-busy={busy} className={stepButton}>
               {busy ? "Adding…" : "Add"}
             </button>
           </div>
@@ -377,7 +372,7 @@ function AddPersonalEmail({ onAdded }: { onAdded: (email: string) => void }) {
           <div>
             <button
               type="button"
-              style={quiet}
+              className={textAction}
               onClick={() => {
                 setSentTo(null);
                 setCode("");
@@ -399,7 +394,7 @@ function AddPersonalEmail({ onAdded }: { onAdded: (email: string) => void }) {
             aria-label="Personal email"
             style={rowInput}
           />
-          <button type="submit" disabled={busy} style={primary(busy)}>
+          <button type="submit" disabled={busy} aria-busy={busy} className={stepButton}>
             {busy ? "Sending…" : "Send code"}
           </button>
         </div>
@@ -600,7 +595,7 @@ export function PersonalEmailPrompt() {
             <strong style={{ color: "var(--charcoal)" }}>{done}</strong> is on your account. You can change it in Settings.
           </p>
           <div>
-            <button type="button" style={quiet} onClick={() => setClosed(true)}>
+            <button type="button" className={textAction} onClick={() => setClosed(true)}>
               Close
             </button>
           </div>
@@ -617,7 +612,7 @@ export function PersonalEmailPrompt() {
             }}
           />
           <div>
-            <button type="button" style={quiet} onClick={notNow}>
+            <button type="button" className={textAction} onClick={notNow}>
               Not now
             </button>
           </div>
@@ -721,16 +716,16 @@ function SchoolCheckinCard({ checkin, onDone }: { checkin: Checkin; onDone: () =
           aria-label="8-digit code from your school email"
           style={{ ...rowInput, letterSpacing: "2px" }}
         />
-        <button type="submit" disabled={busy} style={primary(busy)}>
+        <button type="submit" disabled={busy} aria-busy={busy} className={vbButton({ variant: "primary" })}>
           {busy ? "Checking…" : "Confirm"}
         </button>
       </form>
       <div style={{ display: "flex", gap: 14, flexWrap: "wrap" }}>
-        <button type="button" style={quiet} onClick={() => void again()} disabled={busy}>
+        <button type="button" className={textAction} onClick={() => void again()} disabled={busy}>
           Send the code again
         </button>
         {counting ? null : (
-          <button type="button" style={quiet} onClick={() => setLater(true)}>
+          <button type="button" className={textAction} onClick={() => setLater(true)}>
             Later
           </button>
         )}
@@ -745,7 +740,7 @@ function SchoolCheckinCard({ checkin, onDone }: { checkin: Checkin; onDone: () =
         <strong style={{ color: "var(--charcoal)" }}>Can&apos;t open that inbox any more?</strong> Add a personal email instead.{" "}
         {SIGN_IN_SCHOOL}
       </p>
-      <AddPersonalEmail onAdded={onDone} />
+      <AddPersonalEmail onAdded={onDone} secondary />
     </section>
   );
 }

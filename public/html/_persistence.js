@@ -371,10 +371,10 @@ function _vibeTopHere() {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.textContent = action.label || 'Open';
-      btn.style.cssText =
-        'flex-shrink:0;margin:0;padding:6px 12px;border:none;border-radius:999px;' +
-        "background:#FF5C35;color:var(--on-coral, #160A06);font-family:'DM Sans',sans-serif;font-size:12px;" +
-        'font-weight:700;letter-spacing:.02em;line-height:1.4;white-space:nowrap;cursor:pointer;';
+      // The app's one key (Dec 2, 2026; /html/_buttons.css), as ToastHost.tsx
+      // draws it: the toast is dark in both looks, so the key reads Night.
+      btn.className = 'vb-btn vb-btn--primary vb-btn--sm vb-night';
+      btn.style.flexShrink = '0';
       btn.addEventListener('click', e => {
         e.stopPropagation();
         hide();
@@ -512,7 +512,7 @@ function _vibeTopHere() {
   };
 
   // Empties `el` and puts one role=alert box in it: the message (textContent,
-  // so no escaping) and one coral pill, the mapped action (Sign in / Review
+  // so no escaping) and one key (the ink pill), the mapped action (Sign in / Review
   // Terms) when there is one, else Retry, unless retrying can't help
   // (`retryable: false`: a gone or refused load), where the line stands
   // alone. Elements are made per call, never at load: this file runs in <head>.
@@ -550,14 +550,11 @@ function _vibeTopHere() {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.textContent = action ? (action.label || 'Open') : 'Retry';
-    // cursor:inherit rather than the React pill's pointer: these pages hide
-    // the native cursor behind their own dot, and their phone rules already
-    // force pointer on buttons.
-    btn.style.cssText =
-      'flex-shrink:0;margin:0;border:none;border-radius:999px;' +
-      (compact ? 'padding:5px 12px;font-size:12px;' : 'padding:7px 16px;font-size:13px;') +
-      "background:#FF5C35;color:var(--on-coral, #160A06);font-family:'DM Sans',sans-serif;" +
-      'font-weight:700;letter-spacing:.02em;line-height:1.4;white-space:nowrap;cursor:inherit;';
+    // The app's one key (Dec 2, 2026; /html/_buttons.css), as LoadFailed.tsx
+    // draws it: an ink pill, Night on a dark tone whatever the theme. Each
+    // page that hides the native cursor behind its own dot hides it here too.
+    btn.className = 'vb-btn vb-btn--primary' + (compact ? ' vb-btn--sm' : '') + (dark ? ' vb-night' : '');
+    btn.style.flexShrink = '0';
     btn.addEventListener('click', e => {
       // Kept from click-outside handlers: a retry usually repaints `el`,
       // detaching this button before the click reaches document.

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Drawer } from "vaul";
 
 import { DesktopDialog } from "@/components/desktop/messages/DesktopDialog";
+import { vbButton } from "@/components/ui/vibe-button";
 import type { ChatMessage, CreateCardBody, CreateCardResponse } from "@/lib/chat/types";
 import { useHideTabBar } from "@/lib/chat/use-hide-tabbar";
 import { useLayerHistory } from "@/lib/chat/use-layer-history";
@@ -26,9 +27,9 @@ import { FONT, palette, SERIF } from "../v2-tokens";
  * with `nested`), `role="dialog"` and `aria-labelledby` from vaul's dialog
  * and its `Title` plus `aria-modal="true"` set here (Radix never writes it;
  * S3-CONTRACT-1), the 40×5 handle, the 25px/800 title, the
- * `<club> · <room>` line, the 44px close (`aria-label="Close"`), the 50px
- * gradient CTA (`aria-disabled` while the body is invalid, `Posting…` in
- * flight). `var(--paper)` surface, radius 28 on top. It calls
+ * `<club> · <room>` line, the 44px close (`aria-label="Close"`), the CTA
+ * (the shared set's key since Dec 2, 2026; `aria-disabled` while the body
+ * is invalid, `Posting…` and `aria-busy` in flight). `var(--paper)` surface, radius 28 on top. It calls
  * `useHideTabBar()`; focus lands in the sheet (vaul's trap) and goes back to
  * the composer's "+" (`returnFocusTo`) when it unmounts.
  * The sheet has its own history entry (`useLayerHistory`; S71 amendment 3,
@@ -194,26 +195,12 @@ export function CardSheet({ title, roomLine, orgId, night, cta, ctaDisabled, pos
           <button
             type="button"
             aria-disabled={disabled || undefined}
+            aria-busy={posting || undefined}
             onClick={() => {
               if (!disabled) onSubmit();
             }}
-            style={{
-              height: 40,
-              minWidth: 132,
-              boxSizing: "border-box",
-              padding: "0 20px",
-              borderRadius: 999,
-              border: "none",
-              background: disabled ? "rgba(var(--scrim-rgb),0.07)" : t.coralButton.bg,
-              color: disabled ? t.muted : t.coralButton.ink,
-              fontFamily: "inherit",
-              fontSize: 14.5,
-              fontWeight: 800,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              cursor: disabled ? "default" : "pointer",
-            }}
+            className={vbButton({ variant: "primary" })}
+            style={{ minWidth: 132 }}
           >
             {posting ? "Posting…" : cta}
           </button>
@@ -283,28 +270,12 @@ export function CardSheet({ title, roomLine, orgId, night, cta, ctaDisabled, pos
             <button
               type="button"
               aria-disabled={disabled || undefined}
+              aria-busy={posting || undefined}
               onClick={() => {
                 if (!disabled) onSubmit();
               }}
-              style={{
-                marginTop: ctaGap,
-                height: 50,
-                flexShrink: 0,
-                boxSizing: "border-box",
-                borderRadius: 999,
-                border: "none",
-                background: disabled ? "rgba(var(--scrim-rgb),0.07)" : t.coralButton.bg,
-                color: disabled ? t.muted : t.coralButton.ink,
-                fontFamily: "inherit",
-                fontSize: 15.5,
-                fontWeight: 800,
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                boxShadow: disabled ? "none" : "0 6px 16px rgba(255,92,53,0.28)",
-                cursor: disabled ? "default" : "pointer",
-                WebkitTapHighlightColor: "transparent",
-              }}
+              className={vbButton({ variant: "primary", block: true })}
+              style={{ marginTop: ctaGap, flexShrink: 0 }}
             >
               {posting ? "Posting…" : cta}
             </button>
@@ -385,9 +356,8 @@ export function Counter({ n, max, night }: { n: number; max: number; night: bool
   );
 }
 
-/** The 44px coral text button with a plus: `Add option` / `Add slot`. */
-export function AddButton({ text, disabled, night, onClick }: { text: string; disabled: boolean; night: boolean; onClick: () => void }) {
-  const t = palette(night);
+/** The quiet text button with a plus: `Add option` / `Add slot` (its plus kept on the fields' edge). */
+export function AddButton({ text, disabled, onClick }: { text: string; disabled: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -395,7 +365,8 @@ export function AddButton({ text, disabled, night, onClick }: { text: string; di
       onClick={() => {
         if (!disabled) onClick();
       }}
-      style={{ height: 44, padding: "0 4px 0 2px", border: "none", background: "transparent", color: disabled ? t.muted : t.coralText, fontFamily: "inherit", fontSize: 14, fontWeight: 700, display: "flex", alignItems: "center", gap: 6, cursor: disabled ? "default" : "pointer", WebkitTapHighlightColor: "transparent" }}
+      className={vbButton({ variant: "quiet", size: "sm" })}
+      style={{ marginLeft: -8 }}
     >
       <PlusIcon size={16} />
       {text}

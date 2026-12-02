@@ -3,13 +3,13 @@
 import { useEffect, useRef, type CSSProperties, type JSX } from "react";
 
 import { ONB_COPY } from "./onb-copy";
+import { vbButton } from "@/components/ui/vibe-button";
+
 import {
   COLORS,
   fieldErrorStyle,
   inputStyle,
   labelStyle,
-  primaryCtaStyle,
-  secondaryLinkStyle,
 } from "./onb-theme";
 import { handleStatusColor, type HandleStatus } from "./StepProfile";
 
@@ -69,7 +69,8 @@ export function SkipSheet(p: {
         if (e.target === e.currentTarget && !busy) onKeepGoing();
       }}
     >
-      <div role="dialog" aria-modal="true" aria-labelledby="onbSkipTitle" style={cardStyle}>
+      {/* Dark in both looks, like the rest of profile setup. */}
+      <div role="dialog" aria-modal="true" aria-labelledby="onbSkipTitle" className="vb-night" style={cardStyle}>
         <h2 id="onbSkipTitle" style={titleStyle}>
           {copy.title}
         </h2>
@@ -78,10 +79,10 @@ export function SkipSheet(p: {
           <>
             <p style={bodyStyle}>{copy.bodySaved}</p>
             <div style={rowStyle}>
-              <button ref={primaryRef} type="button" style={primaryCtaStyle} disabled={busy} onClick={onKeepGoing}>
+              <button ref={primaryRef} type="button" className={primaryClass} disabled={busy} onClick={onKeepGoing}>
                 {copy.keepGoing}
               </button>
-              <button type="button" style={secondaryTapStyle} disabled={busy} onClick={p.onSkipAnyway}>
+              <button type="button" className={quietClass} disabled={busy} aria-busy={busy} onClick={p.onSkipAnyway}>
                 {busy ? copy.skipping : copy.skipAnyway}
               </button>
             </div>
@@ -147,10 +148,10 @@ export function SkipSheet(p: {
               </div>
             </div>
             <div style={rowStyle}>
-              <button ref={primaryRef} type="button" style={primaryCtaStyle} disabled={busy} onClick={p.onSaveAndSkip}>
+              <button ref={primaryRef} type="button" className={primaryClass} disabled={busy} aria-busy={busy} onClick={p.onSaveAndSkip}>
                 {busy ? copy.saving : copy.saveAndSkip}
               </button>
-              <button type="button" style={secondaryTapStyle} disabled={busy} onClick={onKeepGoing}>
+              <button type="button" className={quietClass} disabled={busy} onClick={onKeepGoing}>
                 {copy.keepGoing}
               </button>
             </div>
@@ -200,8 +201,9 @@ const bodyStyle: CSSProperties = {
   lineHeight: 1.5,
   margin: 0,
 };
-/** The theme's text button, at least 44px tall to tap. */
-const secondaryTapStyle: CSSProperties = { ...secondaryLinkStyle, minHeight: 44 };
+/** The sheet's key and its text button (the shared set, Dec 2, 2026). */
+const primaryClass = vbButton({ variant: "primary", block: true });
+const quietClass = vbButton({ variant: "quiet", block: true });
 const rowStyle: CSSProperties = {
   display: "flex",
   flexDirection: "column",

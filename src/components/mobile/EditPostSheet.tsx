@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Drawer } from "vaul";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { bindMentionPicker } from "@/lib/composer/helpers";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
@@ -234,6 +235,8 @@ export function EditPostSheet({
         />
         <Drawer.Content
           aria-describedby={undefined}
+          // Cream in Night too (the literals below), so its buttons take the Light ink.
+          className="vb-light"
           onClick={stop}
           onPointerDown={stop}
           // A tap on a mention suggestion is outside this sheet's DOM (the
@@ -284,13 +287,8 @@ export function EditPostSheet({
             <button
               type="button"
               onClick={cancel}
-              style={{
-                ...topButtonStyle,
-                justifySelf: "start",
-                color: "#1C1C1E",
-                fontWeight: 600,
-                cursor: "pointer",
-              }}
+              className={vbButton({ variant: "quiet", size: "sm" })}
+              style={{ justifySelf: "start" }}
             >
               {isRemoved ? "Close" : "Cancel"}
             </button>
@@ -310,17 +308,8 @@ export function EditPostSheet({
               onClick={() => void save()}
               disabled={!canSave}
               aria-busy={saving || undefined}
-              style={{
-                ...topButtonStyle,
-                justifySelf: "end",
-                // The Light value of --tag-ink (5.4:1; raw coral was 2.9:1).
-                // A literal, like the greys below: this sheet stays cream
-                // in Night too, where the token turns pale.
-                color: canSave || saving ? "#B83A1A" : "rgba(28,28,30,0.32)",
-                fontWeight: 800,
-                opacity: saving ? 0.6 : 1,
-                cursor: canSave ? "pointer" : "default",
-              }}
+              className={vbButton({ variant: "primary", size: "sm" })}
+              style={{ justifySelf: "end" }}
             >
               {saving ? "Saving…" : "Save"}
             </button>
@@ -418,19 +407,3 @@ export function EditPostSheet({
     </Drawer.Root>
   );
 }
-
-/** Cancel and Save share a shape; color, weight and cursor vary per button.
- *  44px tall at least, the phone tap-target floor. */
-const topButtonStyle: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  minWidth: 64,
-  minHeight: 44,
-  padding: "10px 10px",
-  border: "none",
-  background: "transparent",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 15,
-  WebkitTapHighlightColor: "transparent",
-};

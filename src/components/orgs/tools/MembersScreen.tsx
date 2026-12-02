@@ -11,7 +11,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { LoadFailed, asLoadFailure, type LoadFailure } from "@/components/feedback/LoadFailed";
-import { primaryButtonStyle, quietStyle } from "@/components/orgs/club-tool-styles";
+import { quietStyle } from "@/components/orgs/club-tool-styles";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 import { memberCountText } from "@/lib/orgs/join-copy";
@@ -182,7 +183,7 @@ export function MembersScreen({ club, mode }: { club: ToolsClub; mode: "members"
       )}
 
       {officers && club.role === "owner" ? (
-        <button type="button" className="vibe-press" onClick={() => setSheet({ kind: "pick" })} style={{ ...primaryButtonStyle, marginTop: 18 }}>
+        <button type="button" onClick={() => setSheet({ kind: "pick" })} className={vbButton({ variant: "primary", block: true })} style={{ marginTop: 18 }}>
           Add an officer
         </button>
       ) : null}

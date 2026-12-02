@@ -12,6 +12,7 @@
  */
 import { type ReactNode, useId } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { Reveal } from "@/lib/motion/Reveal";
 import type { SchoolSource } from "@/lib/school-events/types";
 
@@ -141,7 +142,7 @@ function PanelBody({ view, sources, clubsFailed, onPickEvent, onOpenEvents }: Bo
 /** "All in Events ›": the whole list, with Going, on the Events tab. */
 function AllInEvents({ onOpenEvents }: { onOpenEvents: () => void }) {
   return (
-    <button type="button" className="tonight-quiet-link vibe-press" onClick={onOpenEvents}>
+    <button type="button" className={vbButton({ variant: "quiet", size: "sm" })} onClick={onOpenEvents}>
       {TONIGHT_COPY.allInEvents}
       <IconChevron size={10} />
     </button>

@@ -7,6 +7,7 @@ import { Drawer } from "vaul";
 import { asLoadFailure, LoadFailed, type LoadFailure } from "@/components/feedback/LoadFailed";
 import { PushAsk } from "@/components/push/PushAsk";
 import { ReportSheet, type ReportTargetRef } from "@/components/safety/ReportSheet";
+import { vbButton } from "@/components/ui/vibe-button";
 import { REFUSAL_SENTENCES, type DeleteOwnResponse, type RoomKind, type ThreadMessagesResponse } from "@/lib/chat/types";
 import { useMessagePins } from "@/lib/chat/use-message-pins";
 import {
@@ -1214,21 +1215,9 @@ export function ConversationView({
               type="button"
               onClick={() => void acceptRequest()}
               disabled={reqBusy}
-              style={{
-                flex: 1,
-                height: 40,
-                borderRadius: 999,
-                border: "none",
-                background: "#FF5C35",
-                // Dark words on orange (6.3:1; white was 3.1:1).
-                color: "var(--on-coral, #160A06)",
-                fontFamily: "DM Sans, sans-serif",
-                fontSize: 14,
-                fontWeight: 700,
-                cursor: reqBusy ? "default" : "pointer",
-                opacity: reqBusy ? 0.6 : 1,
-                WebkitTapHighlightColor: "transparent",
-              }}
+              aria-busy={reqBusy}
+              className={vbButton({ variant: "primary" })}
+              style={{ flex: 1 }}
             >
               Accept
             </button>
@@ -1236,20 +1225,9 @@ export function ConversationView({
               type="button"
               onClick={() => void declineRequest()}
               disabled={reqBusy}
-              style={{
-                flex: 1,
-                height: 40,
-                borderRadius: 999,
-                border: "1px solid rgba(var(--scrim-rgb),0.14)",
-                background: "transparent",
-                color: "var(--charcoal)",
-                fontFamily: "DM Sans, sans-serif",
-                fontSize: 14,
-                fontWeight: 700,
-                cursor: reqBusy ? "default" : "pointer",
-                opacity: reqBusy ? 0.6 : 1,
-                WebkitTapHighlightColor: "transparent",
-              }}
+              aria-busy={reqBusy}
+              className={vbButton({ variant: "secondary" })}
+              style={{ flex: 1 }}
             >
               Decline
             </button>
@@ -1258,22 +1236,8 @@ export function ConversationView({
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
-            style={{
-              display: "block",
-              margin: "8px auto 0",
-              minHeight: 32,
-              padding: "6px 12px",
-              border: "none",
-              background: "transparent",
-              color: "var(--ink-2)",
-              fontFamily: "DM Sans, sans-serif",
-              fontSize: 13,
-              fontWeight: 600,
-              textDecoration: "underline",
-              textUnderlineOffset: 3,
-              cursor: "pointer",
-              WebkitTapHighlightColor: "transparent",
-            }}
+            className={vbButton({ variant: "quiet", size: "sm" })}
+            style={{ display: "flex", margin: "8px auto 0" }}
           >
             {BLOCK_OR_REPORT}
           </button>

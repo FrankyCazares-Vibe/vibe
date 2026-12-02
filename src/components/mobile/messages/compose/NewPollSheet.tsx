@@ -134,7 +134,7 @@ export function NewPollSheet({ roomId, roomKind, roomName, clubName, orgId, nigh
           );
         })}
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <AddButton text="Add option" disabled={options.length >= OPTIONS_MAX} night={night} onClick={addOption} />
+          <AddButton text="Add option" disabled={options.length >= OPTIONS_MAX} onClick={addOption} />
           <span style={{ marginLeft: "auto", fontSize: 12, fontWeight: 600, color: t.muted }}>2 to 10 options</span>
         </div>
       </div>

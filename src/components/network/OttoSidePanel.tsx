@@ -17,6 +17,7 @@ import { DeskClearToast, DeskList, DeskSection } from "@/components/otto/desk/De
 import { prefersReducedMotion, usePillGlide } from "@/components/otto/otto-motion";
 import { OttoPlanet } from "@/components/otto/planet/OttoPlanet";
 import { DESK_AS_EVENT, useOttoDesk } from "@/components/otto/use-otto-desk";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { readSwitchedClub } from "@/lib/orgs/club-switch";
 import { clearAllArg, noticeIdOf, useUndoClear, type UndoToast } from "@/lib/otto/clear-notifications";
@@ -431,7 +432,7 @@ function ReminderRow({ item, d }: { item: DeskItem; d: DeskState }) {
       </span>
       <button
         type="button"
-        className="dk-btn"
+        className={vbButton({ variant: "secondary", size: "sm" })}
         aria-label={`Done: ${item.title}`}
         aria-busy={busy || undefined}
         disabled={busy}
@@ -540,7 +541,7 @@ function MiniDesk({ d, settled, onRetry, clear }: { d: DeskState; settled: boole
           <b>Your desk didn&rsquo;t load.</b> Everything on it is still where it was.
         </p>
         <div className="dk-fail-go">
-          <button type="button" className="dk-btn" disabled={d.loading} onClick={onRetry}>
+          <button type="button" className={vbButton({ variant: "secondary" })} disabled={d.loading} aria-busy={d.loading || undefined} onClick={onRetry}>
             Try again
           </button>
         </div>
@@ -585,7 +586,7 @@ function MiniDesk({ d, settled, onRetry, clear }: { d: DeskState; settled: boole
               <SawRow key={item.id} item={item} onClear={() => clear.clearRows([item.id])} />
             ))}
             <div className="otp-saw-foot">
-              <button type="button" className="otp-saw-all" onClick={() => clear.clearAll(desk.saw, saw.map((it) => it.id))}>
+              <button type="button" className={vbButton({ variant: "quiet", size: "sm" })} onClick={() => clear.clearAll(desk.saw, saw.map((it) => it.id))}>
                 Clear all
               </button>
             </div>

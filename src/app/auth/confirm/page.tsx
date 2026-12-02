@@ -35,6 +35,7 @@ import {
 } from "@/lib/auth/pending-signup";
 import { shownSignInEmail } from "@/lib/auth/signin-id";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { Arrow } from "@/components/brand/Arrow";
 
 type VerifyOutcome = { session: Session | null; error: AuthError | null };
 
@@ -266,9 +267,7 @@ function ConfirmInner() {
   const confirmButtonLabel = (
     <>
       Confirm my account
-      <span aria-hidden style={{ marginLeft: 8 }}>
-        →
-      </span>
+      <Arrow direction="right" />
     </>
   );
 
@@ -303,7 +302,7 @@ function ConfirmInner() {
             <div className="vibe-auth-form">
               <button
                 type="button"
-                className="vibe-auth-submit"
+                className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit"
                 onClick={() => void onConfirm()}
               >
                 {confirmButtonLabel}
@@ -342,7 +341,7 @@ function ConfirmInner() {
             <div className="vibe-auth-form">
               <button
                 type="button"
-                className="vibe-auth-submit"
+                className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit"
                 disabled={phase.kind === "confirming"}
                 onClick={() => void onConfirm()}
               >

@@ -29,6 +29,7 @@ import { ClubSwitcherSheet } from "@/components/orgs/ClubSwitcherSheet";
 import { ClubFlairChips } from "@/components/profile/ClubFlair";
 import { ClubsSection, useMyClubs } from "@/components/profile/ClubsSection";
 import { readPublicClubs, type ShownClub } from "@/components/profile/clubs-model";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 import { allowedCampusId, isSchoolSystem, type SchoolSystem } from "@/lib/iu/campuses";
@@ -1691,23 +1692,10 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
               type="button"
               onClick={() => bannerInputRef.current?.click()}
               disabled={uploadingKind !== null}
+              aria-busy={uploadingKind === "banner"}
               aria-label="Change cover photo"
-              style={{
-                position: "absolute",
-                bottom: 12,
-                right: 14,
-                padding: "8px 14px",
-                borderRadius: 999,
-                background: "rgba(0,0,0,0.55)",
-                border: "1px solid rgba(255,255,255,0.22)",
-                color: "#fff",
-                fontFamily: "DM Sans, sans-serif",
-                fontSize: 12,
-                fontWeight: 700,
-                cursor: uploadingKind ? "default" : "pointer",
-                backdropFilter: "blur(10px)",
-                WebkitBackdropFilter: "blur(10px)",
-              }}
+              className={vbButton({ variant: "secondary", size: "sm", className: "vb-night" })}
+              style={{ ...PHOTO_GLASS, position: "absolute", bottom: 12, right: 14 }}
             >
               {uploadingKind === "banner" ? "Uploading…" : "Change cover"}
             </button>
@@ -1813,7 +1801,8 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
                 type="button"
                 onClick={() => setArrangeOpen(true)}
                 disabled={savingEdit}
-                style={floatingActionTextStyle}
+                className={vbButton({ variant: "secondary", size: "sm", className: "vb-night" })}
+                style={PHOTO_GLASS}
                 aria-label="Layout: arrange your profile"
               >
                 Layout
@@ -1822,7 +1811,8 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
                 type="button"
                 onClick={cancelEdit}
                 disabled={savingEdit}
-                style={floatingActionTextStyle}
+                className={vbButton({ variant: "secondary", size: "sm", className: "vb-night" })}
+                style={PHOTO_GLASS}
                 aria-label="Cancel"
               >
                 Cancel
@@ -1831,8 +1821,8 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
                 type="button"
                 onClick={commitEdit}
                 disabled={savingEdit}
-                className="vibe-press"
-                style={floatingActionSaveStyle}
+                aria-busy={savingEdit}
+                className={vbButton({ variant: "primary", size: "sm", className: "vb-night" })}
                 aria-label="Save profile"
               >
                 {savingEdit ? "Saving…" : "Save"}
@@ -1921,13 +1911,15 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
                     width: 30,
                     height: 30,
                     borderRadius: "50%",
-                    background: "#FF5C35",
+                    // The shared set's key ink, not coral: no button rests on
+                    // coral (Dec 2, 2026; vibe-button.test.ts).
+                    background: "rgb(var(--btn-ink-rgb))",
                     border: "2.5px solid var(--cream)",
-                    color: ON_CORAL,
+                    color: "rgb(var(--btn-page-rgb))",
                     fontSize: 14,
                     lineHeight: 1,
                     cursor: uploadingKind ? "default" : "pointer",
-                    boxShadow: "0 4px 12px rgba(255,92,53,0.32)",
+                    boxShadow: "0 4px 12px rgba(0,0,0,0.18)",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
@@ -2864,13 +2856,11 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
             height: 56,
             borderRadius: 999,
             border: "none",
-            background:
-              "linear-gradient(135deg, #FF7A4D 0%, #FF5C35 60%, #E04A26 100%)",
-            // 6.3:1 at the middle of the gradient, 4.8:1 at its darkest
-            // corner (white was 3.1 and 4.1).
-            color: ON_CORAL,
-            boxShadow:
-              "0 10px 24px rgba(255,92,53,0.42), 0 2px 6px rgba(0,0,0,0.18)",
+            // The shared set's key: its ink with the page's colour on it, not
+            // coral (no button rests on coral since Dec 2, 2026).
+            background: "rgb(var(--btn-ink-rgb))",
+            color: "rgb(var(--btn-page-rgb))",
+            boxShadow: "0 10px 24px rgba(0,0,0,0.22), 0 2px 6px rgba(0,0,0,0.18)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
@@ -3089,15 +3079,8 @@ function PostsGrid({
         // Below the last card, so it moves nothing; it arrives with the rows.
         <Link
           href={signInForMoreHref}
-          style={{
-            alignSelf: "center",
-            padding: "6px 12px",
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 13,
-            fontWeight: 700,
-            color: "var(--tag-ink)",
-            textDecoration: "none",
-          }}
+          className={vbButton({ variant: "quiet" })}
+          style={{ alignSelf: "center" }}
         >
           Sign in to see all of their posts
         </Link>
@@ -4519,20 +4502,7 @@ function EditPill({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="vibe-press"
-      style={{
-        padding: "4px 10px",
-        borderRadius: 999,
-        border: "1px solid rgba(var(--scrim-rgb),0.12)",
-        background: disabled ? "rgba(var(--scrim-rgb),0.05)" : "var(--paper-70)",
-        color: "var(--charcoal)",
-        fontFamily: "DM Sans, sans-serif",
-        fontSize: 11.5,
-        fontWeight: 700,
-        cursor: disabled ? "default" : "pointer",
-        WebkitTapHighlightColor: "transparent",
-        opacity: disabled ? 0.65 : 1,
-      }}
+      className={vbButton({ variant: "secondary", size: "sm" })}
     >
       {label}
     </button>
@@ -4727,19 +4697,7 @@ function ExperienceEditSheet({
           type="button"
           onClick={add}
           disabled={items.length >= 15}
-          style={{
-            padding: "12px",
-            borderRadius: 14,
-            border: "1px dashed rgba(var(--scrim-rgb),0.22)",
-            background: "var(--paper-40)",
-            color: "var(--charcoal)",
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 14,
-            fontWeight: 700,
-            cursor: items.length >= 15 ? "default" : "pointer",
-            opacity: items.length >= 15 ? 0.5 : 1,
-            WebkitTapHighlightColor: "transparent",
-          }}
+          className={vbButton({ variant: "secondary", block: true })}
         >
           + Add role
         </button>
@@ -4884,18 +4842,7 @@ function ExperienceCard({
             type="button"
             onClick={onRemove}
             aria-label="Remove role"
-            style={{
-              padding: "3px 9px",
-              borderRadius: 999,
-              border: "1px solid rgba(192,57,43,0.22)",
-              background: "rgba(192,57,43,0.06)",
-              color: "#B83A1A",
-              fontFamily: "DM Sans, sans-serif",
-              fontSize: 11,
-              fontWeight: 700,
-              cursor: "pointer",
-              WebkitTapHighlightColor: "transparent",
-            }}
+            className={vbButton({ variant: "danger", size: "sm" })}
           >
             Remove
           </button>
@@ -5088,19 +5035,7 @@ function WorkingOnEditSheet({
           type="button"
           onClick={add}
           disabled={items.length >= 10}
-          style={{
-            padding: "10px",
-            borderRadius: 12,
-            border: "1px dashed rgba(var(--scrim-rgb),0.22)",
-            background: "var(--paper-40)",
-            color: "var(--charcoal)",
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 14,
-            fontWeight: 700,
-            cursor: items.length >= 10 ? "default" : "pointer",
-            opacity: items.length >= 10 ? 0.5 : 1,
-            WebkitTapHighlightColor: "transparent",
-          }}
+          className={vbButton({ variant: "secondary", block: true })}
         >
           + Add item
         </button>
@@ -5195,21 +5130,8 @@ function ArrangeProfileSheet({
             type="button"
             onClick={handleSave}
             disabled={saving}
-            className="vibe-arrange-btn"
-            style={{
-              height: 48,
-              borderRadius: 14,
-              border: "none",
-              background: saving ? "rgba(var(--scrim-rgb),0.25)" : "var(--coral)",
-              // While it saves the button is grey, not orange, and keeps
-              // its white words as before.
-              color: saving ? "#fff" : ON_CORAL,
-              fontFamily: "DM Sans, sans-serif",
-              fontSize: 15,
-              fontWeight: 800,
-              cursor: saving ? "default" : "pointer",
-              WebkitTapHighlightColor: "transparent",
-            }}
+            aria-busy={saving}
+            className={vbButton({ variant: "primary", block: true })}
           >
             {saving ? "Saving…" : "Save"}
           </button>
@@ -5217,18 +5139,7 @@ function ArrangeProfileSheet({
             type="button"
             onClick={reset}
             disabled={saving || atDefault}
-            className="vibe-arrange-btn"
-            style={{
-              height: 44,
-              border: "none",
-              background: "transparent",
-              color: atDefault ? "var(--ink-muted)" : "var(--ink-2)",
-              fontFamily: "DM Sans, sans-serif",
-              fontSize: 13,
-              fontWeight: 700,
-              cursor: saving || atDefault ? "default" : "pointer",
-              WebkitTapHighlightColor: "transparent",
-            }}
+            className={vbButton({ variant: "quiet", block: true })}
           >
             Back to the default order
           </button>
@@ -5383,7 +5294,7 @@ function ArrangeRow({
         <button
           type="button"
           onClick={onToggle}
-          // The label names the action, like the desktop strip's eye.
+          // The label names the action, like the eye on the desktop strip.
           aria-label={hidden ? `Show ${label}` : `Hide ${label}`}
           className="vibe-arrange-btn"
           style={{
@@ -5490,7 +5401,10 @@ function PortfolioEditorShell({
             {title}
           </Drawer.Title>
 
+          {/* The bar is cream glass in Night too (its literals), so its
+              buttons take the Light ink (`vb-light`). */}
           <header
+            className="vb-light"
             style={{
               display: "flex",
               alignItems: "center",
@@ -5509,18 +5423,7 @@ function PortfolioEditorShell({
               type="button"
               onClick={onClose}
               disabled={saving}
-              style={{
-                padding: "6px 12px",
-                borderRadius: 999,
-                border: "1px solid rgba(28,28,30,0.10)",
-                background: "rgba(255,255,255,0.7)",
-                color: "#1C1C1E",
-                fontFamily: "DM Sans, sans-serif",
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: saving ? "default" : "pointer",
-                opacity: saving ? 0.5 : 1,
-              }}
+              className={vbButton({ variant: "secondary", size: "sm" })}
             >
               Cancel
             </button>
@@ -5539,25 +5442,14 @@ function PortfolioEditorShell({
                 type="button"
                 onClick={onSave}
                 disabled={saving}
-                style={{
-                  padding: "6px 14px",
-                  borderRadius: 999,
-                  border: "none",
-                  background: saving ? "rgba(28,28,30,0.25)" : "#FF5C35",
-                  // Grey while it saves, with its white words as before.
-                  color: saving ? "#fff" : ON_CORAL,
-                  fontFamily: "DM Sans, sans-serif",
-                  fontSize: 13,
-                  fontWeight: 800,
-                  cursor: saving ? "default" : "pointer",
-                  WebkitTapHighlightColor: "transparent",
-                }}
+                aria-busy={saving}
+                className={vbButton({ variant: "primary", size: "sm" })}
               >
                 {saving ? "Saving…" : "Save"}
               </button>
             ) : (
-              // Same footprint as the Cancel pill, so the title stays centred.
-              <span aria-hidden style={{ display: "inline-block", minWidth: 66 }} />
+              // About the Cancel pill's footprint (the set's sm line), so the title stays centred.
+              <span aria-hidden style={{ display: "inline-block", minWidth: 76 }} />
             )}
           </header>
 
@@ -6031,21 +5923,7 @@ function EmptyTab({
         {body}
       </p>
       {cta ? (
-        <Link
-          href={cta.href}
-          style={{
-            display: "inline-block",
-            marginTop: 14,
-            padding: "9px 16px",
-            borderRadius: 999,
-            background: "#FF5C35",
-            color: ON_CORAL,
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 12,
-            fontWeight: 700,
-            textDecoration: "none",
-          }}
-        >
+        <Link href={cta.href} className={vbButton({ variant: "primary" })} style={{ marginTop: 14 }}>
           {cta.label}
         </Link>
       ) : null}
@@ -6132,42 +6010,17 @@ function FollowButton({
   // (profile.html, state-message); the phone does the same, with the
   // connection itself on a quiet line under it (feature report 3, #3).
   const messageFirst = state === "connected" && !!handle;
-  const primaryFilled = filled || messageFirst;
-  const primary: React.CSSProperties = {
-    display: "block",
-    width: "100%",
-    boxSizing: "border-box",
-    textAlign: "center",
-    padding: "11px 16px",
-    borderRadius: 14,
-    background: primaryFilled
-      ? copy.tone === "back"
-        ? "#FF5C35"
-        : "var(--charcoal)"
-      : "var(--paper-70)",
-    color: primaryFilled ? (copy.tone === "back" ? ON_CORAL : "var(--paper)") : "var(--charcoal)",
-    border: primaryFilled
-      ? "1px solid rgba(0,0,0,0.06)"
-      : "1px solid rgba(var(--scrim-rgb),0.18)",
-    fontFamily: "DM Sans, sans-serif",
-    fontWeight: 700,
-    fontSize: 14,
-    marginBottom: messageFirst ? 8 : 22,
-    cursor: busy ? "default" : "pointer",
-    opacity: busy ? 0.65 : 1,
-    boxShadow: primaryFilled
-      ? "0 4px 14px rgba(0,0,0,0.12)"
-      : "inset 0 1px 0 rgba(255,255,255,0.6)",
-    textDecoration: "none",
-    WebkitTapHighlightColor: "transparent",
-  };
+  // The profile header's one main action, in the shared set (Dec 2, 2026):
+  // Follow, Follow back and Message are the key; Following ✓ is its done
+  // state, the line. Follow back no longer wears coral.
+  const mainClass = vbButton({ variant: filled || messageFirst ? "primary" : "secondary", block: true });
   if (messageFirst) {
     return (
       <div style={{ marginBottom: 22 }}>
         <Link
           href={`/messages?to=${encodeURIComponent(handle as string)}`}
-          className="vibe-press"
-          style={primary}
+          className={mainClass}
+          style={{ marginBottom: 8 }}
         >
           Message
         </Link>
@@ -6175,21 +6028,9 @@ function FollowButton({
           type="button"
           onClick={onTap}
           disabled={busy}
+          aria-busy={busy}
           aria-label={`Connected. ${CONNECTED_MEANING} Unfollow`}
-          style={{
-            display: "block",
-            width: "100%",
-            background: "none",
-            border: "none",
-            padding: "4px 0",
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 12.5,
-            fontWeight: 600,
-            color: "var(--ink-muted)",
-            cursor: busy ? "default" : "pointer",
-            opacity: busy ? 0.65 : 1,
-            WebkitTapHighlightColor: "transparent",
-          }}
+          className={vbButton({ variant: "quiet", size: "sm", block: true })}
         >
           {FOLLOW_LABELS.connected} · <span style={{ textDecoration: "underline", textUnderlineOffset: 3 }}>Unfollow</span>
         </button>
@@ -6197,7 +6038,7 @@ function FollowButton({
     );
   }
   return (
-    <button type="button" onClick={onTap} disabled={busy} className="vibe-press" style={primary}>
+    <button type="button" onClick={onTap} disabled={busy} aria-busy={busy} className={mainClass} style={{ marginBottom: 22 }}>
       {copy.label}
     </button>
   );
@@ -6320,35 +6161,13 @@ function BlockedByTargetView({ user }: { user: VibeUser }) {
           type="button"
           onClick={onUnblock}
           disabled={busy}
-          style={{
-            display: "inline-block",
-            padding: "11px 24px",
-            borderRadius: 100,
-            background: "var(--charcoal)",
-            color: "var(--paper)",
-            border: "none",
-            fontSize: 13,
-            fontWeight: 700,
-            cursor: busy ? "default" : "pointer",
-            opacity: busy ? 0.7 : 1,
-          }}
+          aria-busy={busy}
+          className={vbButton({ variant: "primary" })}
         >
           Unblock {firstName}
         </button>
       ) : (
-        <Link
-          href="/network"
-          style={{
-            display: "inline-block",
-            padding: "10px 20px",
-            borderRadius: 100,
-            background: "var(--charcoal)",
-            color: "var(--paper)",
-            textDecoration: "none",
-            fontSize: 13,
-            fontWeight: 700,
-          }}
-        >
+        <Link href="/network" className={vbButton({ variant: "primary" })}>
           ← Back
         </Link>
       )}
@@ -6674,18 +6493,15 @@ function ReportUserSheet({
                 padding: "12px 18px 14px",
               }}
             >
-              <button type="button" onClick={onClose} style={sheetGhostButtonStyle}>
+              <button type="button" onClick={onClose} className={vbButton({ variant: "secondary" })}>
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={() => void submit()}
                 disabled={!canSubmit}
-                style={{
-                  ...sheetDangerButtonStyle,
-                  opacity: canSubmit ? 1 : 0.45,
-                  cursor: canSubmit ? "pointer" : "default",
-                }}
+                aria-busy={sending}
+                className={vbButton({ variant: "danger" })}
               >
                 {sending ? "Sending…" : "Submit report"}
               </button>
@@ -6971,29 +6787,6 @@ const mutualPillStyle: React.CSSProperties = {
   WebkitTapHighlightColor: "transparent",
 };
 
-const sheetGhostButtonStyle: React.CSSProperties = {
-  padding: "9px 18px",
-  borderRadius: 999,
-  border: "1px solid rgba(var(--scrim-rgb),0.12)",
-  background: "transparent",
-  color: "var(--charcoal)",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 13,
-  fontWeight: 700,
-  cursor: "pointer",
-};
-
-const sheetDangerButtonStyle: React.CSSProperties = {
-  padding: "9px 18px",
-  borderRadius: 999,
-  border: "none",
-  background: "#C0392B",
-  color: "#fff",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 13,
-  fontWeight: 700,
-};
-
 function StatTile({
   num,
   label,
@@ -7080,33 +6873,14 @@ const floatingActionStyle: React.CSSProperties = {
   padding: 0,
 };
 
-// Cover-overlay Save / Cancel pills shown in edit mode. Both use the
-// same dark-glass treatment as the floating circular actions so the
-// transition reads consistent, just with text instead of an icon.
-const floatingActionTextStyle: React.CSSProperties = {
-  padding: "8px 14px",
-  borderRadius: 999,
+// The cover's text buttons in edit mode (Change cover, Layout, Cancel) are
+// the shared set's line under `.vb-night`, on the same dark glass as the
+// floating circles: a line alone can't be read over a bright cover photo.
+// Save is the key (a solid pill), so it needs no glass (Dec 2, 2026).
+const PHOTO_GLASS: React.CSSProperties = {
   background: "rgba(0,0,0,0.42)",
   backdropFilter: "blur(10px)",
   WebkitBackdropFilter: "blur(10px)",
-  color: "rgba(255,255,255,0.92)",
-  border: "1px solid rgba(255,255,255,0.18)",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 12,
-  fontWeight: 700,
-  cursor: "pointer",
-};
-const floatingActionSaveStyle: React.CSSProperties = {
-  padding: "8px 16px",
-  borderRadius: 999,
-  background: "#FF5C35",
-  color: ON_CORAL,
-  border: "1px solid rgba(255,92,53,0.55)",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 12,
-  fontWeight: 700,
-  cursor: "pointer",
-  boxShadow: "0 4px 14px rgba(255,92,53,0.35)",
 };
 
 const vibeTagStyle: React.CSSProperties = {

@@ -15,6 +15,7 @@
 import { useRef } from "react";
 import { Drawer } from "vaul";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import type { SchoolSource } from "@/lib/school-events/types";
 
 import {
@@ -429,7 +430,7 @@ function HomeWeek({ tiles, sources }: { tiles: WeekTile[]; sources: SchoolSource
 
 function AllInEvents({ onClick }: { onClick: () => void }) {
   return (
-    <button type="button" className="tonight-sheet-all tonight-focus vibe-press" onClick={onClick}>
+    <button type="button" className={vbButton({ variant: "quiet", size: "sm", className: "tonight-sheet-all" })} onClick={onClick}>
       {TONIGHT_COPY.allInEvents}
       <IconChevron size={12} />
     </button>

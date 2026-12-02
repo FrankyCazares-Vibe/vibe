@@ -9,6 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 
 import type { OttoPayload } from "@/app/api/me/otto/route";
 import { DESK_AS_KEY } from "@/components/mobile/use-otto-desk";
+import { vbButton } from "@/components/ui/vibe-button";
 import { useSwitchedClub } from "@/lib/orgs/club-switch";
 import { panelClubParam } from "@/lib/otto/panel-desk";
 
@@ -198,7 +199,7 @@ function OttoDeskPage({ initial }: { initial: OttoPayload }) {
               <b>Your desk didn&rsquo;t load.</b> Everything on it is still where it was.
             </p>
             <div className="dk-fail-go">
-              <button type="button" className="dk-btn" disabled={d.loading} onClick={() => void d.reload()}>
+              <button type="button" className={vbButton({ variant: "secondary" })} disabled={d.loading} aria-busy={d.loading || undefined} onClick={() => void d.reload()}>
                 Try again
               </button>
             </div>

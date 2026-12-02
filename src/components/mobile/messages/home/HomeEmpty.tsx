@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 
+import { vbButton } from "@/components/ui/vibe-button";
+
 import { useNightTheme } from "../theme";
 import { FONT, palette, SERIF } from "../v2-tokens";
 
@@ -65,49 +67,15 @@ export function HomeEmpty() {
       </p>
       <Link
         href="/campus?tab=orgs"
-        style={{
-          marginTop: 22,
-          height: 48,
-          boxSizing: "border-box",
-          padding: "0 24px",
-          borderRadius: 999,
-          background: t.coralButton.bg,
-          color: t.coralButton.ink,
-          fontSize: 15,
-          fontWeight: 800,
-          lineHeight: 1,
-          textDecoration: "none",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          whiteSpace: "nowrap",
-          WebkitTapHighlightColor: "transparent",
-        }}
+        className={vbButton({ variant: "primary" })}
+        style={{ marginTop: 22 }}
       >
         Find clubs on campus
       </Link>
       <Link
         href="/campus?tab=orgs"
-        style={{
-          marginTop: 6,
-          height: 44,
-          boxSizing: "border-box",
-          padding: "0 14px",
-          color: t.secondary,
-          fontSize: 14,
-          fontWeight: 600,
-          lineHeight: 1,
-          textDecoration: "underline",
-          // The secondary ink at .45 (the mockup's rgba(207,200,190,0.45) is
-          // Night's --ink-2; Light takes its own --ink-2 #5C5853 the same way).
-          textDecorationColor: night ? "rgba(207,200,190,0.45)" : "rgba(92,88,83,0.45)",
-          textUnderlineOffset: 4,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          whiteSpace: "nowrap",
-          WebkitTapHighlightColor: "transparent",
-        }}
+        className={vbButton({ variant: "quiet" })}
+        style={{ marginTop: 6 }}
       >
         Start a club
       </Link>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 import { storeUrlFor } from "@/lib/native/store-links";
@@ -192,8 +193,8 @@ export function NotificationsCard({
           <>
             <p style={NOTE}>{view.text}</p>
             {view.link ? (
-              <a href={view.link.href} style={STORE_LINK}>
-                {view.link.label} <span aria-hidden style={{ marginLeft: 6 }}>→</span>
+              <a href={view.link.href} className={vbButton({ variant: "primary" })} style={STORE_LINK}>
+                {view.link.label} <span aria-hidden>→</span>
               </a>
             ) : null}
           </>
@@ -550,20 +551,6 @@ const BLOCKED_PILL: React.CSSProperties = {
   fontWeight: 700,
 };
 
-// The orange pill (Campus tour's "Replay tour"), tall enough to tap.
-const STORE_LINK: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  minHeight: 44,
-  margin: "0 0 10px",
-  padding: "0 18px",
-  borderRadius: 999,
-  background: "#FF5C35",
-  // Dark words on coral (6.3:1); cream on coral was 2.9:1.
-  color: "var(--on-coral, #160A06)",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 13,
-  fontWeight: 700,
-  textDecoration: "none",
-  boxShadow: "0 6px 18px rgba(255, 92, 53, 0.35), inset 0 1px 0 rgba(255,255,255,0.18)",
-};
+// The store link: the note's one action, the key (the shared button set);
+// only its spacing lives here.
+const STORE_LINK: React.CSSProperties = { margin: "0 0 10px" };

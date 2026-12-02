@@ -16,6 +16,7 @@ import { MessageRequestsCard } from "@/components/settings/MessageRequestsCard";
 import { NotificationsCard } from "@/components/settings/NotificationsCard";
 import { PersonalEmailRow } from "@/components/settings/PersonalEmail";
 import { SessionsCard } from "@/components/settings/SessionsCard";
+import { vbButton } from "@/components/ui/vibe-button";
 import type { NotificationPrefs } from "@/components/settings/notifications-card-view";
 import { CHECKIN_COPY } from "@/lib/events/event-checkin";
 import { vibeRequest } from "@/lib/feedback/request";
@@ -200,27 +201,8 @@ function CampusTourCard({ handle }: { handle: string | null }) {
       >
         Walk through vibe again with Otto. Takes about a minute.
       </p>
-      <button
-        type="button"
-        onClick={onReplay}
-        style={{
-          appearance: "none",
-          border: "none",
-          cursor: "pointer",
-          fontFamily: "DM Sans, sans-serif",
-          fontSize: 13,
-          fontWeight: 700,
-          letterSpacing: "0.08em",
-          padding: "10px 18px",
-          borderRadius: 999,
-          background: "#FF5C35",
-          // Dark words on coral (6.3:1); cream on coral was 2.9:1.
-          color: "var(--on-coral, #160A06)",
-          boxShadow:
-            "0 6px 18px rgba(255, 92, 53, 0.35), inset 0 1px 0 rgba(255,255,255,0.18)",
-        }}
-      >
-        Replay tour <span aria-hidden style={{ marginLeft: 6 }}>→</span>
+      <button type="button" onClick={onReplay} className={vbButton({ variant: "quiet" })}>
+        Replay tour <span aria-hidden>→</span>
       </button>
     </section>
   );
@@ -446,19 +428,9 @@ function BlockedRow({
         type="button"
         onClick={onUnblock}
         disabled={busy}
-        style={{
-          padding: "7px 14px",
-          borderRadius: 999,
-          border: "1px solid rgba(var(--scrim-rgb),0.14)",
-          background: "rgba(var(--scrim-rgb),0.04)",
-          color: "var(--charcoal)",
-          fontFamily: "DM Sans, sans-serif",
-          fontSize: 12,
-          fontWeight: 700,
-          cursor: busy ? "wait" : "pointer",
-          opacity: busy ? 0.7 : 1,
-          flexShrink: 0,
-        }}
+        aria-busy={busy}
+        className={vbButton({ variant: "secondary", size: "sm" })}
+        style={{ flexShrink: 0 }}
       >
         {busy ? "Unblocking…" : "Unblock"}
       </button>
@@ -665,31 +637,9 @@ function CampusCard({ initial }: { initial: SettingsCampusInput | null }) {
     marginTop: 8,
     lineHeight: 1.5,
   };
-  // 44px tall: these are phone tap targets too.
-  const pillStyle: React.CSSProperties = {
-    minHeight: 44,
-    padding: "10px 20px",
-    borderRadius: 999,
-    fontFamily: "DM Sans, sans-serif",
-    fontSize: 13,
-    fontWeight: 700,
-  };
-  const yesStyle: React.CSSProperties = {
-    ...pillStyle,
-    appearance: "none",
-    border: "none",
-    background: "#FF5C35",
-    color: "var(--on-coral, #160A06)",
-    cursor: saving ? "wait" : "pointer",
-    opacity: saving ? 0.7 : 1,
-  };
-  const secondaryStyle: React.CSSProperties = {
-    ...pillStyle,
-    border: "1px solid rgba(var(--scrim-rgb),0.14)",
-    background: "rgba(var(--scrim-rgb),0.04)",
-    color: "var(--charcoal)",
-    cursor: saving ? "default" : "pointer",
-  };
+  // The callouts' Yes (the key) and Change / Cancel: 44px, phone tap targets too.
+  const yesClass = vbButton({ variant: "primary" });
+  const otherClass = vbButton({ variant: "secondary" });
   const calloutStyle: React.CSSProperties = {
     padding: "14px 16px",
     borderRadius: 14,
@@ -771,11 +721,12 @@ function CampusCard({ initial }: { initial: SettingsCampusInput | null }) {
                   type="button"
                   onClick={() => void save(view.value)}
                   disabled={saving}
-                  style={yesStyle}
+                  aria-busy={saving}
+                  className={yesClass}
                 >
                   Yes
                 </button>
-                <button type="button" onClick={openPicker} disabled={saving} style={secondaryStyle}>
+                <button type="button" onClick={openPicker} disabled={saving} className={otherClass}>
                   Change
                 </button>
               </div>
@@ -859,7 +810,8 @@ function CampusCard({ initial }: { initial: SettingsCampusInput | null }) {
                   type="button"
                   onClick={() => void save(pending.id)}
                   disabled={saving}
-                  style={yesStyle}
+                  aria-busy={saving}
+                  className={yesClass}
                 >
                   Yes
                 </button>
@@ -867,7 +819,7 @@ function CampusCard({ initial }: { initial: SettingsCampusInput | null }) {
                   type="button"
                   onClick={() => setPending(null)}
                   disabled={saving}
-                  style={secondaryStyle}
+                  className={otherClass}
                 >
                   Cancel
                 </button>
@@ -1198,20 +1150,9 @@ function HandleCard({
           type="button"
           onClick={submit}
           disabled={!canSave}
-          style={{
-            padding: "10px 18px",
-            borderRadius: 10,
-            border: "none",
-            background: canSave ? "#FF5C35" : "rgba(var(--scrim-rgb),0.10)",
-            color: canSave ? "var(--on-coral, #160A06)" : "var(--ink-muted)",
-            fontFamily: "DM Sans, sans-serif",
-            fontWeight: 700,
-            fontSize: 13,
-            cursor: canSave ? "pointer" : "default",
-            boxShadow: canSave ? "0 4px 14px rgba(255,92,53,0.32)" : "none",
-            whiteSpace: "nowrap",
-            flex: "0 0 auto",
-          }}
+          aria-busy={saving}
+          className={vbButton({ variant: "primary" })}
+          style={{ flex: "0 0 auto" }}
         >
           {saving ? "Saving…" : "Save"}
         </button>
@@ -1319,18 +1260,8 @@ function SignOutCard() {
         type="button"
         onClick={onSignOut}
         disabled={busy}
-        style={{
-          padding: "10px 18px",
-          borderRadius: 999,
-          border: "1px solid rgba(var(--scrim-rgb),0.14)",
-          background: "rgba(var(--scrim-rgb),0.04)",
-          color: "var(--charcoal)",
-          fontFamily: "DM Sans, sans-serif",
-          fontSize: 14,
-          fontWeight: 700,
-          cursor: busy ? "wait" : "pointer",
-          opacity: busy ? 0.7 : 1,
-        }}
+        aria-busy={busy}
+        className={vbButton({ variant: "secondary" })}
       >
         {busy ? "Signing out…" : "Sign out"}
       </button>
@@ -1448,21 +1379,7 @@ function DangerZone({ handle }: { handle: string | null }) {
       </p>
 
       {!open ? (
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          style={{
-            padding: "10px 18px",
-            borderRadius: 999,
-            border: "1px solid rgba(220,60,60,0.45)",
-            background: "rgba(220,60,60,0.10)",
-            color: "var(--danger-ink)",
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 14,
-            fontWeight: 700,
-            cursor: "pointer",
-          }}
-        >
+        <button type="button" onClick={() => setOpen(true)} className={vbButton({ variant: "danger" })}>
           Delete account…
         </button>
       ) : (
@@ -1522,25 +1439,8 @@ function DangerZone({ handle }: { handle: string | null }) {
               type="button"
               onClick={onDelete}
               disabled={!matches || busy}
-              style={{
-                padding: "10px 18px",
-                borderRadius: 999,
-                border: "1px solid rgba(220,60,60,0.55)",
-                background:
-                  matches && !busy
-                    ? "linear-gradient(180deg, #E04848 0%, #B83030 100%)"
-                    : "rgba(220,60,60,0.18)",
-                color: matches && !busy ? "#fff" : "var(--danger-ink)",
-                fontFamily: "DM Sans, sans-serif",
-                fontSize: 14,
-                fontWeight: 700,
-                cursor: matches && !busy ? "pointer" : "not-allowed",
-                opacity: busy ? 0.7 : 1,
-                boxShadow:
-                  matches && !busy
-                    ? "inset 0 1px 0 rgba(255,255,255,0.32), 0 4px 12px rgba(220,60,60,0.28)"
-                    : "none",
-              }}
+              aria-busy={busy}
+              className={vbButton({ variant: "danger" })}
             >
               {busy ? "Deleting…" : "Permanently delete"}
             </button>
@@ -1552,17 +1452,7 @@ function DangerZone({ handle }: { handle: string | null }) {
                 setError(null);
               }}
               disabled={busy}
-              style={{
-                padding: "10px 18px",
-                borderRadius: 999,
-                border: "1px solid rgba(var(--scrim-rgb),0.14)",
-                background: "color-mix(in srgb, var(--paper) 70%, transparent)",
-                color: "var(--charcoal)",
-                fontFamily: "DM Sans, sans-serif",
-                fontSize: 14,
-                fontWeight: 700,
-                cursor: busy ? "wait" : "pointer",
-              }}
+              className={vbButton({ variant: "secondary" })}
             >
               Cancel
             </button>

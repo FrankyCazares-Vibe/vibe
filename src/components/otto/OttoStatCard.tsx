@@ -6,6 +6,8 @@ import "./kit/more.css";
 
 import type { ReactNode } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
+
 /**
  * One number on Otto's Stats tab (Nov 10, 2026, the Otto build's Wave 2A;
  * board D4 "dk-stat"): the number, what it is, its range, then one plain
@@ -69,7 +71,7 @@ export function OttoStatFail({ line, onRetry, busy }: { line: string; onRetry: (
       <span className="dk-fail-tag">Couldn&rsquo;t count</span>
       <p>{line}</p>
       <div className="dk-fail-go">
-        <button type="button" className="dk-btn" onClick={onRetry} disabled={busy}>
+        <button type="button" className={vbButton({ variant: "secondary" })} onClick={onRetry} disabled={busy} aria-busy={busy || undefined}>
           {busy ? "Trying…" : "Try again"}
         </button>
       </div>

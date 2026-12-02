@@ -180,7 +180,7 @@ export function NewSignupSheet({ roomId, roomKind, roomName, clubName, orgId, ni
           );
         })}
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <AddButton text="Add slot" disabled={slots.length >= OPTIONS_MAX} night={night} onClick={addSlot} />
+          <AddButton text="Add slot" disabled={slots.length >= OPTIONS_MAX} onClick={addSlot} />
           <span style={{ marginLeft: "auto", fontSize: 12, fontWeight: 600, color: t.muted }}>1 to 10 slots</span>
         </div>
       </div>

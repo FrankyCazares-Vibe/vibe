@@ -23,6 +23,7 @@
 
 import Link from "next/link";
 
+import { vbButton, type VbVariant } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 
 export type AdminTab = "reports" | "clubs" | "users" | "waitlist" | "numbers" | "usage" | "log";
@@ -331,31 +332,16 @@ export function ActionButton({
   title?: string;
   type?: "button" | "submit";
 }) {
-  const color =
-    tone === "danger" ? COLORS.warn : tone === "primary" ? COLORS.accent : null;
-  const off = busy || disabled;
+  // The shared set, small (these sit in rows and cards); Night via the desk's vb-night.
+  const variant: VbVariant = tone === "danger" ? "danger" : tone === "primary" ? "primary" : "secondary";
   return (
     <button
       type={type}
-      className="adm-btn"
+      className={vbButton({ variant, size: "sm", className: "adm-btn" })}
       title={title}
       aria-busy={busy || undefined}
-      disabled={off}
+      disabled={busy || disabled}
       onClick={onClick}
-      style={{
-        padding: "8px 14px",
-        borderRadius: 10,
-        border: `1px solid ${color ? rgba(color, 0.5) : COLORS.border}`,
-        background: color
-          ? `linear-gradient(180deg, ${rgba(color, 0.3)} 0%, ${rgba(color, 0.12)} 100%)`
-          : COLORS.panel,
-        color: COLORS.text,
-        fontFamily: "inherit",
-        fontWeight: 700,
-        fontSize: 12,
-        cursor: off ? "default" : "pointer",
-        opacity: off ? 0.45 : 1,
-      }}
     >
       {children}
     </button>
@@ -437,7 +423,7 @@ export function AdminShell({
   const active = TABS.find((t) => t.key === tab) ?? TABS[0];
   return (
     <div
-      className="adm-wrap"
+      className="adm-wrap vb-night"
       style={{
         minHeight: "100vh",
         background:

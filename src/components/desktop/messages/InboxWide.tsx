@@ -13,6 +13,7 @@ import { FILTER_LABEL, HomeSkeleton, LIST_LABEL } from "@/components/mobile/mess
 import { PersonRow } from "@/components/mobile/messages/home/PersonRow";
 import { EmptyState, ThreadRow } from "@/components/mobile/messages/ThreadList";
 import { FONT, palette, SERIF } from "@/components/mobile/messages/v2-tokens";
+import { vbButton } from "@/components/ui/vibe-button";
 import type { InboxClub, RoomKind } from "@/lib/chat/types";
 
 import type { InboxWideProps } from "./contracts";
@@ -193,10 +194,11 @@ export function InboxWide({ data: d, filter, night, onFilter, onOpenClub, onOpen
         </button>
         <button
           type="button"
-          className="vibe-inbox-ctl"
+          // The app's line at the in-row size (vibe-button.css, Dec 2, 2026).
+          className={vbButton({ variant: "secondary", size: "sm" })}
           aria-label="New message"
           onClick={onNew}
-          style={{ height: 32, flexShrink: 0, boxSizing: "border-box", padding: "0 13px 0 10px", borderRadius: 999, border: `1px solid ${t.chipBorder}`, background: "transparent", color: t.ink, fontFamily: "inherit", fontSize: 13, fontWeight: 700, display: "flex", alignItems: "center", gap: 5, cursor: "pointer" }}
+          style={{ flexShrink: 0 }}
         >
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
             <path d="M12 5v14M5 12h14" />

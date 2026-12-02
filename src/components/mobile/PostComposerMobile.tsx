@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { ImageCropperModal } from "@/components/ImageCropperModal";
+import { vbButton } from "@/components/ui/vibe-button";
 import {
   bindMentionPicker,
   capturePosterFrame,
@@ -418,6 +419,8 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
       role="dialog"
       aria-modal="true"
       aria-label="Compose post"
+      // Cream in Night too (the literals below), so its buttons take the Light ink.
+      className="vb-light"
       style={{
         position: "fixed",
         top: 0,
@@ -471,16 +474,8 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
             requestClose();
           }}
           disabled={busy}
-          style={{
-            background: "none",
-            border: "none",
-            fontFamily: "inherit",
-            fontSize: 15,
-            fontWeight: 600,
-            color: busy ? "#8A8580" : "#1C1C1E",
-            padding: 0,
-            cursor: busy ? "default" : "pointer",
-          }}
+          className={vbButton({ variant: "quiet", size: "sm" })}
+          style={{ marginLeft: -8 }}
         >
           Cancel
         </button>
@@ -498,22 +493,8 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
           type="button"
           onClick={submit}
           disabled={busy || !hasContent}
-          style={{
-            padding: "7px 18px",
-            borderRadius: 999,
-            border: "none",
-            background:
-              hasContent && !busy ? "#FF5C35" : "rgba(28,28,30,0.16)",
-            // Dark words on orange (6.3:1; white was 3.1:1). While the pill
-            // is grey it is not on orange and keeps its white words.
-            color: hasContent && !busy ? "var(--on-coral, #160A06)" : "#fff",
-            fontFamily: "inherit",
-            fontSize: 13,
-            fontWeight: 700,
-            cursor: busy || !hasContent ? "default" : "pointer",
-            boxShadow:
-              hasContent && !busy ? "0 2px 8px rgba(255,92,53,0.32)" : "none",
-          }}
+          aria-busy={busy}
+          className={vbButton({ variant: "primary", size: "sm" })}
         >
           {busy ? "Posting…" : "Post"}
         </button>
@@ -558,24 +539,7 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
           onClick={() => attachInputRef.current?.click()}
           disabled={busy}
           aria-label="Attach photo or video"
-          style={{
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "9px 16px",
-            borderRadius: 999,
-            border: "1px solid rgba(255,92,53,0.35)",
-            background:
-              "linear-gradient(135deg, rgba(255,122,77,0.14), rgba(255,92,53,0.10))",
-            fontFamily: "inherit",
-            fontSize: 14,
-            fontWeight: 700,
-            // The Light value of --tag-ink (4.8:1 on this orange wash; the
-            // old #C2461F was 4.2:1). A literal because the sheet stays
-            // cream in Night too.
-            color: "#B83A1A",
-            cursor: busy ? "default" : "pointer",
-          }}
+          className={vbButton({ variant: "secondary", size: "sm" })}
         >
           <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
             <rect x="2.5" y="4" width="13" height="10" rx="2" stroke="currentColor" strokeWidth="1.5" fill="none" />

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { useAppShell } from "@/lib/native/use-app-shell";
 import { rasterizePdf } from "@/lib/pdfjs-cdn";
 import {
@@ -405,6 +406,8 @@ export function ResumeViewerMobile({
       role="dialog"
       aria-modal="true"
       aria-label={`${name} viewer`}
+      // Dark in both looks, so its buttons take the Night ink.
+      className="vb-night"
       style={{
         position: "fixed",
         inset: 0,
@@ -469,22 +472,9 @@ export function ResumeViewerMobile({
               setEditing((v) => !v);
             }}
             aria-pressed={editing}
-            style={{
-              padding: "8px 12px",
-              borderRadius: 999,
-              border: editing
-                ? "1px solid #FF5C35"
-                : "1px solid rgba(255,255,255,0.18)",
-              background: editing ? "#FF5C35" : "rgba(255,255,255,0.06)",
-              // "Done" sits on orange: dark words there (6.3:1; white was
-              // 3.1:1). White stays on the dark pill.
-              color: editing ? "var(--on-coral, #160A06)" : "#fff",
-              fontFamily: "DM Sans, sans-serif",
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: "pointer",
-              flexShrink: 0,
-            }}
+            // "Done" is the key while editing; "Edit bars" the line.
+            className={vbButton({ variant: editing ? "primary" : "secondary", size: "sm" })}
+            style={{ flexShrink: 0 }}
           >
             {editing ? "Done" : "Edit bars"}
           </button>
@@ -517,18 +507,8 @@ export function ResumeViewerMobile({
             aria-label={
               publicHref ? "Open the blacked-out copy others see" : "Open file"
             }
-            style={{
-              padding: "8px 12px",
-              borderRadius: 999,
-              border: "1px solid rgba(255,255,255,0.18)",
-              background: "rgba(255,255,255,0.06)",
-              color: "#fff",
-              fontFamily: "DM Sans, sans-serif",
-              fontSize: 12,
-              fontWeight: 700,
-              textDecoration: "none",
-              flexShrink: 0,
-            }}
+            className={vbButton({ variant: "secondary", size: "sm" })}
+            style={{ flexShrink: 0 }}
           >
             Open
           </a>
@@ -559,13 +539,8 @@ export function ResumeViewerMobile({
               href={url}
               target="_blank"
               rel="noopener noreferrer"
-              style={{
-                color: "#fff",
-                fontWeight: 700,
-                textDecoration: "underline",
-                textUnderlineOffset: 2,
-                flexShrink: 0,
-              }}
+              className={vbButton({ variant: "quiet", size: "sm" })}
+              style={{ flexShrink: 0 }}
             >
               Open my original
             </a>

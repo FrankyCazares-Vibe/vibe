@@ -81,16 +81,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px 16px;
-}
-.qs-inapp-actions button {
-  min-height: 40px;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-weight: 600;
-  cursor: pointer;
+  gap: 8px;
 }
 
 .qs-code-added {

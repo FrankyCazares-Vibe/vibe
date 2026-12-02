@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type JSX, type ReactNode } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import type { PlusPlan } from "@/lib/billing/config";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
@@ -82,7 +83,6 @@ const ALREADY_SUBSCRIBED =
 
 const SANS = "DM Sans, sans-serif";
 const SERIF = "Fraunces, serif";
-const CORAL = "#FF5C35";
 
 const GRID: CSSProperties = {
   display: "grid",
@@ -104,23 +104,10 @@ const CARD: CSSProperties = {
 
 const SMALL: CSSProperties = { fontSize: 13, lineHeight: 1.55, color: "var(--ink-2)" };
 
-function buttonStyle(primary: boolean, disabled: boolean): CSSProperties {
-  return {
-    width: "100%",
-    minHeight: 44,
-    padding: "11px 18px",
-    borderRadius: 999,
-    border: primary ? `1px solid ${CORAL}` : "1px solid var(--charcoal)",
-    background: primary ? CORAL : "transparent",
-    // Dark words on the coral button (6.3:1); white was 3.1:1.
-    color: primary ? "var(--on-coral, #160A06)" : "var(--charcoal)",
-    fontFamily: SANS,
-    fontSize: 14.5,
-    fontWeight: 700,
-    cursor: disabled ? "default" : "pointer",
-    opacity: disabled ? 0.6 : 1,
-  };
-}
+// The shared set (src/components/ui/vibe-button.css): Subscribe is each plan
+// card's one key, Manage subscription the line. Full width of their column.
+const SUBSCRIBE = vbButton({ variant: "primary", block: true });
+const MANAGE = vbButton({ variant: "secondary", block: true });
 
 export function PlusActions({
   plans = [],
@@ -246,7 +233,7 @@ export function PlusActions({
                   onClick={() => void go(p.plan)}
                   disabled={busy}
                   aria-busy={pending === p.plan}
-                  style={buttonStyle(true, busy)}
+                  className={SUBSCRIBE}
                 >
                   {pending === p.plan ? "Opening checkout…" : `Subscribe ${p.name.toLowerCase()}`}
                 </button>
@@ -267,7 +254,7 @@ export function PlusActions({
             onClick={() => void go("manage")}
             disabled={busy}
             aria-busy={pending === "manage"}
-            style={buttonStyle(false, busy)}
+            className={MANAGE}
           >
             {pending === "manage" ? "Opening…" : "Manage subscription"}
           </button>
