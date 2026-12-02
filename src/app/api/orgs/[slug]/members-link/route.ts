@@ -36,6 +36,8 @@ function fail(status: number, code: string, error: string) {
  *   make: the link, made now if the club has none (needs a checked club).
  *   off / on: turn it off, or back on (it still ends on its date).
  *   new: a new code (the old link stops working); same end date, same 150.
+ *        500 renew_unfinished when the code changed but the old code's
+ *        sign-ups couldn't be marked answered: a retry finishes it.
  *
  * `joined` is the only number an officer sees: how many people joined the
  * club through the link. Never who.
@@ -128,12 +130,37 @@ export async function POST(req: Request, { params }: Params) {
     if (!link) return fail(500, "create_failed", "Couldn't make the link. Try again.");
     return NextResponse.json(view(ctx.origin, true, link));
   }
+  const codeBefore = action === "new" ? await membersLinkCode(ctx.service, ctx.org.id) : null;
   const changed =
     action === "new"
       ? await renewMembersLinkCode(ctx.service, ctx.org.id)
       : await setMembersLinkOff(ctx.service, ctx.org.id, action === "off");
   if (!changed) {
+    // New link changed the code, but its second step (the old code's
+    // sign-ups no longer asked) didn't finish: the link is there, and a
+    // retry finishes the job.
+    if (codeBefore !== null) {
+      const codeAfter = await membersLinkCode(ctx.service, ctx.org.id);
+      if (codeAfter !== null && codeAfter !== codeBefore) {
+        return fail(500, "renew_unfinished", "Couldn't finish making the new link. Try again.");
+      }
+    }
     return fail(404, "no_link", "The club has no members' link yet.");
   }
   return NextResponse.json(view(ctx.origin, true, await getMembersLink(ctx.service, ctx.org.id)));
+}
+
+/** The members' link's code as it is now, or null (no link, or the read failed). */
+async function membersLinkCode(service: ReturnType<typeof createSupabaseServiceClient>, orgId: string): Promise<string | null> {
+  const { data, error } = await service
+    .from("club_links")
+    .select("code")
+    .eq("kind", "members")
+    .eq("org_id", orgId)
+    .maybeSingle();
+  if (error) {
+    console.error("[orgs/[slug]/members-link] code", error.message);
+    return null;
+  }
+  return typeof data?.code === "string" ? data.code : null;
 }
