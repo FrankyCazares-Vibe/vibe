@@ -1,10 +1,10 @@
 # Otto as an agent: the design board (Nov 9, 2026; rounds 2 and 3 on Nov 10)
 
 **Board:** https://claude.ai/artifact/SUW2iyFFTdCLYjx62rZtXk
-(a Design canvas, private to Franky's account until he shares it from the page's Share menu, so Arash can't
+(a Design canvas, private to Franky's account until he shares it from the page's Share menu, so [volunteer developer] can't
 open it yet. It holds invented people, clubs and numbers only: Jordan Reyes, Canal Run Club.)
 
-**Spec it follows:** "Otto: what we're building", the spec for Arash
+**Spec it follows:** "Otto: what we're building", the spec for [volunteer developer]
 (https://claude.ai/artifact/S7TzsPPRiXa4h27P443XJr), sections "Product design" and "How Otto acts".
 
 This is the visual track for Otto becoming an agent. **No app code changed.** Nothing about the AI is live,
@@ -176,7 +176,7 @@ not in git.
 
 - **Start here:** what Otto can do first (post an event, announce to members, what's on tonight, send a
   reminder), the rule every direction keeps, the three directions, the recommendation, the calls, and what
-  the model has to hand the screen (for Arash).
+  the model has to hand the screen (for [volunteer developer]).
 - **Otto's states:** the spec's four (idle, thinking, talking, waiting on you) plus working, done and didn't
   work. Night, Light and reduced motion. The motion on the app's springs, and where Otto lives (the phone's
   Otto tab, the computer's corner orb and side panel).
@@ -216,7 +216,7 @@ the app's own undo (delete it). A failure says what happened and that nothing we
   computer, /otto as the roomy version.
 - C's step list makes the card a contract: the model has to name each thing it will do, and the person can
   switch off the optional ones.
-- It fits Eli's note (prove the core before agent work): B is the only direction that's useful without the agent.
+- It fits [founder mentor]'s note (prove the core before agent work): B is the only direction that's useful without the agent.
 
 ## Round 1's calls (ALL answered by Nov 10)
 

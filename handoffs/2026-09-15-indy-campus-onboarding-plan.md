@@ -139,14 +139,14 @@ The 7 existing badges keep reading "IU Indianapolis".
 |---|---|---|
 | `users` total | 18 | n/a |
 | Verified, `school_email` domain exactly `iu.edu` | 14 | `school_system = 'iu'` |
-| Unverified, no school email | 4 (all Sept, stuck at the school-email gate) | Stay null; get a system when they verify |
-| `school = 'IU Indianapolis'` (all verified; 1 May, 6 Sept) | 7 | `campus_id = 'indianapolis'`, `campus_set_at` null. It was a silent default, so show a one-time "Confirm your campus" card |
-| Verified, `school = ''` (all May; 6 onboarded; 0 terms rows; 0 active in 30 days) | 7 | Stay null and get prompted (settled "prompted, not guessed") |
+| Unverified, no school email | Some, stopped at the school-email gate | Stay null; get a system when they verify |
+| `school = 'IU Indianapolis'` (all verified) | Some | `campus_id = 'indianapolis'`, `campus_set_at` null. It was a silent default, so show a one-time "Confirm your campus" card |
+| Verified, `school = ''` (older accounts) | Some | Stay null and get prompted (settled "prompted, not guessed") |
 | Purdue addresses anywhere | 0 | n/a |
 | `orgs` (all `school = ''`; 2 public, 3 private; 3 verified) | 5 | **Franky assigns each org's campus** (§4); migration applies his list |
 | `events` | 9 (all on orgs; 1 upcoming, tonight 22:00 UTC, private org `923896fb`, 0 RSVPs) | None; they inherit from the org |
 | `posts` rows | 19 (17 posts, 1 published and 1 draft video post). By author: 9 from IU Indianapolis accounts, 10 from campus-less accounts | 9 get `indianapolis`; 10 stay null (legacy, visible to all) |
-| Stranded `u<32hex>` handles | 5, none onboarded | Filter out of suggestions and search; don't delete |
+| Stranded `u<32hex>` handles | Some, none onboarded | Filter out of suggestions and search; don't delete |
 
 ### 2.8 Conflicts with prior settled decisions (Franky to confirm)
 

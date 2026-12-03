@@ -368,10 +368,10 @@ test("trigger default handle is exactly u + 32 lowercase hex", () => {
 });
 
 test("trigger default name is the email's local part, exactly", () => {
-  assert.equal(isTriggerDefaultName("fgcazares04", "fgcazares04@gmail.com"), true);
-  assert.equal(isTriggerDefaultName(" fgcazares04 ", "fgcazares04@gmail.com"), true);
-  assert.equal(isTriggerDefaultName("Fgcazares04", "fgcazares04@gmail.com"), false);
-  assert.equal(isTriggerDefaultName("Franky Cazares", "fgcazares04@gmail.com"), false);
+  assert.equal(isTriggerDefaultName("student99", "student99@example.com"), true);
+  assert.equal(isTriggerDefaultName(" student99 ", "student99@example.com"), true);
+  assert.equal(isTriggerDefaultName("Student99", "student99@example.com"), false);
+  assert.equal(isTriggerDefaultName("Franky Cazares", "student99@example.com"), false);
   assert.equal(isTriggerDefaultName("no-at-sign", "no-at-sign"), true);
   assert.equal(isTriggerDefaultName("", "a@b.c"), false);
   assert.equal(isTriggerDefaultName("a", null), false);

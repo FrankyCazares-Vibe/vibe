@@ -31,7 +31,7 @@ Franky picked direction C, "the campus at night", then design 2 of three prototy
 - **04 · A day on Vibe:** the film in a phone readout next to seven parts of the day that jump it; muted, plays only in view, poster first, reduced motion and Save-Data never autoplay. The film URL is the Blob default in `src/lib/landing/demo-media.ts` (`NEXT_PUBLIC_DEMO_MEDIA_BASE` overrides).
 - **Doors, close, footer** with the not-affiliated line. While sign-up is closed every Sign up becomes **Join the waitlist**.
 - Also fixed: panels fit phones, the soft wordmark really is soft (local OFL font file `src/components/landing/fraunces-soft.woff2`, must stay tracked), contrast, black browser bars in light theme, copy that overclaimed, 20 to 60 fps on software canvas, `<main>` and focus order, metadata, ~650 lines of the old landing removed (the /otto hero's `.vibe-landing-sun-*` pieces stay).
-- **Preview:** https://vibe-git-landing-night-fracazar-1988s-projects.vercel.app/ (Vercel login). Preview builds read the PRODUCTION database, so the waitlist form there cannot save until the migrations are applied.
+- **Preview:** https://vibe-git-landing-night-[team].vercel.app/ (Vercel login). Preview builds read the PRODUCTION database, so the waitlist form there cannot save until the migrations are applied.
 - Owed: the Blitz Night screen says "Fri, Oct 2" (re-shoot before November); headshots for Franky, James, Rylan (initials today); James's and Rylan's year and major.
 
 ## 3. The waitlist (built, local only, on `landing-night`)
@@ -84,6 +84,6 @@ In order. The commands for each are in `handoffs/s72-prep/waitlist/BUILD.md` sec
 
 - **SendMessage to an agent inside a workflow starts a separate copy**; it does not reach the running one. Twice this made two recorders work the same data. To steer a workflow, stop it and relaunch.
 - **Playwright's video ignores deviceScaleFactor** (records at 1x). Sharp capture = frame-stepped virtual time + screenshots, or browser zoom 200% in a persistent profile for real time. Begin-frame control is refused on macOS.
-- **The Vercel connector here gets 403** on Franky's team (`fracazar-1988s-projects`); store and env changes go through Franky's dashboard or a reconnect.
+- **The Vercel connector here gets 403** on Franky's team (`[team]`); store and env changes go through Franky's dashboard or a reconnect.
 - **Production reads** are blocked by the auto-mode classifier unless Franky OKs them in chat (he did on Oct 3).
 - Supabase `admin.createUser` does not call the before-user-created hook (GoTrue v2.189), so the seeds still work with sign-up closed; the review seed also allowlists its two emails.

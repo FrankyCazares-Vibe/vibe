@@ -29,7 +29,7 @@ const {
 
 type Client = Parameters<typeof loadPairBlock>[0];
 
-const VIEWER = "df5ab44e-0000-4000-8000-000000000001";
+const VIEWER = "a11ce000-0000-4000-8000-000000000001";
 const TARGET = "923896fb-0000-4000-8000-000000000002";
 const PEER2 = "017339fe-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
 const CHANNEL = "5c1e0f2a-0000-4000-8000-000000000009";
@@ -89,8 +89,8 @@ test("pairBlockFilter is the bootstrap string byte for byte", () => {
   assert.equal(pairBlockFilter(VIEWER, TARGET), bootstrap);
   assert.equal(
     pairBlockFilter(VIEWER, TARGET),
-    "and(blocker_id.eq.923896fb-0000-4000-8000-000000000002,blocked_id.eq.df5ab44e-0000-4000-8000-000000000001)," +
-      "and(blocker_id.eq.df5ab44e-0000-4000-8000-000000000001,blocked_id.eq.923896fb-0000-4000-8000-000000000002)",
+    "and(blocker_id.eq.923896fb-0000-4000-8000-000000000002,blocked_id.eq.a11ce000-0000-4000-8000-000000000001)," +
+      "and(blocker_id.eq.a11ce000-0000-4000-8000-000000000001,blocked_id.eq.923896fb-0000-4000-8000-000000000002)",
   );
 });
 

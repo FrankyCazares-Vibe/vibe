@@ -58,9 +58,9 @@ The phone/computer choice is made once, by window width: under 900px wide you ge
 
 **Copy that contradicts "a campus social app built around clubs":**
 - Clubs come 5th of 6, after a 9-field profile and a photo. The Hello note's list doesn't mention clubs at all (`:849`).
-- The clubs and people steps both sell the *feed* (`:920`, `:933`). The tour opens on the feed (`campus-home.tsx:713`), and its tabs bubble calls clubs "Orgs" (`:719`). This runs against Parker's "events and club updates beat the feed".
+- The clubs and people steps both sell the *feed* (`:920`, `:933`). The tour opens on the feed (`campus-home.tsx:713`), and its tabs bubble calls clubs "Orgs" (`:719`). This runs against [IU mentor]'s "events and club updates beat the feed".
 - The tour line "Otto threads the right matches in" (`:728`) sounds like an AI agent, and Otto as an agent waits until after launch.
-- The sign-up strip promises 3 steps (`signup-form.tsx:595-610`). Onboarding then starts again at "1 of 6", so it feels like 9 steps. That cuts against Eli's point that the first minutes must pay off before asking for anything.
+- The sign-up strip promises 3 steps (`signup-form.tsx:595-610`). Onboarding then starts again at "1 of 6", so it feels like 9 steps. That cuts against [founder mentor]'s point that the first minutes must pay off before asking for anything.
 
 **Sharp edges:**
 - The frame behind onboarding is hard-coded charcoal `#1C1C1E` (`OnboardingSwitch.tsx:111`, `:121`). In Light mode it flashes before the cream page loads.

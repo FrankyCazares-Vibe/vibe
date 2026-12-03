@@ -24,8 +24,8 @@ const {
   purgeableMessageMediaKeys,
 } = (await import(specifier)) as typeof import("./media-ownership");
 
-const ME = "df5ab44e-174f-4c53-a8bc-261c1c67e10b";
-const THEM = "5ecad222-7b3d-4049-9175-0b6096e38012";
+const ME = "a11ce000-0000-4000-8000-000000000001";
+const THEM = "b0b00000-0000-4000-8000-000000000002";
 const ORG = "0b1c2d3e-4f50-4a6b-8c7d-9e0f1a2b3c4d";
 const OTHER_ORG = "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
 const CHAN = "7c482e80-c8a4-40fb-bfdc-dc1eda1c7166";

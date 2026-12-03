@@ -63,7 +63,7 @@ function ready(overrides: Partial<FinishRow> = {}): FinishRow {
     campus_id: "indianapolis",
     name: "Franky Cazares",
     handle: "franky",
-    email: "fgcazares04@example.com",
+    email: "student99@example.com",
     handle_changed_at: null,
     ...overrides,
   };
@@ -101,7 +101,7 @@ test("finish: a name is required, and the trigger's email-prefix default isn't o
     { name: "   " },
     { name: 7 },
     // handle_new_user writes split_part(email, '@', 1) as the name.
-    { name: "fgcazares04", email: "fgcazares04@example.com" },
+    { name: "student99", email: "student99@example.com" },
   ];
   for (const overrides of cases) {
     const d = finishDecision({ row: ready(overrides), skip: false });

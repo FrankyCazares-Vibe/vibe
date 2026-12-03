@@ -343,7 +343,7 @@ Terms v2 = `handoffs/legal-2026-09-29/02-terms-of-service-v2.md` (a draft; not p
 | F192 | App pushes are readable by Google and Apple in transit (name, and message text when previews are on). Browser pushes are encrypted. | F33, F34, F35 |
 | F193 | The iPhone Info.plist comment says the site is "Always light ... doesn't switch for Dark Mode"; Night mode has shipped since. Not a privacy fact, but the file is stale. | `mobile/ios/App/App/Info.plist:90-93` |
 | F194 | Vercel Preview deployments use the production database. Anyone with a preview link and an account is reading real data. | F5 |
-| F195 | A migration comment in a repo described as public names a real person ("the Sebastian Penix case"). | `supabase/migrations/20260922104000_email_sends.sql:1-2`; F140 |
+| F195 | Public code and notes must never name a real person or describe their case. | Repo rule |
 | F196 | The landing film shows real people's photos on a public Blob link (the address is in the page source and in the repo). Whether the people shown agreed is not recorded anywhere in code. | F7 |
 | F197 | Three legal pages disagree with each other today: the privacy page ("we remove your data from our live systems immediately", "backups ... 30 days", no Stripe) versus the delete-account page (Stripe keeps records, the sign-in log keeps address and IP, no backup number). | F150, F154, F155 |
 | F198 | IP-keyed rate-limit rows have no scheduled cleanup and are not removed when an account is deleted. The password-reset key holds the raw IP; the others hold the IP or its /64. | F111 |

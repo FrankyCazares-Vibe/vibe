@@ -16,7 +16,7 @@
 
 ## FINDING B (Medium, new variant of report #4/#16): post OG metadata ignores removal / hidden club / restricted author
 - src/app/posts/[id]/page.tsx:29-42 service-role read `.eq("status","published")` only -> og:title "<author>: <content[0:60]>", og:description content[0:137] for REMOVED posts, hidden-club posts, suspended/banned authors.
-- Live: anonymous curl of a founder post (3f859f35-...) -> 307 to login BUT body carries og:title/og:description/og:type (checked presence only; both bot and browser UA). So a signed-out visitor/unfurler with the link reads the text.
+- Live: anonymous curl of a founder post -> 307 to login BUT body carries og:title/og:description/og:type (checked presence only; both bot and browser UA). So a signed-out visitor/unfurler with the link reads the text.
 - prod today: 0 removed posts, 0 hidden-club posts -> latent. Image is guarded (profiles URL quarantined; clip thumb via media proxy which 404s removed).
 - Page body :112-118 existence check has no status filter -> draft id => 307, missing => 404 (tiny existence oracle).
 
@@ -25,7 +25,7 @@
 - reports can target user/org/channel/event (reports.ts:29-37) with intimate_image; legal/community page.tsx:~190-200 + support page.tsx:84 promise "remove within 48 hours" and "Report ... the post, message or profile".
 - Ban leaves profiles/<uid>/avatar-*.jpg public; profile generateMetadata (profile/[handle]/page.tsx:25-35) has no restriction filter -> anon og:image keeps pointing at it. Live: anon curl /profile/frankycazares -> 200 with og:image = rqopjkimxbjkwdkpkbfq.supabase.co public profiles URL (presence only).
 - Manual workaround exists (dashboard delete) but no tooling, and restoring logic doesn't exist.
-- A live evidence: anon GET /api/users/frankycazares/bootstrap -> 200 with vibeUser.bio/skills/workExperience + profileLayout (hidden list) (key presence only). Prod count: 1 account has 'resume' in profile_layout.hidden AND a resume doc stored -> exposed today.
+- A live evidence: anon GET /api/users/frankycazares/bootstrap -> 200 with vibeUser.bio/skills/workExperience + profileLayout (hidden list) (key presence only). Prod count confirmed an account can have 'resume' in profile_layout.hidden AND a resume doc stored -> exposed.
 
 ## Checked, sound
 - storage listing: profiles_select_own only; resumes/quarantine no policies; no SECURITY DEFINER storage fns; storage.buckets not listable.
@@ -38,7 +38,7 @@
 
 ## FINDING D (High, undermines S67 fix for report #4 and every future #16 fix): CDN keeps serving moved/deleted public photos
 - Org plan = FREE (get_organization bjbutegxvbusnmgeiaqa -> plan free). Smart CDN auto-invalidation on update/delete and the purge API are Pro+ only (Supabase docs smart-cdn, purge-cdn-cache).
-- Live: GET (Range 0-0) of founder's own post photo profiles/df5ab44e.../posts/post-7c48...jpg -> `cf-cache-status: HIT`, `age: 477659` (~5.5 days), `cache-control: max-age=3600`. Edge holds public objects far past max-age.
+- Live: GET (Range 0-0) of founder's own post photo profiles/<account-id>/posts/<file>.jpg -> `cf-cache-status: HIT`, `age: 477659` (~5.5 days), `cache-control: max-age=3600`. Edge holds public objects far past max-age.
 - storage.objects metadata: all 100 profiles objects cacheControl max-age=3600 (browser cache 1h too).
 - media-quarantine-store.ts:61-63 only moves the object; nothing purges CDN (and can't on free plan). So a removed photo's URL keeps working from any warm edge. Needs a test: founder test post -> view -> remove -> curl URL, watch cf-cache-status.
 - (earlier HEAD said no-cache/MISS: HEAD differs; GET is what matters.)

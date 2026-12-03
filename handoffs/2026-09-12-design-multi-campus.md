@@ -30,8 +30,8 @@ The canonical list is a hardcoded TS array of 9 IU campuses at `src/lib/iu/campu
 
 Two different causes, both confirmed by SQL:
 
-- **The 7 campus-less accounts** hit `campus-map/route.ts:43-55` — `if (!school)` returns `{majors: [], orgs: [], reason: "no_school"}`.
-- **The one account with a campus** hits `campus-map/route.ts:59-62` — `.eq("school", school)` returns exactly one row (itself), and line 67 filters self out. `peers = []`, so `majors = []` (lines 109-127).
+- **Accounts without a campus** hit `campus-map/route.ts:43-55` — `if (!school)` returns `{majors: [], orgs: [], reason: "no_school"}`.
+- **An account that's the only one on its campus** hits `campus-map/route.ts:59-62` — `.eq("school", school)` returns exactly one row (itself), and line 67 filters self out. `peers = []`, so `majors = []` (lines 109-127).
 
 So the map is honest and empty, not broken. **The back-fill is the fix, not a query change.**
 
@@ -83,7 +83,7 @@ campuses(
 
 1. Create `campuses`, seed the 9 IU rows from `campuses.ts:33-45`.
 2. Add **nullable** `campus_id uuid REFERENCES campuses(id)` to `users`, `orgs`, `posts`, `events`. Nullable is load-bearing: NULL means "we genuinely don't know", which is the honest state for 7 of 8 users.
-3. Back-fill `campus_id` from `school` via the label map. Exactly **1 user row** and **0 org rows** are affected.
+3. Back-fill `campus_id` from `school` via the label map. Very few rows are affected.
 4. Dual-write `school` **and** `campus_id` for one release, so a rollback loses nothing.
 5. Cut reads over to `campus_id`.
 6. **Drop `school` in a separate, much-later migration.** This is the one irreversible step.

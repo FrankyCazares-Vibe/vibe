@@ -10,7 +10,7 @@ const { authorPostMediaPath, isAuthorPostPhotoUrl, leftOnlineKind, planPostQuara
 )) as typeof import("./media-quarantine");
 
 const PROJECT = "https://abcd1234.supabase.co";
-const AUTHOR = "df5ab44e-1111-4222-8333-944445555666";
+const AUTHOR = "a11ce000-1111-4222-8333-944445555666";
 const VICTIM = "0a1b2c3d-1111-4222-8333-944445555666";
 const pub = (path: string) => `${PROJECT}/storage/v1/object/public/profiles/${path}`;
 

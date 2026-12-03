@@ -71,7 +71,7 @@ Components ([src/components/otto/](src/components/otto/)):
 - **OttoPageClient** — owns live state, optimistic mutations, tab routing
 - **OttoHero** — 88px orb reusing `.vibe-landing-sun-*` halos + breathing animation, name + voice + counts pill (horizontal layout)
 - **OttoSection** — shared frosted-glass shell with coral-pulsing eyebrow dot, accepts `wide` prop for full-grid-row sections
-- **OttoActivity** — natural-language renderer for notifications ("Tyler liked your post", etc.) with type → verb mapping
+- **OttoActivity** — natural-language renderer for notifications ("casey liked your post", etc.) with type → verb mapping
 - **OttoUpcoming** — events + dated reminders merged + sorted by date
 - **OttoRequests** — new followers + unread DMs row + undated reminders
 - **OttoTellInput** — input wired to chrono parser, shows live preview ("otto heard: X · Tue, May 12, 9:00 AM") before submit

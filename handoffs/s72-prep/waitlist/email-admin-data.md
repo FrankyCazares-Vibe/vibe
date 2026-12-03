@@ -280,8 +280,8 @@ Verified in code:
   today"): 100 emails per day, 3,000 per month. Supabase Auth's signup mail also goes
   through the same Resend account (SMTP). Each invited person who signs up costs about
   3 mails (invite + signup confirmation + school verification), so 100 invites in one
-  day is ~300 mails, three times the cap. The Sept 17 Sebastian case already listed a
-  Resend daily cap as a suspect (`handoffs/2026-09-15-session-60-...md:113`).
+  day is ~300 mails, three times the cap. A Resend daily cap is already on the
+  list of things to check when a school code doesn't arrive.
   Recommendation: move Resend to the paid plan (about $20/month, no daily cap) before
   the first batch, or invite at most ~25 a day.
 - **Supabase Auth email limit is 30 per hour** (`handoffs/2026-09-04-session-53-...md:130`).

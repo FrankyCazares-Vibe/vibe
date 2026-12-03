@@ -14,7 +14,7 @@ const { isSlotToken, slotStillMatches, slotToken, STALE_PANEL_MESSAGE } = (await
   specifier
 )) as typeof import("./slot-token");
 
-const U = "df5ab44e-174f-4c53-a8bc-261c1c67e10b";
+const U = "a11ce000-0000-4000-8000-000000000001";
 const P = `https://abcd.supabase.co/storage/v1/object/public/profiles/${U}/avatar-1.jpg`;
 const Q = `https://abcd.supabase.co/storage/v1/object/public/profiles/${U}/avatar-2.jpg`;
 

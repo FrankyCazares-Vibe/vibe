@@ -100,7 +100,7 @@ It is about 16 hours of work before the freeze. Reordering the onboarding steps 
 - **Clubs and people.** Each follow saves on tap (StepClubs.tsx:137-181).
 
 **Merge**
-- **The profile step becomes name and handle.** It is the heaviest screen, and it leans toward careers (StepProfile.tsx:58-89). Eli: pay off before asking.
+- **The profile step becomes name and handle.** It is the heaviest screen, and it leans toward careers (StepProfile.tsx:58-89). [founder mentor]: pay off before asking.
 
 **Move later (week 1)**
 - **Photo:** a nudge after the first follow.
@@ -185,15 +185,15 @@ With reduced motion, the sides simply appear (Reveal.tsx:15-17).
 | Tour engine house rules: colour tokens, Escape, focus, a screen-reader label, springs, reduced-motion scrolling | _otto-tour.js:28-46, 126-130, 234 | 5 |
 | Phone onboarding on colour tokens, springs and reduced motion | onb-theme.ts:17-40 | 5 |
 | Leftovers: the agent settings, a wrong comment, "Interests & projects" | onboarding.html:2538-2546; onboarding-step/route.ts:69; onb-copy.ts:82 | 1 |
-| Eli's test, counts only: club followed on the first visit; back on day 7 and day 30 | admin > Usage | 4 |
+| [founder mentor]'s test, counts only: club followed on the first visit; back on day 7 and day 30 | admin > Usage | 4 |
 
 ## 7. Questions for Franky
 
 1. **Should the sides grow in only on the first visit, as Otto names them?** Recommend **yes**. If they grew on every load, regulars would wait every day.
-2. **Tonight (right) first, then Your clubs (left)?** You said "right and left". Recommend **yes**: it also ends the tour on clubs, which is Parker's point.
+2. **Tonight (right) first, then Your clubs (left)?** You said "right and left". Recommend **yes**: it also ends the tour on clubs, which is [IU mentor]'s point.
 3. **Should "Show me clubs" open the Orgs tab?** Recommend **yes**. A newcomer's next move should be finding a club.
 4. **Fold the seven optional profile fields before the freeze?** Recommend **yes**. It is the heaviest screen, and what gets saved doesn't change.
 5. **Should Otto's hello name the club, in P2 or in week 1?** Recommend **P2**, if Monday is green. Most launch-night guests arrive by club link.
 6. **In week 1, should name come before clubs?** Recommend **yes**. Otherwise officers see "Member" join.
 7. **Rename the "Orgs" tab to "Clubs" in week 1?** Recommend **yes**. Vibe is built around clubs, and the tour already says "clubs".
-8. **May we count first-visit club follows and day-7 and day-30 returns, counts only?** Recommend **yes**. That is Eli's test. Any database change still needs your OK.
+8. **May we count first-visit club follows and day-7 and day-30 returns, counts only?** Recommend **yes**. That is [founder mentor]'s test. Any database change still needs your OK.

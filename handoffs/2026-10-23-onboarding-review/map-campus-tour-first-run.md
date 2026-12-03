@@ -3,8 +3,8 @@
 Short names: **CH** = src/app/campus/campus-home.tsx, **CM** = src/components/mobile/CampusMobile.tsx, **UMT** = src/components/mobile/use-mobile-tour.ts, **OT** = public/html/_otto-tour.js.
 
 ## The short version
-- The tour is short: 4 bubbles on a computer, 3 on a phone. It covers the feed, the tabs, and search or the + button. It never points at Tonight, Your clubs, the Otto orb, Messages or the phone's Otto tab. Those are the club and event surfaces Parker said matter most.
-- Both tours ask for something. The computer tour opens by asking for a photo, and the phone tour ends by asking for a post. Eli's rule (pay off before asking) says to flip that.
+- The tour is short: 4 bubbles on a computer, 3 on a phone. It covers the feed, the tabs, and search or the + button. It never points at Tonight, Your clubs, the Otto orb, Messages or the phone's Otto tab. Those are the club and event surfaces [IU mentor] said matter most.
+- Both tours ask for something. The computer tour opens by asking for a photo, and the phone tour ends by asking for a post. [founder mentor]'s rule (pay off before asking) says to flip that.
 - On first load, everything is on screen at once. The only staging today is panels that hide themselves when they have no data.
 - The phone tour's copy is out of date. It names a Chat tab that nobody has any more.
 - A staged reveal can attach to FeedSideLayout and CampusMobile's tab list without growing the 18,754-line CH.

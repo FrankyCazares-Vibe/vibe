@@ -127,7 +127,7 @@ test("counts that arrive as text read as numbers, and fields the shape doesn't n
   (a.clubs.per_club[0] as Json).members = "9";
   a.email = "someone@iu.edu";
   (a.door.by_day[0] as Json).handle = "someone";
-  (a.clubs.per_club[0] as Json).owner_id = "df5ab44e";
+  (a.clubs.per_club[0] as Json).owner_id = "a11ce000";
   (a.back as Json).referrer = "instagram";
   const raw = toUsageRaw(a);
   assert.ok(raw);
@@ -135,7 +135,7 @@ test("counts that arrive as text read as numbers, and fields the shape doesn't n
   assert.equal(raw.used.totals.posts, 12);
   assert.equal(raw.clubs.per_club[0].members, 9);
   const sent = JSON.stringify(raw);
-  for (const word of ["email", "someone", "handle", "owner_id", "df5ab44e", "referrer", "instagram"]) {
+  for (const word of ["email", "someone", "handle", "owner_id", "a11ce000", "referrer", "instagram"]) {
     assert.ok(!sent.includes(word), `${word} was kept`);
   }
 });
@@ -457,10 +457,10 @@ test("not the day totals' shape: null, so the route says it couldn't read them",
 });
 
 test("a day, week or sign-up week row that can't be read is dropped; fields not in the shape too", () => {
-  const day = (d: string, active: unknown) => ({ day: d, ...every([...TALLY_DAY_KEYS], 1), active, user_id: "df5ab44e" });
+  const day = (d: string, active: unknown) => ({ day: d, ...every([...TALLY_DAY_KEYS], 1), active, user_id: "a11ce000" });
   let raw = toTallyRaw(tallyWith("by_day", [day("2026-10-28", 3), day("2026-10-27", -1), day("Oct 26", 2), null]));
   assert.deepEqual(raw?.by_day.map((d) => `${d.day} ${d.active}`), ["2026-10-28 3"]);
-  assert.ok(!JSON.stringify(raw).includes("df5ab44e"));
+  assert.ok(!JSON.stringify(raw).includes("a11ce000"));
 
   raw = toTallyRaw(
     tallyWith("cohorts", [

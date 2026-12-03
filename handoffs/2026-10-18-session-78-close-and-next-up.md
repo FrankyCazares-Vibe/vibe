@@ -21,10 +21,10 @@ Policy dated October 18, 2026 (page = text, 1,215 sentences).
    crossfades, page transitions (check the Next docs in node_modules first).
    Bring Franky a short list to pick from, then build.
 
-2. **The desktop main feed's empty side space (from the Kaki meeting).**
+2. **The desktop main feed's empty side space (from the [startup mentor] meeting).**
    Franky: "incorporate more on the main feed desktop side of things, we have
-   a lot of empty space on the side we could utilize." Kaki's lens (memory
-   `project_kaki_meeting.md`): orgs running themselves through Vibe deserve
+   a lot of empty space on the side we could utilize." [startup mentor]'s lens (memory
+   `project_mentor_meeting.md`): orgs running themselves through Vibe deserve
    priority, keep it simple, campus-first, every feature must make the campus
    experience better. Ideas to bring him (his call which): clubs you're in
    and their next event, what's happening on campus tonight (item 3), new
@@ -55,7 +55,7 @@ Policy dated October 18, 2026 (page = text, 1,215 sentences).
    - Fraternity, Panhellenic (sorority), club and org **sponsor money**: who
      pays today and how much (national HQs, foundations, insurers, housing
      corporations, local businesses).
-   - Kaki's example: **how much fraternities (and their nationals and
+   - [startup mentor]'s example: **how much fraternities (and their nationals and
      insurers) spend on anti-hazing / prevention messaging and ads**, and
      whether that budget could pay for safety, education or event tools on
      Vibe.

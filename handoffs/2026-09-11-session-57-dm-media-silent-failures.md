@@ -24,9 +24,9 @@ This session worked the S56 handoff §4 in order, as an orchestrator running ult
 
 **Verified live, signed in, not just shipped:**
 - **DM media, phone:**
-  - DM image `1965081a` and group image `df15ee1c` render at phone size.
+  - A DM image and a group image render at phone size.
   - The proxy returns 404 when anonymous, when a message id is sent with the wrong channel (Franky is in both), and for a bogus id.
-- **Post image:** post `c171e570` loads on the profile grid (307 → 200 `image/jpeg`).
+- **Post image:** a post image loads on the profile grid (307 → 200 `image/jpeg`).
 - **Simulated `terms_required` refusals** (in-page fetch override, no prod writes):
   - Phone feed Repost flips back and shows "Accept the Terms first, then try again." with **Review Terms**.
   - A refused desktop comment keeps its draft and shows the same toast.

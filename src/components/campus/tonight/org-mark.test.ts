@@ -58,7 +58,7 @@ function campusPalette(): string[] {
 }
 
 const SAMPLE_IDS = [
-  "df5ab44e-0000-4000-8000-000000000001",
+  "a11ce000-0000-4000-8000-000000000001",
   "3f2a9c10-7e1b-4c55-9a0d-2b8e6f4d1c77",
   "a",
   "",

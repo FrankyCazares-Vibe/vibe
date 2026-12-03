@@ -140,7 +140,7 @@ test("tallyEngagement: the last row wins for a repeated id", () => {
 test("tallyEngagement matches an upper- or mixed-case asked id to the RPC's lower-case row", () => {
   // Postgres matches uuids in either case but returns them in lower case, and
   // GET /api/posts/[id] passes the id straight from the URL.
-  const lower = "df5ab44e-0000-4000-8000-00000000abcd";
+  const lower = "a11ce000-0000-4000-8000-00000000abcd";
   const upper = lower.toUpperCase();
   const mixed = "923896fb-0000-4000-8000-00000000Ef01";
   const map = tallyEngagement(

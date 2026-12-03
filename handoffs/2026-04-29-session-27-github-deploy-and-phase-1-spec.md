@@ -16,7 +16,7 @@ Session spanned **2026-04-29 → 2026-04-30** (overnight). The first half (Apr 2
 - **Single snapshot commit:** "Snapshot: Vibe prototype through session 26" — pushed all of `public/html/`, `public/journal/`, `src/app/feed/`, `src/app/the-map/`, `src/components/`, `src/lib/`, plus the `next.config.ts` root URL rewrite. Initial commit had only the Next.js boilerplate; everything beyond that (1.4MB) was untracked until now.
 - **Vercel ↔ GitHub auto-deploy connected:** the Vercel GitHub app is installed on `FrankyCazares-Vibe/vibe`. Workflow is now `git push` → Vercel auto-deploys in ~30 seconds. No more `npx vercel --prod` from the CLI.
 - **Workshop folders stay local-only** per existing `.gitignore`: `DOCS/`, `handoffs/`, `otto_mockups/`, `IU MEETING/`, `PITCH/`, `RESEARCH/`, `ARCHIVE/`. They are NOT backed up to GitHub. Flagged for Franky as a backup risk; unchanged.
-- **Tooling installed:** GitHub CLI (`gh`) via `brew install gh`. `gh auth status` shows Logged in as FrankyCazares-Vibe with scopes `gist, read:org, repo, workflow`. Git config: `Franky Cazares <fracazar@iu.edu>`, default branch `main`.
+- **Tooling installed:** GitHub CLI (`gh`) via `brew install gh`. `gh auth status` shows Logged in as FrankyCazares-Vibe with scopes `gist, read:org, repo, workflow`. Git config: `Franky Cazares <[Franky's IU email]>`, default branch `main`.
 
 ### Priority 3 — Phase 1 spec written
 - **NEW: `DOCS/PHASE_1.md`** — full build spec for the campus wedge. Self-contained so a Cursor + Claude session can pick it up cold. Sections:
@@ -175,7 +175,7 @@ Spec was reordered after a dependency review caught real ordering bugs (Otto onb
 **Auto-deploy works end-to-end:**
 1. Edit any file in the repo
 2. `git add` + `git commit` + `git push`
-3. Vercel build kicks off automatically (visible in https://vercel.com/fracazar-1988s-projects/vibe)
+3. Vercel build kicks off automatically (visible in https://vercel.com/[team]/vibe)
 4. Production updates at https://vibe-mocha-iota.vercel.app within ~30-60 seconds
 
 **The shareable URL works without setup:**
