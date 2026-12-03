@@ -1,4 +1,4 @@
-# Placeholders in docs and tests (Dec 1, 2026)
+# Placeholders in docs and tests (Dec 1, 2026; updated Dec 3)
 
 **Status:** in a PR, not merged. Franky ships it on their yes.
 
@@ -27,6 +27,5 @@ This repo is public, so write everything for the public.
 
 ## Checks
 
-- `npm test`: 4,237 of 4,237 pass, the same number as `main`.
-- `npm run typecheck` passes, and so does lint on all 27 changed code files.
-- None of these files are in the open PRs (21 and 22).
+- `npm test`: 4,916 of 4,916 pass, after merging `main` with PRs 21, 22, 24 and 25 (Dec 3).
+- `npm run typecheck` passes, and so does lint on all 29 changed code files.
