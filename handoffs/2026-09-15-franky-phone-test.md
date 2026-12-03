@@ -1,6 +1,6 @@
 # Email verification — phone test (after deploy + template switch)
 
-About 15 minutes. Use your iPhone. Make fresh test addresses with Gmail "+" aliases, e.g. `fgcazares04+vibe1@gmail.com`, `+vibe2`, `+vibe3`. Delete the test accounts afterwards in Supabase → Authentication → Users.
+About 15 minutes. Use your iPhone. Make fresh test addresses with Gmail "+" aliases, e.g. `yourname+vibe1@gmail.com`, `+vibe2`, `+vibe3`. Delete the test accounts afterwards in Supabase → Authentication → Users.
 
 ## A. Account confirmation
 

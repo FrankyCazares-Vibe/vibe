@@ -34,7 +34,7 @@ type Row = {
   message_id: string | null;
 };
 
-const ACTOR = "df5ab44e-0000-4000-8000-000000000001";
+const ACTOR = "a11ce000-0000-4000-8000-000000000001";
 const POST = "5c1e0f2a-0000-4000-8000-000000000009";
 const MESSAGE = "7d2e1f3b-0000-4000-8000-00000000000a";
 

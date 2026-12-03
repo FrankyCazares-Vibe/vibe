@@ -48,11 +48,11 @@ It also makes the logo a link to /campus (506) and has no account menu (1086). T
 - The "turn on notifications" ask is held back for that visit (CampusMobile.tsx:310-322). The "Keep your account after graduation" personal-email card is not held back. It is pinned near the bottom of the screen, right on top of the tour (CampusSwitch.tsx:72-74; PersonalEmail.tsx:258-298; personal-email/route.ts:102).
 
 ## 4. Friction and stale steps
-- **Four asks before any payoff** (Eli's point). Steps 1-4 are an intro, a campus pick, a nine-field form and a photo. Clubs and people, the actual payoff, come only at steps 5-6.
+- **Four asks before any payoff** ([founder mentor]'s point). Steps 1-4 are an intro, a campus pick, a nine-field form and a photo. Clubs and people, the actual payoff, come only at steps 5-6.
 - **The profile step is the heaviest screen.** Seven of its nine fields are optional, and several lean toward careers and portfolios ("what you're building", Skills, "Showing my work") (StepProfile.tsx:58-89). That conflicts with "careers later".
 - **Club-link guests are never told about their club.** Onboarding doesn't know which club brought them. "Join <club>?" only appears after Finish, and on step 5 they may see that club as just another row (route.ts:193-197).
 - **The hello note leaves out clubs.** It says "your campus, your profile, a photo, then your people" (onb-copy.ts:43), but step 5 is clubs.
-- **The wording is feed-first** on the clubs step, the people step and the tour ("posts show up in your feed", "rise to the top of your feed"; onb-copy.ts:116, 134-136; use-mobile-tour.ts:96-99). Parker said events and club updates matter more than the feed.
+- **The wording is feed-first** on the clubs step, the people step and the tour ("posts show up in your feed", "rise to the top of your feed"; onb-copy.ts:116, 134-136; use-mobile-tour.ts:96-99). [IU mentor] said events and club updates matter more than the feed.
 - **The tour mentions a tab that's gone.** It says "Feed, Events, Orgs, Chat, and the Map" (use-mobile-tour.ts:112), but the Chat tab was removed for everyone when the new chat went live (CampusMobile.tsx:134, 249-256).
 - **"Share Vibe" sends only connectvibe.app** (StepPeople.tsx:141). Until Oct 31, a friend who opens it still needs an access code.
 - **Skip on step 1** can finish onboarding before the student has seen the campus question at all (OnbHeader.tsx:67-74; OnboardingMobile.tsx:788).

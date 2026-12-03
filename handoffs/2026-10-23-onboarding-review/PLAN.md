@@ -1,8 +1,8 @@
 # First run: sign-up, onboarding and the campus tour (S81, Oct 23, 2026)
 
 Franky's brief: introduce Otto first, then the feed, then the things on the right and left; a world where things
-grow into being, not everything on screen at once. Mentors: Parker (belonging; events and club updates beat the
-feed), Eli (Vibe is app number six, so pay off before asking for anything).
+grow into being, not everything on screen at once. Mentors: [IU mentor] (belonging; events and club updates beat the
+feed), [founder mentor] (Vibe is app number six, so pay off before asking for anything).
 
 This is the merged plan: the director's pick (`director-recommendation.md`) with every fix from the attack
 (`critique.md`) applied. The code maps are `map-*.md`; the three designs are `design-*.md`.

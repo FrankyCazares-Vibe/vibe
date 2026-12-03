@@ -120,7 +120,7 @@ export const ONB_COPY = freezeDeep({
     continue: "Continue →",
   },
   clubs: {
-    // Clubs, not the feed (Parker: club updates and events beat the feed).
+    // Clubs, not the feed (mentor feedback: club updates and events beat the feed).
     title: "find your clubs",
     sub: "Follow a club to get its updates and events. Join the ones that let you.",
     search: "Search clubs by name",

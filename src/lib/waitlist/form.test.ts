@@ -43,7 +43,7 @@ const { WAITLIST_LIMITS, WAITLIST_NOTICE_VERSION, WAITLIST_YEAR_OPTIONS, cleanSo
   await import("./form");
 
 const GOOD = {
-  email: "  Fracazar@IU.EDU ",
+  email: "  Student@IU.EDU ",
   name: " Franky ",
   classYear: 3,
   major: "Informatics",
@@ -84,7 +84,7 @@ test("a good submit is trimmed and normalised", () => {
   const r = parseWaitlistForm(GOOD);
   assert.ok(r.ok);
   assert.deepEqual(r.value, {
-    email: "fracazar@iu.edu",
+    email: "student@iu.edu",
     schoolSystem: "iu",
     name: "Franky",
     classYear: 3,

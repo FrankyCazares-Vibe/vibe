@@ -78,7 +78,7 @@ What this run could not check is significant. No signed-in session was available
 
 **Fix.** Make the two endpoints agree: either drop the 30-day window from the count route's totals (keeping it only behind an explicitly labelled "last 30 days" figure), or window the list endpoint to match. Separately, in `_ottoBriefingLine` and at `OttoSidePanel.tsx:164`, check `unread > 0` before the `total === 0` early return, and add `mention` to the sum.
 
-**Where.** Across the whole `notifications` table: oldest 2026-05-05, newest 2026-09-02, 45 rows total, 7 unread — and exactly 1 row inside the last 30 days. Per user: `df5ab44e` (founder) has 14 notifications and 0 in the window; `e3afb560` has 15 notifications, 3 of them unread, and 0 in the window.
+**Where.** Across the whole `notifications` table: oldest 2026-05-05, newest 2026-09-02, 45 rows total, 7 unread — and exactly 1 row inside the last 30 days. Accounts with older notifications have 0 in the window.
 
 ### "Views 7d" and "Views 30d" are always zero, on every post, for everyone
 
@@ -88,7 +88,7 @@ What this run could not check is significant. No signed-in session was available
 
 **Fix.** Read `post_views` with the service client in `creator-stats` and `REVOKE SELECT` on the table from `anon`/`authenticated` — simpler, and consistent with the S51-53 model where the grant, not the route, is the boundary. The alternative is `CREATE POLICY post_views_owner_select ON public.post_views FOR SELECT TO authenticated USING (EXISTS (SELECT 1 FROM public.posts p WHERE p.id = post_views.post_id AND p.user_id = auth.uid()))`. Worth adding a guard either way: a count query returning 0 against a ledger known to be non-empty should be logged, not silently rendered.
 
-**Where.** `src/app/api/me/creator-stats/route.ts:108-109`. `public.post_views` holds 137 rows spanning 2026-05-08 to 2026-09-08; for user `df5ab44e` (frankycazares) the true 30-day count is 9 while `sum(posts.view_count)` is 61 — so the panel shows 61 all-time next to 0/0. The sibling table got this right: `profile_views_owner_select` exists. Consumers: `src/components/network/OttoSidePanel.tsx:114`, `src/components/otto/OttoMetrics.tsx:70`, `public/html/_otto.js:591`. Introduced by commit `ed0c0ff`.
+**Where.** `src/app/api/me/creator-stats/route.ts:108-109`. `public.post_views` holds 137 rows spanning 2026-05-08 to 2026-09-08; an account can have real views in the last 30 days while the panel shows its all-time total next to 0/0. The sibling table got this right: `profile_views_owner_select` exists. Consumers: `src/components/network/OttoSidePanel.tsx:114`, `src/components/otto/OttoMetrics.tsx:70`, `public/html/_otto.js:591`. Introduced by commit `ed0c0ff`.
 
 ### Otto never tells you when you connect with someone
 
@@ -122,7 +122,7 @@ What this run could not check is significant. No signed-in session was available
 
 **Fix.** In `__dmLoadList`'s catch, render a failure state instead of returning null — paint a retry row into `#tScroll` ("Couldn't load conversations — Retry") and leave `#tEmpty` hidden. Separately, move the reveal of `.t-empty` and the hiding of `.req-banner` / `.t-tabs` out of the success-only path so the sidebar chrome can never be left half-initialised. The code path is deterministic, but an authenticated pass would confirm the exact rendered result.
 
-**Where.** `curl https://www.connectvibe.app/api/me/threads` returns HTTP 401 `{"ok":false,"error":"Unauthorized"}` — precisely the `!j.ok` condition that throws. In production the owner account (`frankycazares`) has 9 non-org channel memberships and `james` has 6, across 22 channels and 51 messages, so a blank rail is never a truthful render for those accounts. Desktop-only: `src/app/messages/MessagesSwitch.tsx:40-44` iframes `/html/messages.html?app=1` above 900px.
+**Where.** `curl https://www.connectvibe.app/api/me/threads` returns HTTP 401 `{"ok":false,"error":"Unauthorized"}` — precisely the `!j.ok` condition that throws. In production, real accounts have non-org channel memberships and messages, so a blank rail is never a truthful render for those accounts. Desktop-only: `src/app/messages/MessagesSwitch.tsx:40-44` iframes `/html/messages.html?app=1` above 900px.
 
 ### The Map tab invents majors, clubs and classmates, and never says they aren't real
 
@@ -142,17 +142,17 @@ What this run could not check is significant. No signed-in session was available
 
 **Fix.** Add an `error` state to `NetworkPageClient`, set it in both the non-ok else and the catch, and render a "Couldn't load — Retry" card instead of `EmptyState` when it's set. Also stop clearing `users` at `:224` before the fetch resolves: keeping the previous rows avoids flashing an empty graph on every tab switch and stops a transient failure from erasing correct data on screen. Mirror the fix in `NetworkMobile.tsx:147`.
 
-**Where.** `/api/me/followers`, `/api/me/suggested-connections` and `/api/search?q=a` all return HTTP 401 `{"ok":false,...}` — exactly the `data?.ok` failure the else branch swallows. Connection counts in production: `frankycazares` 6, `james` 3, `vibecqo` 3, `henryodie` 2, `mariman20134` 1, `leah` 1, `tyler` 1. Every account has a non-empty graph, so "no followers yet" is never a true statement for any of them.
+**Where.** `/api/me/followers`, `/api/me/suggested-connections` and `/api/search?q=a` all return HTTP 401 `{"ok":false,...}` — exactly the `data?.ok` failure the else branch swallows. Every account in production has a non-empty graph, so "no followers yet" is never a true statement for any of them.
 
 ### Otto's counters read 0 while fourteen notifications sit right below them
 
-**What breaks.** "Otto says 'quiet around here, go say hi to someone' and all my counters are zero, but there are fourteen notifications listed right below it." Seven of eight users see this today. The stat tiles and the briefing line disagree with the list they sit on top of, which makes Otto look broken and makes its summary worthless.
+**What breaks.** "Otto says 'quiet around here, go say hi to someone' and all my counters are zero, but there are fourteen notifications listed right below it." Most users see this today. The stat tiles and the briefing line disagree with the list they sit on top of, which makes Otto look broken and makes its summary worthless.
 
 **Why.** Two endpoints answer the same question with different windows. `src/app/api/me/notifications/count/route.ts:27` sets `since = now - 30 days` and `countByType()` chains `.gte('created_at', since)` at line 35, while `src/app/api/me/notifications/route.ts` applies no date filter at all. Both panels consume them side by side — `public/html/_otto.js:475-479` (stat tiles), `:535-545` (`_ottoApplyStats`), `:547-552` (`_ottoBriefingLine`), and the React mirror at `src/components/network/OttoSidePanel.tsx:164-168` / `:488`. Two extra bugs live in the briefing line itself: its `total === 0` early return runs *before* the `unread > 0` check, so an unread count can never be reported, and its sum omits `mention` entirely, so a user whose only activity is mentions always reads as "quiet".
 
 **Fix.** Make the two endpoints agree — either drop the 30-day window from the count route's `totals` (keeping it only for an explicitly labelled "last 30 days" figure), or window the list endpoint to match. Separately, in `_ottoBriefingLine` (and `OttoSidePanel.tsx:164`) check `unread > 0` before the `total === 0` early return, and include `mention` in the total.
 
-**Where.** Across the whole `notifications` table: oldest row 2026-05-05, newest 2026-09-02, 45 rows total, 7 unread — and exactly 1 row inside the last 30 days. Per user: the founder account `df5ab44e` has 14 notifications and 0 in the window; `e3afb560` has 15 notifications, 3 of them unread, and 0 in the window. Every one of those users sees 0/0/0/0 above a full inbox.
+**Where.** Across the whole `notifications` table: oldest row 2026-05-05, newest 2026-09-02, 45 rows total, 7 unread — and exactly 1 row inside the last 30 days. Accounts with older notifications have 0 in the window. Every one of those users sees 0/0/0/0 above a full inbox.
 
 ### Otto's Connections tab is permanently empty — the notification type is dead in production
 
@@ -176,7 +176,7 @@ What this run could not check is significant. No signed-in session was available
 
 **Fix.** Either add `images: { remotePatterns: [{ protocol: "https", hostname: "rqopjkimxbjkwdkpkbfq.supabase.co", pathname: "/storage/v1/object/public/**" }] }` to `next.config.ts`, or swap this one `<Image>` for a plain `<img>` with the eslint-disable the codebase already uses (see `src/components/mobile/OnboardingMobile.tsx:784`). Every other avatar in the app is already a plain `<img>`, so option two matches existing practice; option one keeps optimization. Whichever you pick, add a grep guard or lint rule, because the next `<Image>` anyone adds breaks the same silent way.
 
-**Where.** Live: `GET https://www.connectvibe.app/_next/image?url=…supabase.co/storage/v1/object/public/profiles/…avatar-….jpg&w=256&q=75` returns HTTP 400 `INVALID_IMAGE_OPTIMIZE_REQUEST`; the same file fetched directly returns `200 image/jpeg 124899`. `grep -n images next.config.ts` finds nothing, and `git log -S remotePatterns -- next.config.ts` shows no commit ever added it. The DB confirms this fires today: three one-way follows exist (james→mariman20134, vibecqo→mariman20134, henryodie→vibecqo) and all three followers have a non-null Supabase avatar URL. Mounted on both viewports via `src/components/otto/OttoPageClient.tsx:191` and `src/components/mobile/OttoMobile.tsx:317`. Broken since `7746498` (2026-05-11), the commit that introduced the component.
+**Where.** Live: `GET https://www.connectvibe.app/_next/image?url=…supabase.co/storage/v1/object/public/profiles/…avatar-….jpg&w=256&q=75` returns HTTP 400 `INVALID_IMAGE_OPTIMIZE_REQUEST`; the same file fetched directly returns `200 image/jpeg 124899`. `grep -n images next.config.ts` finds nothing, and `git log -S remotePatterns -- next.config.ts` shows no commit ever added it. The DB confirms this fires today: some one-way follows exist, and the followers have a Supabase avatar URL. Mounted on both viewports via `src/components/otto/OttoPageClient.tsx:191` and `src/components/mobile/OttoMobile.tsx:317`. Broken since `7746498` (2026-05-11), the commit that introduced the component.
 
 ### The "you" card in the sidebar goes blank after the Terms gate
 
@@ -196,7 +196,7 @@ What this run could not check is significant. No signed-in session was available
 
 **Fix.** Read the keys the server actually sends — `banner_gradient: v.coverGradient || ''` — and either derive the meta line from `v.headline`, which already reads "Marketing · Year 2", or add `major` and `year` to the vibeUser payload. Adding the two fields server-side is the lower-risk change, since the payload is shared by profile.html and ProfileMobile. Drop the dead `studentMeta` fallbacks either way.
 
-**Where.** Anonymous `GET https://www.connectvibe.app/api/users/tyler/bootstrap` returns `coverGradient='linear-gradient(135deg, rgb(28,28,30) 0%, …)'` and no `banner_gradient`, `major`, `year`, `school`, or `studentMeta` key at all; same for `/api/users/james/bootstrap`. SQL over `public.users` shows 6 of 8 live users have a non-empty `major` and a non-null `year`, so real data is being dropped on the floor. @tyler has a `banner_gradient` set with no `banner_url`, which is why his card shows the grey default. Deployed `/html/*.js` matches HEAD, working tree clean at `cf8b73a`.
+**Where.** Anonymous `GET https://www.connectvibe.app/api/users/<handle>/bootstrap` returns `coverGradient='linear-gradient(135deg, rgb(28,28,30) 0%, …)'` and no `banner_gradient`, `major`, `year`, `school`, or `studentMeta` key at all. SQL over `public.users` shows most live users have a non-empty `major` and a non-null `year`, so real data is being dropped on the floor. A profile with a `banner_gradient` but no `banner_url` shows a grey default card. Deployed `/html/*.js` matches HEAD, working tree clean at `cf8b73a`.
 
 ### Otto notification toggles never confirm they saved
 

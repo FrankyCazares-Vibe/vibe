@@ -29,8 +29,8 @@ End-of-session state for picking up cold in Session 29. Franky drove dashboard c
 ## Git history notes
 
 - **One commit per ticket** maintained: `chore(P1-001): …`, `chore(P1-002): …`.
-- **Force-push:** Hobby deployments were **Blocked** — error: *commit author did not have contributing access*. Root cause: `git` author (`Franky Cazares <fracazar@iu.edu>`) did not match Vercel’s allowed GitHub identity; **`fracazar@iu.edu` cannot be added to GitHub** (already tied to another account).
-- **Fix:** `git config user.email "FGCazares04@gmail.com"` → `git commit --amend --reset-author` → `git push --force-with-lease`. Subsequent deploys show author **FrankyCazares-Vibe** and **Ready**.
+- **Force-push:** Hobby deployments were **Blocked** — error: *commit author did not have contributing access*. Root cause: `git` author (`Franky Cazares <[Franky's IU email]>`) did not match Vercel’s allowed GitHub identity; **`[Franky's IU email]` cannot be added to GitHub** (already tied to another account).
+- **Fix:** `git config user.email "[Franky's Gmail address]"` → `git commit --amend --reset-author` → `git push --force-with-lease`. Subsequent deploys show author **FrankyCazares-Vibe** and **Ready**.
 - **Head commits:** After amend, **P1-002** tip is **`8e3de48`** on `main` (same tree as former `0f7f2ea`, new hash).
 
 ---

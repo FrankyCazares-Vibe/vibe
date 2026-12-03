@@ -13,7 +13,7 @@ Rules for every number: counts only. Founders and store-review accounts are left
 - sent a message in any of the club's rooms, Board included (`messages` joined to `channels.org_id`)
 - published a post for the club (`posts.org_id`)
 
-**Why this number:** Parker says belonging is the problem and that events and club updates beat the feed. Each action is a student connecting with a club. Likes, people-follows and scrolling don't move it, on purpose.
+**Why this number:** [IU mentor] says belonging is the problem and that events and club updates beat the feed. Each action is a student connecting with a club. Likes, people-follows and scrolling don't move it, on purpose.
 
 Check-ins have no timestamp, by design (`20261019120000_event_checkins.sql:190-201`). A check-in is dated by its event's start. That is safe because check-in only works from 1 hour before the start to 1 hour after the end (`:302`), or 24 hours after for "Mark as here" (`:453`).
 
@@ -23,25 +23,25 @@ Check-ins have no timestamp, by design (`20261019120000_event_checkins.sql:190-2
 
 | KPI | Why it matters | Exact definition | Source (file:line) | On Usage? | SQL | Launch week (Oct 26) | Nov 30 |
 |---|---|---|---|---|---|---|---|
-| **North Star** | Parker: belonging | Distinct students with ≥1 club action in the week (section 1) | tables above | no | A `north_star` | 90 | 175 (≥70% of weekly active) |
-| Sign-ups started | Eli: switching cost starts at the door | Accounts made in the week, confirmed or not (`signUp` makes the account before the code, `src/app/auth/signup/signup-form.tsx:338`) | `public.users.created_at` (`phase1:31`) | partly: an all-time total only (`src/app/admin/usage-client.tsx:373`) | A `started` | 150 | 400 total |
+| **North Star** | [IU mentor]: belonging | Distinct students with ≥1 club action in the week (section 1) | tables above | no | A `north_star` | 90 | 175 (≥70% of weekly active) |
+| Sign-ups started | [founder mentor]: switching cost starts at the door | Accounts made in the week, confirmed or not (`signUp` makes the account before the code, `src/app/auth/signup/signup-form.tsx:338`) | `public.users.created_at` (`phase1:31`) | partly: an all-time total only (`src/app/admin/usage-client.tsx:373`) | A `started` | 150 | 400 total |
 | Confirmed | Code reached the inbox | Email confirmed in the week (`auth.users.email_confirmed_at`) | summary `:226-228` | yes: total plus per day (`usage-client.tsx:374`, `:379`) | A `confirmed` | ≥85% of started | ≥85% |
-| Onboarding finished | First minutes must pay off (Eli) | Of the week's confirmed, `otto_answers` is not empty (the app's rule, summary `:217`) | `phase1:29` | partly: all-time total (`usage-client.tsx:376`) | A `onboarded` | ≥85% of confirmed | ≥85% |
-| Activation | One persona path: you came for a club (Parker) | Of the week's confirmed, followed or joined ≥1 visible club within 24 h of confirming | `org_follow_firsts.first_followed_at` | no | A `activated` | ≥70% | ≥60% |
+| Onboarding finished | First minutes must pay off ([founder mentor]) | Of the week's confirmed, `otto_answers` is not empty (the app's rule, summary `:217`) | `phase1:29` | partly: all-time total (`usage-client.tsx:376`) | A `onboarded` | ≥85% of confirmed | ≥85% |
+| Activation | One persona path: you came for a club ([IU mentor]) | Of the week's confirmed, followed or joined ≥1 visible club within 24 h of confirming | `org_follow_firsts.first_followed_at` | no | A `activated` | ≥70% | ≥60% |
 | Came in through a club's link | Clubs before students | Of the week's confirmed, those let in by a members' link | `club_link_uses`, `club_links` (`20261021110000_club_links.sql:89-123`, `:137-152`) | no | A `via_club_link` | ≥60% | ≥40% |
-| Clubs live | Parker: 20 clubs first | Visible club, setup list complete, ≥1 event, ≥10 members who are not founders | setup rule `src/lib/club-links/setup-steps.ts:57-68`, `src/lib/club-links/setup.ts:28-31` | no (the tab has visible clubs, officer activity, events this month and per-club members: `usage-client.tsx:856-859`) | C `clubs_live` | 3 (setup done: 5) | 10 (setup done: 20) |
-| Events per week | Events are the core (Parker) | Events in visible clubs, made by non-founders, starting that week | `events.starts_at` (`phase1:126`) | partly: events made per day (summary `:425-428`) | A `events` | 8 | 20 |
+| Clubs live | [IU mentor]: 20 clubs first | Visible club, setup list complete, ≥1 event, ≥10 members who are not founders | setup rule `src/lib/club-links/setup-steps.ts:57-68`, `src/lib/club-links/setup.ts:28-31` | no (the tab has visible clubs, officer activity, events this month and per-club members: `usage-client.tsx:856-859`) | C `clubs_live` | 3 (setup done: 5) | 10 (setup done: 20) |
+| Events per week | Events are the core ([IU mentor]) | Events in visible clubs, made by non-founders, starting that week | `events.starts_at` (`phase1:126`) | partly: events made per day (summary `:425-428`) | A `events` | 8 | 20 |
 | RSVPs | Intent to show up | Going or Maybe answers on that week's events | `rsvps` | partly: any answer, including "No", by the day it was given (summary `:429-433`, `usage-client.tsx:761`) | A `rsvps` | 80 | 200 |
 | Check-ins | Real attendance | Check-ins at that week's events | `event_checkins` | no | A `checkins` | 40 | 100 |
 | RSVP to check-in | Do RSVPs mean anything | `rsvp_and_checkin` ÷ `rsvps` | as above | no | A | ≥40% | ≥50% |
-| Board posts | Club updates beat the feed (Parker) | Top-level messages in a visible club's Board (`channels.kind='board'`, `thread_root_id is null`) | `20261001100000_chat_v2_rooms.sql:709-714`, `:826-828` | no (lumped into "Club chat", summary `:451-455`) | A `board_posts` | 10 | 25 (≥2 per live club) |
+| Board posts | Club updates beat the feed ([IU mentor]) | Top-level messages in a visible club's Board (`channels.kind='board'`, `thread_root_id is null`) | `20261001100000_chat_v2_rooms.sql:709-714`, `:826-828` | no (lumped into "Club chat", summary `:451-455`) | A `board_posts` | 10 | 25 (≥2 per live club) |
 | Join requests waiting | Being ignored is the opposite of belonging | Pending requests in visible clubs older than 48 h, as of now | `org_join_requests` (`20260507100000_org_channels_schema.sql:55-65`) | no | A `requests_waiting_48h` | 0 | 0 |
 | Weekly active | The base the North Star sits in | People who had Vibe open that week, scrolling included | `usage_day_tally` active_week (`20261014150000_usage_day_tally.sql:320-332`) | yes ("Counted from launch on", `usage-client.tsx:578-592`) | A `weekly_active` | 120 | 250 |
-| 30-day retention | Eli: the first real KPI | Cohort: confirmed Thu Oct 29 to Wed Nov 4 (Indianapolis time). Retained: active on days 28 to 35 after their own confirmation | B; tally sign-up weeks w0 to w4 (`20261016120000_views_as_service.sql:563-570`) | partly: the tab shows sign-up weeks w0 to w4 (`usage-client.tsx:697-720`) | B | cohort ≥30 (Eli) | ≥30% (first look Nov 30, full read Dec 10) |
+| 30-day retention | [founder mentor]: the first real KPI | Cohort: confirmed Thu Oct 29 to Wed Nov 4 (Indianapolis time). Retained: active on days 28 to 35 after their own confirmation | B; tally sign-up weeks w0 to w4 (`20261016120000_views_as_service.sql:563-570`) | partly: the tab shows sign-up weeks w0 to w4 (`usage-client.tsx:697-720`) | B | cohort ≥30 ([founder mentor]) | ≥30% (first look Nov 30, full read Dec 10) |
 | Messages sent | Clubs are talking | Messages in visible clubs' rooms plus DMs and group chats | summary `:451-460` | yes (`usage-client.tsx:765-767`) | A `messages` | 300 | 800 |
-| Interviews (Mom Test) | Parker 10+; Eli: ask what they last did | Interviews done, with how many were non-involved students | kept by hand | no | none | 10 | 25 total, ≥10 non-involved |
+| Interviews (Mom Test) | [IU mentor] 10+; [founder mentor]: ask what they last did | Interviews done, with how many were non-involved students | kept by hand | no | none | 10 | 25 total, ≥10 non-involved |
 | Clubs in pipeline | 20 clubs first | Count per stage: contacted, met, setup link sent, setup done, live | the planned pipeline tracker (S80 handoff `:94-95`) | no | none | 20 / 8 / 5 / 5 / 3 | 40 / 20 / 20 / 20 / 10 |
-| User tests | Parker: 2 club owners + 2 students | 30-minute sessions where they tried their goal without help | kept by hand | no | none | 4 | 8 total |
+| User tests | [IU mentor]: 2 club owners + 2 students | 30-minute sessions where they tried their goal without help | kept by hand | no | none | 4 | 8 total |
 
 ### The queries
 
@@ -104,7 +104,7 @@ select
   (select t.count from public.usage_day_tally t, p
     where t.day = p.wk and t.metric = 'active_week' and t.key = 'all')                   as weekly_active;
 
--- B. The Eli check. Run Thu Dec 10 (the day after the last member's day 35).
+-- B. The [founder mentor] check. Run Thu Dec 10 (the day after the last member's day 35).
 with out_ids as (/* same as A */ select u.id from public.users u left join auth.users au on au.id = u.id
              where u.is_platform_admin or coalesce(au.raw_app_meta_data @> '{"vibe_review_account": true}'::jsonb, false)),
 cohort as (select u.id, au.email_confirmed_at as conf, u.last_active_at
@@ -186,4 +186,4 @@ Every Monday morning from Nov 2, log one row in the planned pipeline tracker (S8
 
 Special dates:
 - **Nov 30:** the first retention look, from the tally's w4 for the Oct 26 sign-up week. Note that it falls in Thanksgiving week.
-- **Thu Dec 10:** Query B, the full Eli read: cohort size, retained low and high, and the tally w4 for the Nov 2 week.
+- **Thu Dec 10:** Query B, the full [founder mentor] read: cohort size, retained low and high, and the tally w4 for the Nov 2 week.

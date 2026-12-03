@@ -7,7 +7,7 @@ What to check on `https://www.connectvibe.app` after each wave deploys, before t
 
 Live facts at planning (read-only SQL, 2026-09-16; ids as `left(id::text,8)`):
 - Orgs: `sae` (`923896fb`, name "SAE", `join_policy='invite'`, `audience='both'`, verified, campus `indianapolis`, 1 member, 1 follower row `source='join'`, 0 invites, 0 requests, 0 posts, has a logo). Four hidden test clubs: `test-6ca4ec6e` (open), `test-6e881851` (request), `test-a73bee3e` (request), `test-f7ae4129` (open).
-- Franky (`df5ab44e`): owner of `sae`, `test-6e881851`, `test-a73bee3e`, `test-f7ae4129`; member of `test-6ca4ec6e`. IU verified, campus `indianapolis`, `campus_set_at` null (unconfirmed).
+- Franky owns SAE and most of the test clubs, and is a member of the other.
 - 19 users: 14 IU verified (7 at `indianapolis`, 7 campus-less), 5 unverified, **0 Purdue**. 12 have consent at `TERMS_VERSION` `2026-05-07`.
 - 21 posts (20 published), 0 with `org_id`, no `posts.edited_at` column (max migration `20260916120000`). 0 `org_invite` / `org_request_approved` notifications. 0 tapped follows.
 
@@ -83,7 +83,7 @@ select (select count(*) from org_followers) followers, (select count(*) from org
   (select count(*) from users where campus_set_at is not null) campus_set,
   (select md5(concat_ws('|', name, handle, year, major, department, bio, avatar_url, interests::text, skills::text,
      looking_for::text, otto_answers::text, school_system, campus_id, campus_set_at::text))
-     from users where id::text like 'df5ab44e%') franky_row;
+     from users where handle = '<founder handle>') franky_row;
 ```
 At planning: `followers 7, firsts 7, members 7, invites 0, requests 0, connections 26, notifs 53, unread 15, posts 21, views 141, campus_set 0`. After G1, add `(select count(*) from posts where edited_at is not null) edited` (0 until §12 S4). `unread` and `views` also move when real students use the app; if only those two moved, compare `notifications.created_at` / the post ids against the walk window before calling it a write.
 
@@ -297,7 +297,7 @@ Every new branch in this plan has run on zero live rows: 0 tapped follows, 0 inv
 
 ### S0 · a second, non-member account ("B")
 
-- **What:** an account Franky already holds the login for, school-verified (IU), with consent at `TERMS_VERSION` and no club memberships, signed in to a second gstack/Chromium profile so Franky's own cookie stays in the first. Read-only SQL shows `ec07943e` fits (IU verified, `indianapolis`, consent `2026-05-07`, member of nothing); Franky confirms he holds it, or picks another account with the same four facts. Don't use a real student's account.
+- **What:** an account Franky already holds the login for, school-verified (IU), with consent at `TERMS_VERSION` and no club memberships, signed in to a second gstack/Chromium profile so Franky's own cookie stays in the first. Franky picks the account and checks all four facts. Don't use a real student's account.
 - **Why:** every "non-member" branch needs a signed-in viewer who isn't in SAE, and Franky is SAE's owner and a member of all four hidden clubs. B must be verified, or S2's invite is refused as "They haven't verified a school email yet.".
 - **Unlocks:** W1 items 2 (403 `members_only`, the non-member `/orgs/sae`, the hidden-club 404, search) and 3–4 (the non-member probes, `officers_only`, B's empty `/api/me/followed-orgs`); W2 items 1–2 (B's `not_following` / null count, the G2 hidden-follow probe) and 6 (the non-member org page and the canned Follow tap); §11.1 item 5.
 
@@ -312,7 +312,7 @@ Every new branch in this plan has run on zero live rows: 0 tapped follows, 0 inv
 ### S2 · a real invite to B, left pending, then declined
 
 - **What:** as Franky, on `/orgs/sae` → "Invite people", B shows under "Followers"; tap "Invite" (toast "Invite sent"). Don't tap "Undo". B leaves it pending through the W5 walk. After W5 item 1 is recorded, B opens `/orgs/sae` and taps "Decline" (confirm OK).
-- **Check it landed** (read-only SQL): `select status, left(invited_by::text,8) from org_invites where org_id = (select id from orgs where handle='sae')` → `pending`, `df5ab44e`; `select read_at is null from notifications where type='org_invite' and left(user_id::text,8)='<B>'` → true. After the decline: `status` = `declined`, and B's `org_followers` row is still there.
+- **Check it landed** (read-only SQL): `select status, left(invited_by::text,8) from org_invites where org_id = (select id from orgs where handle='sae')` → `pending`, the first 8 characters of Franky's id; `select read_at is null from notifications where type='org_invite' and left(user_id::text,8)='<B>'` → true. After the decline: `status` = `declined`, and B's `org_followers` row is still there.
 - **Checks only this seed makes possible** (as B, harness on so opening the Otto panel doesn't mark the row read):
   - B27 on a real row: the desktop Otto panel reads "{Franky's name} invited you to join SAE", `/otto` reads "{first name} invited you to join SAE", the `_otto.js` panel reads the same; each opens `/orgs/sae`.
   - `/orgs/sae` is server-rendered, so no fetch override can fake `invited`: at 375 and 1280, the banner "You're invited to join SAE" with "Invited by Franky · Expires {Mon D}", "Accept invite" + "Decline", the chip "Invited you", and the channels line "Chats are for members. Accept the invite to start talking.". Taps stay canned (`POST /api/orgs/sae/join`, `POST /api/me/org-invites/<id>`).
@@ -337,7 +337,7 @@ Every new branch in this plan has run on zero live rows: 0 tapped follows, 0 inv
   Mention only B, never a real student: a mention sends a notification.
 - **Check after each step** (read-only SQL, `<id>` = that post):
   1. `select edited_at is not null, tags from posts where id = '<id>'` → true, the new tag lowercased; `select count(*) from notifications where type='mention' and post_id='<id>'` → unchanged.
-  2. That mention count +1, and `select count(*) from notifications where type='mention' and post_id='<id>' and left(actor_id::text,8)='df5ab44e' and left(user_id::text,8)='<B>'` → 1; `edited_at` moved forward.
+  2. That mention count +1, and `select count(*) from notifications where type='mention' and post_id='<id>' and left(actor_id::text,8)='<A>' and left(user_id::text,8)='<B>'` → 1; `edited_at` moved forward.
   3. The same count → still 1 after both saves.
   Then `select count(*) from posts where edited_at is not null` → 1. Optionally edit the S3 SAE post's text once as well (proves a club post edits and keeps its `org_id`); the count becomes 2.
 - Don't edit his draft or his clips: drafts never stamp "Edited", and video posts are parked.

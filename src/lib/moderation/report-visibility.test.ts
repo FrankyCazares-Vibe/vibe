@@ -20,7 +20,7 @@ const {
 type PostFacts = import("./report-visibility").PostFacts;
 type CommentFacts = import("./report-visibility").CommentFacts;
 
-const VICTIM = "df5ab44e-0000-4000-8000-000000000001";
+const VICTIM = "a11ce000-0000-4000-8000-000000000001";
 const HARASSER = "923896fb-0000-4000-8000-000000000002";
 const OTHER = "017339fe-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
 

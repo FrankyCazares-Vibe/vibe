@@ -12714,10 +12714,9 @@ function showWelcomeBanner() {
     // hydrateUserCards (src/lib/connections/queries.ts) counts rows where
     // follower_id = the listed user AND following_id is
     // someone the viewer follows — so it answers "people they follow whom
-    // you also follow", which is not what "mutual" means. Measured against
-    // the live DB 2026-09-12 from frankycazares: james and vibecqo each read
-    // 2 here while strict both-ways mutuals is 1, and henryodie reads 1
-    // where the strict count is 0. Every tab of this modal (connections /
+    // you also follow", which is not what "mutual" means. On
+    // real accounts, a pair can read 2 here when strict both-ways mutuals
+    // is 1, or 1 when the strict count is 0. Every tab of this modal (connections /
     // following / followers) is hydrated by that same function, so this one
     // line is the whole fix for the modal. The math is kept — only the
     // wording, so the row can't claim a number the data doesn't support.

@@ -41,7 +41,7 @@ const { evidenceToKeep, isClubPostMediaKey, orgKeysNamedIn, planPostMediaDelete 
 )) as typeof import("./delete-media");
 
 const PROJECT = "https://abcd1234.supabase.co";
-const AUTHOR = "df5ab44e-1111-4222-8333-944445555666";
+const AUTHOR = "a11ce000-1111-4222-8333-944445555666";
 const VICTIM = "0a1b2c3d-1111-4222-8333-944445555666";
 const ORG = "9f8e7d6c-1111-4222-8333-944445555666";
 const OTHER_ORG = "1a2b3c4d-1111-4222-8333-944445555666";

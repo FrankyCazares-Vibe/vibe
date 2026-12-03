@@ -309,7 +309,7 @@ export type SchoolIdentityConflict =
 /**
  * Is this school address already verified on ANOTHER account, comparing
  * canonical form to canonical form? This is what closes the `+2` loophole:
- * `fracazar@iu.edu` and `fracazar+2@iu.edu` are one student, and until now
+ * `student@iu.edu` and `student+2@iu.edu` are one student, and until now
  * they were two legal rows.
  *
  * WHY THIS IS A SCAN AND NOT A LOOKUP: `users.school_email` holds whatever

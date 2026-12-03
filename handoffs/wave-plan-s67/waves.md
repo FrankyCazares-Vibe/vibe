@@ -4,7 +4,7 @@ Revised 2026-09-26 after the four critiques. Sizes: S < 60 lines changed, M < 25
 
 ## The procedure every wave follows
 
-ACCOUNT = **blake**, the non-admin test student (never `fgcazares04@gmail.com`, an admin), signed in once in its own browser profile; magic links don't switch accounts inside one browser. Widths: 375 (phone shell) and 1280 (desktop shell).
+ACCOUNT = **blake**, the non-admin test student (never Franky's account, an admin), signed in once in its own browser profile; magic links don't switch accounts inside one browser. Widths: 375 (phone shell) and 1280 (desktop shell).
 
 1. Implement: 3–5 file-owned batches in parallel. One owner per file. Every Write/Edit ≤150 lines. Each batch writes `handoffs/wave-plan-s67/notes-wN-<batch>.md` within its first 8 tool calls and appends as it goes (a stall or a sleep must not lose the work).
 2. Review: one adversarial reviewer per wave, read-only, writes `handoffs/wave-plan-s67/review-wN.md` early and appends; findings go back to the owning batch for repair.

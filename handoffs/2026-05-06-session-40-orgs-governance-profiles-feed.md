@@ -125,10 +125,10 @@ R2 stores object keys, not public URLs. To keep the rest of the app naive of sig
 ```sql
 UPDATE public.users
    SET is_platform_admin = true
- WHERE id = 'df5ab44e-174f-4c53-a8bc-261c1c67e10b';
+ WHERE id = '<founder account id>';
 ```
 
-(Founder UUID = `df5ab44e-174f-4c53-a8bc-261c1c67e10b`, handle `frankycazares`. The `auth.users.email` is `fgcazares04@gmail.com` — IU email lives in `school_email`. See [user_emails memory](../.claude/projects/-Users-franciscocazares-vibe/memory/user_emails.md).)
+(Use the founder's account id. The sign-in email is in `auth.users.email`, and the IU email is in `school_email`.)
 
 All migrations were applied during the session — confirm with:
 

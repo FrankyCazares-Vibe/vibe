@@ -47,7 +47,7 @@ const VERIFIED_SCHOOL = lookup({ school: [{ id: A, school_verified: true }] });
 
 test("the mask: first character, three dots, the whole part after the @", () => {
   assert.equal(maskSignInEmail("gina@gmail.com"), "g•••@gmail.com");
-  assert.equal(maskSignInEmail("fgcazares04@gmail.com"), "f•••@gmail.com");
+  assert.equal(maskSignInEmail("friend99@gmail.com"), "f•••@gmail.com");
   assert.equal(maskSignInEmail("someone@mail.iu.edu"), "s•••@mail.iu.edu");
   assert.equal(maskSignInEmail("me@lastname.dev"), "m•••@lastname.dev");
   assert.equal(maskSignInEmail("7up@icloud.com"), "7•••@icloud.com");

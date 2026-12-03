@@ -101,7 +101,7 @@ migration's code.
   "View as others see it" (`?view=public`) and a line saying only they see the original.
 - **Watch out:** the dev server served STALE code for two full verification rounds; a check that fails in a way the
   code says is impossible means `touch` the file, re-warm it, and re-run.
-- **Production exposure:** 3 accounts have bars, 1 has more than one document, 0 had bars past the end of their list.
+- **Production exposure:** a few accounts have bars, and none had bars past the end of their list.
   A backfill helper (`stampRedactionDocKeys`) exists but has NOT been run; rows flagged for review need a human.
 - **Addresses:** `/profile` and `/profile/<handle>`; `/html/profile.html?handle=x` (without `app=1`) 307s to the clean
   one, carrying `post`, `welcome` and `embedded`; profile.html rewrites its own address after reading its settings,
@@ -217,14 +217,14 @@ Live smoke afterwards: campus, feed, profile, /admin (renders), the queue API (2
 
 **STILL OPEN — Franky only:**
 1. ~~`RESTRICTION_PEPPER`~~ **DONE (2026-09-24).** Franky set it in Vercel (Production) and redeployed, and a
-   live end-to-end test proved it: his own `+vibe1` test account (id `3a446418-…`, no posts, not an admin) was
+   live end-to-end test proved it: his own `+vibe1` test account (no posts, not an admin) was
    suspended for 1 day through `POST /api/admin/users/[id]/restrict` and lifted within the minute. The
    restriction carried a 64-char keyed identity (so the pepper is genuinely configured — without it the route
    answers 503), `incomplete: []`, the app_metadata mirror set then cleared, and the log reads
    `user_suspend → user_lift by frankycazares`. Note the desk refuses to restrict yourself or another admin,
    so all three founders are unsuspendable by design — a test needs a non-admin account.
 2. ~~Cloudflare rule for `help@connectvibe.app`~~ **DONE (2026-09-24)** — created against the verified
-   destination `fgcazares04@gmail.com`. NOT yet proven to deliver: the zone showed "Emails received: 0", so
+   destination [Franky's Gmail address]. NOT yet proven to deliver: the zone showed "Emails received: 0", so
    neither `hello@` nor `help@` has ever carried a real message. Send one and confirm (watch spam).
 3. The Stripe test checkout with card 4242, then the go-live checklist in §4.
 4. ~~His live profile's Web field~~ **DONE (2026-09-24)** — it held `http://localhost:3000/html/profile.html?app=1`,
@@ -256,7 +256,7 @@ filtered `users` columns and 0 of the 3 `events` text columns writable by `authe
 only, no restart, 21 posts and 20 accounts intact.
 
 **`RESTRICTION_PEPPER` is SET in Vercel production** and proven live: Franky's own `+vibe1` account
-(`3a446418-…`, no posts, non-admin) was suspended for a day and lifted inside a minute — 64-char keyed
+(no posts, non-admin) was suspended for a day and lifted inside a minute — 64-char keyed
 identity (so the pepper is real), `incomplete: []`, app_metadata mirrored then cleared, log reads
 `user_suspend → user_lift by frankycazares`. **The desk refuses to restrict yourself or another admin**, so
 all three founders are unsuspendable by design; testing needs a non-admin account.

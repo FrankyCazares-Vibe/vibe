@@ -18,7 +18,7 @@ const { groupBlockFilter, loadGroupBlockConflict } = (await import(specifier)) a
 
 type Client = Parameters<typeof loadGroupBlockConflict>[0];
 
-const ADDER = "df5ab44e-0000-4000-8000-000000000001";
+const ADDER = "a11ce000-0000-4000-8000-000000000001";
 const MEMBER = "923896fb-0000-4000-8000-000000000002";
 const NEWBIE = "017339fe-1c2d-4e5f-8a9b-0c1d2e3f4a5b";
 const NEWBIE2 = "5c1e0f2a-0000-4000-8000-000000000009";

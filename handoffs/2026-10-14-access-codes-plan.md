@@ -247,5 +247,5 @@ not before November, after the lawyer answers on perks and club codes show a
 
 **Rylan (campus)**
 - Who are the first ambassadors? **Five at most**, students who already lead people (officers, RAs, IFC), from both IU Indy and Purdue Indy.
-- May an RA promote a business to residents? **Ask his supervisor first**, and promote as himself, not in the RA role, until then.
+- May an RA promote a business to residents? **They should ask their supervisor first**, and not promote it in the RA role until then.
 - Which clubs get demo days first? **The two or three likeliest to sign by Oct 21**, so the B decision gets its answer.

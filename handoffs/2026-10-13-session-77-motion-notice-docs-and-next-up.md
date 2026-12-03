@@ -19,13 +19,10 @@ are in `handoffs/2026-10-13-research-briefs-james-rylan.md`. **Franky sent
 both on Oct 14** (James: Lounge; Rylan: Rally and the other IU Innovates
 startup; suggested due Sunday Oct 18). Do not run that research unless he asks.
 
-**Eli Serrano** (IU Innovates community manager, co-founder of vovy.ai) was
-introduced by Sebastian Penix; Franky meets him Thursday Oct 22, 1:30 pm ET.
-Franky sent him a summary page of the build as an HTML file (artifact
-claude.ai/artifact/STMedTHbLZutMC1fA6iu9K). The repo was NOT shared: it sits
-under a personal account, where a collaborator gets write access. If Eli
-should see code later: a GitHub organization (read-only role) or a cleaned
-copy.
+**[founder mentor]:** Franky will meet them and has sent a summary page of the
+build. The repo was NOT shared: it sits under a personal account, where a
+collaborator gets write access. If they should see code later: a GitHub
+organization (read-only role) or a cleaned copy.
 
 **First ten minutes of S78:**
 1. `git branch -r | grep claude/` (Oct 13: `claude/relaxed-davinci-9d11h3`
@@ -81,7 +78,7 @@ No database file was applied in S77.
 
 ## The stats plan (next build)
 
-Franky wants to see where to scale and where to invest time. From the Kaki
+Franky wants to see where to scale and where to invest time. From the [startup mentor]
 meeting: "pay attention to what students and orgs actually use".
 
 Rules that apply: counts only, never people's records (the Privacy Policy
@@ -107,9 +104,9 @@ before promising it):
 Start by listing what admin > Numbers shows today, then bring Franky one table
 of "have it / can count it from what we store / would need new collection".
 
-## From the Kaki meeting (Oct 13)
+## From the [startup mentor] meeting (Oct 13)
 
-Saved in memory (`project_kaki_meeting.md`). In short: users before
+Saved in memory (`project_mentor_meeting.md`). In short: users before
 monetization; students may be the users while national Greek organizations,
 insurers, housing corporations, foundations or local businesses are the
 customers; research Lounge and Rally; keep Vibe simple and campus-first; clubs

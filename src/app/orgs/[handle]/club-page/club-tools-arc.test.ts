@@ -164,7 +164,7 @@ test("names, initials and the avatar tint", () => {
   assert.equal(arc.initials("Maya Okafor", "maya"), "MO");
   assert.equal(arc.initials(null, "maya"), "M");
   assert.equal(arc.avatarTint("abc"), arc.avatarTint("abc"));
-  for (const id of ["a", "b", "own", "df5ab44e"]) assert.ok(arc.avatarTint(id) >= 0 && arc.avatarTint(id) < 4);
+  for (const id of ["a", "b", "own", "a11ce000"]) assert.ok(arc.avatarTint(id) >= 0 && arc.avatarTint(id) < 4);
   assert.equal(arc.arcRoleWord("admin"), "Officer");
   assert.equal(arc.arcRoleWord("weird"), "Member");
 });

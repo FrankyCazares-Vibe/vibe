@@ -154,7 +154,7 @@ already sends, and one more refusal.
 ## Next (Franky's order)
 
 1. ~~His phone walk~~ (done Oct 20), then the open calls.
-2. **Design the club's view of the app** (Franky, Oct 20, after his meeting with Parker of IU Innovates:
+2. **Design the club's view of the app** (Franky, Oct 20, after a mentor meeting:
    "something that stood out to me is the clubs view of this app. we need to design that"). His meeting
    notes are coming; design from them. Not started.
 3. **The Otto page redesign** (Franky, Oct 20: "dont forget about the otto page redesign"). Not started.

@@ -61,7 +61,7 @@ test("maskEmail: first character, five stars, a domain that names nobody", () =>
 });
 
 test("waitlistEmailKey folds school +tags and subdomains, nothing else", () => {
-  assert.equal(v.waitlistEmailKey("Fra.Cazar+2@MAIL.IU.EDU"), "fra.cazar@iu.edu");
+  assert.equal(v.waitlistEmailKey("Some.Student+2@MAIL.IU.EDU"), "some.student@iu.edu");
   assert.equal(v.waitlistEmailKey("sam@purdue.edu"), "sam@purdue.edu");
   assert.equal(v.waitlistEmailKey(" Officer+club@Gmail.com "), "officer+club@gmail.com");
   assert.equal(v.waitlistEmailKey("+x@iu.edu"), null);

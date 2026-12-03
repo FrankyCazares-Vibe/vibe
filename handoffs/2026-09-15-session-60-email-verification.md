@@ -6,17 +6,17 @@ Source docs written this session (all in `handoffs/`, gitignored):
 - `2026-09-14-onboarding-map.md` — canonical signup → first-use map, both viewports, live funnel, 90+ friction items with file:line, complaint lookup index. **Use it for the onboarding walkthrough.**
 - `2026-09-14-email-verification-fix-plan.md` — root-cause verdicts, target flows, contracts.
 
-## §1 — Root cause (measured on prod, Sept 13–14 cohort)
+## §1 — Root cause (measured on prod)
 
-~9 real people made 10 accounts in 44 minutes, all iPhones, 5 inside Snapchat's in-app browser. **Every one of the 9 who tapped "Confirm my account" landed on "invalid or expired… or sign up again" while their account was already confirmed.**
+During an in-person sign-up push, most people were on phones, and many signed up inside an app's built-in browser. **Everyone who tapped "Confirm my account" landed on "invalid or expired… or sign up again" while their account was already confirmed.**
 
 | Cause | Reach |
 |---|---|
-| `/auth/callback` exchanged the PKCE code twice in the signup browser (auth-js auto-detect + the page's own call) — second one fails | 3 same-browser taps |
-| PKCE binds the link to the signup browser — Gmail/Outlook in-app browser has no verifier | 5 |
-| Microsoft Defender Safe Links GET-prefetched `{{ .ConfirmationURL }}` and burned the token | 1 (the only iu.edu signup) |
-| One error screen for every outcome; "sign up again" sends nothing for a confirmed address but still says "check this inbox" | all 9; 2 accounts looped (9 repeat signups) |
-| A second signUp from the same browser overwrites the PKCE verifier even when it 429s | ~3 plausible |
+| `/auth/callback` exchanged the PKCE code twice in the signup browser (auth-js auto-detect + the page's own call) — second one fails | Every same-browser tap |
+| PKCE binds the link to the signup browser — Gmail/Outlook in-app browser has no verifier | The most common cause |
+| Microsoft Defender Safe Links GET-prefetched `{{ .ConfirmationURL }}` and burned the token | Likely for school inboxes |
+| One error screen for every outcome; "sign up again" sends nothing for a confirmed address but still says "check this inbox" | Everyone; some people kept signing up again |
+| A second signUp from the same browser overwrites the PKCE verifier even when it 429s | Plausible for some |
 
 Refuted: IU email step (B) session binding/domain rejects, host mismatch, deliverability (confirm latency 13–100s; SPF/DKIM/DMARC aligned, `p=none`).
 
@@ -47,7 +47,7 @@ Commits (pushed to main): **A** `54f7e66` account confirmation · **B** `f448e4f
 
 | Change | State |
 |---|---|
-| `public.entitlements` comp row for the founder (`plus/active/comp`) | **Applied.** Undo: `DELETE FROM public.entitlements WHERE user_id = 'df5ab44e-174f-4c53-a8bc-261c1c67e10b';` |
+| `public.entitlements` comp row for the founder (`plus/active/comp`) | **Applied.** Undo: `DELETE FROM public.entitlements WHERE user_id = '<founder account id>';` |
 | Supabase `rate_limit_email_sent` 30 → **40**/h | **Applied**, verified |
 | Supabase Confirm-signup template → `supabase/templates/confirmation.html` | **Applied 2026-09-15T06:05:59Z (`SWITCH_TS`) with Franky's yes**, after the deploy was live. Verified by read-back: token_hash link + `{{ .Token }}` present, no `{{ .ConfirmationURL }}`, subject unchanged. The pre-switch live template was verified identical to `confirmation.previous.html` (rollback: PATCH `mailer_templates_confirmation_content` with that file). |
 | Resend click/open tracking | Franky was on the "New tracking subdomain" page; told not to add it. Confirm tracking stays off. |
@@ -64,13 +64,13 @@ Commits (pushed to main): **A** `54f7e66` account confirmation · **B** `f448e4f
 
 - IU step keeps the link bound to the signed-in account and adds the typed code (a signed-out link would let one careless click bind a student's IU address to an attacker's account).
 - IU address at signup: soft hint, not a block. Remember the pending address 24h in localStorage.
-- Per-IP limits raised (confirm-code ~150/h, request ~60/h, IPv6 bucketed by /64) because a signup table on shared Wi-Fi would lock out the 11th student; the Sept 13 cohort actually came from 8 distinct addresses, so this is insurance. No per-target-address limit (it would let anyone block a victim's code).
+- Per-IP limits raised (confirm-code ~150/h, request ~60/h, IPv6 bucketed by /64) because a signup table on shared Wi-Fi would lock out the 11th student, so this is insurance. No per-target-address limit (it would let anyone block a victim's code).
 - Keep the IU code in its email's preheader (it only works for the student's own signed-in account); drop it from the account-confirmation preheader.
 
 ## §6 — Pick-up list
 
 1. **Deploy check → template switch (Franky's yes) → Franky runs the phone test** (`scratchpad/franky-phone-test.md`, copy it into the vault if useful). Then read-only SQL from the plan §6: confirmed-but-never-signed-in since the switch should be 0.
-2. **Win-back notes** (Franky sends from his own email after deploy): `2c9552eb` (never confirmed), `0bb7e17b` (stuck at IU step), `1b25c91e` only if not the same person as `6b037104`. `d09cf6a8` = `0fa3c2d9` → consider deleting the duplicate.
+2. **Follow-ups with anyone still stuck** (Franky sends these after the deploy). Who they are is never written down here. When one person ends up with two accounts, consider deleting the spare one.
 3. **Onboarding walkthrough with Franky** using the map. Top non-email items: phone students never get the welcome tour (C1); onboarding keeps nothing until Finish — refresh/app-switch/rotation wipes it (D1–D3); the app looks dead (newest post May 19, 0 events) (C2); phone bare-link Finish 400 loop (S9); suggestions full of `u<hex>` half-accounts (C3); no avatar step despite the promise (C9).
 4. **Stripe** — Franky creates the account and adds keys to Vercel himself.
 5. Carry-overs from S59 §5 (multi-campus, deferred policy hardening, security-sentinel re-run — new surface: every route in §2).
@@ -103,14 +103,14 @@ Spoken decisions, recorded verbatim in substance. These set the plan; the roadma
 - **Next:** stage 2 (T1b feed/posts/comments/creator-stats/reposts, T1c follow lists + bootstrap, T1d map/suggestions/events, T2 notifications) → stage 3 (P1) → apply migrations in order.
 - **STAGE 2 SHIPPED + ALL FOUR PROD STEPS APPLIED (Franky: "do all four in order", 2026-09-22).** Workflow `wf_f823ddb8-bdb`: local acceptance T1b 20, T1c 24, T1d 16, T2 24 (0 failures in new code). Orchestrator fix before shipping: post_engagement_counts / comment_like_counts no longer return a hidden club's post to anon or non-members (verified locally: anon/Blake see only the visible post, owner Avery sees both). Order actually applied: (1) `20260922100000` T1 functions + `20260922104000` email_sends → verified (7 fns granted, email_sends has no client grants, 0 plaintext reset keys); (2) pushed `a15de44` T1b · `2f7eda7` T1c · `dd7d008` T1d · `cdb62fe` T2, deploy success, live GETs baseline (feed 10, followers 8, following 6, reposts 2, suggestions 6, events 0, notifications 5); (3) `20260922110000` table lock → 0 open policies, 0 anon SELECT on the six, same live numbers, feed like/repost sums (8/5) = DB truth; (4) `20260922120000` T2 + `20260922120500` T2b (all 8 body md5s matched) → authenticated can't INSERT notifications or INSERT/DELETE likes directly, 0 functions deny EXECUTE, all live GETs 200, no restart (checkpointer Sept 2). **Franky to hand-test on his phone: like, unlike, and a post with an @mention** (likes now go through the route's service write). Follow-ups noted, not done: unify posts/[id] clubPostAccess with `src/lib/orgs/hidden-org-access.ts`; GET /api/posts/[id]/comments still returns a hidden club post's comments (post_comments is still USING true); two like callers roll back the heart silently on refusal (campus-home.tsx:6400, PostViewerMobile.tsx:305); mentions have no per-sender budget. Stage 3 = P1.
 
-## §6d — TO DO, agreed 2026-09-17 (Sebastian Penix never got his IU code)
+## §6d — TO DO, agreed 2026-09-17 (when a school code never arrives)
 
 Both agreed by Franky on 2026-09-17, recorded here rather than built that day.
 
-1. **Log every transactional send attempt** (mine to build). Nothing in our own data says whether an email was attempted, accepted or refused, which is exactly why the Sebastian case could not be answered without the Resend dashboard: the server's `RESEND_API_KEY` is send-only (`GET /emails` → 401 `restricted_api_key`), and this machine has no Vercel or Sentry read token (only `NEXT_PUBLIC_SENTRY_DSN`). Shape: a small `email_sends` table (service-role only, no client grants — the M1c/M1d posture) written by `src/lib/email/resend-transactional.ts` for every send: kind (`school_verification` / `password_reset`), recipient **domain only plus a hash of the address** (never the plaintext address — the classifier blocks student-email reads, and a plaintext column would make every future query a privacy problem), the Resend message id on success, the provider error on failure, http status, `created_at`, and the acting user id. Then a tiny admin read (or just documented SQL) that answers "did we try, and what did the provider say". Also surface the 503 branch in the UI more loudly than today's one-line "We couldn't send the email right now." and keep showing the address we sent to (the page already tracks `sentTo`) so a typo is visible to the student.
+1. **Log every transactional send attempt** (mine to build). Nothing in our own data says whether an email was attempted, accepted or refused, which is exactly why a missing school code can't be explained without the Resend dashboard: the server's `RESEND_API_KEY` is send-only (`GET /emails` → 401 `restricted_api_key`), and this machine has no Vercel or Sentry read token (only `NEXT_PUBLIC_SENTRY_DSN`). Shape: a small `email_sends` table (service-role only, no client grants — the M1c/M1d posture) written by `src/lib/email/resend-transactional.ts` for every send: kind (`school_verification` / `password_reset`), recipient **domain only plus a hash of the address** (never the plaintext address — the classifier blocks student-email reads, and a plaintext column would make every future query a privacy problem), the Resend message id on success, the provider error on failure, http status, `created_at`, and the acting user id. Then a tiny admin read (or just documented SQL) that answers "did we try, and what did the provider say". Also surface the 503 branch in the UI more loudly than today's one-line "We couldn't send the email right now." and keep showing the address we sent to (the page already tracks `sentTo`) so a typo is visible to the student.
 2. **Add Amazon SES to the root SPF record** (Franky, in Cloudflare DNS). Today: `connectvibe.app TXT "v=spf1 include:_spf.mx.cloudflare.net ~all"` — Cloudflare Email Routing only. Resend's envelope sender is `send.connectvibe.app` (its own `include:amazonses.com` + `feedback-smtp.us-east-1.amazonses.com` MX), and DKIM at `resend._domainkey.connectvibe.app` is aligned with `From: Vibe <noreply@connectvibe.app>`, so mail passes DMARC (`p=none`) on DKIM alone. The change is belt-and-braces for university filters that score a From domain whose own SPF doesn't list its sender: `"v=spf1 include:_spf.mx.cloudflare.net include:amazonses.com ~all"`.
 
-**What was established about the Sebastian case (2026-09-17, read-only):** his auth row `c4af9133` was created 18:31:07Z with a **gmail.com** address and confirmed 35s later (18:31:42Z) — the account email path worked. `public.rate_limits` shows `school-email:c4af9133-…` count 2 and `school-email-ip:134.68.238.130` (IU campus network) count 2 in the 18:00Z window, and those counters are consumed AFTER validation (valid IU/Purdue domain, not already verified, `SCHOOL_EMAIL_VERIFY_SECRET` present, not linked to another account) and BEFORE `sendSchoolVerificationEmail`, so the server reached the send twice. Six `iu.edu` students verified fine on Sept 14, and no email-path code changed after `c1735a7` (copy only). Remaining candidates: IU Microsoft 365 quarantine/junk (he should check `security.microsoft.com/quarantine`), a typo in the typed address (invisible to us — `users.school_email` is only written at verify time), or a Resend refusal/daily-cap at that moment (he would have seen the 503 line). Franky to check Resend → Emails at 2:31–2:45pm ET for two sends to that address. A test send to Franky's own `@iu.edu` was offered and NOT run.
+**What we learned about missing school codes:** the account email and the school email are separate sends, so one can arrive and the other not. The `school-email` counters in `public.rate_limits` go up AFTER validation (valid school domain, not already verified, `SCHOOL_EMAIL_VERIFY_SECRET` present, not linked to another account) and BEFORE `sendSchoolVerificationEmail`. They show that the server reached the send, not that the email was accepted or delivered. Check three things: the school's Microsoft 365 quarantine or junk folder, a typo in the typed address (invisible to us, because `users.school_email` is only written at verify time), and a Resend refusal or daily cap (the student would have seen the 503 line). Resend → Emails shows what happened to each send.
 
 ## §6b — After the fix shipped (paused here, 2026-09-15)
 

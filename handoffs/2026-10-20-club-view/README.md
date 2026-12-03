@@ -1,6 +1,6 @@
 # The club's view: design board (Oct 20, 2026)
 
-Franky's ask after the Parker meeting (`../2026-10-20-parker-meeting-notes.md`): design what a club and its officers
+Franky's ask after the [IU mentor] meeting (`../2026-10-20-mentor-meeting-notes.md`): design what a club and its officers
 see and do in Vibe, phone and desktop. Board first, no building; Franky picks.
 
 ## Status, Oct 23, 2026
