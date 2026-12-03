@@ -38,7 +38,7 @@
 // CLI stack), never a .env file, and anything that isn't 127.0.0.1 /
 // localhost is refused, as in scripts/waitlist-gate-e2e.mjs. Direct SQL goes
 // through `docker exec` into the local stack's own database container. Every
-// user (clubtest-<run>-*@iu.edu / @purdue.edu / @example.test; local mail
+// user (clubtest-<run>-*@purdue.edu / @example.test; local mail
 // only), club, link and place it makes is deleted in `finally`.
 
 import { spawnSync } from "node:child_process";
@@ -117,7 +117,9 @@ const userClient = (token) =>
 const RUN = randomBytes(5).toString("hex");
 const TAG = `clubtest-${RUN}`;
 const PASSWORD = `${randomBytes(12).toString("base64url")}aA1`;
-const school = (label, domain = "iu.edu") => `${TAG}-${label}@${domain}`;
+// Invented addresses the sign-up rule takes (20261130100000): Purdue's
+// usernames may have hyphens, IU's may not.
+const school = (label, domain = "purdue.edu") => `${TAG}-${label}@${domain}`;
 const personal = (label) => `${TAG}-${label}@example.test`;
 // What the sign-up page sends: the probe, the Terms consent, the link's code.
 const SIGNUP_META = { vibe_gate_probe: true, [TERMS_METADATA_KEYS.version]: TERMS_VERSION, [TERMS_METADATA_KEYS.age]: true };
@@ -227,7 +229,7 @@ async function cases() {
   const addr1 = school("c1");
   const c1 = await signUp(addr1, { club_code: loose(link1.code) });
   const id1 = c1.data?.user?.id;
-  check("C1 a setup link (lowercase, hyphens), probe on, a new @iu.edu address -> account made", !c1.error && Boolean(id1), describe(c1));
+  check("C1 a setup link (lowercase, hyphens), probe on, a new @purdue.edu address -> account made", !c1.error && Boolean(id1), describe(c1));
   const uses1 = await uses(link1.id);
   check("C1 ... the link holds exactly one place, claimed for that address",
     uses1.length === 1 && uses1[0].claimed_email === addr1 && uses1[0].user_id === null, JSON.stringify(uses1));
@@ -247,7 +249,7 @@ async function cases() {
   // C3, C4: refused before anything is written.
   const link3 = await setupLink("s3");
   const c3 = await signUp(personal("c3"), { club_code: link3.code });
-  check("C3 a personal address on a live setup link -> 403 club_link_school_email", refusal(c3) === "club_link_school_email", describe(c3));
+  check("C3 a personal address on a live setup link -> 403 school_email_only", refusal(c3) === "school_email_only", describe(c3));
   const c4a = await signUp(school("c4a"), { club_code: "VIBE-NOT-A-CODE" });
   check("C4 a code that isn't a code -> 403 club_link_invalid", refusal(c4a) === "club_link_invalid", describe(c4a));
   const c4b = await signUp(school("c4b"), { club_code: generateClubLinkCode() });
@@ -282,8 +284,10 @@ async function cases() {
     JSON.stringify(r7.error ?? r7.data));
   if (org7) {
     const o = must(await admin.from("orgs").select("handle, owner_id, verified, campus_id").eq("id", org7).single(), "read club");
-    check("C7 ... the club: owner = C1, verified = the link's checked, the handle the link named",
-      o.owner_id === id1 && o.verified === link1.checked && o.handle === `${TAG}-s1` && o.handle === r7.data.handle
+    // A setup link never checks its club (20261202120000), even one saved as
+    // checked: a founder taps Verify club after checking it.
+    check("C7 ... the club: owner = C1, unchecked though the link says checked, the handle the link named",
+      o.owner_id === id1 && link1.checked === true && o.verified === false && o.handle === `${TAG}-s1` && o.handle === r7.data.handle
         && o.campus_id === "indianapolis", JSON.stringify(o));
     const m = must(await admin.from("org_members").select("user_id, role").eq("org_id", org7), "read members");
     check("C7 ... its one member row: C1 as owner", m.length === 1 && m[0].user_id === id1 && m[0].role === "owner", JSON.stringify(m));

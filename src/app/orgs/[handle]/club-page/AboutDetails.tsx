@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { openToFact, whoCanJoinFact } from "@/lib/orgs/join-copy";
+import { CLUB_SEAL_LABEL, clubHasSeal } from "@/lib/profile/badge-marks";
 
 import type { ClubPageOrg } from "./types";
 
@@ -83,7 +84,7 @@ function Facts({ org }: { org: ClubPageOrg }) {
       {org.member_count !== null ? <Fact label="Members" value={String(org.member_count)} /> : null}
       {whoCanJoin ? <Fact label="Who can join" value={whoCanJoin} /> : null}
       {openTo ? <Fact label="Open to" value={openTo} /> : null}
-      <Fact label="Status" value={org.verified ? "Verified" : org.dormant ? "Dormant" : "Community"} />
+      <Fact label="Status" value={clubHasSeal(org.verified) ? CLUB_SEAL_LABEL : org.dormant ? "Dormant" : "Community"} />
       <Fact label="Last activity" value={org.last_activity_at ? fmtDate(org.last_activity_at) : "—"} />
     </div>
   );

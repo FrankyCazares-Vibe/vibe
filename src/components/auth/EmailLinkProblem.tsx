@@ -4,10 +4,21 @@ import Link from "next/link";
 import { useEffect, useState, type JSX, type ReactNode } from "react";
 
 import { ConfirmCodeForm } from "@/components/auth/ConfirmCodeForm";
+import { JunkHelp } from "@/components/auth/JunkHelp";
 import { ResendConfirmation } from "@/components/auth/ResendConfirmation";
+import {
+  NAME_WAIT_MS,
+  SIGNED_IN_AS_USERNAME,
+  signedInAction,
+  withinTime,
+  type SignedInAccount,
+} from "@/components/auth/signed-in-account";
+import { SignedInPrimary } from "@/components/auth/SignedInPrimary";
+import { readAccountLabel } from "@/lib/auth/account-label";
 import {
   EMAIL_LINK_COPY,
   EMAIL_SLOT,
+  ENTER_CODE_COPY,
   SIGNED_IN_BY_LINK_COPY,
   SIGNED_IN_NO_EMAIL_BODY,
   SIGNED_OUT_COPY,
@@ -16,6 +27,8 @@ import {
 } from "@/lib/auth/email-link-errors";
 import { clearPendingSignup } from "@/lib/auth/pending-signup";
 import { getPostLoginDestination } from "@/lib/auth/post-login";
+import { useWaitingRaw } from "@/lib/auth/use-waiting-code";
+import { parseWaiting, saveWaiting } from "@/lib/auth/waiting-code";
 import { leaveDeviceClean } from "@/lib/pwa/leave-device-clean";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { useSignupOpen } from "@/lib/waitlist/use-signup-open";
@@ -131,33 +144,52 @@ function useContinuing() {
  * /auth/confirm idle screen. Code first, resend under it: a failed code says
  * "send a new email below".
  *
- * With an address this browser remembers, the code box asks for it
- * prefilled and the resend shows "Sending to … Change". Without one, a
- * single email field serves both, so the student never types it twice.
+ * One email field serves both, so the address a code is checked for and the
+ * one a new email goes to are always the same. It starts as the address this
+ * browser remembers, whenever that arrives, until the student types here
+ * (even if they clear it).
  *
  * `resendWithCodeOnly` (the idle confirm screen) shows the field and resend
  * only once the code disclosure is open; there the field sits under the
  * disclosure so opening it doesn't move the button. On the cards the field
  * leads the section.
+ *
+ * With no `codeLabel` (the "Enter your code" page) the code box is the point
+ * of the page: it is always open, with nothing to open it.
+ *
+ * What is typed here comes back after a reload (waiting-code.ts), and a box
+ * that was in use comes back open. `junkHelp={false}`: the page shows "Check
+ * Junk first" above this already.
  */
 export function ConfirmRecovery({
   rememberedEmail,
   codeLabel,
   codeInitiallyOpen = false,
   resendWithCodeOnly = false,
+  junkHelp = true,
 }: {
   rememberedEmail?: string | null;
-  codeLabel: string;
+  codeLabel?: string;
   codeInitiallyOpen?: boolean;
   resendWithCodeOnly?: boolean;
+  junkHelp?: boolean;
 }): JSX.Element {
   const remembered = rememberedEmail?.trim() || null;
-  const [codeOpen, setCodeOpen] = useState(codeInitiallyOpen);
-  const [typedEmail, setTypedEmail] = useState("");
+  const [codeOpen, setCodeOpen] = useState(codeInitiallyOpen || !codeLabel);
+  // Null until they type. The remembered address can arrive after the first
+  // render, so it's a fallback and never the starting value.
+  const [typed, setTyped] = useState<string | null>(null);
+  const [restored, setRestored] = useState(false);
+  const saved = parseWaiting(useWaitingRaw("confirm"));
+  if (!restored && saved !== null) {
+    setRestored(true);
+    if (typed === null && saved.email) setTyped(saved.email);
+    if (saved.code) setCodeOpen(true);
+  }
+  const email = typed ?? remembered ?? "";
   const showResend = codeOpen || !resendWithCodeOnly;
-  const sharedField = !remembered && showResend;
 
-  const field = sharedField ? (
+  const field = showResend ? (
     <label className="vibe-auth-field">
       <span className="vibe-auth-label-row">
         <span className="vibe-auth-label">Email</span>
@@ -171,32 +203,37 @@ export function ConfirmRecovery({
         autoCapitalize="none"
         spellCheck={false}
         placeholder="you@iu.edu"
-        value={typedEmail}
-        onChange={(e) => setTypedEmail(e.target.value)}
+        value={email}
+        onChange={(e) => {
+          setTyped(e.target.value);
+          saveWaiting("confirm", { email: e.target.value });
+        }}
         className="vibe-auth-input"
       />
     </label>
   ) : null;
 
-  const codeForm = remembered ? (
-    <ConfirmCodeForm initialEmail={remembered} askEmail />
-  ) : (
-    <ConfirmCodeForm initialEmail={typedEmail} hideEmailField />
-  );
+  const codeForm = <ConfirmCodeForm initialEmail={email} hideEmailField screen="confirm" />;
 
   return (
     <div className="vibe-auth-recovery">
       {resendWithCodeOnly ? null : field}
 
       <div>
-        <button
-          type="button"
-          className="vibe-auth-disclosure"
-          aria-expanded={codeOpen}
-          onClick={() => setCodeOpen((open) => !open)}
-        >
-          {codeLabel}
-        </button>
+        {codeLabel ? (
+          <button
+            type="button"
+            className="vibe-auth-disclosure"
+            aria-expanded={codeOpen}
+            onClick={() => {
+              // Their choice from here: digits typed since aren't a reload's.
+              setRestored(true);
+              setCodeOpen((open) => !open);
+            }}
+          >
+            {codeLabel}
+          </button>
+        ) : null}
         {codeOpen ? (
           resendWithCodeOnly && field ? (
             <div className="vibe-auth-form">
@@ -210,12 +247,45 @@ export function ConfirmRecovery({
       </div>
 
       {showResend ? (
-        remembered ? (
-          <ResendConfirmation initialEmail={remembered} />
-        ) : (
-          <ResendConfirmation initialEmail={typedEmail} hideEmailField />
-        )
+        <ResendConfirmation initialEmail={email} hideEmailField junkHelp={junkHelp} junkEmail={remembered} />
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * /auth/confirm opened with no link: someone coming back to type a code
+ * (ENTER_CODE_COPY). The address is the one this browser remembers signing
+ * up with, or they type it; a password is never kept, so the next screens
+ * ask for one (and the Terms) if the account needs them.
+ */
+export function EnterCodeCard({ email }: { email?: string | null }): JSX.Element {
+  return (
+    <div className="vibe-auth-card">
+      <CardHead title={ENTER_CODE_COPY.title} />
+      <p className="vibe-auth-sub">{ENTER_CODE_COPY.body}</p>
+      <JunkHelp email={email} />
+      <ConfirmRecovery rememberedEmail={email} junkHelp={false} />
+      <p className="vibe-auth-tail">
+        Already confirmed?{" "}
+        <Link
+          href="/auth/login"
+          className="vibe-auth-link vibe-auth-link--tap"
+          style={{ whiteSpace: "nowrap" }}
+        >
+          Sign in
+        </Link>
+      </p>
+      <p className="vibe-auth-tail" style={{ marginTop: 8 }}>
+        Haven&apos;t signed up?{" "}
+        <Link
+          href="/auth/signup"
+          className="vibe-auth-link vibe-auth-link--tap"
+          style={{ whiteSpace: "nowrap" }}
+        >
+          Create your account
+        </Link>
+      </p>
     </div>
   );
 }
@@ -274,6 +344,10 @@ function SignedOutCard(): JSX.Element {
  * student into someone else's account and on to binding their IU email to
  * it, so name the account before going on.
  *
+ * `email` is the account's real sign-in email, or null: the pages pass null
+ * for an account made with a username, whose sign-in ID no page shows. Then
+ * the card names it by @username, read from the account's own row.
+ *
  * `destination` is where the page would have gone by itself.
  */
 export function SignedInByLinkCard({
@@ -285,9 +359,34 @@ export function SignedInByLinkCard({
 }): JSX.Element {
   const [continuing, setContinuing] = useContinuing();
   const [signedOut, setSignedOut] = useState(false);
+  const [username, setUsername] = useState<string | null>(null);
   const { signingOut, signOutError, signOut } = useSignOutHere(() =>
     setSignedOut(true),
   );
+
+  // No email to show: name the account by @username. A local session read,
+  // then the account's own row; nothing on failure.
+  useEffect(() => {
+    if (email) return;
+    let cancelled = false;
+    const supabase = getSupabaseBrowserClient();
+    supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
+        if (cancelled || !data.session) return;
+        // Not named in time: the card offers log in instead of waiting on.
+        const label = await withinTime(
+          readAccountLabel(supabase, data.session.user),
+          NAME_WAIT_MS,
+          null,
+        );
+        if (!cancelled) setUsername(label);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [email]);
 
   if (signedOut) return <SignedOutCard />;
 
@@ -305,7 +404,13 @@ export function SignedInByLinkCard({
     <div className="vibe-auth-card">
       <CardHead title={copy.title} />
       <p className="vibe-auth-sub" style={{ overflowWrap: "anywhere" }}>
-        {email ? <WithEmail text={copy.body} email={email} /> : copy.bodyNoEmail}
+        {email ? (
+          <WithEmail text={copy.body} email={email} />
+        ) : username ? (
+          <WithEmail text={SIGNED_IN_AS_USERNAME} email={username} />
+        ) : (
+          copy.bodyNoEmail
+        )}
       </p>
 
       <div className="vibe-auth-form">
@@ -338,12 +443,6 @@ export function SignedInByLinkCard({
   );
 }
 
-type AccountRead =
-  | { status: "loading" }
-  | { status: "signed_in"; email: string | null }
-  | { status: "signed_out" }
-  | { status: "unreadable" };
-
 /**
  * The honest explanation for an account-confirmation link that didn't sign
  * the student in here, from /auth/confirm or /auth/callback.
@@ -353,10 +452,12 @@ type AccountRead =
  * primary action, e.g. the page's own "Confirm my account" retry button for
  * `too_many_tries` and `offline`.
  *
- * `already_signed_in` names the account this browser holds, and offers
- * "Not you? Sign out". Once signed out (or if the session turns out to be
- * gone) the card becomes `signedOutProblem`: what the page would have said
- * with no session here.
+ * `already_signed_in` names the account this browser holds (its real
+ * email, or @username, never a sign-in ID) and offers "Not you? Sign out".
+ * When it can't name the account, Continue becomes "Log in with @username"
+ * (signed-in-account.ts). Once signed out (or if the session turns
+ * out to be gone) the card becomes `signedOutProblem`: what the page would
+ * have said with no session here.
  */
 export function EmailLinkProblemCard({
   problem,
@@ -370,7 +471,7 @@ export function EmailLinkProblemCard({
   children?: ReactNode;
 }): JSX.Element {
   const [continuing, setContinuing] = useContinuing();
-  const [account, setAccount] = useState<AccountRead>({ status: "loading" });
+  const [account, setAccount] = useState<SignedInAccount>({ status: "loading" });
   const [signedOut, setSignedOut] = useState(false);
   const [seenProblem, setSeenProblem] = useState(problem);
   const { signingOut, signOutError, signOut } = useSignOutHere(() =>
@@ -399,19 +500,27 @@ export function EmailLinkProblemCard({
 
   // Continue goes into whichever account this browser holds, so name it
   // first. The card only shows this outcome after a session was found, so
-  // the client already exists; this is a local read, not a new auth call.
+  // the client already exists; the session read is local, and the @username
+  // of an account made with one comes from its own row.
   useEffect(() => {
     if (problem !== "already_signed_in") return;
     let cancelled = false;
-    getSupabaseBrowserClient()
-      .auth.getSession()
-      .then(({ data }) => {
+    const supabase = getSupabaseBrowserClient();
+    supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
         if (cancelled) return;
-        setAccount(
-          data.session
-            ? { status: "signed_in", email: data.session.user.email ?? null }
-            : { status: "signed_out" },
+        if (!data.session) {
+          setAccount({ status: "signed_out" });
+          return;
+        }
+        // Not named in time: the card offers log in instead of waiting on.
+        const label = await withinTime(
+          readAccountLabel(supabase, data.session.user),
+          NAME_WAIT_MS,
+          null,
         );
+        if (!cancelled) setAccount({ status: "signed_in", label });
       })
       .catch(() => {
         if (!cancelled) setAccount({ status: "unreadable" });
@@ -436,8 +545,8 @@ export function EmailLinkProblemCard({
 
   const copy = EMAIL_LINK_COPY[shown];
   const offersRecovery = OFFERS_RECOVERY.has(shown);
-  const signedInEmail =
-    account.status === "signed_in" ? account.email : null;
+  const signedInLabel =
+    account.status === "signed_in" ? account.label : null;
   const isSignedInCard = shown === "already_signed_in";
 
   return (
@@ -445,8 +554,8 @@ export function EmailLinkProblemCard({
       <CardHead title={copy.title} />
       {isSignedInCard ? (
         <p className="vibe-auth-sub" style={{ overflowWrap: "anywhere" }}>
-          {signedInEmail ? (
-            <WithEmail text={copy.body} email={signedInEmail} />
+          {signedInLabel ? (
+            <WithEmail text={copy.body} email={signedInLabel} />
           ) : (
             SIGNED_IN_NO_EMAIL_BODY
           )}
@@ -465,18 +574,14 @@ export function EmailLinkProblemCard({
               </span>
             </Link>
           ) : (
-            <button
-              type="button"
-              className="vibe-auth-submit"
-              // Not until the account it continues into is on screen.
-              disabled={continuing || signingOut || !signedInEmail}
-              onClick={() => void onContinue()}
-            >
-              {copy.primaryLabel}
-              <span aria-hidden style={{ marginLeft: 8 }}>
-                →
-              </span>
-            </button>
+            // Continue once the account it continues into is on screen;
+            // "Log in with @username" when it can't be named.
+            <SignedInPrimary
+              action={signedInAction(account)}
+              continueLabel={copy.primaryLabel}
+              busy={continuing || signingOut}
+              onContinue={() => void onContinue()}
+            />
           )}
           {isSignedInCard ? (
             <button

@@ -25,6 +25,9 @@ const {
   PHONE_CLUBS_TARGET,
   PHONE_TONIGHT_TARGET,
   tourStartDecision,
+  VERIFY_TIP_BODY,
+  VERIFY_TIP_TITLE,
+  withVerifyTip,
 } = (await import(spec)) as typeof import("./campus-tour-steps");
 
 /** A page where exactly these targets have a size. */
@@ -166,4 +169,102 @@ test("start rule: the pending flag starts it even when this browser saw it (the 
   assert.equal(tourStartDecision({ ...base, welcome: true, seen: true }), "strip");
   assert.equal(tourStartDecision(base), "none");
   assert.equal(tourStartDecision({ ...base, seen: true }), "none");
+});
+
+// ── The school email tip (Dec 1, 2026) ─────────────────────────────────────
+
+/** The tip's target on each device. */
+const TIP_DESKTOP = T.otto;
+const TIP_PHONE = "#otto-mobile-tour-tabs";
+
+test("tip: someone with the check never sees it (and neither does a failed read)", () => {
+  const steps = campusTourSteps("Indianapolis", page(T.otto, T.feed, T.tonight, T.clubsPanel, T.tabs));
+  // `show` is false with the check, and on any read that failed: same list, same objects.
+  assert.equal(withVerifyTip(steps, TIP_DESKTOP, false), steps);
+  for (const s of steps) assert.notEqual(s.title, VERIFY_TIP_TITLE);
+  // Only a real true shows it: a stray truthy value doesn't.
+  assert.equal(withVerifyTip(steps, TIP_DESKTOP, "yes" as unknown as boolean), steps);
+  const phone = phoneCampusTourSteps("Indianapolis");
+  assert.equal(withVerifyTip(phone, TIP_PHONE, false), phone);
+});
+
+test("tip: without the check it goes last and takes Got it from the step before", () => {
+  const steps = campusTourSteps("Indianapolis", page(T.otto, T.feed, T.tonight, T.clubsPanel, T.tabs));
+  const out = withVerifyTip(steps, TIP_DESKTOP, true, page(T.otto));
+  assert.equal(out.length, steps.length + 1);
+  assert.deepEqual(out.slice(0, -2).map((s) => s.selector), steps.slice(0, -1).map((s) => s.selector));
+  const before = out[out.length - 2]!;
+  assert.equal(before.selector, T.tonight);
+  assert.equal(before.endLabel, undefined, "the old last step now leads on to the tip");
+  assert.equal(before.onShow, steps[steps.length - 1]!.onShow, "it still brings its part in");
+  const tip = out[out.length - 1]!;
+  assert.deepEqual(
+    { selector: tip.selector, title: tip.title, body: tip.body, endLabel: tip.endLabel },
+    { selector: TIP_DESKTOP, title: VERIFY_TIP_TITLE, body: VERIFY_TIP_BODY, endLabel: "Got it" },
+  );
+  // The input list isn't changed.
+  assert.equal(steps[steps.length - 1]!.endLabel, "Got it");
+});
+
+test("tip: a Show me clubs ending stays last, with the tip just before it", () => {
+  const steps = campusTourSteps(null, page(T.otto, T.feed, T.tabs));
+  assert.equal(endsOnClubs(steps), true);
+  const out = withVerifyTip(steps, TIP_DESKTOP, true, page(T.otto));
+  assert.deepEqual(out.map((s) => s.selector), [T.otto, T.feed, TIP_DESKTOP, T.tabs]);
+  assert.equal(out[2]!.title, VERIFY_TIP_TITLE);
+  assert.equal(out[2]!.endLabel, undefined);
+  assert.equal(out[3]!.endLabel, SHOW_ME_CLUBS);
+  assert.equal(endsOnClubs(out), true, "Done still opens the Orgs tab");
+});
+
+test("tip: an empty tour stays empty", () => {
+  assert.deepEqual(withVerifyTip([], TIP_DESKTOP, true), []);
+  assert.deepEqual(withVerifyTip([], TIP_PHONE, false), []);
+});
+
+test("tip: no target on the page, no tip (it never floats mid-screen)", () => {
+  const steps = campusTourSteps("Indianapolis", page(T.feed, T.tonight, T.tabs));
+  assert.equal(withVerifyTip(steps, TIP_DESKTOP, true, page(T.feed, T.tonight, T.tabs)), steps);
+  const phone = phoneCampusTourSteps(null, (sel) => sel !== TIP_PHONE);
+  assert.equal(withVerifyTip(phone, TIP_PHONE, true, (sel) => sel !== TIP_PHONE), phone);
+});
+
+test("tip: the phone tour ends on it, after the tabs", () => {
+  const phone = phoneCampusTourSteps("Indianapolis");
+  const out = withVerifyTip(phone, TIP_PHONE, true);
+  assert.deepEqual(out.slice(-2).map((s) => [s.selector, s.endLabel]), [
+    [TIP_PHONE, undefined],
+    [TIP_PHONE, "Got it"],
+  ]);
+  assert.equal(out[out.length - 1]!.title, VERIFY_TIP_TITLE);
+});
+
+test("tip: its words name the mark the profile shows, say it's optional, and link to Settings", async () => {
+  assert.equal(VERIFY_TIP_TITLE, 'Want the school email <span class="accent">check</span>?');
+  // Optional, and true: opening other people's résumés is the one thing that needs the check.
+  assert.match(VERIFY_TIP_BODY, /^It's optional\. Everything works without it except opening other people's résumés\. /);
+  assert.doesNotMatch(VERIFY_TIP_BODY, /everything works without it\./i);
+  // The exception the words name is the real gate: someone else's résumé needs the viewer's check.
+  const { readFileSync } = await import("node:fs");
+  const gate = readFileSync(new URL("../profile/hidden-fields.ts", import.meta.url), "utf8");
+  assert.match(gate, /return f\.viewerVerified && !f\.ownerRestricted && !f\.layoutHidesResume;/);
+  assert.match(VERIFY_TIP_BODY, /"School email confirmed\."/);
+  assert.match(VERIFY_TIP_BODY, /<a href="\/settings#school-email"[^>]*>Settings<\/a>/);
+  // Only our own words: one link, no other tags, no names or server text.
+  assert.equal((VERIFY_TIP_BODY.match(/<[a-z]/g) ?? []).length, 1);
+  assert.doesNotMatch(`${VERIFY_TIP_TITLE} ${VERIFY_TIP_BODY}`, /verified student|unverified|must|required/i);
+});
+
+test("tip: both devices ask for it only when this visit's read said no check", async () => {
+  const { readFileSync } = await import("node:fs");
+  const read = (p: string) => readFileSync(new URL(`../../../${p}`, import.meta.url), "utf8");
+  const desktop = read("src/app/campus/campus-home.tsx");
+  assert.match(desktop, /\.then\(\(j: \{ school_verified\?: unknown \} \| null\) => j\?\.school_verified === false\)\s*\.catch\(\(\) => false\)/);
+  assert.match(desktop, /CAMPUS_TOUR_TARGETS\.otto,\s*needsCheck === true,\s*targetHasSize,/);
+  const phone = read("src/components/mobile/use-mobile-tour.ts");
+  assert.match(phone, /needsSchoolCheck: j\?\.school_verified === false,/);
+  assert.match(phone, /const NO_CAMPUS_FACTS: CampusFacts = \{ shortName: null, needsSchoolCheck: false \};/);
+  assert.match(phone, /"#otto-mobile-tour-tabs",\s*facts\.needsSchoolCheck,\s*targetHasSize,/);
+  // No module-level flag that an earlier read could leave on.
+  assert.doesNotMatch(phone, /^let needsSchoolCheck/m);
 });

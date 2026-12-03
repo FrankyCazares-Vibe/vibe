@@ -1,7 +1,9 @@
 import type { CSSProperties, ReactNode } from "react";
 
+import { ClubSeal } from "@/components/marks/ClubSeal";
 import { ORG_COPY, audienceChip, policyChip } from "@/lib/orgs/join-copy";
 import type { JoinPolicy } from "@/lib/orgs/join-state";
+import { clubHasSeal } from "@/lib/profile/badge-marks";
 
 import type { ClubPageOrg } from "./types";
 
@@ -208,7 +210,7 @@ export function ClubHeader({
         >
           @{org.handle}
         </span>
-        {org.verified ? <VerifiedBadge /> : null}
+        {clubHasSeal(org.verified) ? <VerifiedBadge /> : null}
         {audience ? <Chip color="#FFC48A">{audience}</Chip> : null}
         {org.hidden ? <Chip color="#C9C9D6">{ORG_COPY.meta.hidden}</Chip> : null}
         {invited ? <Chip color="#FF8A66">{ORG_COPY.chips.invitedYou}</Chip> : null}
@@ -261,7 +263,7 @@ export function ClubHeader({
         ) : null}
         {/* The club's own words, so a clock marks them as when it meets and
             they can't pass for one of the page's own chips ("Anyone can
-            join", "Verified"): security pass L2. */}
+            join", "Verified by Vibe"): security pass L2. */}
         {org.meeting_time ? (
           <ChipPill icon={<ClockGlyph />}>
             <span style={visuallyHidden}>Meets </span>
@@ -274,34 +276,25 @@ export function ClubHeader({
   );
 }
 
-/** The club page's own chip colours, unchanged from the old header. */
+/**
+ * The club's gold seal and "Verified by Vibe" (src/lib/profile/badge-marks.ts),
+ * in a pill like the page's other chips. The club page is a Night island,
+ * so the `--club-seal` token is the Night gold here in both looks.
+ */
 export function VerifiedBadge() {
   return (
     <span
-      title="Verified by Vibe"
       style={{
         display: "inline-flex",
         alignItems: "center",
-        gap: 4,
-        padding: "3px 8px",
+        padding: "3px 9px 3px 6px",
         borderRadius: 999,
-        fontSize: 10.5,
-        fontWeight: 700,
-        letterSpacing: "0.08em",
-        textTransform: "uppercase",
-        color: "#FFE8A8",
-        background: "rgba(240,200,74,0.18)",
-        border: "1px solid rgba(240,200,74,0.45)",
+        background: "rgba(240,180,90,0.14)",
+        border: "1px solid rgba(240,180,90,0.45)",
         flexShrink: 0,
       }}
     >
-      <svg width="11" height="11" viewBox="0 0 16 16" aria-hidden>
-        <path
-          fill="currentColor"
-          d="M8 .5l1.7 1.7L12 1.5l.5 2.3 2.3.5-.7 2.3 1.7 1.7-1.7 1.7.7 2.3-2.3.5-.5 2.3-2.3-.7L8 15.5l-1.7-1.7-2.3.7-.5-2.3-2.3-.5.7-2.3L.2 8l1.7-1.7-.7-2.3 2.3-.5.5-2.3L6.3 2.2 8 .5zm-.6 9.7 4-4-1-1L7.5 8 6 6.5l-1 1L7.5 10z"
-        />
-      </svg>
-      Verified
+      <ClubSeal verified label size={12} />
     </span>
   );
 }

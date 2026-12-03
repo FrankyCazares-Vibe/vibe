@@ -11,6 +11,7 @@ import {
   parseCheckinStateRows,
   type CheckinViewerState,
 } from "@/lib/events/event-checkin";
+import { needsUncheckedClubAsk } from "@/lib/events/unchecked-club";
 import { isUuid } from "@/lib/pgrest";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
@@ -29,6 +30,12 @@ import { createSupabaseServiceClient } from "@/lib/supabase/service";
  * The viewer's own client reads the event (RLS decides who may see it) and
  * the check-in state; the club's name comes through the service role. A
  * hidden club's event reads the same as a missing one.
+ *
+ * A club Vibe hasn't checked (Dec 2026, src/lib/events/unchecked-club.ts):
+ * for someone not in the club, with no RSVP and not checked in, the form
+ * shows "Vibe hasn't checked this club. Its officers can see your name."
+ * above "I'm here", and the tap carries the yes. A read that fails here
+ * shows nothing extra: the route still asks before checking in.
  */
 export const metadata: Metadata = {
   title: "Check in · Vibe",
@@ -60,6 +67,38 @@ type EventRow = {
   org_id: string | null;
 };
 
+/**
+ * Does this viewer get the unchecked-club line above "I'm here"? Not when
+ * they're in the club, have an RSVP or are already checked in. Any failed
+ * read: no line here (the route still asks first).
+ */
+async function showUncheckedLine(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  orgId: string,
+  eventId: string,
+  initial: CheckinViewerState | null,
+): Promise<boolean> {
+  const { data: auth } = await supabase.auth.getUser();
+  const userId = auth.user?.id;
+  if (!userId) return false;
+  const service = createSupabaseServiceClient();
+  const [member, rsvp] = await Promise.all([
+    service.from("org_members").select("user_id").eq("org_id", orgId).eq("user_id", userId).maybeSingle(),
+    service.from("rsvps").select("status").eq("event_id", eventId).eq("user_id", userId).maybeSingle(),
+  ]);
+  if (member.error || rsvp.error) {
+    console.error("[campus/checkin page] club line read", (member.error ?? rsvp.error)?.code);
+    return false;
+  }
+  return needsUncheckedClubAsk({
+    orgId,
+    orgVerified: false,
+    inClub: !!member.data,
+    alreadyThere: !!rsvp.data || initial?.checked_in === true,
+    acknowledged: false,
+  });
+}
+
 export default async function CheckinPage({ params, searchParams }: Props) {
   const { id } = await params;
   const sp = await searchParams;
@@ -85,7 +124,7 @@ export default async function CheckinPage({ params, searchParams }: Props) {
     row.org_id
       ? createSupabaseServiceClient()
           .from("orgs")
-          .select("name,handle,hidden_at")
+          .select("name,handle,hidden_at,verified")
           .eq("id", row.org_id)
           .maybeSingle()
       : Promise.resolve(null),
@@ -93,11 +132,15 @@ export default async function CheckinPage({ params, searchParams }: Props) {
   ]);
 
   let org: CheckinLandingEvent["org"] = null;
+  let orgVerified: boolean | null = null;
   if (orgRead) {
     if (orgRead.error) console.error("[campus/checkin page] club read", orgRead.error.code);
-    const o = orgRead.data as { name: string | null; handle: string | null; hidden_at: string | null } | null;
+    const o = orgRead.data as
+      | { name: string | null; handle: string | null; hidden_at: string | null; verified?: unknown }
+      | null;
     if (!o || o.hidden_at) return <CheckinLanding event={null} initial={null} token={null} />;
     org = o.handle ? { name: o.name ?? o.handle, handle: o.handle } : null;
+    orgVerified = typeof o.verified === "boolean" ? o.verified : null;
   }
 
   // The state the card's GET would answer (contract 3.2), or null when it
@@ -121,6 +164,9 @@ export default async function CheckinPage({ params, searchParams }: Props) {
     }
   }
 
+  const clubUnchecked =
+    row.org_id && orgVerified === false ? await showUncheckedLine(supabase, row.org_id, row.id, initial) : false;
+
   const raw = first(sp[CHECKIN_LINK_PARAM]);
   const token = isCheckinToken(raw) ? raw : null;
 
@@ -131,6 +177,7 @@ export default async function CheckinPage({ params, searchParams }: Props) {
     ends_at: row.ends_at,
     location: row.location ?? "",
     org,
+    clubUnchecked,
   };
   return <CheckinLanding event={event} initial={initial} token={token} />;
 }

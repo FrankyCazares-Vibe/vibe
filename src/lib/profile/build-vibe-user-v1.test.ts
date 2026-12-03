@@ -105,6 +105,7 @@ test("every other key is unchanged by P1 (S67 wave 2 adds profileLayout, always 
     "_appShell",
     "_onboarded",
     "bio",
+    "campusLabel",
     "handle",
     "headline",
     "id",
@@ -120,6 +121,31 @@ test("every other key is unchanged by P1 (S67 wave 2 adds profileLayout, always 
   assert.equal(vibeUser.headline, "Biology · Year 2");
   assert.equal(vibeUser.tagline, "Hello there");
   assert.deepEqual(vibeUser.vibeTags, [{ label: "film", color: "coral" }]);
+});
+
+test("campusLabel: the campus the account picked, the same with or without the school email check", () => {
+  const at = (extra: Record<string, unknown>) => buildVibeUserV1FromProfile(normalizeProfileView(row(extra)));
+  // The quick start's account: no check, a system and a picked campus.
+  const open = at({ school_verified: false, open_access: true, school_system: "iu", campus_id: "indianapolis" });
+  assert.equal(open.campusLabel, "IU Indianapolis");
+  assert.equal(Object.hasOwn(open, "studentVerification"), false, "no ring without the check");
+  const checked = at({ school_verified: true, school_system: "iu", campus_id: "indianapolis" });
+  assert.equal(checked.campusLabel, open.campusLabel);
+  assert.equal(at({ school_system: "purdue", campus_id: "indianapolis" }).campusLabel, "Purdue Indianapolis");
+  assert.equal(at({ school_system: "iu", campus_id: "iu-bloomington" }).campusLabel, "IU Bloomington");
+  // No campus: "", never "IU verified" or any word about the check.
+  for (const extra of [
+    { school_verified: true, school_system: "iu", campus_id: null },
+    { school_verified: false, school_system: "iu", campus_id: null },
+    { school_verified: false, school_system: null, campus_id: null },
+    { school_verified: true, school_system: "iu", campus_id: "purdue-west-lafayette" },
+  ]) {
+    const label = at(extra).campusLabel;
+    assert.equal(label, "", JSON.stringify(extra));
+  }
+  for (const extra of [{ school_verified: true }, { school_verified: false }]) {
+    assert.doesNotMatch(String(at({ ...extra, school_system: "iu", campus_id: "indianapolis" }).campusLabel), /verif|check|confirm/i);
+  }
 });
 
 test("profileLayout: the default when the row has none, the sanitized whole document when it does", () => {

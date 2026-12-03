@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getSiteOriginForRequest } from "@/lib/auth/site-url";
 import { isOttoOnboardingComplete } from "@/lib/auth/post-login";
 import { schoolIdentityRestrictionGate } from "@/lib/auth/school-email-apply";
+import { newSchoolEmailRejection } from "@/lib/auth/new-school-email";
 import { schoolEmailRejection } from "@/lib/auth/school-email-domains";
 import {
   isSchoolVerifySecretConfigured,
@@ -45,13 +46,29 @@ function denied(result: RateLimitResult, limitCopy: string) {
   );
 }
 
+/** The wait actually left, as the Retry-After header says it (rounded up to whole minutes). */
+function waitLeft(retryAfterSec: number): string {
+  const minutes = Math.max(1, Math.ceil(retryAfterSec / 60));
+  return minutes === 1 ? "a minute" : `${minutes} minutes`;
+}
+
+/**
+ * Nov 30, 2026: the limits count tries, and a refused try (an address that's
+ * taken, say) uses one without sending anything. So a limit says only what
+ * this try did and when the next one can be, never how many emails went out
+ * or why an earlier try was refused.
+ */
+const NOTHING_SENT = "No new email was sent.";
+
 /**
  * P1-006 — request school email verification (signed link + typed code, Resend).
- * Only addresses in the code allowlist (school-email-domains.ts: @iu.edu, plus
- * Purdue's domains once PURDUE_SIGNUPS_ENABLED flips; subdomains included,
- * optionally narrowed by SCHOOL_EMAIL_DOMAINS) are accepted. Retired IU
- * domains (@iupui.edu, …) and everything else get a clear 400 with a `code`.
- * Caller must be logged in; does not mutate DB until confirm / confirm-code.
+ * Only an address the rule for new proof takes (new-school-email.ts: @iu.edu,
+ * plus @purdue.edu while PURDUE_SIGNUPS_ENABLED is on, optionally narrowed by
+ * SCHOOL_EMAIL_DOMAINS) is accepted. Retired IU domains (@iupui.edu, …) and
+ * everything else get a clear 400 with a `code`, before any limit is spent.
+ * An address this account has already verified is answered first, whatever
+ * the rule says now. Caller must be logged in; does not mutate DB until
+ * confirm / confirm-code.
  *
  * A verified student may request a DIFFERENT address, including one from the
  * other university (Franky Q1); only a resubmit of the same verified address
@@ -105,10 +122,8 @@ export async function POST(req: Request) {
 
   // Canonical form (trimmed, lowercased, trailing host dot stripped) so the
   // stored value, the token payload and the uniqueness lookup all agree.
-  const schoolEmail =
-    typeof body.schoolEmail === "string"
-      ? normalizeSchoolEmail(body.schoolEmail)
-      : null;
+  const typed = typeof body.schoolEmail === "string" ? body.schoolEmail.trim() : "";
+  const schoolEmail = normalizeSchoolEmail(typed);
 
   if (!schoolEmail) {
     return NextResponse.json(
@@ -119,7 +134,7 @@ export async function POST(req: Request) {
 
   // Retired IU domain → "IU retired @iupui.edu addresses…"; anything else off
   // the allowlist → "Use your school email (@iu.edu)." (no Purdue mention
-  // until PURDUE_SIGNUPS_ENABLED flips, critic B4).
+  // while PURDUE_SIGNUPS_ENABLED is off, critic B4).
   const rejection = schoolEmailRejection(schoolEmail);
   if (rejection) {
     return NextResponse.json(
@@ -157,6 +172,17 @@ export async function POST(req: Request) {
     });
   }
 
+  // The rule for new proof, read on what was typed. Below the answer above,
+  // so an address this account has already verified stays fine; above the
+  // limits below, so a typo never spends a try.
+  const refused = newSchoolEmailRejection(typed);
+  if (refused) {
+    return NextResponse.json(
+      { ok: false, code: refused.code, error: refused.error },
+      { status: 400 },
+    );
+  }
+
   // Rate limit ONLY requests that will actually send mail. Placing these
   // above the validation above meant a typo — a malformed address, or a
   // non-IU domain, which A3 made the common rejection — spent the same
@@ -176,10 +202,7 @@ export async function POST(req: Request) {
     failClosed: true,
   });
   if (!perUser.allowed) {
-    return denied(
-      perUser,
-      "You've asked for 3 emails this hour. Use the code or link from the newest one, or try again later this hour.",
-    );
+    return denied(perUser, `${NOTHING_SENT} You can try again in ${waitLeft(perUser.retryAfterSec)}.`);
   }
 
   // Per network, sized for a signup table on shared campus Wi-Fi, where one
@@ -196,7 +219,7 @@ export async function POST(req: Request) {
   if (!perIp.allowed) {
     return denied(
       perIp,
-      "Lots of verification emails from this network right now. Try again later this hour.",
+      `${NOTHING_SENT} There have been a lot of tries from this network. Try again in ${waitLeft(perIp.retryAfterSec)}.`,
     );
   }
 
@@ -262,7 +285,7 @@ export async function POST(req: Request) {
   }
 
   const token = signSchoolEmailToken(user.id, schoolEmail);
-  // Same code for every send inside a 30-minute window, so a resend never
+  // Same code for every send inside one window (school-code-life.ts), so a resend never
   // invalidates the email the student is already reading.
   const code = schoolEmailCode(user.id, schoolEmail);
   const site = getSiteOriginForRequest(req);

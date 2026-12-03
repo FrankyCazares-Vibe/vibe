@@ -7,6 +7,10 @@
  * @pfw.edu and @pnw.edu point at one campus, and that is a visible preselect
  * the student confirms, never a silent write.
  *
+ * NOT THE RULE FOR A NEW ADDRESS. A new account, or new school proof, has to
+ * meet the stricter new-school-email.ts. This file answers for addresses Vibe
+ * already has, and for what counts as a personal email.
+ *
  * THE CODE MAP IS THE CEILING. `SYSTEM_DOMAINS` (+ subdomains) is everything
  * Vibe will ever accept, and Purdue is on (Franky, 2026-09-16); @pfw.edu / @pnw.edu stay held back.
  * `PURDUE_SIGNUPS_ENABLED` flips in a one-line launch commit (§5.5 step 6).
@@ -335,7 +339,8 @@ export function normalizeSchoolEmail(email: string): string | null {
 }
 
 export type SchoolEmailRejection = {
-  code: "retired_domain" | "domain_not_allowed";
+  /** `address_not_allowed` comes only from new-school-email.ts. */
+  code: "retired_domain" | "domain_not_allowed" | "address_not_allowed";
   error: string;
 };
 

@@ -5,10 +5,20 @@
  * no server-only imports, so it is unit-tested
  * (`settings-campus-card.test.ts`) and safe in client bundles.
  *
+ * WHO MAY PICK (join first, verify later, Dec 1, 2026): anyone who may use
+ * Vibe (`hasVibeAccess`: the school email check OR `open_access`), within
+ * the university on their account (`school_system`, which the quick start
+ * sets from the school email typed at sign-up and the emailed code sets when
+ * it confirms one). The check itself changes nothing here: with or without
+ * it, the card is the same. The server applies the same rule
+ * (`decideProfileCampusWrite` in profile-campus-write.ts).
+ *
  * WHAT THE CARD SHOWS
- * - unverified: no school email proved a university yet, so there is nothing
- *   to pick from. The card links to /auth/school-email.
- * - pick: verified, no campus yet. The select opens on "Pick your campus".
+ * - unavailable: nothing to pick from. `unavailable` says why, with the link
+ *   that helps when there is one: no Vibe access yet
+ *   ({@link CAMPUS_NEEDS_ACCESS_LINE}), or no university on the account
+ *   ({@link CAMPUS_NO_SCHOOL_LINE}).
+ * - pick: no campus yet. The select opens on "Pick your campus".
  * - confirm: a campus is on the row but was never chosen or confirmed
  *   (`campus_set_at` is null, e.g. a backfilled campus). "Yes" re-sends the
  *   same `campus_id`, which stamps `campus_set_at`.
@@ -20,9 +30,9 @@
  * ({@link campusPickStep}: "Switch to Fort Wayne?"). Before onboarding is
  * done the rule can't bite yet, so a pick saves straight away.
  *
- * The campus is chosen within the university the verified school email
- * proved (`campusesForSystem`). Indianapolis is ONE community for IU and
- * Purdue students, listed first for both.
+ * The campus is chosen within the account's university
+ * (`campusesForSystem`). Indianapolis is ONE community for IU and Purdue
+ * students, listed first for both.
  *
  * THE 45-DAY RULE mirrors the server (`campusChangeDecision` in
  * onboarding-prefill.ts): once onboarding is done, a stamped campus can't
@@ -42,10 +52,14 @@ import {
   type SchoolSystem,
 } from "@/lib/iu/campuses";
 import { CAMPUS_CHANGE_COOLDOWN_DAYS, CAMPUS_CHANGE_COOLDOWN_MS } from "@/lib/profile/onboarding-prefill";
-import { campusChangeTooSoonCopy } from "@/lib/profile/profile-campus-write";
+import { CAMPUS_WRITE_COPY, campusChangeTooSoonCopy } from "@/lib/profile/profile-campus-write";
 
 export type SettingsCampusInput = {
-  schoolVerified: boolean;
+  /**
+   * May use Vibe: `hasVibeAccess(row)` (src/lib/auth/open-access.ts), the
+   * school email check OR `open_access`. Never the check alone.
+   */
+  vibeAccess: boolean;
   schoolSystem: SchoolSystem | null;
   campusId: string | null;
   campusConfirmed: boolean;
@@ -55,8 +69,16 @@ export type SettingsCampusInput = {
   onboarded: boolean;
 };
 
+/** Why there is nothing to pick, and the link that helps when there is one. */
+export type CampusUnavailableLine = {
+  text: string;
+  link: { label: string; href: string } | null;
+};
+
 export type SettingsCampusView = {
-  mode: "unverified" | "pick" | "confirm" | "set";
+  mode: "unavailable" | "pick" | "confirm" | "set";
+  /** Set only in "unavailable" mode. */
+  unavailable: CampusUnavailableLine | null;
   /** One per campus in the student's university, in picker order. */
   options: Array<{ id: string; label: string }>;
   /** The select's value: an allowed campus id, or "" (shows "Pick your campus"). */
@@ -85,6 +107,41 @@ export const CAMPUS_CONFIRM_LOCK_COPY = `Confirming locks your campus for ${CAMP
  */
 export const CAMPUS_SWITCH_LOCK_COPY = `You can't change your campus again for ${CAMPUS_CHANGE_COOLDOWN_DAYS} days.`;
 
+/**
+ * No Vibe access yet: an older account with neither the school email check
+ * nor `open_access`. Confirming a school email is how it gets in, so the
+ * line says so and links there. An account that may use Vibe never sees it.
+ */
+export const CAMPUS_NEEDS_ACCESS_LINE: Readonly<CampusUnavailableLine> = Object.freeze({
+  text: "Verify your school email to pick your campus.",
+  link: Object.freeze({ label: "Verify now →", href: "/auth/school-email" }),
+});
+
+/**
+ * Vibe access, but no university on the account to pick a campus in. The
+ * server's own words for the same case (`system_missing`), with no link:
+ * there is nothing for the student to do but wait.
+ */
+export const CAMPUS_NO_SCHOOL_LINE: Readonly<CampusUnavailableLine> = Object.freeze({
+  text: CAMPUS_WRITE_COPY.system_missing,
+  link: null,
+});
+
+/**
+ * Why there is no campus to pick, or null when there is one: no Vibe access
+ * ({@link CAMPUS_NEEDS_ACCESS_LINE}), or access with no university on the
+ * account ({@link CAMPUS_NO_SCHOOL_LINE}). The check alone never decides it.
+ * Shared by {@link settingsCampusCardView} and GET /api/campuses, which
+ * hands the same line to the static profile page.
+ */
+export function campusUnavailableLine(
+  vibeAccess: boolean,
+  schoolSystem: unknown,
+): Readonly<CampusUnavailableLine> | null {
+  if (!vibeAccess) return CAMPUS_NEEDS_ACCESS_LINE;
+  return isSchoolSystem(schoolSystem) ? null : CAMPUS_NO_SCHOOL_LINE;
+}
+
 /** Settings' one-line failure for a campus save (`vibeRequest` `failure`). */
 export const CAMPUS_SAVE_FAILURE_COPY = "Couldn't save your campus. Try again.";
 
@@ -101,9 +158,19 @@ export function settingsCampusCardView(
   i: SettingsCampusInput,
   now: number = Date.now(),
 ): SettingsCampusView {
-  const system = i.schoolVerified && isSchoolSystem(i.schoolSystem) ? i.schoolSystem : null;
-  if (!system) {
-    return { mode: "unverified", options: [], value: "", shortName: null, sub: null, locked: false, note: null };
+  const unavailable = campusUnavailableLine(i.vibeAccess, i.schoolSystem);
+  const system = isSchoolSystem(i.schoolSystem) ? i.schoolSystem : null;
+  if (unavailable || !system) {
+    return {
+      mode: "unavailable",
+      unavailable: unavailable ?? CAMPUS_NO_SCHOOL_LINE,
+      options: [],
+      value: "",
+      shortName: null,
+      sub: null,
+      locked: false,
+      note: null,
+    };
   }
 
   const options = campusesForSystem(system).map((c) => ({ id: c.id, label: campusOptionLabel(c) }));
@@ -120,6 +187,7 @@ export function settingsCampusCardView(
 
   return {
     mode,
+    unavailable: null,
     options,
     value: row ? row.id : "",
     shortName: row ? row.shortName : null,
@@ -140,7 +208,7 @@ export function nextAvailableAfterWrite(onboarded: boolean, now: number = Date.n
 
 /** What a change on the card's select does ({@link campusPickStep}). */
 export type CampusPickStep =
-  /** Nothing to do: no university to pick from, the rule is running, or not an offered campus. */
+  /** Nothing to do: nothing to pick from, the rule is running, or not an offered campus. */
   | { kind: "ignore" }
   /** Picked the saved campus again: drop any staged pick. */
   | { kind: "unstage" }
@@ -163,7 +231,7 @@ export function campusPickStep(
   onboarded: boolean,
   next: string,
 ): CampusPickStep {
-  if (view.mode === "unverified" || view.locked) return { kind: "ignore" };
+  if (view.mode === "unavailable" || view.locked) return { kind: "ignore" };
   if (next === view.value) return { kind: "unstage" };
   const row = view.options.some((o) => o.id === next) ? campusRowById(next) : null;
   if (!row) return { kind: "ignore" };

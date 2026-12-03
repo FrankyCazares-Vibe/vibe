@@ -1,17 +1,20 @@
 import { isOttoOnboardingComplete } from "@/lib/auth/post-login";
 import {
   HANDLE_COOLDOWN_DAYS,
+  HANDLE_RESERVED,
   NEW_HANDLE_TOO_SHORT,
   handleCooldownDaysLeft,
+  isReservedForNewHandle,
   tooShortForNewHandle,
-  validateHandle,
+  validateHandleShape,
 } from "@/lib/profile/handle";
+import { handleAvailability, isHandleTakenError } from "@/lib/profile/handle-hold";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 
 export type HandleChangeResult =
   | { ok: true; handle: string; unchanged: true }
   | { ok: true; handle: string; unchanged: false; handle_changed_at: string; cooldown_days: number }
-  | { ok: false; status: number; error: string; cooldown_days_left?: number };
+  | { ok: false; status: number; error: string; cooldown_days_left?: number; code?: "reserved" };
 
 export type ChangeHandleOptions = {
   /**
@@ -71,6 +74,11 @@ export function handleClaimPolicy(input: HandleClaimPolicyInput): HandleClaimPol
  * Writes go through the service role: `users.handle` / `handle_changed_at`
  * are no longer self-updatable via RLS (a direct PostgREST update could
  * otherwise skip the cooldown and the reserved list).
+ *
+ * A NEW handle also can't be one of the reserved forms (handle.ts) or one
+ * held for someone else for 90 days (handle-hold.ts): both read "Taken" or
+ * "reserved" the same way for everyone. Keeping your own handle is always
+ * fine, and you can take back one held for you.
  */
 export function changeHandleForUser(userId: string, rawHandle: unknown): Promise<HandleChangeResult>;
 export function changeHandleForUser(
@@ -83,9 +91,9 @@ export async function changeHandleForUser(
   rawHandle: unknown,
   options: ChangeHandleOptions = {},
 ): Promise<ChangeHandleResult> {
-  const v = validateHandle(rawHandle);
+  const v = validateHandleShape(rawHandle);
   if (!v.ok) {
-    return { ok: false, status: 400, error: v.reason };
+    return { ok: false, status: 400, error: v.reason, ...(v.reserved ? { code: "reserved" as const } : {}) };
   }
 
   const service = createSupabaseServiceClient();
@@ -114,6 +122,12 @@ export async function changeHandleForUser(
     return { ok: true, handle: v.handle, unchanged: true };
   }
 
+  // A new handle can't be a reserved form (Dec 2026); the person's own,
+  // kept, returned above.
+  if (isReservedForNewHandle(v.handle)) {
+    return { ok: false, status: 400, error: HANDLE_RESERVED, code: "reserved" };
+  }
+
   // A new handle needs NEW_HANDLE_MIN (Oct 25, 2026); the person's own
   // shorter one, kept, returned above.
   if (tooShortForNewHandle(v.handle, me.handle)) {
@@ -138,16 +152,13 @@ export async function changeHandleForUser(
     };
   }
 
-  const { data: taken, error: takenErr } = await service
-    .from("users")
-    .select("id")
-    .eq("handle", v.handle)
-    .maybeSingle();
-  if (takenErr) {
-    console.error("[handle-change check]", takenErr);
+  // In use by someone else, or held for someone else (an old username in
+  // its 90 days): the same "Taken" either way.
+  const availability = await handleAvailability(service, v.handle, userId);
+  if (availability === "failed") {
     return { ok: false, status: 500, error: "Could not check handle" };
   }
-  if (taken && taken.id !== userId) {
+  if (availability === "taken") {
     return { ok: false, status: 409, error: "Taken" };
   }
 
@@ -157,7 +168,8 @@ export async function changeHandleForUser(
     .update({ handle: v.handle, handle_changed_at: freeClaim ? null : nowIso })
     .eq("id", userId);
   if (upErr) {
-    if (/duplicate key|unique constraint/i.test(upErr.message ?? "")) {
+    // Taken a moment ago, or held: the database's own refusal (23505).
+    if (isHandleTakenError(upErr)) {
       return { ok: false, status: 409, error: "Taken" };
     }
     if (/check constraint/i.test(upErr.message ?? "")) {

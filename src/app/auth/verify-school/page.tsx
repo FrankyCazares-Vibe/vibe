@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
+import { readAccountLabel } from "@/lib/auth/account-label";
 import { sanitizeSchoolVerifyNextParam } from "@/lib/auth/login-next";
 import { leaveDeviceClean } from "@/lib/pwa/leave-device-clean";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
@@ -177,9 +178,10 @@ function VerifySchoolInner() {
           if (res.status === 403) {
             // Name the account that's signed in here, so "the other account"
             // means something. A local read; the card works without it.
-            void getSupabaseBrowserClient()
-              .auth.getSession()
-              .then(({ data }) => setSignedInAs(data.session?.user.email ?? null))
+            const browser = getSupabaseBrowserClient();
+            void browser.auth
+              .getSession()
+              .then(async ({ data }) => setSignedInAs(await readAccountLabel(browser, data.session?.user)))
               .catch(() => {});
           }
           return;
@@ -211,7 +213,7 @@ function VerifySchoolInner() {
         } = await supabase.auth.getUser();
 
         if (!authErr && user) {
-          setVerifiedFor(user.email ?? null);
+          setVerifiedFor(await readAccountLabel(supabase, user));
           if (nextPath === "/profile") {
             router.replace("/profile?school_verified=1");
           } else {
@@ -437,7 +439,7 @@ function VerifySchoolInner() {
       >
         School links often open in your email app&apos;s browser, which doesn&apos;t
         share cookies with Safari or Chrome. If we send you to log in, use your{" "}
-        <strong>sign-up email and password</strong> — then we&apos;ll continue
+        <strong>@username and password</strong> — then we&apos;ll continue
         where you left off.
       </p>
       <Link

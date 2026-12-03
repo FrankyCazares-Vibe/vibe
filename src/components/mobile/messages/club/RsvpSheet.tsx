@@ -8,7 +8,9 @@ import { emitCalendarChanged } from "@/lib/calendar/calendar-sync";
 import type { EventRef } from "@/lib/chat/types";
 import { useHideTabBar } from "@/lib/chat/use-hide-tabbar";
 import { useLayerHistory } from "@/lib/chat/use-layer-history";
+import { sendAfterUncheckedClubAsk, withUncheckedClubAck } from "@/lib/events/unchecked-club";
 import { vibeRequest } from "@/lib/feedback/request";
+import { toast } from "@/lib/feedback/toast";
 
 import { vaulContentStyle, vaulHandleStyle, vaulOverlayStyle, visuallyHiddenStyle } from "../sheet-styles";
 import { useChatSurface } from "../surface";
@@ -34,6 +36,12 @@ import { FONT, palette } from "../v2-tokens";
  * `DesktopDialog` (360 wide, titled `Your RSVP`), opened from the club's and
  * the event's right panel: no vaul root, the same requests, the same one
  * history entry. The phone surface is the sheet above, unchanged.
+ *
+ * Dec 2026: at an event of a club Vibe hasn't checked, Going and Interested
+ * show the line "Vibe hasn't checked this club. Its officers can see your
+ * name." and ask first (src/lib/events/unchecked-club.ts). A no keeps the
+ * sheet open with nothing saved and no error. The request is quiet so the
+ * line isn't also a toast; any other refusal toasts as before.
  *
  * Oct 19, 2026 (critique D12, D13): a saved answer also calls
  * `emitCalendarChanged()`, so My Calendar on the page around the Otto-corner
@@ -68,12 +76,26 @@ export function RsvpSheet({ eventId, current, night, onClose, onChanged }: RsvpS
     if (busy) return;
     setBusy(choice);
     const url = `/api/events/${encodeURIComponent(eventId)}/rsvp`;
-    const r =
-      choice === "no"
-        ? await vibeRequest(url, { method: "DELETE", failure: "Couldn't change your RSVP." })
-        : await vibeRequest(url, { method: "PUT", json: { status: choice }, failure: "Couldn't save your RSVP." });
-    setBusy(null);
-    if (!r.ok) return;
+    if (choice === "no") {
+      const r = await vibeRequest(url, { method: "DELETE", failure: "Couldn't change your RSVP." });
+      setBusy(null);
+      if (!r.ok) return;
+    } else {
+      const sent = await sendAfterUncheckedClubAsk("rsvp", (ok) =>
+        vibeRequest(url, {
+          method: "PUT",
+          json: withUncheckedClubAck({ status: choice }, ok),
+          quiet: true,
+          failure: "Couldn't save your RSVP.",
+        }),
+      );
+      setBusy(null);
+      if (sent.cancelled) return;
+      if (!sent.result.ok) {
+        toast({ message: sent.result.message, tone: "error", action: sent.result.action });
+        return;
+      }
+    }
     onChanged();
     // Once per tick: the desktop shell's own emit through `onChanged` is
     // folded into this one (calendar-sync.ts).

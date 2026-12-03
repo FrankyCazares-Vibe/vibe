@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type JSX } from "react";
 
+import { JunkHelp } from "@/components/auth/JunkHelp";
 import { TurnstileBox, type TurnstileBoxHandle } from "@/components/auth/TurnstileBox";
 import {
   captchaErrorMessage,
@@ -15,8 +16,16 @@ import {
   getAuthEmailCallbackUrl,
   getBrowserSiteOrigin,
 } from "@/lib/auth/email-confirm-redirect";
-import { INBOX_TIP, parseRetryAfterSeconds } from "@/lib/auth/email-link-errors";
+import {
+  BAD_EMAIL,
+  isBadEmailError,
+  isNotSentError,
+  parseRetryAfterSeconds,
+  RESEND_NOT_SENT,
+} from "@/lib/auth/email-link-errors";
 import { rememberPendingSignup } from "@/lib/auth/pending-signup";
+import { isSchoolEmail } from "@/lib/auth/school-email-domains";
+import { noteResend } from "@/lib/auth/waiting-code";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 const DEFAULT_COOLDOWN_SEC = 60;
@@ -26,8 +35,11 @@ const SEND_FAILED = "Couldn't send right now. Try again in a minute.";
  * "Send a new email" for an account that still needs confirming.
  *
  * GoTrue's /resend answers 200 for unknown and already-confirmed addresses
- * alike, so the copy never claims an email went out. The Supabase client is
- * only created on tap: the confirm page must make no auth call on load.
+ * alike, so the copy never claims an email went out. Where there may be no
+ * account (no `fixedEmail`), it also says what to do if nothing comes: a
+ * sign-up whose email failed leaves no account, and only signing up again
+ * works. The Supabase client is only created on tap: the confirm page must
+ * make no auth call on load.
  *
  * Renders no <form> (it sits inside the login form); Enter in the email
  * field sends without submitting the outer form, and `form=""` detaches the
@@ -38,6 +50,20 @@ const SEND_FAILED = "Couldn't send right now. Try again in a minute.";
  * the code box above): no field or "Sending to" line here, and a send uses
  * `initialEmail` as it is at the tap.
  *
+ * With `fixedEmail` (the screen right after sign-up, and Log in's code box)
+ * the address is shown with no "Change", because the code box above checks
+ * that address and no other. Changing it never moved the account, and
+ * Supabase answers success but sends nothing when the new address has no
+ * account waiting, so it could only promise an email that isn't coming.
+ *
+ * `onSent` runs after a send that worked, never after one that failed or met
+ * a limit, so a page can stop pointing at an older email.
+ *
+ * "Check Junk first" (JunkHelp) leads, so looking comes before sending
+ * again. `junkHelp={false}` is for a screen that already shows it higher up.
+ * With `hideEmailField`, `junkEmail` is the settled address it's for: the
+ * parent's own field may still be being typed.
+ *
  * /resend is one of the doors Supabase's captcha switch guards, so this has
  * its own "are you a person" box (TurnstileBox), above the button. With no
  * site key there is no box and a send is the request it always was.
@@ -46,10 +72,18 @@ export function ResendConfirmation({
   initialEmail,
   autoStartCooldownSec,
   hideEmailField,
+  fixedEmail,
+  junkHelp = true,
+  junkEmail,
+  onSent,
 }: {
   initialEmail?: string | null;
   autoStartCooldownSec?: number;
   hideEmailField?: boolean;
+  fixedEmail?: boolean;
+  junkHelp?: boolean;
+  junkEmail?: string | null;
+  onSent?: (address: string) => void;
 }): JSX.Element {
   const seedEmail = initialEmail?.trim() ?? "";
   const [email, setEmail] = useState(seedEmail);
@@ -154,10 +188,13 @@ export function ResendConfirmation({
           // Anything else, including the project-wide email cap, which uses
           // the same code but says "Email rate limit exceeded" with no
           // seconds: it won't clear in 60s, so don't claim "we just sent one".
-          // A refused "are you a person" check gets its own sentence.
-          setError(
-            isCaptchaError(sendErr) ? captchaErrorMessage(human) : SEND_FAILED,
-          );
+          // A refused "are you a person" check gets its own sentence, and so
+          // does an address that isn't one.
+          if (isCaptchaError(sendErr)) setError(captchaErrorMessage(human));
+          else if (isBadEmailError(sendErr.code, sendErr.message)) {
+            if (!hideEmailField && !fixedEmail) setEditing(true);
+            setError(BAD_EMAIL);
+          } else setError(isNotSentError(sendErr.code) ? RESEND_NOT_SENT : SEND_FAILED);
           if (sendErr.code === "over_email_send_rate_limit") {
             startCooldown(DEFAULT_COOLDOWN_SEC);
           }
@@ -165,10 +202,12 @@ export function ResendConfirmation({
         return;
       }
       rememberPendingSignup(target);
+      noteResend(target);
       setEmail(target);
       setEditing(false);
       setSentTo(target);
       startCooldown(DEFAULT_COOLDOWN_SEC);
+      onSent?.(target);
     } catch {
       setError(SEND_FAILED);
     } finally {
@@ -180,6 +219,7 @@ export function ResendConfirmation({
 
   return (
     <div className="vibe-auth-form vibe-auth-embed">
+      {junkHelp ? <JunkHelp email={hideEmailField ? junkEmail : seedEmail} /> : null}
       {hideEmailField ? null : editing ? (
         <label className="vibe-auth-field">
           <span className="vibe-auth-label-row">
@@ -211,17 +251,22 @@ export function ResendConfirmation({
         </label>
       ) : (
         <p className="vibe-auth-tip">
-          Sending to <strong>{email}</strong>{" "}
-          <button
-            type="button"
-            className="vibe-auth-disclosure"
-            onClick={() => {
-              setTouched(true);
-              setEditing(true);
-            }}
-          >
-            Change
-          </button>
+          Sending to <strong>{email}</strong>
+          {fixedEmail ? null : (
+            <>
+              {" "}
+              <button
+                type="button"
+                className="vibe-auth-disclosure"
+                onClick={() => {
+                  setTouched(true);
+                  setEditing(true);
+                }}
+              >
+                Change
+              </button>
+            </>
+          )}
         </p>
       )}
 
@@ -231,16 +276,32 @@ export function ResendConfirmation({
         <div role="status" className="vibe-auth-banner vibe-auth-banner--info">
           If {sentTo} has an account that still needs confirming, a new email
           is on its way. Only the newest email works.
+          {fixedEmail
+            ? null
+            : " Nothing after a while, even in Junk? There may be no account yet, so sign up again."}
         </div>
       ) : null}
       {rateLimited && cooling ? (
         <div role="status" className="vibe-auth-banner vibe-auth-banner--info">
-          We just sent one. You can ask again in {secondsLeft}s.
+          No new email was sent. We sent one a moment ago, so use that. You can
+          ask again in {secondsLeft}s.
         </div>
       ) : null}
       {error ? (
         <p role="alert" className="vibe-auth-error">
           {error}
+        </p>
+      ) : null}
+
+      {/* Supabase makes a new sign-up code on every send and the old one
+          stops working. The last email can still arrive after the cooldown,
+          so say to look in Junk first, and why, before the tap and not only
+          after it. Sign-up codes only: the school step's codes don't cancel
+          each other, and it doesn't use this. */}
+      {isSchoolEmail(hideEmailField ? seedEmail : email) ? (
+        <p className="vibe-auth-tip">
+          Still waiting? Check Junk first, and give the last email time. A new
+          code cancels the old one.
         </p>
       ) : null}
 
@@ -260,8 +321,6 @@ export function ResendConfirmation({
             ? `Send again in ${secondsLeft}s`
             : (humanWait ?? "Send a new email")}
       </button>
-
-      <p className="vibe-auth-tip">{INBOX_TIP}</p>
     </div>
   );
 }

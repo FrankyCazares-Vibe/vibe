@@ -117,7 +117,7 @@ export function UsersClient() {
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Handle, name, or the email they signed up with…"
+          placeholder="Handle, name, or an email they've confirmed…"
           aria-label="Search students"
           autoComplete="off"
           style={{ ...inputStyle, flex: 1, minWidth: 220 }}
@@ -135,7 +135,7 @@ export function UsersClient() {
         <Empty>
           {searched
             ? "Nobody matches that. An email address has to match exactly; a handle or name doesn't."
-            : "Search by handle, name, or the email they signed up with. What you type stays on this page — it never goes in the address bar."}
+            : "Search by handle, name, or an email they sign in with or have confirmed. An email typed at sign-up and never confirmed finds nobody. What you type stays on this page — it never goes in the address bar."}
         </Empty>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>

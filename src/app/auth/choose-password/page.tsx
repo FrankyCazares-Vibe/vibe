@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 
 import { choosePasswordHref, resolveChooseNext } from "@/lib/auth/choose-password-path";
 import { passwordMissing, readPasswordFlag } from "@/lib/auth/password-needed";
+import { shownSignInEmail } from "@/lib/auth/signin-id";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 
@@ -70,5 +71,5 @@ export default async function ChoosePasswordPage({
 
   // `userId` lets the form refuse to save once another tab has signed this
   // browser in to someone else (the session lives in shared cookies).
-  return <ChoosePasswordForm userId={user.id} email={user.email ?? ""} next={next} again={again} />;
+  return <ChoosePasswordForm userId={user.id} email={shownSignInEmail(user.email) ?? ""} next={next} again={again} />;
 }

@@ -50,6 +50,9 @@ const GENERIC_ERRORS = new Set([
   "internal server error",
 ]);
 
+/** 429s that last until tomorrow and carry their own sentence (src/lib/limits/new-account.ts). */
+const DAY_LIMIT_CODES: ReadonlySet<string> = new Set(["new_follow_limit", "new_chat_limit"]);
+
 /** The only 400 strings worth showing verbatim; the rest are developer-facing. */
 const PASS_THROUGH_400 = new Set(["Comment is empty", "Message too long", "Empty message"]);
 const EXCEEDS_LIMIT = /exceeds \d+ characters/;
@@ -187,6 +190,12 @@ export function describeFailure(
       action: { label: "Sign in", href: `/auth/login?next=${next}` },
     };
   }
+  // A new account's daily limits (its first 7 days: follows and new chats,
+  // the same for every account). Waiting until tomorrow is the answer, so the
+  // server's own sentence says it, not "You're going a little fast."
+  if (status === 429 && code !== null && DAY_LIMIT_CODES.has(code) && isHumanSentence(error)) {
+    return { message: error.trim() };
+  }
   if (status === 429) {
     return { message: `You're going a little fast. ${retryLine(sig.retryAfterSec)}` };
   }
@@ -203,6 +212,15 @@ export function describeFailure(
   // trying again does nothing, and it doesn't say what to change. `field`
   // rides along so a form with several inputs can point at the right one.
   // We never repeat the word that matched.
+  // The display name rule (src/lib/profile/name-rule.ts): what to leave out,
+  // with the field so the form can point at the name. Twin in
+  // public/html/_persistence.js; change both together.
+  if (status === 422 && code === "name_not_allowed") {
+    return {
+      message: "That name can't be used on Vibe. Leave out check marks, and don't say you're verified or part of the Vibe team.",
+      ...(sig.field ? { field: sig.field } : {}),
+    };
+  }
   if (status === 422 && code === "content_blocked") {
     return {
       message: "That includes words that aren't allowed on Vibe. Edit it and try again.",

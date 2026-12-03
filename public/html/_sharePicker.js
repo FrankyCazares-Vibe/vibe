@@ -292,23 +292,32 @@
     search.oninput = () => applyFilter(search.value);
   };
 
-  // Club chat v1: a refused send is matched on its `code`, never on the
-  // status or the sentence, and shows the sentence the server sent. "" for
-  // any other failure, which keeps vibeRequest's line. The same words as
-  // REFUSAL_SENTENCES in src/lib/chat/types.ts.
-  const CHAT_REFUSALS = {
-    board_officers_only: "Only officers post here.",
-    room_closed: "This chat is closed.",
-    room_posters_only: "Only some people can post here.",
-    club_media_off: "Photos and videos are off in club chats for now.",
-    board_post_missing: "That post is no longer there.",
-    try_again: "Try again in a moment.",
-  };
+  // A refused send that a retry won't change is matched on its `code`, never
+  // on the status or the sentence, and shows the sentence the server sent
+  // with it (REFUSAL_SENTENCES in src/lib/chat/types.ts; this file keeps no
+  // copy of the words): club chat v1's room rules, and a message request's
+  // (Dec 2, 2026), where a shared post can't go until the other person
+  // accepts or replies. "" for any other failure, which keeps vibeRequest's
+  // line (the shared failure copy in _persistence.js).
+  // refusal-line:start
+  // src/lib/messages/static-share-refusals.test.ts runs this block.
+  const CHAT_REFUSAL_CODES = [
+    "board_officers_only",
+    "room_closed",
+    "room_posters_only",
+    "club_media_off",
+    "board_post_missing",
+    "try_again",
+    "request_one_text",
+    "request_text_only",
+    "chat_unavailable",
+    "new_chat_limit",
+  ];
   function chatRefusalLine(r) {
-    if (!r || typeof r.code !== "string") return "";
-    if (!Object.prototype.hasOwnProperty.call(CHAT_REFUSALS, r.code)) return "";
-    return (typeof r.error === "string" && r.error.trim()) || CHAT_REFUSALS[r.code];
+    if (!r || typeof r.code !== "string" || CHAT_REFUSAL_CODES.indexOf(r.code) < 0) return "";
+    return typeof r.error === "string" ? r.error.trim() : "";
   }
+  // refusal-line:end
 
   window.closeSharePicker = function() {
     state.open = false;

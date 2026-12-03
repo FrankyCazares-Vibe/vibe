@@ -156,6 +156,10 @@ export function NotDeletedYet() {
           us (<Sec to="9">section 9</Sec>).
         </li>
         <li>
+          The record of which accounts used a shared access code (
+          <Sec to="11">section 11</Sec>).
+        </li>
+        <li>
           Reports, the moderation log (our record of what moderators did),
           suspension and ban records, and evidence files. No end date is set
           yet (<Sec to="9">section 9</Sec>).

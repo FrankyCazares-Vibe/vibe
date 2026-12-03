@@ -32,6 +32,13 @@ const FIRST_CHARACTER_RE = /^[\p{L}\p{N}]$/u;
 const HOST_RE =
   /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/;
 
+/**
+ * The domain of a sign-in ID (signin-id.ts has the same, and
+ * signin-hint.test.ts checks they match; this file has no imports). A
+ * sign-in ID is never masked and never named in a note.
+ */
+export const SIGNIN_ID_HOST = "signin.vibe.invalid";
+
 /** Trimmed, lowercased, no trailing dots: how two addresses are compared here. */
 function canonical(address: string): string {
   return address.trim().toLowerCase().replace(/\.+$/, "");
@@ -55,6 +62,7 @@ export function maskSignInEmail(address: unknown): string | null {
   const parts = value.split("@");
   if (parts.length !== 2) return null;
   const [name, host] = parts;
+  if (host === SIGNIN_ID_HOST) return null;
   // By code point, so half of an emoji or a rare letter is never cut out.
   const first = Array.from(name)[0];
   if (!first || !FIRST_CHARACTER_RE.test(first) || !HOST_RE.test(host)) return null;
@@ -139,7 +147,9 @@ export type HintSkip =
   /** The account signs in with the typed address itself. */
   | "same_address"
   /** The sign-in address cannot be masked safely. */
-  | "unmaskable";
+  | "unmaskable"
+  /** The account signs in with a sign-in ID: never named, not even masked. */
+  | "sign_in_id";
 
 export type HintCandidate =
   | { ok: true; userId: string }
@@ -215,6 +225,9 @@ export function signinHintDecision(input: {
   // The reset email already went to this inbox, or should have: a note
   // telling someone to use the address they just typed would be nonsense.
   if (canonical(signIn) === canonical(input.typed)) return none("same_address");
+  // Its reset goes to its confirmed inbox (password-reset route); a note
+  // would have nothing it may name.
+  if (canonical(signIn).endsWith(`@${SIGNIN_ID_HOST}`)) return none("sign_in_id");
 
   const masked = maskSignInEmail(signIn);
   if (!masked) return none("unmaskable");
@@ -236,17 +249,14 @@ function escapeHtml(text: string): string {
 /**
  * The whole email, for a school inbox or a personal one.
  *
- * School inboxes are Microsoft 365, which holds a message from a small
- * sender for minutes when it has anything to open (S75). So this is the
- * shape of the code emails: a few lines of system-font text, nothing to tap,
- * nothing fetched, and no address in it but the masked one. Keep it this
- * small.
+ * A mail system can open the links in an email to check them, so this note
+ * has nothing to open (S75): a few lines of system-font text, nothing to tap,
+ * no picture, nothing fetched, and no address in it but the masked one. Keep
+ * it this small.
  *
- * THE WORDS (Oct 13 2026). The first wording said "reset the password" twice,
- * and Outlook filed the note under Junk in a school inbox within a minute of
- * its first real send. A partly hidden address beside the word "password" is
- * what a phishing email looks like, so the note now says what it is for
- * (signing in) and never says "password". `signin-hint.test.ts` pins that.
+ * THE WORDS (Oct 13 2026). A partly hidden address beside the word "password"
+ * can look like phishing, so the note says what it is for (signing in) and
+ * never says "password". `signin-hint.test.ts` pins that.
  *
  * Throws when `masked` is not a masked address: a programming error, the
  * same as a code email given something that is not digits.

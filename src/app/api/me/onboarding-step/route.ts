@@ -1,3 +1,4 @@
+import { hasVibeAccess } from "@/lib/auth/open-access";
 import { NextResponse } from "next/server";
 
 import { isOttoOnboardingComplete } from "@/lib/auth/post-login";
@@ -7,6 +8,7 @@ import { contentBlockedResponse, requireNotRestricted } from "@/lib/moderation/a
 import { blockedProfileField } from "@/lib/moderation/profile-filter";
 import { checkToken } from "@/lib/moderation/token-filter";
 import { changeHandleForUser } from "@/lib/profile/handle-change";
+import { isNameRuleRefusal, nameNotAllowedResponse, newNameRefused } from "@/lib/profile/name-rule-save";
 import {
   ONBOARDING_STEP_ERROR_COPY,
   campusChangeDecision,
@@ -21,6 +23,7 @@ type ServiceClient = ReturnType<typeof createSupabaseServiceClient>;
 
 type StepUserRow = {
   school_verified?: boolean | null;
+  open_access?: boolean | null;
   otto_answers?: unknown;
   school_system?: unknown;
   campus_id?: unknown;
@@ -30,7 +33,7 @@ type StepUserRow = {
 const STEP_LIMIT = 30;
 const STEP_WINDOW_SEC = 600;
 
-const BASE_COLUMNS = "school_verified,otto_answers";
+const BASE_COLUMNS = "school_verified,open_access,otto_answers";
 /** The campus columns come from migration M1 (plan §5.1). */
 const CAMPUS_COLUMNS = `${BASE_COLUMNS},school_system,campus_id,campus_set_at`;
 
@@ -134,7 +137,7 @@ export async function POST(req: Request) {
   if (!row) {
     return fail(404, "profile_not_found", "Profile not found");
   }
-  if (row.school_verified !== true) {
+  if (!hasVibeAccess(row)) {
     return fail(403, "school_unverified", "Verify your school email first.");
   }
   if (!body) {
@@ -253,11 +256,16 @@ async function saveProfileStep(service: ServiceClient, userId: string, body: Rec
   }
   const blocked = await blockedProfileField(service, userId, patch);
   if (blocked) return contentBlockedResponse(blocked);
+  // The display name rule (name-rule.ts), a new name only, before the claim.
+  if (await newNameRefused(service, userId, patch.name)) return nameNotAllowedResponse();
 
   const claim = await changeHandleForUser(userId, handle, { onboarding: true });
   if (!claim.ok) {
     if (claim.status === 409) {
       return fail(409, "handle_taken", ONBOARDING_STEP_ERROR_COPY.handle_taken, { field: "handle" });
+    }
+    if (claim.status === 400 && claim.code === "reserved") {
+      return fail(400, "handle_reserved", ONBOARDING_STEP_ERROR_COPY.handle_reserved, { field: "handle" });
     }
     if (claim.status === 400) {
       return fail(400, "handle_invalid", ONBOARDING_STEP_ERROR_COPY.handle_invalid, { field: "handle" });
@@ -279,6 +287,7 @@ async function saveProfileStep(service: ServiceClient, userId: string, body: Rec
 
   const { error: upErr } = await service.from("users").update(patch).eq("id", userId);
   if (upErr) {
+    if (isNameRuleRefusal(upErr)) return nameNotAllowedResponse();
     console.error("[onboarding-step profile write]", upErr);
     return fail(500, "request_failed", "Request failed");
   }

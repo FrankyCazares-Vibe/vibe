@@ -12,7 +12,8 @@ export function Sections5aTo5d() {
         <li>
           <strong>Your profile page:</strong> your name, handle, photos,
           tagline, location line, website link, interest tags, major and year,
-          campus and the verified badge. It also shows three counts: your
+          campus and, if you verified a school email, the green ring that says
+          &ldquo;School email confirmed&rdquo;. It also shows three counts: your
           followers, the people you follow, and your connections (people you
           follow who follow you back). Your published posts that were not made
           as a club show too, including which one you pinned. So do your bio,
@@ -21,7 +22,7 @@ export function Sections5aTo5d() {
           each with any title the club gave you and the month you joined it on
           Vibe, unless you hid that club, the title or your whole Clubs
           section. Your role in a club is
-          not shown there. Not shown: either email address, résumés,
+          not shown there. Not shown: any email address or sign-in ID, résumés,
           &ldquo;here for&rdquo; answers, the clubs you hid or your list of the
           clubs you follow.
         </li>
@@ -40,7 +41,9 @@ export function Sections5aTo5d() {
         <li>
           <strong>Club pages:</strong> name, description, links, philanthropy,
           logo, banner, who can join, when it meets, and the member and
-          follower counts once each reaches 5.
+          follower counts once each reaches 5. A club that Vibe has checked
+          also shows a gold seal that says &ldquo;Verified by Vibe&rdquo; (
+          <Sec to="11">section 11</Sec>).
           Also the 12 newest posts with each author&apos;s name, handle and
           photo, even for clubs you must ask or be invited to join.
         </li>
@@ -86,8 +89,8 @@ export function Sections5aTo5d() {
           event&apos;s cover photo is shown to whoever can see the event.
         </li>
         <li>
-          Search finds verified accounts that finished setting up, across both
-          universities. The Map lists people by campus and major. For a club
+          Search finds accounts that finished setting up, verified or not,
+          across both universities. The Map lists people by campus and major. For a club
           that anyone can join, it also lists the members who show that club on
           their profile.
         </li>

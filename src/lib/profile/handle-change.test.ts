@@ -53,7 +53,7 @@ registerHooks({
 });
 
 const { changeHandleForUser, handleClaimPolicy } = await import("./handle-change");
-const { HANDLE_COOLDOWN_DAYS, NEW_HANDLE_MIN, NEW_HANDLE_TOO_SHORT, tooShortForNewHandle } = await import("./handle");
+const { HANDLE_COOLDOWN_DAYS, HANDLE_RESERVED, NEW_HANDLE_MIN, NEW_HANDLE_TOO_SHORT, tooShortForNewHandle } = await import("./handle");
 
 const USER = "00000000-0000-4000-8000-000000000001";
 const OTHER = "00000000-0000-4000-8000-000000000002";
@@ -64,14 +64,46 @@ type Row = Record<string, unknown>;
 
 /**
  * Minimal fake of the calls changeHandleForUser makes:
- *   from("users").select(cols).eq("id", uid).single()        (self read)
- *   from("users").select("id").eq("handle", h).maybeSingle() (taken check)
- *   from("users").update(payload).eq("id", uid)              (write)
+ *   from("users").select(cols).eq("id", uid).single()          (self read)
+ *   from("users").select("id").eq("handle", h).limit(1)         (taken check)
+ *   from("username_holds").select("user_id").eq("handle", h)
+ *     .gt("held_until", now).maybeSingle()                      (90-day holds)
+ *   from("users").update(payload).eq("id", uid)                (write)
+ * `holds` maps a handle to who it is held for (null: nobody may take it).
+ * `writeError` makes the write fail the way the database would.
  */
-function installFakeService(self: Row | null, owners: Record<string, string> = {}) {
-  const log = { selects: [] as string[], updates: [] as { payload: Row; id: unknown }[] };
+function installFakeService(
+  self: Row | null,
+  owners: Record<string, string> = {},
+  holds: Record<string, string | null> = {},
+  writeError: { code?: string; message: string } | null = null,
+) {
+  const log = { selects: [] as string[], holdReads: [] as string[], updates: [] as { payload: Row; id: unknown }[] };
   const client = {
     from(table: string) {
+      if (table === "username_holds") {
+        const filters: Row = {};
+        const builder = {
+          select() {
+            return builder;
+          },
+          eq(col: string, val: unknown) {
+            filters[col] = val;
+            return builder;
+          },
+          gt(col: string, val: unknown) {
+            assert.equal(col, "held_until");
+            assert.ok(Math.abs(Date.parse(String(val)) - Date.now()) < 60_000, "holds are read as of now");
+            return builder;
+          },
+          async maybeSingle() {
+            const handle = String(filters.handle);
+            log.holdReads.push(handle);
+            return { data: handle in holds ? { user_id: holds[handle] } : null, error: null };
+          },
+        };
+        return builder;
+      }
       assert.equal(table, "users");
       return {
         select(cols: string) {
@@ -89,9 +121,10 @@ function installFakeService(self: Row | null, owners: Record<string, string> = {
               for (const c of cols.split(",")) data[c] = self[c] ?? null;
               return { data, error: null };
             },
-            async maybeSingle() {
+            async limit(n: number) {
+              assert.equal(n, 1);
               const id = owners[String(filters.handle)];
-              return { data: id ? { id } : null, error: null };
+              return { data: id ? [{ id }] : [], error: null };
             },
           };
           return builder;
@@ -101,7 +134,7 @@ function installFakeService(self: Row | null, owners: Record<string, string> = {
             async eq(col: string, val: unknown) {
               assert.equal(col, "id");
               log.updates.push({ payload, id: val });
-              return { error: null };
+              return { error: writeError };
             },
           };
         },
@@ -285,4 +318,55 @@ test("onboarding claim after Finish: same cooldown and stamp as the default path
   assert.equal(r.ok, true);
   assert.equal("onboarding" in r, false);
   if (r.ok && !r.unchanged) assert.equal(r.cooldown_days, HANDLE_COOLDOWN_DAYS);
+});
+
+// ── Dec 2026: reserved forms and 90-day holds, the same for everyone ─────
+
+test("a NEW handle can't be a reserved form; a kept one stays, with no read past the self read", async () => {
+  for (const onboarding of [true, false]) {
+    let log = installFakeService({ handle: "maya_lopez", handle_changed_at: null, otto_answers: null });
+    assert.deepEqual(await changeHandleForUser(USER, "vibe_support", { onboarding }), {
+      ok: false,
+      status: 400,
+      error: HANDLE_RESERVED,
+      code: "reserved",
+    });
+    assert.deepEqual([log.updates.length, log.holdReads.length], [0, 0]);
+
+    log = installFakeService({ handle: "team_rocket", handle_changed_at: null, otto_answers: null }, { team_rocket: USER });
+    assert.deepEqual(await changeHandleForUser(USER, "team_rocket", { onboarding }), {
+      ok: true,
+      handle: "team_rocket",
+      unchanged: true,
+    });
+  }
+  // The exact list still answers before any read, and says it is reserved.
+  const log = installFakeService({ handle: "maya_lopez", handle_changed_at: null });
+  const r = await changeHandleForUser(USER, "admin");
+  assert.deepEqual(r, { ok: false, status: 400, error: HANDLE_RESERVED, code: "reserved" });
+  assert.equal(log.selects.length, 0);
+});
+
+test("a handle held for someone else is Taken; one held for you is yours to take back", async () => {
+  let log = installFakeService({ handle: "maya_lopez", handle_changed_at: null }, {}, { maya_rose: OTHER });
+  assert.deepEqual(await changeHandleForUser(USER, "maya_rose"), { ok: false, status: 409, error: "Taken" });
+  assert.deepEqual([log.holdReads, log.updates.length], [["maya_rose"], 0]);
+
+  log = installFakeService({ handle: "maya_lopez", handle_changed_at: null }, {}, { maya_rose: null });
+  assert.deepEqual(await changeHandleForUser(USER, "maya_rose"), { ok: false, status: 409, error: "Taken" }, "held for nobody");
+
+  log = installFakeService({ handle: "maya_lopez", handle_changed_at: null }, {}, { maya_rose: USER });
+  const r = await changeHandleForUser(USER, "maya_rose");
+  assert.equal(r.ok, true);
+  assert.equal(log.updates.length, 1);
+});
+
+test("the database's own refusal (taken a moment ago, or held) answers Taken", async () => {
+  for (const error of [
+    { code: "23505", message: "username_held: that username is taken" },
+    { code: "23505", message: 'duplicate key value violates unique constraint "users_handle_key"' },
+  ]) {
+    installFakeService({ handle: "maya_lopez", handle_changed_at: null }, {}, {}, error);
+    assert.deepEqual(await changeHandleForUser(USER, "maya_rose"), { ok: false, status: 409, error: "Taken" }, error.message);
+  }
 });

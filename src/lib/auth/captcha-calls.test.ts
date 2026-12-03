@@ -161,9 +161,16 @@ function findCalls(): (Call & { file: string })[] {
   );
 }
 
+/**
+ * Server routes that sign in with the server's own key, which Supabase doesn't
+ * ask for a token (Franky, Dec 1, 2026: join first, verify later). Each one has
+ * its own limits instead.
+ */
+const SERVER_SIGN_INS = new Set(["app/api/auth/username-login/route.ts"]);
+
 test("every sign-up, sign-in, resend and reset call passes captchaOptions(...) as its options", () => {
   const missing = findCalls()
-    .filter((c) => !c.ok)
+    .filter((c) => !c.ok && !SERVER_SIGN_INS.has(c.file.split("\\").join("/")))
     .map((c) => `${c.file}:${c.line} auth.${c.method}(…) has no captchaOptions(…) where auth-js reads the token`);
   assert.deepEqual(missing, []);
 });

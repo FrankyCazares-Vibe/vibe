@@ -3,10 +3,12 @@
 import { useState, type CSSProperties, type JSX } from "react";
 import { Drawer } from "vaul";
 
+import { deleteByEmailWords } from "@/app/account/suspended/delete-by-email";
 import {
   SUPPORT_EMAIL,
   useLeaveAccount,
   useOwnHandle,
+  useSignsInWithUsername,
 } from "@/app/account/suspended/suspended-actions";
 
 import { ONB_COPY } from "./onb-copy";
@@ -115,6 +117,9 @@ function AccountSheet({ onClose }: { onClose: () => void }): JSX.Element {
   const [confirming, setConfirming] = useState(false);
   const { expected, matches, deleting } = leave;
   const lit = matches && !deleting;
+  const signsInWithUsername = useSignsInWithUsername(
+    confirming && !leave.loading && !leave.canConfirm,
+  );
 
   return (
     <Drawer.Root
@@ -211,8 +216,7 @@ function AccountSheet({ onClose }: { onClose: () => void }): JSX.Element {
                   <a href={`mailto:${SUPPORT_EMAIL}`} style={{ color: COLORS.accent }}>
                     {SUPPORT_EMAIL}
                   </a>{" "}
-                  from the address you sign in with and we&apos;ll delete the account
-                  and everything in it for you.
+                  {deleteByEmailWords(signsInWithUsername)}
                 </p>
               )}
               {leave.error ? (

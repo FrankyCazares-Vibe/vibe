@@ -40,11 +40,26 @@ export function Sections6To8() {
 
       <SectionH2 n={7} />
       <LegalP>
-        <strong>Cookies.</strong> The only cookies Vibe sets are the ones that
-        keep you signed in. Our sign-in software, which is made by Supabase,
-        sets them on connectvibe.app. They last up to 400 days and are
-        refreshed as you use Vibe. There are no advertising or tracking
-        cookies. A short notice on the signed-out pages of the website says
+        <strong>Cookies.</strong> Vibe sets two kinds of cookies, and both are
+        strictly necessary (Vibe can&apos;t work safely without them). The
+        first kind keeps you signed in. Our sign-in software, which is made by
+        Supabase, sets these cookies on connectvibe.app. They last up to 400
+        days and are refreshed as you use Vibe. The second kind is one security
+        cookie, named vibe_known_device. Vibe sets it after you log in through
+        Vibe&apos;s own sign-in with your @username or an email you&apos;ve
+        confirmed, and when you make an account with the quick sign-up. It
+        lasts 90 days. It holds a value our servers sign, so it can&apos;t be
+        changed or made up. The value names nobody, and it stops working when
+        your password changes. It lets that browser sign in to your account
+        even while we are slowing down wrong passwords tried from somewhere
+        else (<Sec to="3d">section 3d</Sec>). A browser holds one at a time, so
+        when another account gets one there, it replaces yours. Not every email
+        log-in sets it. Some accounts, such as those made the older way, sign
+        in with their own email (<Sec to="3a">section 3a</Sec>). Logging in
+        with that email goes straight to Supabase&apos;s sign-in software and
+        sets no security cookie. Signing out does not remove the security
+        cookie. It goes when its 90 days end, or when you clear your browser
+        data for Vibe. There are no advertising or tracking cookies. A short notice on the signed-out pages of the website says
         so. When you close it, your browser remembers that, so it is not shown
         again. Nothing about that is sent to us.
       </LegalP>
@@ -56,8 +71,15 @@ export function Sections6To8() {
         stay in your other browsers until you sign out there. Your theme, the
         email you just signed up with, the note that you closed the cookie
         notice and a few similar notes can stay until you clear your browser
-        data for Vibe. Cloudflare&apos;s check that you
-        are a person may keep its own data in your browser, inside its box and
+        data for Vibe. While a screen waits for the code that confirms a new
+        account or adds a school email, that browser tab also keeps the email
+        address and any digits of the code you have typed, so they are still
+        there if the page reloads. They are
+        removed when the code works or when you go back to change the address,
+        and your browser normally clears them when the tab closes. Vibe stops
+        using them an hour after they last change, or after 6 hours on a
+        screen that adds a school email to your account. Your password is never
+        kept there. Cloudflare&apos;s check that you are a person may keep its own data in your browser, inside its box and
         under Cloudflare&apos;s own address. Vibe cannot read it. The check
         sets no cookie under connectvibe.app.
       </LegalP>
@@ -85,10 +107,13 @@ export function Sections6To8() {
       </LegalP>
       <LegalP>
         Vibe does not delete things just because they are old. They stay until
-        you, a club or we delete them. Three things are deleted on a schedule
+        you, a club or we delete them. Five things are deleted on a schedule
         today: waitlist entries and any place on a club&apos;s link that was
-        never tied to an account (<Sec to="11">section 11</Sec>), and the
-        abuse counts, within three days (<Sec to="3d">section 3d</Sec>). The page-open
+        never tied to an account (<Sec to="11">section 11</Sec>), the abuse
+        counts, within three days (<Sec to="3d">section 3d</Sec>), a declined
+        message request, 30 days after the decline (
+        <Sec to="5e">section 5e</Sec>), and a hold on an old @username, once
+        its 90 days end (<Sec to="9">section 9</Sec>). The page-open
         tally and the use totals (<Sec to="3d">section 3d</Sec>) are not
         deleted either, and deleting an account does not take anything out of
         them. They hold day and week totals, with no account in them.
@@ -99,6 +124,10 @@ export function Sections6To8() {
           [
             "Who viewed a profile or post",
             "Either account or the post is deleted",
+          ],
+          [
+            "A message request",
+            "The person asked accepts, replies or starts a direct chat with the sender, or the chat or either account is deleted. A decline is kept 30 days",
           ],
           [
             "Messages",

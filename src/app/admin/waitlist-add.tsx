@@ -3,7 +3,8 @@
 /**
  * "Add someone": a club officer who wrote in (often from Gmail) goes on the
  * list by hand, already confirmed, and can get a code at once. Any address
- * works here; the account they make still verifies a school email later.
+ * can get the code; the account is made with a school email (the sign-up gate
+ * asks for one), so the line under the field says so.
  *
  * The typed address goes to POST /api/admin/waitlist/add in the body and
  * nowhere else. The route answers with an id, never the address.
@@ -105,6 +106,9 @@ export function WaitlistAdd({
         <label style={{ flex: 1, minWidth: 220 }}>
           <span style={labelStyle}>Email</span>
           <input type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} style={inputStyle} />
+          <span style={{ display: "block", marginTop: 4, fontSize: 12, color: COLORS.muted }}>
+            Any address can get the code. They still sign up with their school email.
+          </span>
         </label>
         <label style={{ flex: 1, minWidth: 160 }}>
           <span style={labelStyle}>Name</span>

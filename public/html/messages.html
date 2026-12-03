@@ -372,6 +372,10 @@ button,input,select,textarea{font-family:inherit;}
 .btn-dec:hover{border-color:rgba(var(--scrim-rgb),.2);color:var(--charcoal);}
 /* Disabled while an Accept / Decline is waiting on the server. */
 .btn-acc:disabled,.btn-dec:disabled{opacity:.5;pointer-events:none;}
+/* Message requests (Dec 2, 2026): the chat's own Block and Report, under
+   Accept and Decline, without accepting. */
+.req-more{display:inline-block;margin-top:8px;padding:4px 0;font-family:'DM Sans',sans-serif;font-size:12.5px;font-weight:600;color:var(--soft);background:none;border:none;text-decoration:underline;text-underline-offset:3px;cursor:none;}
+.req-more:hover{color:var(--charcoal);}
 .msgs{flex:1;overflow-y:auto;overflow-x:hidden;padding:18px 22px;display:flex;flex-direction:column;scrollbar-width:thin;scrollbar-color:var(--border) transparent;touch-action:pan-y;--dragx:0px;}
 /* gap on .msgs only spaces .msgs-bubbles from .msgs-footer; the rows
    live INSIDE .msgs-bubbles so the actual message-to-message spacing
@@ -549,6 +553,11 @@ button,input,select,textarea{font-family:inherit;}
 .comp.no-post .comp-quiet{display:flex;}
 .comp.no-post .comp-inner,.comp.no-post .comp-staged,.comp.no-post .dm-reply-pill{display:none;}
 .comp.club-room .comp-attach-btn{display:none;}
+/* A message request this person started (Dec 2, 2026): one text, no files,
+   until the other person accepts or replies. Set by __dmPaintComposer. */
+.comp.req-first .comp-attach-btn{display:none;}
+.comp-req-note{display:none;padding:0 4px 6px;color:var(--soft);font-size:12px;font-weight:600;text-align:center;}
+.comp.req-first .comp-req-note{display:block;}
 
 /* Composer paperclip + staged-attachment chip */
 .comp-attach-btn{width:34px;height:34px;border-radius:50%;background:none;border:none;cursor:none;display:flex;align-items:center;justify-content:center;color:var(--muted);transition:background .15s,color .15s;flex-shrink:0;align-self:flex-end;}
@@ -1226,9 +1235,10 @@ input,textarea,[contenteditable="true"]{cursor:text!important;}
         </div>
       </aside>
       <input type="file" id="cPanelPhotoInput" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="__dmPanelPhotoChosen(event)">
-      <div class="req-bar" id="reqBar"><p id="reqBarTxt"></p><div class="req-btns"><button class="btn-acc" onclick="accReq()">Accept</button><button class="btn-dec" onclick="decReq()">Decline</button></div></div>
+      <div class="req-bar" id="reqBar"><p id="reqBarTxt"></p><div class="req-btns"><button class="btn-acc" onclick="accReq()">Accept</button><button class="btn-dec" onclick="decReq()">Decline</button></div><button class="req-more" type="button" onclick="__dmPanelOpen()">Block or report</button></div>
       <div class="msgs" id="msgsArea"></div>
       <div class="comp" id="compBox">
+        <div class="comp-req-note" id="compReqNote" role="note">One text until they accept or reply.</div>
         <div class="comp-staged" id="compStaged" style="display:none"></div>
         <div class="comp-inner">
         <button class="comp-attach-btn" type="button" onclick="document.getElementById('compMediaInput').click()" title="Attach photo or video" aria-label="Attach photo or video">
@@ -1252,7 +1262,7 @@ input,textarea,[contenteditable="true"]{cursor:text!important;}
 // the LeftNav ↔ iframe boundary. Standalone view of the page (no parent)
 // keeps the original cursor.
 const cur=document.getElementById('cursor'),ring=document.getElementById('cursorRing');
-const HS='a,button,.nav-item,.t-item,.req-banner,.t-tab,.c-btn,.mv,.btn-acc,.btn-dec,.start-btn';
+const HS='a,button,.nav-item,.t-item,.req-banner,.t-tab,.c-btn,.mv,.btn-acc,.btn-dec,.req-more,.start-btn';
 const IS_EMBEDDED = (function(){ try { return window.self !== window.top; } catch(e) { return true; } })();
 // Pane mode (desktop Messages, wave-3 contract 5): the React shell shows this
 // page thread-only in one iframe and drives it with postMessage. The class is
@@ -2284,6 +2294,9 @@ function __dmThreadRecord(thread, isRequest) {
     // The thread read's "who can post" sentence (__dmLoadMessages), kept
     // across a list refresh like the two above. '' until a server sends one.
     postLine: (prev && prev.postLine) || '',
+    // Where this person's message request stands (__dmLoadMessages), kept
+    // across a list refresh too. null until a thread read says.
+    request: (prev && prev.request) || null,
   };
 }
 
@@ -2570,7 +2583,15 @@ const __DM_CHAT_REFUSALS = {
   club_media_off: 'Photos and videos are off in club chats for now.',
   board_post_missing: 'That post is no longer there.',
   try_again: 'Try again in a moment.',
+  // Message requests (Dec 2, 2026).
+  request_one_text: 'You can send one text until they accept or reply.',
+  request_text_only: 'You can only send text until they accept or reply.',
+  chat_unavailable: "You can't message this person right now.",
+  new_chat_limit: "You've messaged 10 new people today. You can message more tomorrow.",
 };
+// The quiet line once a request's one text has gone. The same words as
+// REQUEST_WAITING_LINE in src/lib/messages/requests.ts.
+const __DM_REQUEST_WAITING = "You've sent your one text. You can send more once they accept or reply.";
 function __dmChatRefusalLine(body) {
   if (!body || typeof body.code !== 'string') return '';
   if (!Object.prototype.hasOwnProperty.call(__DM_CHAT_REFUSALS, body.code)) return '';
@@ -2592,6 +2613,9 @@ function __dmPaintComposer(d) {
   const clubRoom = !!(d && d.roomKind);
   comp.classList.toggle('no-post', !canPost);
   comp.classList.toggle('club-room', clubRoom);
+  // A message request this person started: text only until they answer.
+  comp.classList.toggle('req-first', canPost && !clubRoom && !!d && d.request === 'first');
+  if (canPost && d && d.request === 'first' && __realDM.stagedMedia) __dmComposeMediaClear();
   quiet.textContent = canPost ? '' : (typeof d.postLine === 'string' && d.postLine) || (d.roomKind === 'board'
     ? __DM_CHAT_REFUSALS.board_officers_only
     : __DM_CHAT_REFUSALS.room_closed);
@@ -2752,6 +2776,9 @@ async function __dmLoadMessages(channelId, opts) {
       // The "who can post" sentence of a room where only some people post
       // (__dmPaintComposer prints it). Absent from every other answer.
       if (j.viewer) __realDM.T[channelId].postLine = typeof j.viewer.post_line === 'string' ? j.viewer.post_line : '';
+      // A message request this person started (Dec 2, 2026): 'first' or
+      // 'waiting'; absent everywhere else.
+      if (j.viewer) __realDM.T[channelId].request = j.viewer.request === 'first' || j.viewer.request === 'waiting' ? j.viewer.request : null;
       if (j.room && j.room.kind) __realDM.T[channelId].roomKind = j.room.kind;
       if (active === channelId) __dmPaintComposer(__realDM.T[channelId]);
     }
@@ -2822,7 +2849,7 @@ async function __dmOpenChannel(channelId) {
   if (d.isRequest) {
     rb.classList.add('show');
     document.getElementById('reqBarTxt').textContent =
-      d.n + " sent you a message request. You haven't connected yet — accept or decline.";
+      d.n + " sent you a message request. You're not connected. Check who this is before sharing anything.";
   } else {
     rb.classList.remove('show');
   }
@@ -2981,6 +3008,13 @@ async function __dmSend(text) {
       if (d && (e.chatCode === 'board_officers_only' || e.chatCode === 'room_closed' || e.chatCode === 'room_posters_only')) {
         d.canPost = false;
         if (e.chatCode === 'room_posters_only' && !d.postLine) d.postLine = e.chatLine;
+        if (active === channelId) __dmPaintComposer(d);
+      }
+      // A message request whose one text has already gone.
+      if (d && e.chatCode === 'request_one_text') {
+        d.canPost = false;
+        d.postLine = __DM_REQUEST_WAITING;
+        d.request = 'waiting';
         if (active === channelId) __dmPaintComposer(d);
       }
       return false;
@@ -3153,6 +3187,9 @@ async function __dmAccept() {
 async function __dmDecline() {
   const channelId = active;
   if (!channelId || __realDM.reqBusy) return;
+  // Asked first: a decline can't be undone, and it lasts 30 days. The same
+  // words as DECLINE_CONFIRM in src/lib/messages/requests.ts.
+  if (!window.confirm("Decline this request? They can't ask again for 30 days. You can still message them, unless they've turned off New message requests.")) return;
   __dmReqBarBusy(true);
   const r = await window.vibeRequest('/api/me/threads/' + encodeURIComponent(channelId) + '/decline', {
     method: 'POST',

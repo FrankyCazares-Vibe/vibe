@@ -82,6 +82,7 @@ const STUBS: Record<string, string> = {
       "export const personalEmailCode = () => '12345678';\nexport const verifyPersonalEmailCode = () => false;",
   ),
   "@/lib/auth/school-email-token": dataModule("export const isSchoolVerifySecretConfigured = () => true;"),
+  "@/lib/auth/signin-id-lookup": dataModule("export async function findByConfirmedEmail() { return null; }"),
   "@/lib/email/resend-transactional": dataModule(`export const sendPersonalEmailCodeEmail = ${logged("send", "Promise.resolve()")};`),
   "@/lib/billing/config": dataModule("export const stripeKeyLivemode = () => false;"),
   "@/lib/billing/customers": dataModule(`export const billingCustomerForUser = ${logged("billing", "Promise.resolve(null)")};`),
@@ -95,7 +96,14 @@ const STUBS: Record<string, string> = {
   ),
 };
 /** The only "@/" modules that load for real. */
-const REAL = new Set(["@/lib/limits/budgets", "@/lib/pgrest", "@/lib/db/missing-column"]);
+const REAL = new Set([
+  "@/lib/limits/budgets",
+  "@/lib/limits/new-account",
+  "@/lib/pgrest",
+  "@/lib/db/missing-column",
+  "@/lib/auth/personal-email-lines",
+  "@/lib/auth/signin-id",
+]);
 registerHooks({
   resolve(specifier, context, nextResolve) {
     const stub = STUBS[specifier];

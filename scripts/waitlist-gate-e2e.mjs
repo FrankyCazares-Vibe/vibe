@@ -16,7 +16,8 @@
 // works), then puts back whatever was there, in `finally`. Any other
 // session's sign-up in that second is refused too, so run it alone.
 //
-// Needs the eight waitlist migrations applied (20261003100000 to 20261003170000)
+// Needs the eight waitlist migrations applied (20261003100000 to 20261003170000),
+// 20261130100000_school_email_only.sql,
 // and the hook on (supabase/config.toml [auth.hook.before_user_created]).
 //
 // Cases: E1 no code -> access_code_required; E2 a bad / unknown code ->
@@ -46,7 +47,8 @@
 // SAFETY: the URL and keys come ONLY from `supabase status -o env` (the local
 // CLI stack), never a .env file, and anything that isn't 127.0.0.1 /
 // localhost is refused, as in scripts/local-seed.mjs. Every user, waitlist row
-// and allowlist row it makes is deleted in `finally` (all on @example.test).
+// and allowlist row it makes is deleted in `finally` (all invented, on
+// @purdue.edu or @example.test; the local stack sends nothing out).
 
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -106,7 +108,9 @@ const publicClient = () => createClient(API_URL, STATUS.ANON_KEY, CLIENT_OPTS);
 
 const RUN = `wg${Date.now().toString(36)}`;
 const PASSWORD = `${randomBytes(12).toString("base64url")}aA1`;
-const email = (label) => `${RUN}-${label}@example.test`;
+// Sign-up is school email only (20261130100000): an invented address the rule takes.
+const email = (label) => `${RUN}-${label}@purdue.edu`;
+const personal = (label) => `${RUN}-${label}@example.test`;
 const PROBE = { vibe_gate_probe: true };
 
 const made = { waitlistIds: [], allowlist: [] };
@@ -171,6 +175,8 @@ async function cases() {
   // E1 / E2: refused before anything is written.
   const e1 = await signUp(email("e1"), PROBE);
   check("E1 no code -> 403 access_code_required", parseGateRefusal(e1.error) === "access_code_required", describe(e1));
+  const e1p = await signUp(personal("e1"), {});
+  check("E1 a personal address, no probe -> 403 school_email_only", parseGateRefusal(e1p.error) === "school_email_only", describe(e1p));
   const e2a = await signUp(email("e2"), { ...PROBE, access_code: "VIBE-123" });
   check("E2 a malformed code -> access_code_invalid", parseGateRefusal(e2a.error) === "access_code_invalid", describe(e2a));
   const e2b = await signUp(email("e2"), { ...PROBE, access_code: generateAccessCode() });
@@ -221,10 +227,10 @@ async function cases() {
     e7.error?.status === 422 && e7.error?.code === "user_already_exists" && parseGateRefusal(e7.error) === null, describe(e7));
 
   // E8: the allowlist.
-  const add8 = await admin.from("signup_allowlist").insert({ email: email("e8"), reason: "manual", note: "waitlist-gate-e2e" });
+  const add8 = await admin.from("signup_allowlist").insert({ email: personal("e8"), reason: "manual", note: "waitlist-gate-e2e" });
   if (add8.error) throw new Error(`allowlist insert: ${add8.error.message}`);
-  made.allowlist.push(email("e8"));
-  const e8 = await signUp(email("e8"), PROBE);
+  made.allowlist.push(personal("e8"));
+  const e8 = await signUp(personal("e8"), PROBE);
   check("E8 an allowlisted address with the probe and no code -> made", !e8.error && Boolean(e8.data?.user?.id), describe(e8));
 
   // E9: sign-in.

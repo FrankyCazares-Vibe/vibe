@@ -386,7 +386,7 @@ export function checkedInFallback(eventId: string): CheckinViewerState {
 // ── The POST body ───────────────────────────────────────────────────────────
 
 export type ParsedCheckinBody =
-  | { ok: true; code: string | null; token: string | null }
+  | { ok: true; code: string | null; token: string | null; acknowledged: boolean }
   | { ok: false; status: number; code: CheckinErrorCode };
 
 /**
@@ -399,18 +399,20 @@ export function parseCheckinBody(raw: unknown): ParsedCheckinBody {
     return { ok: false, status: 400, code: "invalid_body" };
   }
   const body = raw as Record<string, unknown>;
+  // The unchecked-club line was seen and said yes to (unchecked-club.ts).
+  const acknowledged = body.unchecked_club_ok === true;
   const hasCode = typeof body.code === "string";
   const hasToken = typeof body.token === "string";
   if (hasCode === hasToken) return { ok: false, status: 400, code: "invalid_body" };
   if (hasCode) {
     const code = (body.code as string).replace(/[\s-]/g, "");
     if (!isDoorCode(code)) return { ok: false, status: 400, code: "checkin_code_format" };
-    return { ok: true, code, token: null };
+    return { ok: true, code, token: null, acknowledged };
   }
   const token = body.token as string;
   // A token of the wrong shape is a link that can't work: the same answer as an old one.
   if (!isCheckinToken(token)) return { ok: false, status: 409, code: "checkin_link_expired" };
-  return { ok: true, code: null, token };
+  return { ok: true, code: null, token, acknowledged };
 }
 
 // ── Settings: my check-ins ──────────────────────────────────────────────────

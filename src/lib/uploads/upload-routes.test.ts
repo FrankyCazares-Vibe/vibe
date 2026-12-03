@@ -126,6 +126,11 @@ function fakeClient(lookup: Lookup, reads: string[], label: string) {
       };
       return q;
     },
+    // `dm_request_state` (message requests, Dec 2, 2026): not a request here.
+    rpc: async (fn: string) => {
+      reads.push(`${label}:rpc:${fn}`);
+      return { data: "none", error: null };
+    },
   };
 }
 

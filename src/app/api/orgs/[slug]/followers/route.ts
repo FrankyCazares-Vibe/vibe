@@ -1,3 +1,4 @@
+import { hasVibeAccess } from "@/lib/auth/open-access";
 import { NextResponse } from "next/server";
 
 import { hydrateUserCards } from "@/lib/connections/queries";
@@ -60,6 +61,7 @@ type InviteAccountRow = {
   handle: string | null;
   school_system: unknown;
   school_verified: boolean | null;
+  open_access?: boolean | null;
   otto_answers: unknown;
 };
 
@@ -96,7 +98,7 @@ async function loadFollowerInvites(
     const [accountsRes, invitesRes, requestsRes, theyBlockedRes, officers] = await Promise.all([
       service
         .from("users")
-        .select("id, handle, school_system, school_verified, otto_answers")
+        .select("id, handle, school_system, school_verified, open_access, otto_answers")
         .in("id", ids),
       service
         .from("org_invites")
@@ -154,7 +156,7 @@ async function loadFollowerInvites(
         a.id,
         followerInvite(
           {
-            verified: a.school_verified === true,
+            verified: hasVibeAccess(a),
             system: isSchoolSystem(a.school_system) ? a.school_system : null,
             finished: isDiscoverableAccount(a) && !isTriggerDefaultHandle(a.handle),
             refused: refused.has(id),

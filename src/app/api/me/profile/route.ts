@@ -23,6 +23,7 @@ import {
   type CampusWriteDecision,
 } from "@/lib/profile/profile-campus-write";
 import { changeHandleForUser } from "@/lib/profile/handle-change";
+import { isNameRuleRefusal, nameNotAllowedResponse, newNameRefused } from "@/lib/profile/name-rule-save";
 import { contentBlockedResponse, requireNotRestricted } from "@/lib/moderation/access";
 import { blockedProfileField } from "@/lib/moderation/profile-filter";
 import { checkText } from "@/lib/moderation/text-filter";
@@ -216,6 +217,12 @@ export async function PATCH(req: Request) {
   // next handle change.
   const blocked = await blockedProfileField(createSupabaseServiceClient(), user.id, patch);
   if (blocked) return contentBlockedResponse(blocked);
+
+  // The display name rule (name-rule.ts): a NEW name only, before anything
+  // is written, for the same reason as the word filter above.
+  if (typeof patch.name === "string" && (await newNameRefused(createSupabaseServiceClient(), user.id, patch.name))) {
+    return nameNotAllowedResponse();
+  }
 
   // The @handle too: it is the one piece of profile text that follows the
   // student onto every post, comment and profile card, and the 14-day cooldown
@@ -420,6 +427,8 @@ export async function PATCH(req: Request) {
       .update(writePatch)
       .eq("id", user.id);
     if (upErr) {
+      // The database's copy of the name rule, if a name got past the check.
+      if (isNameRuleRefusal(upErr)) return nameNotAllowedResponse();
       console.error("[me/profile PATCH]", upErr);
       return NextResponse.json({ ok: false, error: "Could not save profile" }, { status: 500 });
     }
@@ -459,8 +468,9 @@ export async function PATCH(req: Request) {
     );
   }
 
-  // email / school_email are private columns (no RLS read); self-read via
-  // the service role scoped to the caller's id.
+  // school_email is a private column (no RLS read); self-read via the
+  // service role scoped to the caller's id. Never `email`: for an account
+  // made with a username it is a sign-in ID, which no screen shows.
   //
   // This echo is the RAW row and stays campus-blind on purpose: it carries the
   // dual-written `school` label and no campus columns at all, so a client can't
@@ -469,7 +479,7 @@ export async function PATCH(req: Request) {
   const { data: row, error: selErr } = await createSupabaseServiceClient()
     .from("users")
     .select(
-      "id,email,name,handle,school,school_email,school_verified,year,major,department,bio,tagline,website,headline,location_text,banner_gradient,avatar_url,banner_url,resume_url,interests,skills,looking_for,work_experience",
+      "id,name,handle,school,school_email,school_verified,year,major,department,bio,tagline,website,headline,location_text,banner_gradient,avatar_url,banner_url,resume_url,interests,skills,looking_for,work_experience",
     )
     .eq("id", user.id)
     .single();

@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 
 import {
@@ -6,7 +7,10 @@ import {
   personalEmailCode,
   verifyPersonalEmailCode,
 } from "@/lib/auth/personal-email";
+import { LIMIT_LINES, PERSONAL_EMAIL_LINES, WAIT_LINES } from "@/lib/auth/personal-email-lines";
 import { isSchoolVerifySecretConfigured } from "@/lib/auth/school-email-token";
+import { atSigninIdDomain, isSigninId } from "@/lib/auth/signin-id";
+import { findByConfirmedEmail } from "@/lib/auth/signin-id-lookup";
 import { isMissingColumnError } from "@/lib/db/missing-column";
 import { sendPersonalEmailCodeEmail } from "@/lib/email/resend-transactional";
 import { limitFor } from "@/lib/limits/budgets";
@@ -16,23 +20,35 @@ import { createSupabaseServiceClient, isSupabaseServiceConfigured } from "@/lib/
 
 /**
  * /api/me/personal-email — the personal address an account can add after
- * sign-up (school email first, S75): "so you keep your account after you
- * graduate". Private: `users.personal_email` has no client grant
- * (20261008130000), so every read and write is here, service role, scoped to
- * the session's user.
+ * sign-up (school email first, S75). What a stored one does depends on the
+ * account's sign-in email:
+ *   - a school address: it ends the yearly school check-in
+ *     (src/lib/auth/school-checkin.ts); sign-in and password resets stay on
+ *     the school email;
+ *   - a sign-in ID (src/lib/auth/signin-id.ts): it is one more way to log in
+ *     (api/auth/username-login) and a password reset can go to it
+ *     (api/auth/password-reset);
+ *   - any other email: sign-in and password resets stay on that email.
+ * Private: `users.personal_email` has no client grant (20261008130000), so
+ * every read and write is here, service role, scoped to the session's user.
  *
- *   GET     { ok, available, personal_email, suggested }
- *           `available` false until the columns exist. `suggested`: the
- *           sign-in email is a school address and no personal one is set,
- *           which is when the app offers the step.
+ *   GET     { ok, available, personal_email, suggested, school_sign_in, signin_id,
+ *             reset_without_personal }
+ *           `available` false until the columns exist. `school_sign_in`: the
+ *           sign-in email is a school address. `signin_id`: the account signs
+ *           in with a sign-in ID. Both let the page say what the address does
+ *           for this account. `suggested`: a school sign-in and no personal
+ *           one set, which is when the app offers the step.
+ *           `reset_without_personal`: a password reset still reaches this
+ *           account with no personal email (`resetReachesWithoutPersonal`).
+ *           False means Remove asks first.
  *   POST    { email }        → emails an 8-digit code to it. Answers ok and
  *           sends NOTHING when another account already uses the address, so
  *           the route never says whose an address is.
  *   PUT     { email, code }  → stores the address, proven.
  *   DELETE                   → removes it.
  *
- * Only a proven address is ever stored. Nothing here changes how the account
- * signs in.
+ * Only a proven address is ever stored.
  */
 
 const TAG = "me/personal-email";
@@ -40,6 +56,15 @@ const TAG = "me/personal-email";
 const COLUMNS = ["personal_email", "personal_email_verified_at"] as const;
 const NO_STORE = { "cache-control": "no-store" } as const;
 const NOT_YET = "Adding a personal email isn't available yet.";
+const NOT_AVAILABLE = {
+  ok: true,
+  available: false,
+  personal_email: null,
+  suggested: false,
+  school_sign_in: false,
+  signin_id: false,
+  reset_without_personal: false,
+};
 const SEND_WINDOW_SEC = 3600;
 const TRY_WINDOW_SEC = 900;
 
@@ -47,8 +72,8 @@ const json = (body: Record<string, unknown>, status = 200) => NextResponse.json(
 const fail = (status: number, code: string, error: string) => json({ ok: false, code, error }, status);
 
 /** Every limit here fails closed: when the limiter can't count, these say so, not "you've asked too often". */
-const SEND_DOWN = "Couldn't send the code right now. Try again in a minute.";
-const CHECK_DOWN = "Couldn't check your code right now. Try again in a minute.";
+const SEND_DOWN = LIMIT_LINES.sendDown;
+const CHECK_DOWN = LIMIT_LINES.checkDown;
 
 /** The 429 for a refused limit: `limitCopy` when the count is spent, `downCopy` when the limiter couldn't count. */
 function denied(result: RateLimitResult, limitCopy: string, downCopy: string) {
@@ -79,27 +104,60 @@ async function readBody(req: Request): Promise<Record<string, unknown> | null> {
   }
 }
 
+/**
+ * True when a password reset still reaches this account without its personal
+ * email (api/auth/password-reset), by the reset's own rule:
+ *   - it signs in with a real email: the reset goes there;
+ *   - it signs in with a sign-in ID: only when its confirmed school email
+ *     finds it (findByConfirmedEmail: no other account holds that address,
+ *     and none signs in with it).
+ * False when the lookup fails, so Remove asks.
+ */
+async function resetReachesWithoutPersonal(
+  service: SupabaseClient,
+  user: { id: string; email?: string | null },
+  school: { email: unknown; verified: unknown },
+): Promise<boolean> {
+  if (!isSigninId(user.email)) return !!user.email && !atSigninIdDomain(user.email);
+  if (school.verified !== true || typeof school.email !== "string" || !school.email) return false;
+  try {
+    const found = await findByConfirmedEmail(service, school.email);
+    return found?.id === user.id;
+  } catch {
+    console.error(`[${TAG} GET reset check] lookup failed`);
+    return false;
+  }
+}
+
 export async function GET() {
   const user = await signedIn();
   if (!user) return fail(401, "unauthorized", "Unauthorized");
-  if (!isSupabaseServiceConfigured()) return json({ ok: true, available: false, personal_email: null, suggested: false });
+  if (!isSupabaseServiceConfigured()) return json(NOT_AVAILABLE);
 
-  const { data, error } = await createSupabaseServiceClient()
+  const service = createSupabaseServiceClient();
+  const { data, error } = await service
     .from("users")
-    .select("personal_email")
+    .select("personal_email, school_email, school_verified")
     .eq("id", user.id)
     .maybeSingle();
   if (error) {
-    if (isMissingColumnError(error, COLUMNS)) return json({ ok: true, available: false, personal_email: null, suggested: false });
+    if (isMissingColumnError(error, COLUMNS)) return json(NOT_AVAILABLE);
     console.error(`[${TAG} GET]`, error.code, error.message);
     return fail(500, "request_failed", "Request failed");
   }
   const personal = typeof data?.personal_email === "string" ? data.personal_email : null;
+  const schoolSignIn = !!user.email && isSchoolAddress(user.email);
   return json({
     ok: true,
     available: true,
     personal_email: personal,
-    suggested: !personal && !!user.email && isSchoolAddress(user.email),
+    suggested: !personal && schoolSignIn,
+    school_sign_in: schoolSignIn,
+    signin_id: isSigninId(user.email),
+    reset_without_personal: await resetReachesWithoutPersonal(service, user, {
+      email: data?.school_email,
+      verified: data?.school_verified,
+    }),
   });
 }
 
@@ -110,21 +168,23 @@ export async function POST(req: Request) {
 
   const body = await readBody(req);
   const email = normalizePersonalEmail(body?.email);
-  if (!email) return fail(400, "invalid_email", "That doesn't look like an email address.");
+  if (!email) return fail(400, "invalid_email", PERSONAL_EMAIL_LINES.invalidEmail);
   if (isSchoolAddress(email)) {
-    return fail(400, "school_email", "That's a school email. Add a personal one, like Gmail or iCloud: it's the one you keep after you graduate.");
+    return fail(400, "school_email", PERSONAL_EMAIL_LINES.schoolEmail);
   }
   if (email === (user.email ?? "").trim().toLowerCase()) {
-    return fail(400, "same_as_sign_in", "That's already the email you sign in with.");
+    return fail(400, "same_as_sign_in", PERSONAL_EMAIL_LINES.sameAsSignIn);
   }
 
   const perUser = await rateLimit(`personal-email-send:${user.id}`, { limit: 5, windowSec: SEND_WINDOW_SEC, failClosed: true });
-  if (!perUser.allowed) return denied(perUser, "You've asked for a few codes. Try again in an hour.", SEND_DOWN);
+  // Counted before anything is sent, and a try that sends nothing counts too,
+  // so this says what this try did and the wait that's really left.
+  if (!perUser.allowed) return denied(perUser, WAIT_LINES.send(waitLeft(perUser.retryAfterSec)), SEND_DOWN);
   // Per network, on the network's scrambled code for the day, never the
   // address. No code (no secret) refuses, as a limiter that's down does.
   const netCode = clientNetworkCode(req, "personal-email-send-net");
   const perNet = await rateLimit(netCode === null ? null : `personal-email-send-net:${netCode}`, { limit: 40, windowSec: SEND_WINDOW_SEC, failClosed: true });
-  if (!perNet.allowed) return denied(perNet, "Lots of requests from this network. Try again later.", SEND_DOWN);
+  if (!perNet.allowed) return denied(perNet, WAIT_LINES.sendNetwork(waitLeft(perNet.retryAfterSec)), SEND_DOWN);
 
   // Is the address someone else's already? Each matched with `.eq`, never
   // inside an `in.(…)` list. The answer below is the same either way.
@@ -157,22 +217,22 @@ export async function PUT(req: Request) {
 
   const body = await readBody(req);
   const email = normalizePersonalEmail(body?.email);
-  if (!email || isSchoolAddress(email)) return fail(400, "invalid_email", "Enter the personal email you sent the code to.");
+  if (!email || isSchoolAddress(email)) return fail(400, "invalid_email", PERSONAL_EMAIL_LINES.otherEmail);
   const code = typeof body?.code === "string" ? body.code.replace(/[\s-]/g, "") : "";
-  if (!/^\d{8}$/.test(code)) return fail(400, "code_shape", "Enter the 8-digit code from the email.");
+  if (!/^\d{8}$/.test(code)) return fail(400, "code_shape", PERSONAL_EMAIL_LINES.codeShape);
 
   // The only bound on guesses (10^8 codes): both fail closed.
   // The lockout says the minutes actually left: windows start on the quarter hour, so it's 1 to 15.
   const perUser = await rateLimit(`personal-email-code:${user.id}`, { limit: 5, windowSec: TRY_WINDOW_SEC, failClosed: true });
   if (!perUser.allowed) {
-    return denied(perUser, `Too many tries. Wait ${waitLeft(perUser.retryAfterSec)}, then ask for a new code.`, CHECK_DOWN);
+    return denied(perUser, WAIT_LINES.tries(waitLeft(perUser.retryAfterSec)), CHECK_DOWN);
   }
   const netCode = clientNetworkCode(req, "personal-email-code-net");
   const perNet = await rateLimit(netCode === null ? null : `personal-email-code-net:${netCode}`, { limit: 150, windowSec: 3600, failClosed: true });
-  if (!perNet.allowed) return denied(perNet, "Lots of tries from this network. Try again later this hour.", CHECK_DOWN);
+  if (!perNet.allowed) return denied(perNet, LIMIT_LINES.triesNetwork, CHECK_DOWN);
 
   if (!verifyPersonalEmailCode(user.id, email, code)) {
-    return fail(400, "code_invalid", "That code didn't match. Check the newest email: codes work for 30 minutes.");
+    return fail(400, "code_invalid", PERSONAL_EMAIL_LINES.codeInvalid);
   }
 
   const { error } = await createSupabaseServiceClient()

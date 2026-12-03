@@ -77,7 +77,12 @@ test("boxes touch only within the gap, and an empty box touches nothing", () => 
 });
 
 test("the words are a notice: no accept, no decline", () => {
-  assert.equal(COOKIE_NOTICE_COPY.text, "Vibe only uses the cookies that keep you signed in. No ads, no trackers.");
+  // Two kinds of cookies, both strictly necessary (Privacy Policy section 7):
+  // the sign-in ones and the security cookie. "Only ... signed in" would be false.
+  assert.equal(
+    COOKIE_NOTICE_COPY.text,
+    "Vibe only uses cookies that keep you signed in and your account safe. No ads, no trackers.",
+  );
   assert.equal(COOKIE_NOTICE_COPY.linkHref, "/legal/privacy");
   assert.equal(COOKIE_NOTICE_COPY.button, "Got it");
   const component = readRoot("src/components/legal/CookieNotice.tsx");

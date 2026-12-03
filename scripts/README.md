@@ -28,6 +28,7 @@ Each file starts with a long comment that is the real manual: read it before run
 | `sql/` | SQL checks for specific migrations (chat rooms, cards, pins, the waitlist gate, event check-in, the "Message deleted" note) and two read-only counts. Most are local only, write and roll back test rows, and refuse a non-local connection. Each file's first lines say which kind it is and give the exact command |
 | `pwa/` | `sw-killswitch.js`: the emergency replacement for `public/sw.js`. It is not served from here. The drill is in its header |
 | `icon-source/` | The app icon's two vector masters (the "vibe." word on cream, and its maskable twin). Kept out of `src/app/`, where Next would serve them as tab icons. `gen-pwa-icons.mjs` explains |
+| `email-source/` | The picture at the top of the code emails (`code-header-v1.png`). `src/lib/email/code-email-header.ts` holds the same bytes, and its test fails if they differ. That file says how to change the picture |
 | `demo-video/` | The recorder for the landing page's demo film. Local only. See `demo-video/README.md` |
 
 ### The two newest SQL checks (October 19, 2026)

@@ -142,6 +142,41 @@ export function campusTourSteps(
   return kept;
 }
 
+/**
+ * The school email tip (Franky, Dec 1, 2026): one more bubble, only for an
+ * account without the check. It's optional: the words say everything works
+ * without it except the one thing that doesn't, opening other people's
+ * résumés (api/resume, users/[handle]/bootstrap). They name the mark the way
+ * the profile shows it, a ring that says "School email confirmed"
+ * (src/lib/profile/badge-marks.ts). Our own words and link only, as
+ * everything here is rendered as HTML.
+ */
+export const VERIFY_TIP_TITLE = `Want the school email ${accent("check")}?`;
+export const VERIFY_TIP_BODY =
+  'It\'s optional. Everything works without it except opening other people\'s résumés. Confirm your school email in <a href="/settings#school-email" style="color:#FF5C35;font-weight:700;text-decoration:underline;">Settings</a> and your profile shows "School email confirmed."';
+
+/**
+ * The tour with the tip added, for someone without the check: the tip goes
+ * last and takes "Got it", or just before a "Show me clubs" ending, which
+ * stays last. Unchanged for everyone else (`show` false: the check is there,
+ * or the read that would say otherwise failed), for an empty tour, or when
+ * the tip's target isn't drawn (`hasSize`), so it never floats mid-screen.
+ */
+export function withVerifyTip(
+  steps: CampusTourStep[],
+  selector: string,
+  show: boolean,
+  hasSize: (selector: string) => boolean = () => true,
+): CampusTourStep[] {
+  if (show !== true || steps.length === 0 || !hasSize(selector)) return steps;
+  const tip: CampusTourStep = { selector, title: VERIFY_TIP_TITLE, body: VERIFY_TIP_BODY };
+  const last = steps[steps.length - 1];
+  if (last.endLabel === SHOW_ME_CLUBS) return [...steps.slice(0, -1), tip, last];
+  const { endLabel: _done, ...rest } = last;
+  void _done;
+  return [...steps.slice(0, -1), rest, { ...tip, endLabel: "Got it" }];
+}
+
 /** True when the tour ends on clubs, so Done opens the Orgs tab. */
 export function endsOnClubs(steps: readonly CampusTourStep[]): boolean {
   return steps.length > 0 && steps[steps.length - 1]?.endLabel === SHOW_ME_CLUBS;

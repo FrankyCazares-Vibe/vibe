@@ -1,3 +1,4 @@
+import { VIBE_ACCESS_FILTER } from "@/lib/auth/open-access";
 import { NextResponse } from "next/server";
 
 import { isSchoolSystem } from "@/lib/iu/campuses";
@@ -98,7 +99,7 @@ const FILTER_HEADROOM = 10;
 const LIMIT_SEARCH = { limit: 60, windowSec: 60 };
 
 const CANDIDATE_COLUMNS =
-  "id, name, handle, avatar_url, major, year, school_system, school_verified, otto_answers";
+  "id, name, handle, avatar_url, major, year, school_system, school_verified, open_access, otto_answers";
 
 type CandidateRow = {
   id: string;
@@ -677,14 +678,14 @@ export async function GET(req: Request, { params }: Params) {
       .from("users")
       .select(CANDIDATE_COLUMNS)
       .neq("id", user.id)
-      .eq("school_verified", true)
+      .or(VIBE_ACCESS_FILTER)
       .or(prefixFilter)
       .limit(fetchLimit),
     service
       .from("users")
       .select(CANDIDATE_COLUMNS)
       .neq("id", user.id)
-      .eq("school_verified", true)
+      .or(VIBE_ACCESS_FILTER)
       .or(containsFilter)
       .limit(fetchLimit),
   ]);

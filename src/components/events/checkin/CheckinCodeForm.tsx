@@ -13,6 +13,13 @@
  * ONE TAP, NEVER AUTOMATIC (D6): with a token the form shows a button, so a
  * link preview or a forwarded link can't check anyone in by itself. The
  * typed code does send itself at the fourth digit: typing it is the tap.
+ *
+ * A CLUB VIBE HASN'T CHECKED (Dec 2026, src/lib/events/unchecked-club.ts):
+ * when the page already knows (`clubUnchecked`), the line "Vibe hasn't
+ * checked this club. Its officers can see your name." sits above the button
+ * or the box, and the tap carries the yes. Otherwise the route answers with
+ * the line first and the browser asks once; a no leaves the code or the QR
+ * step on screen, with no check-in and no error.
  */
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -27,6 +34,7 @@ import {
   type CheckinPostResponse,
   type CheckinViewerState,
 } from "@/lib/events/event-checkin";
+import { UNCHECKED_CLUB_LINE, sendAfterUncheckedClubAsk, withUncheckedClubAck } from "@/lib/events/unchecked-club";
 import type { ToastAction } from "@/lib/feedback/failure-copy";
 import { vibeRequest } from "@/lib/feedback/request";
 
@@ -38,6 +46,8 @@ type Props = {
   /** The QR link's token, when the page was opened from the door's QR. */
   token?: string | null;
   autoFocus?: boolean;
+  /** The page knows the event's club isn't checked by Vibe: show the line here. */
+  clubUnchecked?: boolean;
   onCheckedIn: (s: CheckinViewerState, already: boolean) => void;
 };
 
@@ -56,7 +66,14 @@ const UNAVAILABLE_RETRY_MS = 60_000;
  */
 const TOKEN_HOLD_MS = 4 * CHECKIN_STEP_SEC * 1000;
 
-export function CheckinCodeForm({ eventId, eventTitle, token = null, autoFocus = false, onCheckedIn }: Props) {
+export function CheckinCodeForm({
+  eventId,
+  eventTitle,
+  token = null,
+  autoFocus = false,
+  clubUnchecked = false,
+  onCheckedIn,
+}: Props) {
   const [mode, setMode] = useState<"token" | "code">(token ? "token" : "code");
   const [tokenHeld, setTokenHeld] = useState(() => !!token);
   const [code, setCode] = useState("");
@@ -106,13 +123,25 @@ export function CheckinCodeForm({ eventId, eventTitle, token = null, autoFocus =
     busyRef.current = true;
     setBusy(true);
     setError(null);
-    const r = await vibeRequest<CheckinPostResponse>(checkinApiPath(eventId), {
-      method: "POST",
-      json: body,
-      quiet: true,
-      failure: CHECKIN_ERRORS.request_failed,
-    });
+    const sent = await sendAfterUncheckedClubAsk(
+      "checkin",
+      (ok) =>
+        vibeRequest<CheckinPostResponse>(checkinApiPath(eventId), {
+          method: "POST",
+          json: withUncheckedClubAck(body, ok),
+          quiet: true,
+          failure: CHECKIN_ERRORS.request_failed,
+        }),
+      // The line is already on screen above the tap: the tap is the yes.
+      { acknowledged: clubUnchecked },
+    );
     busyRef.current = false;
+    if (sent.cancelled) {
+      // A no: nothing was checked in, and the code or QR step stays.
+      if (aliveRef.current) setBusy(false);
+      return;
+    }
+    const r = sent.result;
     if (r.ok) {
       // The check-in happened even when the route's follow-up read didn't
       // (contract 3.2): the times are then empty and the slot keeps its own.
@@ -175,6 +204,7 @@ export function CheckinCodeForm({ eventId, eventTitle, token = null, autoFocus =
 
   return (
     <div data-holds-reload={holds ? "" : "false"} style={{ width: "100%" }}>
+      {clubUnchecked ? <p style={uncheckedLineStyle}>{UNCHECKED_CLUB_LINE}</p> : null}
       {mode === "token" ? (
         <TokenStep
           title={eventTitle}
@@ -355,6 +385,14 @@ const tokenLineStyle: React.CSSProperties = {
   lineHeight: 1.3,
   color: "var(--charcoal)",
   overflowWrap: "anywhere",
+};
+
+const uncheckedLineStyle: React.CSSProperties = {
+  margin: "0 0 12px",
+  fontFamily: "DM Sans, sans-serif",
+  fontSize: 13.5,
+  lineHeight: 1.45,
+  color: "var(--ink-2)",
 };
 
 const errorStyle: React.CSSProperties = {

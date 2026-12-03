@@ -1,3 +1,4 @@
+import { hasVibeAccess } from "@/lib/auth/open-access";
 import "server-only";
 
 import { NextResponse } from "next/server";
@@ -143,7 +144,7 @@ export function contentBlockedResponse(field?: string): NextResponse {
   );
 }
 
-type AccessRow = { school_verified?: unknown };
+type AccessRow = { school_verified?: unknown; open_access?: unknown };
 
 type AccessState =
   | { ok: true; schoolVerified: boolean; restriction: ActiveRestriction | null }
@@ -166,7 +167,7 @@ async function readAccess(userId: string): Promise<AccessState> {
 
   const { data, error } = await createSupabaseServiceClient()
     .from("users")
-    .select(`${CONSENT_COLUMNS}, school_verified`)
+    .select(`${CONSENT_COLUMNS}, school_verified, open_access`)
     .eq("id", userId)
     .maybeSingle();
   if (error) {
@@ -185,7 +186,7 @@ async function readAccess(userId: string): Promise<AccessState> {
 
   return {
     ok: true,
-    schoolVerified: Boolean((data as AccessRow | null)?.school_verified),
+    schoolVerified: hasVibeAccess(data as AccessRow | null),
     restriction: null,
   };
 }

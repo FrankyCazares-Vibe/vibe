@@ -58,6 +58,9 @@ test("exempt: a personal sign-in email, a personal email on file, an unverified 
   assert.equal(checkinStage(row({ personal_email: "me@gmail.com", created_at: daysAgo(900) }), NOW), "exempt");
   assert.equal(checkinStage(row({ school_verified: false, created_at: daysAgo(900) }), NOW), "exempt");
   assert.equal(checkinStage(row({ email: null }), NOW), "exempt");
+  // Only while it's there: once it's removed, the account can be checked
+  // again. The Privacy Policy says so (section 9).
+  assert.equal(checkinStage(row({ personal_email: null, created_at: daysAgo(900) }), NOW), "due");
   // Even at the end of a countdown: the personal email wins.
   assert.equal(checkinStage(row({ personal_email: "me@gmail.com", school_checkin_sent_at: daysAgo(200), school_grace_ends_at: daysAgo(1) }), NOW), "exempt");
 });

@@ -123,6 +123,24 @@ export function isSameEmail(
   return Boolean(x) && x === y;
 }
 
+/** For an address GoTrue says isn't one. Trying again later can't help. */
+export const BAD_EMAIL = "That email address doesn't look right. Check it for typos.";
+
+/**
+ * GoTrue refused the address itself: "Invalid email format" from /verify,
+ * "Unable to validate email address: invalid format" from /resend (both
+ * `validation_failed`), or `email_address_invalid`.
+ */
+export function isBadEmailError(
+  code: string | null | undefined,
+  message: string | null | undefined,
+): boolean {
+  return (
+    code === "email_address_invalid" ||
+    (code === "validation_failed" && /email/i.test(message ?? ""))
+  );
+}
+
 /**
  * Seconds from GoTrue's rate-limit message, e.g. "For security purposes, you
  * can only request this after 57 seconds." Null when the message has none.
@@ -137,8 +155,16 @@ export function parseRetryAfterSeconds(
   return Number.isFinite(n) ? n : null;
 }
 
-export const INBOX_TIP =
-  "Not there after a minute? Check Spam or Junk. On your school's Outlook, also check Quarantine.";
+/**
+ * /auth/confirm with no link in its address: someone coming back with a late
+ * code (the sign-up page points here). Nothing went wrong, so it isn't an
+ * {@link EmailLinkProblem}. Confirming here removes a password chosen before
+ * the inbox was proven, hence the last sentence.
+ */
+export const ENTER_CODE_COPY = {
+  title: "Enter your code.",
+  body: "Type the 8-digit code from your sign-up email. Only the newest email's code works, for an hour after we sent it. Next, you may be asked to choose your password again.",
+} as const;
 
 /** Where a copy string puts the account's address (rendered in bold). */
 export const EMAIL_SLOT = "{email}";
@@ -231,3 +257,84 @@ export const SIGNED_OUT_COPY = {
 
 export const SIGN_OUT_FAILED =
   "Couldn't sign out. Check your connection and try again.";
+
+// ── A sign-up email that couldn't be sent ─────────────────────────────────
+
+/**
+ * Supabase's error codes when it couldn't send a sign-up email: its own mail
+ * failed, or our Send Email Hook refused or was too slow (send-email-hook.ts).
+ * A new sign-up that fails another way can say `unexpected_failure` too.
+ */
+const NOT_SENT_CODES = new Set([
+  "unexpected_failure",
+  "hook_timeout",
+  "hook_timeout_after_retry",
+]);
+
+/**
+ * Supabase stopped and threw this try's code away, but its email can still
+ * arrive. The words below say that code won't work.
+ *
+ * Never for a lost connection (auth-js's AuthRetryableFetchError, which has
+ * no code). Supabase may have finished, and then the new code is the one
+ * that works and the last one doesn't.
+ */
+export function isNotSentError(code: string | null | undefined): boolean {
+  return NOT_SENT_CODES.has(code ?? "");
+}
+
+/**
+ * A new sign-up is undone completely, so only signing up again can work. An
+ * account that was already waiting stays, and its earlier code still works.
+ * Supabase answers both the same way, so the page can't tell them apart.
+ */
+export const SIGN_UP_NOT_SENT =
+  "We couldn't finish signing you up. Sign up again in a minute. If a code from this try arrives, it won't work.";
+
+/**
+ * The code from the last send that worked still works. The email from this
+ * try is the newest, and it says only the newest works, as the screens do, so
+ * this says which one to skip. "An earlier code": several tries can fail in a
+ * row, and the last good code can be over an hour old. "This try", never any
+ * failed one: after a lost reply, the new code can be the one that works.
+ */
+export const RESEND_NOT_SENT =
+  "Couldn't send a new code. If an email from this try still arrives, skip it, even though it's the newest. An earlier code may still work, or try again in a minute.";
+
+// ── The typed code (components/auth/ConfirmCodeForm.tsx) ──────────────────
+
+// Supabase makes a new code on every resend and the old one stops working. A
+// late first email after a resend carries a dead code, and sending yet another
+// would cancel the one still on its way. So this says to wait for the newest
+// before it points at the resend.
+const CODE_DIDNT_WORK = "That code didn't work.";
+// Where the address can be edited. A wrong one gets the same answer as a
+// wrong code, so look at it before sending an email to it.
+const CHECK_EMAIL_TOO = "Check the email address too.";
+const WHY_NOT =
+  "The code may be mistyped, already used, or older than an hour. If you asked for a new code, only the newest email's code works. Give that one time to arrive before you send a new email below.";
+// The link pages' version of this says "your link": this box has a code. It
+// doesn't say the code will still work, because its hour may be over by then.
+const TOO_MANY_TRIES =
+  "Too many tries from this network. Wait a few minutes, then try your code again.";
+const SOMETHING_WRONG = "Something went wrong. Try again in a minute.";
+
+/**
+ * Only a spent or wrong code says "mistyped / already used": a GoTrue 500 or
+ * a malformed address is not the student's code, and saying so sends them
+ * back to their inbox for nothing. A malformed address says to fix the
+ * address, because waiting and trying again can't work.
+ */
+export function codeErrorMessage(
+  problem: EmailLinkProblem,
+  err: { code?: string; message?: string },
+  emailEditable: boolean,
+): string {
+  if (problem === "link_used_or_expired") {
+    return [CODE_DIDNT_WORK, emailEditable ? CHECK_EMAIL_TOO : null, WHY_NOT].filter(Boolean).join(" ");
+  }
+  if (problem === "too_many_tries") return TOO_MANY_TRIES;
+  if (problem === "offline") return EMAIL_LINK_COPY.offline.body;
+  if (isBadEmailError(err.code, err.message)) return BAD_EMAIL;
+  return SOMETHING_WRONG;
+}

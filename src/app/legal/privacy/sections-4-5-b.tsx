@@ -1,6 +1,6 @@
 import { LegalP, LegalTable, LegalUL } from "@/components/legal/LegalLayout";
 
-import { Sec, SubH3 } from "./parts";
+import { PageLink, Sec, SubH3 } from "./parts";
 
 /** Privacy Policy section 5e (messages and the club-room table). Wording:
  *  privacy-policy-final.md. */
@@ -18,9 +18,21 @@ export function Section5e() {
           who is in the chat, when the other side last read it and who is
           typing. Someone added later can read the whole history. A direct
           message from someone you are not connected with arrives as a request.
-          (Connected means you follow each other.) The sender can see when you
-          read it. In a group chat, a person you are connected with can add you
-          with no request first. The others in that chat may be people you are
+          (Connected means you follow each other.) Until you accept or reply,
+          they can send one text, with no photos or files. If you decline, they
+          cannot ask you again for 30 days, even if they follow you. You can
+          still message them, unless they&apos;ve turned off New message
+          requests and you aren&apos;t connected. If you start a direct chat
+          with them, the 30 days end.
+          The sender can see when you read it. In{" "}
+          <PageLink href="/settings">Settings</PageLink> you can turn off New
+          message requests. Then people you are not connected with cannot start
+          a chat with you or send you a request, even in a chat they started
+          before you turned it off. The chats and requests you already have
+          stay. If they try, Vibe tells them they can&apos;t message you. In
+          a group chat, a person you are connected with can add you
+          with no request first, unless you declined their request and those 30
+          days have not ended. The others in that chat may be people you are
           not connected with.
         </li>
         <li>
@@ -38,7 +50,8 @@ export function Section5e() {
           both ways, and a
           direct chat disappears from both inboxes. No message or chat is
           deleted. The block does delete the follows between the two of you, and
-          unblocking does not bring them back. In a shared group chat, old
+          unblocking does not bring them back. While the block lasts, neither
+          of you can follow the other. In a shared group chat, old
           messages stay visible and neither of you can send or pin while the
           block lasts.
         </li>
@@ -52,7 +65,7 @@ export function Section5e() {
         rows={[
           [
             "Board",
-            "Every member reads. The club's owner and officers post. Any member can reply under a post. Its followers with a verified school email read the posts too, not the replies, shown as the club's. Not if the club turned that off, removed them as a follower or from the club, or its owner or an officer blocked them",
+            "Every member reads. The club's owner and officers post. Any member can reply under a post. Its followers, verified or not, read the posts too, not the replies, shown as the club's. Not if the club turned that off, removed them as a follower or from the club, or its owner or an officer blocked them",
           ],
           ["Lounge", "Every member reads and posts"],
           [

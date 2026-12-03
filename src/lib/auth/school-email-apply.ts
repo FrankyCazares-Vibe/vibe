@@ -1,7 +1,7 @@
 import "server-only";
 
+import { newSchoolEmailRejection, newSchoolEmailSystem } from "@/lib/auth/new-school-email";
 import {
-  schoolEmailRejection,
   schoolSystemForEmail,
   schoolSystemPatch,
   type SchoolSystemPatch,
@@ -106,6 +106,10 @@ export async function schoolIdentityRestrictionGate(
  *
  * `email` must already be canonical (normalizeSchoolEmail / token payload).
  *
+ * New proof has to meet the rule for new addresses (new-school-email.ts),
+ * whichever path it came by. An address this account has already verified is
+ * answered before that check, so nothing that works today stops working.
+ *
  * Also stamps `users.school_system` from the domain (plan §2.1). Replacing a
  * verified address with one from the OTHER system is allowed (Franky Q1: a
  * Purdue Indianapolis student who verified with @iu.edu switches to
@@ -156,17 +160,16 @@ export async function applySchoolEmailVerification(
     return { status: 200, body: { ok: true, message: "School email verified." } };
   }
 
-  // Re-check the allowlist before writing: a token minted before the list
-  // changed (48h TTL) must not verify an address that is no longer allowed.
-  // Sits after the idempotent branch so already-verified rows are untouched.
-  const rejection = schoolEmailRejection(email, { context: "verify" });
-  const system = rejection ? null : schoolSystemForEmail(email);
+  // Re-check the address before writing: a code or link made before the rule
+  // changed (a link lasts 48 hours) must not verify an address it no longer
+  // allows. Sits after the idempotent branch so already-verified rows are
+  // untouched.
+  const rejection = newSchoolEmailRejection(email, { context: "verify" });
+  const system = rejection ? null : newSchoolEmailSystem(email);
   if (!system) {
-    const denied =
-      rejection ?? schoolEmailRejection(email, { context: "verify", domains: [] });
     return {
       status: 400,
-      body: { ok: false, code: denied?.code, error: denied?.error },
+      body: { ok: false, code: rejection?.code, error: rejection?.error },
     };
   }
 

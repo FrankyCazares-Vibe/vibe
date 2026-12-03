@@ -4,6 +4,7 @@ import { getCountsFor } from "@/lib/connections/queries";
 import { M1_USER_COLUMNS, isMissingColumnError } from "@/lib/db/missing-column";
 import { termsRequiredResponse } from "@/lib/legal/require-terms";
 import { hasRecordedConsent } from "@/lib/legal/terms";
+import { showSchoolCheckRow } from "@/lib/profile/badge-marks";
 import { buildVibeUserV1FromProfile } from "@/lib/profile/build-vibe-user-v1";
 import { normalizeProfileView } from "@/lib/profile/normalize-profile-view";
 import {
@@ -20,9 +21,10 @@ import { createSupabaseServiceClient } from "@/lib/supabase/service";
 //
 // `school_email` is deliberately NOT selected: this route never returns it
 // (plan wave 2 B6), and the campus fields below replace what it was once
-// needed for.
+// needed for. Nor is `email`: for an account made with a username it is a
+// sign-in ID, which no screen shows.
 const BASE_PROFILE_SELECT =
-  "id,email,name,handle,handle_changed_at,school,school_verified,year,major,department,bio,tagline,website,headline,location_text,banner_gradient,avatar_url,banner_url,resume_url,resume_docs,interests,skills,looking_for,work_experience,work_order_manual,current_on,resume_redactions,terms_accepted_at,terms_version,age_attested_at";
+  "id,name,handle,handle_changed_at,school,school_verified,year,major,department,bio,tagline,website,headline,location_text,banner_gradient,avatar_url,banner_url,resume_url,resume_docs,interests,skills,looking_for,work_experience,work_order_manual,current_on,resume_redactions,terms_accepted_at,terms_version,age_attested_at";
 
 /**
  * The OPTIONAL first-tier columns: the campus columns arrive with migration
@@ -58,8 +60,8 @@ export async function GET() {
     return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401 });
   }
 
-  // PROFILE_SELECT includes email and `campus_set_at`, which are private
-  // columns (no RLS read). Self-read via the service role scoped to the
+  // PROFILE_SELECT includes `campus_set_at` and the consent columns, which
+  // are private (no RLS read). Self-read via the service role scoped to the
   // signed-in user's id. Before migration M1 the campus columns don't exist,
   // and before 20260926100000 `profile_layout` doesn't; a 404 here would lock
   // the user out of their own profile — so a missing-column error naming one
@@ -137,8 +139,26 @@ export async function GET() {
     /* column may not exist yet; treat as not-admin */
   }
 
+  // The one quiet "Add a school email check" row on your own profile
+  // (src/lib/profile/badge-marks.ts): only without the check, and only until
+  // "Not now" saved `school_check_row: "hidden"` in otto_settings, a private
+  // column read here with the service role for this user alone. Owner only:
+  // the public bootstrap never carries it. A failed read shows the row.
+  let ottoSettings: unknown = null;
+  try {
+    const { data: settingsRow } = await service
+      .from("users")
+      .select("otto_settings")
+      .eq("id", user.id)
+      .maybeSingle();
+    ottoSettings = settingsRow?.otto_settings ?? null;
+  } catch {
+    /* treat as nothing saved */
+  }
+
   const profile = normalizeProfileView(row as Record<string, unknown>);
   const vibeUser = buildVibeUserV1FromProfile(profile, { appShell: true });
+  const schoolCheckRow = showSchoolCheckRow({ schoolVerified: profile.school_verified, ottoSettings });
   vibeUser.counts = {
     followers: String(counts.followers),
     following: String(counts.following),
@@ -185,5 +205,6 @@ export async function GET() {
     isPlatformAdmin,
     termsAccepted,
     termsVersion,
+    showSchoolCheckRow: schoolCheckRow,
   });
 }

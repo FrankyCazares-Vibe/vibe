@@ -8,11 +8,8 @@
  * the way Postgres `char_length` counts them.
  */
 
-import {
-  normalizeSchoolEmail,
-  schoolEmailRejection,
-  schoolSystemForEmail,
-} from "../auth/school-email-domains";
+import { newSchoolEmailRejection } from "../auth/new-school-email";
+import { normalizeSchoolEmail, schoolSystemForEmail } from "../auth/school-email-domains";
 
 /**
  * Which wording of the form's notice the person saw (`waitlist.notice_version`,
@@ -143,7 +140,11 @@ export function parseWaitlistForm(raw: unknown): WaitlistFormResult {
   if (!email || email.length < 3) {
     return { ok: false, field: "email", error: "That doesn't look like an email address." };
   }
-  const rejection = schoolEmailRejection(email, { context: "request" });
+  // Sign-up's own rule, on what they typed (as sign-up checks it), so nobody
+  // joins with an address the access code can't be used with. "Add someone"
+  // (admin-view.ts) takes any address on purpose, and entries already here
+  // aren't checked again.
+  const rejection = newSchoolEmailRejection(typedEmail, { context: "request" });
   if (rejection) return { ok: false, field: "email", error: rejection.error };
   const schoolSystem = schoolSystemForEmail(email);
   if (!schoolSystem) {

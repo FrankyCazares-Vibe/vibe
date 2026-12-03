@@ -8,8 +8,8 @@ import type { ToastAction } from "@/lib/feedback/failure-copy";
  *
  * One toast at a time: a new one replaces the old, and the same message
  * again within 1.5 s is dropped (a double tap, or one refusal per recipient
- * in a send loop). Static pages have their own twin, window.vibeToast in
- * public/html/_persistence.js.
+ * in a send loop), unless the toast was closed meanwhile. Static pages have
+ * their own twin, window.vibeToast in public/html/_persistence.js.
  */
 export type ToastTone = "info" | "error";
 
@@ -83,6 +83,12 @@ export function dismissToast(): void {
     hideTimer = null;
   }
   if (!current) return;
+  // Once it's gone, the same words may show again at once: the 1.5 s rule
+  // is only for a repeat while the toast is still on screen.
+  if (current.message === lastMessage) {
+    lastMessage = "";
+    lastShownAt = 0;
+  }
   current = null;
   emit();
 }

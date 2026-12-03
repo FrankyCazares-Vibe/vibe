@@ -5,8 +5,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
 import { SuspendedActions, useOwnHandle } from "@/app/account/suspended/suspended-actions";
+import { JunkHelp } from "@/components/auth/JunkHelp";
+import { readAccountLabel } from "@/lib/auth/account-label";
 import { isSafeRelativePath } from "@/lib/auth/login-next";
+import { SCHOOL_CODE_LIFE_WORDS, SCHOOL_CODE_WINDOW_SEC, offersCodeBox } from "@/lib/auth/school-code-life";
 import { isSchoolEmail, SCHOOL_DOMAINS_HEADLINE_LABEL } from "@/lib/auth/school-email-domains";
+import { shownSignInEmail } from "@/lib/auth/signin-id";
 import { useAppShell } from "@/lib/native/use-app-shell";
 import { isIosPlatform } from "@/lib/pwa/display-mode";
 import { useIsStandalone, usePlatform } from "@/lib/pwa/use-standalone";
@@ -26,7 +30,7 @@ const RESEND_COOLDOWN_SEC = 60;
 const ONBOARDING_PATH = "/onboarding";
 const OFFLINE = "We couldn't reach Vibe. Check your connection and try again.";
 const SIGNED_OUT =
-  "You were signed out. Sign in, then type the same code again. It works for at least 30 minutes after we sent it.";
+  `You were signed out. Sign in, then type the same code again. It works for at least ${SCHOOL_CODE_LIFE_WORDS} after we sent it.`;
 const SIGNED_OUT_SEND = "You were signed out. Sign in to send your school email.";
 // The one 5xx body from /request written for students (a failed send). Any
 // other 5xx text can name server config, so it shows OFFLINE instead. Newer
@@ -37,13 +41,22 @@ const SEND_FAILED = "We couldn't send the email right now. Try again in a minute
 /**
  * The address the last email went to, per tab, so the code box is still here
  * after "You were signed out. Sign in" sends the student through login and
- * back. Never in a URL. Bound to the account that asked (a code only works
- * for that user id) and to the 30-minute code window.
+ * back, or after a phone reloads the page while they look in Junk. Keeps the
+ * digits typed so far too, and whether the box was opened with a code they
+ * already had (`haveCode`: nothing was sent). Never in a URL. Bound to the
+ * account that asked (a code only works for that user id) and to the code's
+ * window (school-code-life.ts).
  */
 const SENT_KEY = "vibe.schoolEmailSent.v1";
-const SENT_TTL_MS = 30 * 60 * 1000;
+const SENT_TTL_MS = SCHOOL_CODE_WINDOW_SEC * 1000;
 
-type SentRecord = { sentTo: string; userId: string; at: number };
+type SentRecord = {
+  sentTo: string;
+  userId: string;
+  at: number;
+  code: string;
+  haveCode: boolean;
+};
 
 function rememberSent(record: SentRecord): void {
   try {
@@ -67,10 +80,23 @@ function readSent(userId: string): SentRecord | null {
     ) {
       return null;
     }
-    return { sentTo: r.sentTo, userId: r.userId, at: r.at };
+    return {
+      sentTo: r.sentTo,
+      userId: r.userId,
+      at: r.at,
+      code: typeof r.code === "string" && /^\d{0,8}$/.test(r.code) ? r.code : "",
+      haveCode: r.haveCode === true,
+    };
   } catch {
     return null;
   }
+}
+
+/** Keeps the digits typed so far with the record for this account and address. */
+function rememberTyped(userId: string | null, sentTo: string | null, code: string): void {
+  if (!userId || !sentTo) return;
+  const record = readSent(userId);
+  if (record && record.sentTo === sentTo) rememberSent({ ...record, code });
 }
 
 function forgetSent(): void {
@@ -114,7 +140,7 @@ function SendFailureLine({ failure }: { failure: { to: string; resend: boolean }
         )}
       </strong>{" "}
       {failure.resend
-        ? "The code in the last one works for 30 minutes after it was sent. Try sending again in a minute."
+        ? `The code in the last one works for at least ${SCHOOL_CODE_LIFE_WORDS} after it was sent. Try sending again in a minute.`
         : "Check the address for typos. If it's right, try again in a minute."}
     </div>
   );
@@ -150,17 +176,32 @@ function SchoolEmailInner() {
   const [loading, setLoading] = useState(false);
   const [authChecked, setAuthChecked] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
-  // The signed-in account the IU email is going on, named on the page.
+  // The signed-in account's sign-in email, when it's a real one (never a
+  // sign-in ID), and how the page names the account: that email, or its
+  // @username (readAccountLabel).
   const [accountEmail, setAccountEmail] = useState<string | null>(null);
+  const [accountName, setAccountName] = useState<string | null>(null);
   // Set once an email went out: the form gives way to the code panel.
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [code, setCode] = useState("");
   const [codeBusy, setCodeBusy] = useState(false);
   const [codeError, setCodeError] = useState<string | null>(null);
   const [signedOut, setSignedOut] = useState(false);
-  // Set when the panel opened on a send limit instead of a send: nothing
-  // went out just now, so the banner says why instead of "We sent".
-  const [limitedNote, setLimitedNote] = useState<string | null>(null);
+  // A send limit on the form: this try sent nothing. The note says so and
+  // when to try again.
+  const [limited, setLimited] = useState<string | null>(null);
+  // The address of a send that failed, whatever failed (offersCodeBox): the
+  // form then offers the code box, only to someone who already has a code.
+  const [codeFor, setCodeFor] = useState<string | null>(null);
+  // The code panel was opened with a code they already have, not by a send:
+  // it must not say "We sent".
+  const [haveCode, setHaveCode] = useState(false);
+  const codeBox = useRef<HTMLInputElement>(null);
+  // That button is gone once the panel opens, so the cursor goes to the box
+  // it opened rather than nowhere.
+  useEffect(() => {
+    if (haveCode) codeBox.current?.focus();
+  }, [haveCode]);
   const [secondsLeft, setSecondsLeft] = useState(0);
   const cooldownEndsAt = useRef<number | null>(null);
   const codeInFlight = useRef(false);
@@ -230,15 +271,21 @@ function SchoolEmailInner() {
     // already sent an email for this account (e.g. back from signing in).
     const onSignedIn = (id: string, email: string | null) => {
       setUserId(id);
-      setAccountEmail(email);
+      setAccountEmail(shownSignInEmail(email));
+      void readAccountLabel(supabase, { id, email }).then((label) => {
+        if (!cancelled) setAccountName(label);
+      });
       const sent = readSent(id);
       if (sent) {
         setSchoolEmail(sent.sentTo);
         setSentTo(sent.sentTo);
+        setCode(sent.code);
+        setHaveCode(sent.haveCode);
         const left = Math.ceil(
           (sent.at + RESEND_COOLDOWN_SEC * 1000 - Date.now()) / 1000,
         );
-        if (left > 0) {
+        // No countdown when nothing was sent.
+        if (left > 0 && !sent.haveCode) {
           cooldownEndsAt.current = sent.at + RESEND_COOLDOWN_SEC * 1000;
           setSecondsLeft(left);
         }
@@ -253,7 +300,7 @@ function SchoolEmailInner() {
         } = await supabase.auth.getUser();
         if (cancelled) return;
         if (user) {
-          onSignedIn(user.id, user.email ?? null);
+          onSignedIn(user.id, shownSignInEmail(user.email));
           return;
         }
         await new Promise((r) => setTimeout(r, 75));
@@ -266,7 +313,7 @@ function SchoolEmailInner() {
       } = supabase.auth.onAuthStateChange((_evt, session) => {
         if (cancelled) return;
         if (session?.user) {
-          onSignedIn(session.user.id, session.user.email ?? null);
+          onSignedIn(session.user.id, shownSignInEmail(session.user.email));
           subscription.unsubscribe();
           if (timeoutId !== undefined) clearTimeout(timeoutId);
         }
@@ -278,7 +325,7 @@ function SchoolEmailInner() {
         subscription.unsubscribe();
         void supabase.auth.getUser().then(({ data: { user: u2 } }) => {
           if (cancelled) return;
-          if (u2) onSignedIn(u2.id, u2.email ?? null);
+          if (u2) onSignedIn(u2.id, shownSignInEmail(u2.email));
           else router.replace(loginHref);
         });
       }, 4000);
@@ -341,7 +388,12 @@ function SchoolEmailInner() {
     const fromPanel = sentTo !== null;
     setError(null);
     setSendFailure(null);
+    setLimited(null);
+    setCodeFor(null);
     if (!fromPanel) setSignedOut(false);
+    const offerCode = (status: number) => {
+      if (!fromPanel && offersCodeBox(status)) setCodeFor(address);
+    };
     setLoading(true);
     let leaving = false;
     try {
@@ -354,6 +406,7 @@ function SchoolEmailInner() {
         setSignedOut(true);
         if (fromPanel) setCodeError(SIGNED_OUT);
         else setError(SIGNED_OUT_SEND);
+        offerCode(res.status);
         return;
       }
       const data = await readJson<{
@@ -376,6 +429,7 @@ function SchoolEmailInner() {
         } else {
           setError(OFFLINE);
         }
+        offerCode(res.status >= 500 ? res.status : 0);
         return;
       }
       if (res.status === 403 && data.code === "terms_required") {
@@ -386,23 +440,17 @@ function SchoolEmailInner() {
         return;
       }
       if (res.status === 429) {
-        const note =
-          data.error ?? "Too many emails for now. Try again later this hour.";
-        if (fromPanel && limitedNote === null) {
-          // The panel is up after a real send: its banner stays true.
-          setError(note);
-        } else {
-          // No email went out now, but an earlier one may be in the inbox.
-          // Open the code box for this address so "use the code from the
-          // newest one" has somewhere to go.
-          setSentTo(address);
-          setLimitedNote(note);
-          setCodeError(null);
-        }
+        // This try sent nothing (and may not be the first that didn't), so
+        // neither the note nor the screen may suggest a new email.
+        const note = data.error ?? "No new email was sent. Try again later this hour.";
+        if (fromPanel) setError(note);
+        else setLimited(note);
+        offerCode(res.status);
         return;
       }
       if (!res.ok || !data.ok) {
         setError(data.error ?? "We couldn't send the email. Try again.");
+        offerCode(res.status);
         return;
       }
       if (data.alreadyVerified) {
@@ -416,14 +464,17 @@ function SchoolEmailInner() {
       const at = Date.now();
       setSentTo(sent);
       setSendFailure(null);
-      setLimitedNote(null);
+      setHaveCode(false);
       setSignedOut(false);
       setCodeError(null);
       cooldownEndsAt.current = at + RESEND_COOLDOWN_SEC * 1000;
       setSecondsLeft(RESEND_COOLDOWN_SEC);
-      if (userId) rememberSent({ sentTo: sent, userId, at });
+      // Digits already typed for this address stay; a resend doesn't cancel it.
+      const typed = fromPanel && sent === sentTo ? code : "";
+      if (userId) rememberSent({ sentTo: sent, userId, at, code: typed, haveCode: false });
     } catch {
       setError(OFFLINE);
+      offerCode(0);
     } finally {
       if (!leaving) setLoading(false);
     }
@@ -432,6 +483,19 @@ function SchoolEmailInner() {
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     void requestEmail(schoolEmail.trim());
+  }
+
+  function onHaveCode(address: string) {
+    setLimited(null);
+    setCodeFor(null);
+    setSendFailure(null);
+    setError(null);
+    // Signed out: the box says so beside its "Sign in", and is still here
+    // after they do.
+    setCodeError(signedOut ? SIGNED_OUT : null);
+    setHaveCode(true);
+    setSentTo(address);
+    if (userId) rememberSent({ sentTo: address, userId, at: Date.now(), code: "", haveCode: true });
   }
 
   function onResend() {
@@ -493,7 +557,9 @@ function SchoolEmailInner() {
     // Keep the typed address in the field so a typo is one edit away.
     forgetSent();
     setSentTo(null);
-    setLimitedNote(null);
+    setHaveCode(false);
+    setLimited(null);
+    setCodeFor(null);
     setCode("");
     setCodeError(null);
     setSignedOut(false);
@@ -532,7 +598,7 @@ function SchoolEmailInner() {
           <p className="vibe-auth-sub" style={{ overflowWrap: "anywhere" }}>
             <strong>{accountEmail}</strong> is already the verified school email of another Vibe
             account, so it can&apos;t be used to make a second one. Sign in to that account
-            instead: it uses the personal email it was made with.
+            instead: it signs in with a different email.
           </p>
           <button type="button" className="vibe-auth-submit" onClick={() => void signOutToLogin()}>
             Sign in to that account <span aria-hidden>&rarr;</span>
@@ -565,21 +631,21 @@ function SchoolEmailInner() {
 
         {justVerifiedAccount ? (
           <div className="vibe-auth-banner vibe-auth-banner--success">
-            <strong>You&apos;re confirmed.</strong> Your login email is set.
-            One last verification: add your <strong>school email</strong> (
-            {SCHOOL_DOMAINS_LABEL}) so we know you&apos;re actually on campus.
+            <strong>You&apos;re confirmed.</strong> One last step: verify your{" "}
+            <strong>school email</strong> ({SCHOOL_DOMAINS_LABEL}) so we know
+            you&apos;re actually on campus.
           </div>
         ) : null}
 
         <h1 className="vibe-auth-headline">
           Verify your campus<span className="vibe-auth-dot">.</span>
         </h1>
-        {accountEmail ? (
+        {accountName ? (
           <p
             className="vibe-auth-sub"
             style={{ marginBottom: 10, overflowWrap: "anywhere" }}
           >
-            Adding a school email to <strong>{accountEmail}</strong>.
+            Adding a school email to <strong>{accountName}</strong>.
           </p>
         ) : null}
         <p className="vibe-auth-sub">
@@ -587,7 +653,7 @@ function SchoolEmailInner() {
           <code className="vibe-auth-code vibe-auth-code--edu">
             {SCHOOL_DOMAINS_LABEL}
           </code>{" "}
-          one, not the one you signed up with.{" "}
+          one, even if you sign in with a different email.{" "}
           {codeFirst ? (
             <>
               We&apos;ll email an 8-digit code to <em>that</em> inbox.
@@ -622,14 +688,14 @@ function SchoolEmailInner() {
           <form onSubmit={onVerifyCode} className="vibe-auth-form">
             {sendFailure ? (
               <SendFailureLine failure={sendFailure} />
-            ) : limitedNote ? (
+            ) : haveCode ? (
               <div
                 role="status"
                 className="vibe-auth-banner vibe-auth-banner--info"
                 style={{ overflowWrap: "anywhere" }}
               >
-                {limitedNote} Have one at <strong>{sentTo}</strong>? Type the
-                code from the newest one below.
+                Type the code you already have for <strong>{sentTo}</strong>.
+                This doesn&apos;t send a new email.
               </div>
             ) : (
               <div
@@ -651,6 +717,8 @@ function SchoolEmailInner() {
               </div>
             )}
 
+            <JunkHelp email={sentTo} />
+
             <label className="vibe-auth-field">
               <span className="vibe-auth-label-row">
                 <span className="vibe-auth-label">8-digit code</span>
@@ -658,15 +726,18 @@ function SchoolEmailInner() {
               {/* No maxLength: it silently truncates a paste like "1234 5678".
                   Non-digits are stripped and the value capped here instead. */}
               <input
+                ref={codeBox}
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
                 pattern="[0-9]*"
                 spellCheck={false}
                 value={code}
-                onChange={(e) =>
-                  setCode(e.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH))
-                }
+                onChange={(e) => {
+                  const typed = e.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH);
+                  setCode(typed);
+                  rememberTyped(userId, sentTo, typed);
+                }}
                 className="vibe-auth-input vibe-auth-code-input"
               />
             </label>
@@ -710,23 +781,18 @@ function SchoolEmailInner() {
                   : "Send again"}
             </button>
 
-            {/* Always on the code panel, whichever banner is up, so the
-                Safari line can't be pushed out by a send limit or failure. */}
-            {linksOpenBrowser ? (
+            {linksOpenBrowser ? null : (
               <p className="vibe-auth-tip">
-                Not there after a minute? Check Junk, and your school
-                Outlook&apos;s Quarantine. Found it in Junk? Choose &ldquo;Not
-                junk&rdquo; so the next one lands in your Inbox. Then type the
-                code here.
-              </p>
-            ) : (
-              <p className="vibe-auth-tip">
-                Not there after a minute? Check Junk, and your school
-                Outlook&apos;s Quarantine. Found it in Junk? Choose &ldquo;Not
-                junk&rdquo; so the next one lands in your Inbox. Opened it on
-                your phone? Just type the code here.
+                Opened the email on your phone? Just type the code here.
               </p>
             )}
+            {/* An email can be late (school-code-life.ts), so say the code
+                outlives the wait and that a resend never cancels an earlier
+                one. */}
+            <p className="vibe-auth-tip">
+              The code works for at least {SCHOOL_CODE_LIFE_WORDS}, and sending
+              again never cancels the first email, so a late one still works.
+            </p>
           </form>
         ) : (
           <form onSubmit={onSubmit} className="vibe-auth-form">
@@ -742,12 +808,14 @@ function SchoolEmailInner() {
                 type="email"
                 autoComplete="email"
                 required
-                placeholder="you@school.edu"
+                placeholder="you@iu.edu"
                 value={schoolEmail}
                 onChange={(e) => {
                   setSchoolEmail(e.target.value);
-                  // Never leave the line next to an address that has changed.
+                  // Never leave a line next to an address that has changed.
                   setSendFailure(null);
+                  setLimited(null);
+                  setCodeFor(null);
                 }}
                 className="vibe-auth-input"
               />
@@ -757,6 +825,26 @@ function SchoolEmailInner() {
               <p role="alert" className="vibe-auth-error">
                 {error}
               </p>
+            ) : null}
+            {limited ? (
+              <div
+                role="status"
+                className="vibe-auth-banner vibe-auth-banner--info"
+                style={{ overflowWrap: "anywhere" }}
+              >
+                {limited}
+              </div>
+            ) : null}
+            {codeFor ? (
+              <div style={{ overflowWrap: "anywhere" }}>
+                <button
+                  type="button"
+                  className="vibe-auth-disclosure"
+                  onClick={() => onHaveCode(codeFor)}
+                >
+                  I already have a code for {codeFor}
+                </button>
+              </div>
             ) : null}
             {signedOut ? (
               <Link href={loginHref} className="vibe-auth-secondary">
@@ -786,7 +874,7 @@ function SchoolEmailInner() {
             </button>
           ) : (
             <>
-              Wrong email used to sign up?{" "}
+              Signed in to the wrong account?{" "}
               <Link
                 href="/auth/login"
                 className="vibe-auth-link vibe-auth-link--tap"
