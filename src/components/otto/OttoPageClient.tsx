@@ -12,6 +12,8 @@ import { DESK_AS_KEY } from "@/components/mobile/use-otto-desk";
 import { vbButton } from "@/components/ui/vibe-button";
 import { useSwitchedClub } from "@/lib/orgs/club-switch";
 import { panelClubParam } from "@/lib/otto/panel-desk";
+import { ottoTourSteps } from "@/lib/tour/campus-tour-steps";
+import { useDesktopTourPart } from "@/lib/tour/use-desktop-tour";
 
 import { OttoSky } from "./desk/OttoSky";
 import { OttoDeskActingAs } from "./OttoDeskActingAs";
@@ -71,6 +73,9 @@ function OttoDeskPage({ initial }: { initial: OttoPayload }) {
   const urlClub = searchParams.get("club");
   const [tab, setTab] = useState<Tab>(tabOf(searchParams.get("tab")));
   const d = useOttoDesk(initial, urlClub);
+  // Otto's tour, its last part on a computer (Dec 3, 2026): what needs you,
+  // what's coming up and new, then Stats and Settings.
+  useDesktopTourPart("otto", ottoTourSteps);
   const { desk, load } = d;
 
   const setActiveTab = useCallback((next: Tab) => {

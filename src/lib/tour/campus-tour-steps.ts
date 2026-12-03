@@ -19,12 +19,12 @@
  * up, the folded strip above Tonight at 1100-1399px when it has clubs in it,
  * otherwise the tabs.
  *
- * One tour, three pages (Franky, Dec 3, 2026): Campus, then the profile,
- * then Network (`TOUR_ORDER`), the same on both devices, from onboarding and
- * from Settings > Replay tour. Each part's last button names the next one
- * ("Next: your profile →"); Done hands on through `vibe_tour_pending` and
- * Skip ends the whole tour. It still only shows: no part asks for a photo,
- * a bio or a post.
+ * One tour, five pages (Franky, Dec 3, 2026): Campus, your profile, Network,
+ * Messages, then Otto (`TOUR_ORDER`), the same on both devices, from
+ * onboarding and from Settings > Replay tour. Each part's last button names
+ * the next one (`TOUR_NEXT_LABEL`); Done hands on through `vibe_tour_pending`
+ * and Skip ends the whole tour. It still only shows: no part asks for a
+ * photo, a bio or a post.
  *
  * Type-only import, so node tests load it under plain type stripping.
  */
@@ -69,6 +69,10 @@ export const CAMPUS_TOUR_TARGETS = {
 export const NEXT_TO_PROFILE = "Next: your profile →";
 /** The profile part's last button: Done goes on to Network. */
 export const NEXT_TO_NETWORK = "Next: your people →";
+/** The Network part's last button: Done goes on to Messages. */
+export const NEXT_TO_MESSAGES = "Next: your messages →";
+/** The Messages part's last button: Done goes on to Otto. */
+export const NEXT_TO_OTTO = "Next: Otto →";
 
 /** The left side's loading rows: while they're up, the folded strip can't have drawn yet. */
 export const CLUBS_LOADING_SELECTOR = ".tonight-feed-left .tonight-clubs-loading";
@@ -144,7 +148,7 @@ export function campusTourSteps(
 }
 
 /** The steps with the last one's button set to `label` (the next part's name). */
-function endingOn(steps: CampusTourStep[], label: string): CampusTourStep[] {
+export function endingOn(steps: CampusTourStep[], label: string): CampusTourStep[] {
   if (steps.length === 0) return steps;
   const out: CampusTourStep[] = steps.map((step) => {
     const { endLabel: _was, ...rest } = step;
@@ -275,16 +279,36 @@ export function waitUntil(check: () => boolean, ms: number, every = 100): Promis
 
 // ── Start rule (both devices) ──────────────────────────────────────────────
 
-export type TourLeg = "profile" | "campus" | "network";
+export type TourLeg = "profile" | "campus" | "network" | "messages" | "otto";
 
 /** The tour's parts, in order (Dec 3, 2026): first run and Replay alike. */
-export const TOUR_ORDER: readonly TourLeg[] = ["campus", "profile", "network"];
+export const TOUR_ORDER: readonly TourLeg[] = ["campus", "profile", "network", "messages", "otto"];
 
 /** Where each part's page is: `/profile` is the owner's own profile on both devices. */
 export const TOUR_PAGES: Readonly<Record<TourLeg, string>> = {
   campus: "/campus",
   profile: "/profile",
   network: "/network",
+  messages: "/messages",
+  otto: "/otto",
+};
+
+/** Each part's "seen" key in localStorage (Replay tour clears them all). */
+export const TOUR_SEEN_KEYS: Readonly<Record<TourLeg, string>> = {
+  campus: "vibe_campus_tour_seen_v1",
+  profile: "vibe_profile_tour_seen_v1",
+  network: "vibe_network_tour_seen_v1",
+  messages: "vibe_messages_tour_seen_v1",
+  otto: "vibe_otto_tour_seen_v1",
+};
+
+/** Each part's last button: the next part's name, or "Got it" on the last. */
+export const TOUR_NEXT_LABEL: Readonly<Record<TourLeg, string>> = {
+  campus: NEXT_TO_PROFILE,
+  profile: NEXT_TO_NETWORK,
+  network: NEXT_TO_MESSAGES,
+  messages: NEXT_TO_OTTO,
+  otto: "Got it",
 };
 
 /**
@@ -322,3 +346,107 @@ export function tourStartDecision(i: TourStartInput): "start" | "strip" | "none"
   if (i.leg !== "campus" || !i.welcome) return "none";
   return i.seen ? "strip" : "start";
 }
+
+// ── The later parts: Network, Messages and Otto (Dec 3, 2026) ──────────────
+// Their pages draw from data, so each part's caller waits for its targets,
+// keeps the bubbles whose target is drawn (`targetHasSize`), and gives the
+// last one its part's button (`endingOn(steps, TOUR_NEXT_LABEL[leg])`). A part
+// with nothing drawn hands straight on, so the tour never stalls.
+
+/** Network, both devices: one bubble on the tabs. */
+export const NETWORK_BUBBLE = {
+  title: `Your ${accent("people")}, sorted.`,
+  body: "Your connections, who you follow, your followers, and people you may know from your clubs.",
+};
+
+const MESSAGES_BUBBLE = {
+  title: `Your ${accent("messages")}.`,
+  body: "Chats, group chats and your clubs' rooms. A first message from someone you're not connected with waits in Requests.",
+};
+
+/** What the computer's Messages bubbles point at (MessagesDesktop; the older page is one frame). */
+export const MESSAGES_TARGETS = {
+  /** All, Chats, Clubs, Requests (InboxWide.tsx). */
+  inbox: '.vibe-inbox-wide [role="tablist"]',
+  /** "Your week", the band across the top (WeekBand.tsx). */
+  week: ".vibe-band",
+  /** The older static Messages page, in its frame (MessagesSwitch.tsx). */
+  frame: ".vibe-messages-iframe",
+  /** The phone's All, Chats, Clubs, Requests (MessagesHome.tsx). */
+  phoneInbox: '[role="tablist"][aria-label="Show"]',
+  /** The phone's "Your week" (YourWeek.tsx). */
+  phoneWeek: 'section[aria-labelledby="your-week-heading"]',
+} as const;
+
+/** The computer's Messages part: the inbox and Your week, or the whole frame on the older page. */
+export function messagesTourSteps(hasSize: (selector: string) => boolean): CampusTourStep[] {
+  const M = MESSAGES_TARGETS;
+  const steps: CampusTourStep[] = [
+    { selector: M.inbox, ...MESSAGES_BUBBLE },
+    {
+      selector: M.week,
+      title: `Your ${accent("week")}.`,
+      body: "The events you're going to, day by day. Click a day for the month.",
+    },
+  ].filter((s) => hasSize(s.selector));
+  if (steps.length === 0 && hasSize(M.frame)) {
+    steps.push({ selector: M.frame, title: MESSAGES_BUBBLE.title, body: "Chats, group chats and your clubs' rooms, all here." });
+  }
+  return endingOn(steps, TOUR_NEXT_LABEL.messages);
+}
+
+/** The phone's Messages part. */
+export const PHONE_MESSAGES_STEPS: CampusTourStep[] = [
+  { selector: MESSAGES_TARGETS.phoneInbox, ...MESSAGES_BUBBLE },
+  {
+    selector: MESSAGES_TARGETS.phoneWeek,
+    title: `Your ${accent("week")}.`,
+    body: "The events you're going to, day by day. Tap a day for the month.",
+  },
+];
+
+/** What the Otto bubbles point at: the computer's desk (OttoDeskColumns.tsx) and the phone's (OttoMobile.tsx). */
+export const OTTO_TARGETS = {
+  ready: ".odc-c1",
+  coming: ".odc-c2",
+  tabs: ".odc-tabs",
+  phoneTop: ".odm-top",
+  phoneTabs: ".odm-seg",
+} as const;
+
+/** The computer's Otto part: what needs you, what's coming up and new, then Stats and Settings. Ends the tour. */
+export function ottoTourSteps(hasSize: (selector: string) => boolean): CampusTourStep[] {
+  const O = OTTO_TARGETS;
+  const steps: CampusTourStep[] = [
+    {
+      selector: O.ready,
+      title: `What ${accent("needs you")}.`,
+      body: "Anything that's waiting on you shows up here first.",
+    },
+    {
+      selector: O.coming,
+      title: `Coming up, and ${accent("what's new")}.`,
+      body: "What's on your calendar this week, and what happened while you were away.",
+    },
+    {
+      selector: O.tabs,
+      title: `Stats and ${accent("settings")}.`,
+      body: "Stats shows how your posts and profile are doing. Settings is where you set Otto up.",
+    },
+  ].filter((s) => hasSize(s.selector));
+  return endingOn(steps, TOUR_NEXT_LABEL.otto);
+}
+
+/** The phone's Otto part. Ends the tour. */
+export const PHONE_OTTO_STEPS: CampusTourStep[] = [
+  {
+    selector: OTTO_TARGETS.phoneTop,
+    title: `Otto's ${accent("desk")}.`,
+    body: "What needs you, what's coming up and what's new, in one place.",
+  },
+  {
+    selector: OTTO_TARGETS.phoneTabs,
+    title: `Desk, Saw, Stats, ${accent("Settings")}.`,
+    body: "Saw is what happened while you were away. Stats shows how your posts and profile are doing. Settings is where you set Otto up.",
+  },
+];

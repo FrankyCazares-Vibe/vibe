@@ -34,7 +34,7 @@ import {
 import { pushLogoutBody } from "@/lib/pwa/device-push";
 import { leaveDeviceClean } from "@/lib/pwa/leave-device-clean";
 import type { ThemePref } from "@/lib/theme/theme";
-import { TOUR_PAGES } from "@/lib/tour/campus-tour-steps";
+import { TOUR_PAGES, TOUR_SEEN_KEYS } from "@/lib/tour/campus-tour-steps";
 
 type Profile = {
   id: string;
@@ -168,15 +168,13 @@ export function SettingsClient({
 function CampusTourCard() {
   const router = useRouter();
   const onReplay = () => {
-    // Clear the three "seen" gates so each part of the tour runs again, and
-    // start it where it always starts: Campus, then the profile, then
-    // Network (TOUR_ORDER, src/lib/tour/campus-tour-steps.ts), each part
-    // handing on through the `pending` flag. The flag is the actual trigger;
+    // Clear every part's "seen" gate so each runs again, and start where the
+    // tour always starts: Campus, then your profile, Network, Messages and
+    // Otto (TOUR_ORDER, src/lib/tour/campus-tour-steps.ts), each part handing
+    // on through the `pending` flag. The flag is the actual trigger;
     // `?welcome=1` is a backup that a redirect can strip.
     try {
-      localStorage.removeItem("vibe_profile_tour_seen_v1");
-      localStorage.removeItem("vibe_campus_tour_seen_v1");
-      localStorage.removeItem("vibe_network_tour_seen_v1");
+      for (const key of Object.values(TOUR_SEEN_KEYS)) localStorage.removeItem(key);
       localStorage.setItem("vibe_tour_pending", "campus");
     } catch {
       /* localStorage may be unavailable — tour will still try via the param */
@@ -198,7 +196,7 @@ function CampusTourCard() {
           lineHeight: 1.55,
         }}
       >
-        Walk through Campus, your profile and your people again with Otto. Takes about a minute.
+        Walk through Campus, your profile, your people, Messages and Otto again. Takes about a minute.
       </p>
       <button type="button" onClick={onReplay} className={vbButton({ variant: "quiet" })}>
         Replay tour <span aria-hidden>→</span>

@@ -24,8 +24,17 @@ const {
   phoneCampusTourSteps,
   PHONE_CLUBS_TARGET,
   PHONE_TONIGHT_TARGET,
+  MESSAGES_TARGETS,
+  messagesTourSteps,
+  NETWORK_BUBBLE,
+  OTTO_TARGETS,
+  ottoTourSteps,
+  PHONE_MESSAGES_STEPS,
+  PHONE_OTTO_STEPS,
+  TOUR_NEXT_LABEL,
   TOUR_ORDER,
   TOUR_PAGES,
+  TOUR_SEEN_KEYS,
   tourHandoff,
   tourStartDecision,
   VERIFY_TIP_BODY,
@@ -267,16 +276,77 @@ test("tip: both devices ask for it only when this visit's read said no check", a
   assert.doesNotMatch(phone, /^let needsSchoolCheck/m);
 });
 
-// ── One tour, three pages (Dec 3, 2026) ────────────────────────────────────
+// ── One tour, five pages (Dec 3, 2026) ─────────────────────────────────────
 
-test("one order on both devices: Campus, the profile, then Network, and it ends there", () => {
-  assert.deepEqual([...TOUR_ORDER], ["campus", "profile", "network"]);
-  assert.deepEqual(tourHandoff("campus"), { next: "profile", dest: TOUR_PAGES.profile });
-  assert.deepEqual(tourHandoff("profile"), { next: "network", dest: TOUR_PAGES.network });
-  assert.equal(tourHandoff("network"), null);
-  assert.equal(TOUR_PAGES.profile, "/profile", "the owner's own profile on both devices, no handle needed");
-  assert.equal(NEXT_TO_PROFILE, "Next: your profile →");
-  assert.equal(NEXT_TO_NETWORK, "Next: your people →");
+test("one order on both devices: Campus, profile, Network, Messages, then Otto, and it ends there", () => {
+  assert.deepEqual([...TOUR_ORDER], ["campus", "profile", "network", "messages", "otto"]);
+  assert.deepEqual(tourHandoff("campus"), { next: "profile", dest: "/profile" });
+  assert.deepEqual(tourHandoff("profile"), { next: "network", dest: "/network" });
+  assert.deepEqual(tourHandoff("network"), { next: "messages", dest: "/messages" });
+  assert.deepEqual(tourHandoff("messages"), { next: "otto", dest: "/otto" });
+  assert.equal(tourHandoff("otto"), null);
+  assert.deepEqual(TOUR_PAGES, { campus: "/campus", profile: "/profile", network: "/network", messages: "/messages", otto: "/otto" });
+  // Each part's button names the next; the last says Got it.
+  assert.deepEqual(TOUR_NEXT_LABEL, {
+    campus: "Next: your profile →",
+    profile: "Next: your people →",
+    network: "Next: your messages →",
+    messages: "Next: Otto →",
+    otto: "Got it",
+  });
+  assert.equal(NEXT_TO_PROFILE, TOUR_NEXT_LABEL.campus);
+  assert.equal(NEXT_TO_NETWORK, TOUR_NEXT_LABEL.profile);
+  // Every part has its own seen key, all different.
+  assert.equal(new Set(Object.values(TOUR_SEEN_KEYS)).size, TOUR_ORDER.length);
+});
+
+test("Messages, computer: the inbox and Your week, or the whole frame on the older page; then on to Otto", () => {
+  const M = MESSAGES_TARGETS;
+  const both = messagesTourSteps(page(M.inbox, M.week, M.frame));
+  assert.deepEqual(both.map((s) => s.selector), [M.inbox, M.week]);
+  assert.equal(both[0]!.title, 'Your <span class="accent">messages</span>.');
+  assert.match(both[0]!.body, /waits in Requests\.$/);
+  assert.deepEqual(both.map((s) => s.endLabel), [undefined, "Next: Otto →"]);
+  const older = messagesTourSteps(page(M.frame));
+  assert.deepEqual(older.map((s) => [s.selector, s.endLabel]), [[M.frame, "Next: Otto →"]]);
+  assert.deepEqual(messagesTourSteps(page()), [], "nothing drawn: no bubble (the part hands on)");
+});
+
+test("Otto, computer: what needs you, what's coming up and new, then Stats and Settings; it ends the tour", () => {
+  const O = OTTO_TARGETS;
+  const all = ottoTourSteps(page(O.ready, O.coming, O.tabs));
+  assert.deepEqual(all.map((s) => s.selector), [O.ready, O.coming, O.tabs]);
+  assert.equal(all[2]!.endLabel, "Got it");
+  assert.deepEqual(ottoTourSteps(page(O.tabs)).map((s) => [s.selector, s.endLabel]), [[O.tabs, "Got it"]]);
+});
+
+test("the later parts only show: no asks, nothing Otto doesn't do", () => {
+  const all = [
+    NETWORK_BUBBLE,
+    ...messagesTourSteps(() => true),
+    ...PHONE_MESSAGES_STEPS,
+    ...ottoTourSteps(() => true),
+    ...PHONE_OTTO_STEPS,
+  ];
+  for (const s of all) assert.doesNotMatch(`${s.title} ${s.body}`, /photo|Drop your|Tell people|thinks|knows|bounce|requests waiting/i);
+});
+
+test("every target the later parts point at is drawn by the screen it names", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const read = (path: string) => readFile(new URL(`../../../${path}`, import.meta.url), "utf8");
+  const has = async (path: string, anchor: string) => assert.ok((await read(path)).includes(anchor), `${path}: ${anchor}`);
+  await has("src/components/network/NetworkPageClient.tsx", 'id="network-tabs"');
+  await has("src/components/desktop/messages/InboxWide.tsx", 'className="vibe-inbox-wide"');
+  await has("src/components/desktop/messages/InboxWide.tsx", 'role="tablist"');
+  await has("src/components/desktop/messages/WeekBand.tsx", 'className="vibe-band"');
+  await has("src/app/messages/MessagesSwitch.tsx", 'className="vibe-messages-iframe"');
+  await has("src/components/mobile/messages/home/MessagesHome.tsx", 'role="tablist" aria-label="Show"');
+  await has("src/components/mobile/messages/home/YourWeek.tsx", 'aria-labelledby="your-week-heading"');
+  await has("src/components/otto/OttoDeskColumns.tsx", 'className="odc-col odc-c1"');
+  await has("src/components/otto/OttoDeskColumns.tsx", 'className="odc-col odc-c2"');
+  await has("src/components/otto/OttoPageClient.tsx", 'className="odc-tabs"');
+  await has("src/components/mobile/OttoMobile.tsx", 'className="odm-top"');
+  await has("src/components/mobile/OttoDeskParts.tsx", 'className="odm-seg"');
 });
 
 test("the hand-ons outside this file follow the same order", async () => {
@@ -292,15 +362,29 @@ test("the hand-ons outside this file follow the same order", async () => {
   assert.ok(part.includes(`endLabel: '${NEXT_TO_NETWORK}'`), "its last button names Network");
   // It shows and asks for nothing (the Oct 24 rule), as the campus part.
   assert.doesNotMatch(part, /Add a photo|Drop your|first post|Tell people|Otto will/);
-  // The phone: its profile part's button names Network, and the hook uses tourHandoff.
+  // The phone: every leg's last button and hand-on come from the shared tables.
   const phone = await read("src/components/mobile/use-mobile-tour.ts");
-  assert.match(phone, /endLabel: NEXT_TO_NETWORK/);
+  assert.match(phone, /TOUR_NEXT_LABEL\[leg\]/);
   assert.match(phone, /const handoff = tourHandoff\(leg\)/);
-  // The computer's campus part hands on the same way.
-  const campus = await read("src/app/campus/campus-home.tsx");
-  assert.match(campus, /tourHandoff\("campus"\)/);
-  // Settings > Replay tour starts where the tour always starts.
+  for (const [file, leg] of [
+    ["src/components/mobile/NetworkMobile.tsx", "network"],
+    ["src/components/mobile/MessagesMobile.tsx", "messages"],
+    ["src/components/mobile/OttoMobile.tsx", "otto"],
+  ] as const) {
+    assert.match(await read(file), new RegExp(`useMobileTour\\((mini \\? null : )?"${leg}"\\)`), file);
+  }
+  // The computer: Campus hands on itself; Network, Messages and Otto run through the shared hook.
+  assert.match(await read("src/app/campus/campus-home.tsx"), /tourHandoff\("campus"\)/);
+  for (const [file, leg] of [
+    ["src/components/network/NetworkPageClient.tsx", "network"],
+    ["src/app/messages/MessagesSwitch.tsx", "messages"],
+    ["src/components/otto/OttoPageClient.tsx", "otto"],
+  ] as const) {
+    assert.match(await read(file), new RegExp(`useDesktopTourPart\\("${leg}"`), file);
+  }
+  // Settings > Replay tour starts where the tour always starts, with every part's seen key cleared.
   const settings = await read("src/components/settings/SettingsClient.tsx");
+  assert.match(settings, /for \(const key of Object\.values\(TOUR_SEEN_KEYS\)\) localStorage\.removeItem\(key\)/);
   assert.match(settings, /localStorage\.setItem\("vibe_tour_pending", "campus"\)/);
   assert.match(settings, /router\.push\(`\$\{TOUR_PAGES\.campus\}\?welcome=1`\)/);
 });

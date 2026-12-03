@@ -26,6 +26,7 @@ import { MINI_SOURCE } from "@/components/desktop/messages/MiniFrame";
 
 import { MessagesHome } from "./messages/home/MessagesHome";
 import { useNightTheme } from "./messages/theme";
+import { useMobileTour } from "./use-mobile-tour";
 import { EmptyState, ListSkeleton, TabPill, ThreadRow } from "./messages/ThreadList";
 import { type Tab, type ThreadEntry } from "./messages/types";
 
@@ -71,9 +72,11 @@ export function MessagesMobile({
   /** The small Messages window over a desktop page (MiniFrame): the home has no header; the window's own pencil opens compose. */
   mini?: boolean;
 }) {
-  // The one hook before the fork; each branch is its own component with its
-  // own hooks, so no list mounts under another (2.1).
+  // The hooks before the fork; each branch is its own component with its
+  // own hooks, so no list mounts under another (2.1). Otto's tour has a
+  // Messages part on phones (Dec 3, 2026), never in the small window.
   const chatV2 = useChatV2();
+  useMobileTour(mini ? null : "messages");
   if (chatV2 === null) return <FlagPending />;
   if (chatV2) return <MessagesMobileV2 initialHandle={initialHandle} initialChannelId={initialChannelId} mini={mini} />;
   return <MessagesMobileV1 initialHandle={initialHandle} initialChannelId={initialChannelId} />;

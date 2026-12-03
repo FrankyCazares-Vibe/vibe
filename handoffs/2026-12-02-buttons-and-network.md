@@ -54,22 +54,31 @@ The orbit (`orbit-mark.tsx`) is the brand's "find your system", drawn from data:
 are the nearest ring, then who you follow, then who follows you, at most 6, 10 and 14 dots. The open tab's ring is in
 full ink. It is hidden from screen readers: the tabs say the same numbers in words.
 
-## Otto's tour: one tour, three pages (Dec 3, 2026)
+## Otto's tour: one tour, five pages (Dec 3, 2026)
 
 Franky asked where the profile and settings tours went. Since Oct 24 the first run had shown Campus only; the
-profile part ran only from Settings > Replay tour, nothing started the Network part, and Settings had none. Now:
+profile part ran only from Settings > Replay tour, nothing started the Network part, and Settings had none. He then
+chose to drop a Settings stop and add Messages and Otto instead. Now:
 
-- **One order everywhere:** Campus, then the profile, then Network (`TOUR_ORDER` and `tourHandoff` in
-  `src/lib/tour/campus-tour-steps.ts`), on the computer and the phone, from onboarding and from Replay tour (which now
-  starts at Campus). Each part's last button names the next ("Next: your profile →", "Next: your people →"); Skip
-  ends the whole tour.
+- **One order everywhere:** Campus, your profile, Network, Messages, Otto (`TOUR_ORDER`, `TOUR_PAGES`,
+  `TOUR_SEEN_KEYS`, `TOUR_NEXT_LABEL` and `tourHandoff` in `src/lib/tour/campus-tour-steps.ts`), on the computer and
+  the phone, from onboarding and from Settings > Replay tour (which clears every part and starts at Campus). Each
+  part's last button names the next ("Next: your profile →", "Next: your people →", "Next: your messages →",
+  "Next: Otto →"), Otto's ends on "Got it", and Skip ends the whole tour.
+- **One hook per screen:** `useDesktopTourPart` (`src/lib/tour/use-desktop-tour.ts`) runs the Network, Messages and
+  Otto parts on a computer; `useMobileTour` runs every part on a phone. Each waits for its targets, keeps the bubbles
+  whose target is drawn, and hands straight on if a page draws none, so the tour never stalls.
+- **Messages:** your inbox tabs (with where a first message from a stranger waits: Requests), then Your week.
+  **Otto:** what needs you, what's coming up and new, then Stats and Settings (the phone names Desk, Saw, Stats,
+  Settings in one bubble).
 - **Still no asks** (the Oct 24 rule): the computer's profile part shows you, your clubs and your posts (the post
   box while there are none) instead of asking for a photo, a bio and a first post.
-- **Settings:** the computer's Network part ends on the Settings link in the left menu; the phone's profile part
-  names Settings with search and edit.
-- **Words:** clearer clubs line, no "Otto will…", no follow "requests" (there are none).
-- **Checked:** walked end to end in a browser as a new IU student, at 1280 (Campus 4, profile 3, Network 2) and 375
-  (Campus 5, profile 3, Network 1), and Skip at the first bubble ends it; tests pin the order on every page.
+- **Settings:** no stop of its own (Franky, Dec 3). The phone's profile part names Settings with search and edit, and
+  Otto's last bubble names Otto's own settings.
+- **Checked:** walked end to end in a browser as a new IU student: at 1280, Campus 4, profile 3, Network 1,
+  Messages 2, Otto 3; at 375, Campus 5, profile 3, Network 1, Messages 2, Otto 2. Both end on Otto with nothing
+  pending and all five parts marked seen; Skip at the first bubble ends it. Tests pin the order, the labels, every
+  target on its screen and every hand-on.
 
 ## Audit: every button variant found, and what it became
 

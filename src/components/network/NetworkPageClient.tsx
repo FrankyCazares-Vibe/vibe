@@ -7,68 +7,14 @@ import { VIBE_BLOOM_HOST_NETWORK, VibeBloom } from "@/components/bloom/VibeBloom
 import { asLoadFailure, LoadFailed, type LoadFailure } from "@/components/feedback/LoadFailed";
 import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
+import { NETWORK_BUBBLE } from "@/lib/tour/campus-tour-steps";
+import { useDesktopTourPart } from "@/lib/tour/use-desktop-tour";
 
 import { CrossGlyph, SearchGlyph } from "./glyphs";
 import { EmptyOrbit, OrbitMark } from "./orbit-mark";
 import { UserCard, type UserCardProps } from "./UserCard";
 
 import "./network.css";
-
-declare global {
-  interface Window {
-    OttoTour?: {
-      start: (
-        steps: Array<{
-          selector: string;
-          title: string;
-          body: string;
-          endLabel?: string;
-          nextLabel?: string;
-          onShow?: () => void;
-        }>,
-        options?: {
-          onDone?: () => void;
-          onSkip?: () => void;
-        },
-      ) => void;
-      isRunning: () => boolean;
-    };
-  }
-}
-
-const OTTO_TOUR_SCRIPT = "/html/_otto-tour.js";
-function loadOttoTourScript(): Promise<void> {
-  if (typeof window === "undefined") return Promise.resolve();
-  if (window.OttoTour) return Promise.resolve();
-  return new Promise<void>((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      `script[src="${OTTO_TOUR_SCRIPT}"]`,
-    );
-    if (existing) {
-      existing.addEventListener("load", () => resolve(), { once: true });
-      existing.addEventListener("error", () => reject(), { once: true });
-      return;
-    }
-    const s = document.createElement("script");
-    s.src = OTTO_TOUR_SCRIPT;
-    s.async = true;
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error("otto tour failed to load"));
-    document.head.appendChild(s);
-  });
-}
-
-function stripWelcomeParam() {
-  if (typeof window === "undefined") return;
-  try {
-    const url = new URL(window.location.href);
-    if (!url.searchParams.has("welcome")) return;
-    url.searchParams.delete("welcome");
-    window.history.replaceState({}, "", url.pathname + url.search + url.hash);
-  } catch {
-    /* never block render on param strip */
-  }
-}
 
 type Tab = "connections" | "following" | "followers" | "suggestions";
 
@@ -139,68 +85,11 @@ export function NetworkPageClient() {
     return () => window.clearTimeout(id);
   }, [query]);
 
-  // Network tour: the last of its three parts (Campus, the profile, here;
-  // TOUR_ORDER in src/lib/tour/campus-tour-steps.ts), started by the profile
-  // part's hand-on (the pending flag) or ?welcome=1.
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    // Desktop-only. Mobile network tour is wired in `useMobileTour` and
-    // targets `#otto-mobile-tour-network-tabs` + the Otto tab in the
-    // bottom bar. Skip here so the engine doesn't fall back to a
-    // centered bubble with desktop-targeted selectors that don't exist.
-    if (window.matchMedia("(max-width: 899px)").matches) return;
-    const params = new URLSearchParams(window.location.search);
-    const fromUrl = params.get("welcome") === "1";
-    let fromPending = false;
-    try { fromPending = localStorage.getItem("vibe_tour_pending") === "network"; } catch {}
-    if (!fromUrl && !fromPending) return;
-    const seenKey = "vibe_network_tour_seen_v1";
-    if (localStorage.getItem(seenKey) === "1") {
-      stripWelcomeParam();
-      try { localStorage.removeItem("vibe_tour_pending"); } catch {}
-      return;
-    }
-    let cancelled = false;
-    loadOttoTourScript().then(() => {
-      if (cancelled) return;
-      window.OttoTour?.start(
-        [
-          {
-            selector: "#network-tabs",
-            title: "Your <span class=\"accent\">people</span>, sorted.",
-            body: "Your connections, who you follow, your followers, and people you may know from your clubs.",
-          },
-          {
-            // The last part of the tour (Dec 3): Otto was met on Campus, so
-            // this one shows where Settings lives.
-            selector: '#vibe-left-nav a[href="/settings"]',
-            title: "Your <span class=\"accent\">settings</span>.",
-            body: "Light or Night, notifications, your school email, and this tour again, any time.",
-            endLabel: "Got it",
-          },
-        ],
-        {
-          onDone: () => {
-            try {
-              localStorage.setItem(seenKey, "1");
-              localStorage.removeItem("vibe_tour_pending");
-            } catch {}
-            stripWelcomeParam();
-          },
-          onSkip: () => {
-            try {
-              localStorage.setItem(seenKey, "1");
-              localStorage.removeItem("vibe_tour_pending");
-            } catch {}
-            stripWelcomeParam();
-          },
-        },
-      );
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // Otto's tour, its Network part (Dec 3, 2026): one bubble on the tabs,
+  // then on to Messages (src/lib/tour/use-desktop-tour.ts runs it).
+  useDesktopTourPart("network", (hasSize) =>
+    [{ selector: "#network-tabs", ...NETWORK_BUBBLE }].filter((st) => hasSize(st.selector)),
+  );
 
   // Counts refetched after follow toggles + on first mount.
   const refreshCounts = useCallback(async () => {

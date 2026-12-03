@@ -350,8 +350,7 @@ export default function LeftNav({ campusHref }: { campusHref?: string } = {}) {
       {/* `isolation`: the pill (z-index -1, drawn in the lit item) sits in
           this one layer, under every item's words, so a glide never covers
           the label of the item it is leaving (motion 1 repair). */}
-      {/* id: the tour's last bubble points at its Settings link (NetworkPageClient). */}
-      <nav id="vibe-left-nav" style={{ display: "flex", flexDirection: "column", gap: "2px", position: "relative", isolation: "isolate" }}>
+      <nav style={{ display: "flex", flexDirection: "column", gap: "2px", position: "relative", isolation: "isolate" }}>
         {visibleNavItems.map((item, i) => {
           const isActive = i === activeIndex;
           return (

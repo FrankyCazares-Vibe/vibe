@@ -4,15 +4,21 @@ import { useEffect } from "react";
 
 import { campusRowById } from "@/lib/iu/campuses";
 import {
-  NEXT_TO_NETWORK,
+  endingOn,
+  NETWORK_BUBBLE,
   PHONE_CLUBS_TARGET,
+  PHONE_MESSAGES_STEPS,
+  PHONE_OTTO_STEPS,
   PHONE_TONIGHT_TARGET,
   phoneCampusTourSteps,
   targetHasSize,
+  TOUR_NEXT_LABEL,
+  TOUR_SEEN_KEYS,
   tourHandoff,
   tourStartDecision,
   withVerifyTip,
   type CampusTourStep,
+  type TourLeg,
 } from "@/lib/tour/campus-tour-steps";
 import { light, lightAll, lightAllUnlessRunning, lightAllUnlessTourRunning } from "@/lib/tour/first-light";
 
@@ -30,21 +36,24 @@ import { light, lightAll, lightAllUnlessRunning, lightAllUnlessTourRunning } fro
  *   campus   → CampusMobile  (the Otto tab → feed → clubs → Tonight → tabs;
  *              the bubbles in src/lib/tour/campus-tour-steps.ts)
  *   profile  → ProfileMobile (cover → identity → search, edit, Settings)
- *   network  → NetworkMobile (your people; the tour ends here)
+ *   network  → NetworkMobile (your people)
+ *   messages → MessagesMobile (the inbox → Your week)
+ *   otto     → OttoMobile (the desk → its tabs; the tour ends here)
  *
  * Onboarding and Settings → Replay tour both start with the campus leg
  * (`vibe_tour_pending=campus`). Done on each leg hands on to the next
- * through the same flag the desktop tour uses (`tourHandoff`); Skip ends
- * the whole tour.
+ * through the same flag the desktop tour uses (`tourHandoff`), each leg's
+ * last button naming the next (`TOUR_NEXT_LABEL`); Skip ends the whole tour.
+ * A leg whose screen never draws its first target hands straight on.
  *
  * The campus leg also starts on `/campus?welcome=1` (where onboarding
  * lands) when its seen key isn't set, so a fresh student gets it without
  * a pending flag.
  */
 
-// The `window.OttoTour` global is also declared by `campus-home.tsx` and
-// `NetworkPageClient.tsx`. The shape must stay in sync across all three
-// declarations — TypeScript's structural check rejects diverging shapes.
+// The `window.OttoTour` global is also declared by `campus-home.tsx`. The
+// shape must stay in sync across both declarations — TypeScript's
+// structural check rejects diverging shapes.
 declare global {
   interface Window {
     OttoTour?: {
@@ -72,13 +81,9 @@ type TourStep = CampusTourStep;
 const SCRIPT_SRC = "/html/_otto-tour.js";
 
 export const PENDING_KEY = "vibe_tour_pending";
-const SEEN_KEYS = {
-  profile: "vibe_profile_tour_seen_v1",
-  campus: "vibe_campus_tour_seen_v1",
-  network: "vibe_network_tour_seen_v1",
-} as const;
+const SEEN_KEYS = TOUR_SEEN_KEYS;
 
-type Leg = keyof typeof SEEN_KEYS;
+type Leg = TourLeg;
 
 // ── Step content ────────────────────────────────────────────────────────────
 const PROFILE_STEPS: TourStep[] = [
@@ -96,7 +101,6 @@ const PROFILE_STEPS: TourStep[] = [
     selector: "#otto-mobile-tour-actions",
     title: "Search, edit, Settings.",
     body: "Up here you search people and clubs on campus, edit your whole profile, and open Settings.",
-    endLabel: NEXT_TO_NETWORK,
   },
 ];
 
@@ -111,19 +115,14 @@ export const campusTourSteps = phoneCampusTourSteps;
 
 const CAMPUS_STEPS: TourStep[] = campusTourSteps(null);
 
-const NETWORK_STEPS: TourStep[] = [
-  {
-    selector: "#otto-mobile-tour-network-tabs",
-    title: "Your people.",
-    body: "Your connections, who you follow, your followers, and people you may know from your clubs.",
-    endLabel: "Got it",
-  },
-];
+const NETWORK_STEPS: TourStep[] = [{ selector: "#otto-mobile-tour-network-tabs", ...NETWORK_BUBBLE }];
 
 const STEPS_BY_LEG: Record<Leg, TourStep[]> = {
   profile: PROFILE_STEPS,
   campus: CAMPUS_STEPS,
   network: NETWORK_STEPS,
+  messages: PHONE_MESSAGES_STEPS,
+  otto: PHONE_OTTO_STEPS,
 };
 
 
@@ -219,9 +218,9 @@ async function loadCampusFacts(signal: AbortSignal): Promise<CampusFacts> {
  * Safe to mount unconditionally; the hook is a no-op when nothing asks for
  * this leg.
  */
-export function useMobileTour(leg: Leg) {
+export function useMobileTour(leg: Leg | null) {
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (leg === null || typeof window === "undefined") return;
     let cancelled = false;
 
     // A storage failure reads as "no flag, not seen", so `?welcome=1` can
@@ -294,9 +293,12 @@ export function useMobileTour(leg: Leg) {
           if (cancelled || !window.OttoTour) return;
           if (required.some((s) => !document.querySelector(s.selector))) {
             if (Date.now() - startedAt > MAX_POLL_MS) {
-              // Restore the flag so a refresh / next visit can retry; the
+              // Campus keeps the flag so a refresh / next visit can retry; the
               // page comes in now rather than wait for a tour that won't run.
+              // A later leg hands straight on, so the tour never stalls on a
+              // screen that looks different today.
               if (campus) lightAll();
+              else handleDone(leg, "done");
               return;
             }
             setTimeout(start, POLL_INTERVAL_MS);
@@ -324,10 +326,12 @@ export function useMobileTour(leg: Leg) {
                 facts.needsSchoolCheck,
                 targetHasSize,
               )
-            : STEPS_BY_LEG[leg];
+            : endingOn(STEPS_BY_LEG[leg].filter((s) => targetHasSize(s.selector)), TOUR_NEXT_LABEL[leg]);
           if (!steps.length) {
-            // Nothing drawn to point at: no tour this visit, and nothing held.
+            // Nothing drawn to point at: no campus tour this visit, and
+            // nothing held; a later leg hands straight on.
             if (campus) lightAll();
+            else handleDone(leg, "done");
             return;
           }
           window.OttoTour.start(steps, {
