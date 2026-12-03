@@ -166,13 +166,13 @@ export function NetworkPageClient() {
           {
             selector: "#network-tabs",
             title: "Your <span class=\"accent\">people</span>, sorted.",
-            body: "Connections, who you follow, your followers, and people Otto thinks you'd vibe with.",
+            body: "Your connections, who you follow, your followers, and people you may know from your clubs.",
           },
           {
             selector: "#otto-corner",
             title: "I'm always <span class=\"accent\">right here</span>.",
-            body: "Tap me anytime for notifications, reminders, or to bounce a thought. I won't pester you.",
-            endLabel: "I'm set →",
+            body: "Click me any time for what's new and your messages.",
+            endLabel: "Got it",
           },
         ],
         {

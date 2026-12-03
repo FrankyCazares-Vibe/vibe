@@ -64,7 +64,7 @@ test("each bubble brings its own part of the page in, in order, and Otto's bring
 test("1100-1399px with clubs: the folded strip above Tonight", () => {
   const steps = campusTourSteps("Bloomington", page(T.otto, T.feed, T.tonight, T.clubsFold, T.tabs));
   assert.deepEqual(steps.map((s) => s.selector), [T.otto, T.feed, T.clubsFold, T.tonight]);
-  assert.equal(steps[2]?.body, "Every club you follow or join posts its newest Board update here.");
+  assert.equal(steps[2]?.body, "The newest Board update from each club you follow or join shows up here.");
 });
 
 test("1100-1399px with no clubs yet: the tabs, and Orgs has every club, then Tonight", () => {
@@ -133,7 +133,7 @@ test("phone: the Otto tab, the feed, Your clubs, the Tonight card, then the tabs
     "#otto-mobile-tour-tabs",
   ]);
   assert.equal(all[2]?.title, 'Your <span class="accent">clubs</span>.');
-  assert.equal(all[2]?.body, "Every club you follow or join posts its newest Board update here.");
+  assert.equal(all[2]?.body, "The newest Board update from each club you follow or join shows up here.");
   for (const s of all) s.onShow?.();
   assert.deepEqual(lit, ["feed", "clubs", "tonight"]);
   // The rest of this test reads the steps without the clubs band.

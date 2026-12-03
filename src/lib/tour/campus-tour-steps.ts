@@ -117,7 +117,7 @@ export function campusTourSteps(
       ? {
           selector: clubsAt,
           title: `Your ${accent("clubs")}.`,
-          body: "Every club you follow or join posts its newest Board update here.",
+          body: "The newest Board update from each club you follow or join shows up here.",
           onShow: () => light("clubs"),
         }
       : {
@@ -212,7 +212,7 @@ export function phoneCampusTourSteps(
     {
       selector: PHONE_CLUBS_TARGET,
       title: `Your ${accent("clubs")}.`,
-      body: "Every club you follow or join posts its newest Board update here.",
+      body: "The newest Board update from each club you follow or join shows up here.",
       onShow: () => light("clubs"),
     },
     {

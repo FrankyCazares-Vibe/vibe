@@ -113,12 +113,12 @@ const NETWORK_STEPS: TourStep[] = [
   {
     selector: "#otto-mobile-tour-network-tabs",
     title: "Your people.",
-    body: "Connections you've made, requests waiting on you, and folks worth meeting next.",
+    body: "Your connections, who you follow, your followers, and people you may know from your clubs.",
   },
   {
     selector: "#otto-mobile-tour-network-otto",
     title: "Otto's always around.",
-    body: "Tap the Otto tab any time. He knows your campus, your saved events, and who you've been talking to.",
+    body: "Tap the otto tab any time for what's coming up and what's new for you.",
     endLabel: "Got it",
   },
 ];
