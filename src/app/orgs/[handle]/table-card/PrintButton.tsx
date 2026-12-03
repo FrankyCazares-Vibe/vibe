@@ -1,6 +1,6 @@
 "use client";
 
-import { primaryButtonStyle } from "@/components/orgs/club-tool-styles";
+import { vbButton } from "@/components/ui/vibe-button";
 
 /**
  * The table card's Print (the club's view, wave 3, B3; Oct 23, 2026): the
@@ -16,9 +16,9 @@ export function PrintButton() {
   return (
     <button
       type="button"
-      className="vibe-press"
       onClick={() => window.print()}
-      style={{ ...primaryButtonStyle, flex: "1 1 0", width: "auto", minWidth: 0 }}
+      className={vbButton({ variant: "primary" })}
+      style={{ flex: "1 1 0", minWidth: 0 }}
     >
       Print
     </button>

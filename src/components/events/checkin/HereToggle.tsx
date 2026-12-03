@@ -43,6 +43,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CHECKIN_COPY, CHECKIN_ERRORS, type MarkResponse } from "@/lib/events/event-checkin";
 import { vibeRequest } from "@/lib/feedback/request";
 import { SPRING_POP } from "@/lib/motion/springs";
+import { vbButton } from "@/components/ui/vibe-button";
 
 /** Requests out, by `event:user`. */
 const pending = new Set<string>();
@@ -182,7 +183,9 @@ export function HereToggle({ eventId, userId, name, checkedIn, canMark, onChange
     <button
       ref={btnRef}
       type="button"
-      className="vibe-press"
+      // The app's line to mark someone; once here, the quiet word with the green
+      // tick (vibe-button.css, Dec 2, 2026). The list is dark in both looks.
+      className={vbButton({ variant: checkedIn ? "quiet" : "secondary", size: "sm", className: "vb-night" })}
       data-here-toggle={key}
       aria-pressed={checkedIn}
       // One name in both states, holding the visible words; aria-pressed
@@ -197,7 +200,8 @@ export function HereToggle({ eventId, userId, name, checkedIn, canMark, onChange
       onKeyDown={(e) => {
         if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault();
       }}
-      style={{ ...(checkedIn ? herePill : markPill), opacity: busy ? 0.6 : 1, cursor: busy ? "default" : "pointer" }}
+      aria-busy={busy || undefined}
+      style={{ flexShrink: 0 }}
     >
       {checkedIn ? (
         <>
@@ -229,36 +233,6 @@ function TickIcon() {
 
 /** The list's green, the "Going" / "Checked in" accent (campus-home.tsx AttendeesModal). */
 const GREEN = "#5BD18C";
-
-/** The row's "Message" button (campus-home.tsx AttendeeList, :11800 at 6bb6c04), at 32 px. */
-const markPill: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  gap: 5,
-  minHeight: 32,
-  minWidth: 32,
-  boxSizing: "border-box",
-  padding: "4px 12px",
-  borderRadius: 999,
-  border: "1px solid rgba(255,255,255,0.18)",
-  background: "transparent",
-  color: "rgba(255,255,255,0.85)",
-  fontFamily: "DM Sans, sans-serif",
-  fontWeight: 600,
-  fontSize: 11,
-  whiteSpace: "nowrap",
-  flexShrink: 0,
-  WebkitTapHighlightColor: "transparent",
-};
-
-const herePill: React.CSSProperties = {
-  ...markPill,
-  padding: "4px 12px 4px 6px",
-  border: "1px solid rgba(91,209,140,0.45)",
-  background: "rgba(91,209,140,0.12)",
-  color: GREEN,
-};
 
 const discStyle: React.CSSProperties = {
   width: 18,

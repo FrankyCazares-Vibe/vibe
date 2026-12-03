@@ -24,6 +24,9 @@
      (globals.css). planet-static-drift.test.ts holds both. _otto.js draws its Ottos with it
      and paints the device's look (vibe_otto_look). -->
 <link rel="stylesheet" href="/html/_otto-planet.css">
+<!-- The app's one set of buttons (Dec 2, 2026): a byte copy of
+     src/components/ui/vibe-button.css (vibe-button.test.ts holds them equal). -->
+<link rel="stylesheet" href="/html/_buttons.css">
 <style>
 :root{ --vibe-spring-pop: cubic-bezier(0.34, 1.56, 0.64, 1); --vibe-spring-soft: cubic-bezier(0.22, 1, 0.36, 1); }
 @supports (transition-timing-function: linear(0, 1)) {
@@ -174,9 +177,9 @@ button,input,select,textarea{font-family:inherit;}
 .thread-hdr{padding:18px 16px 12px;border-bottom:1px solid var(--border);flex-shrink:0;}
 .thread-title-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
 .thread-title{font-family:'Fraunces',serif;font-size:20px;font-weight:800;letter-spacing:-.3px;}
-.t-new-btn{display:inline-flex;align-items:center;gap:5px;background:var(--accent);color:var(--on-coral, #160A06);border:none;border-radius:100px;padding:6px 12px;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:700;cursor:none;transition:transform .15s,filter .15s;}
-.t-new-btn:hover{transform:translateY(-1px);filter:brightness(1.05);}
-.t-new-btn svg{display:block;}
+/* New (the thread list's key), Create group, + Add, Mute and Remove in
+   Members, Accept / Decline / Block or report, and the delete confirm: the
+   shared set (vb-btn, Dec 2, 2026). */
 
 /* Compose overlay (search-and-pick a user to DM, or build a group)
    Background dim removed — we live inside an iframe (CampusAppShell on
@@ -216,9 +219,6 @@ button,input,select,textarea{font-family:inherit;}
 .compose-sub{font-size:11px;color:var(--muted);margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .compose-empty{padding:32px 16px;text-align:center;color:var(--muted);font-size:12.5px;}
 .compose-foot{padding:12px 16px;border-top:1px solid var(--border);display:flex;justify-content:flex-end;}
-.compose-cta{background:var(--accent);color:var(--on-coral, #160A06);border:none;border-radius:100px;padding:8px 18px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;cursor:none;transition:filter .15s;}
-.compose-cta:disabled{opacity:.45;cursor:not-allowed;}
-.compose-cta:not(:disabled):hover{filter:brightness(1.05);}
 
 /* Chat info side panel (slide-in from the right of #cContent). */
 .c-panel{position:absolute;top:0;right:0;height:100%;width:340px;max-width:80%;background:var(--paper);border-left:1px solid var(--border);box-shadow:-12px 0 36px rgba(0,0,0,.06);transform:translateX(105%);transition:transform .22s cubic-bezier(.32,.72,.16,1);display:flex;flex-direction:column;z-index:60;}
@@ -238,18 +238,12 @@ button,input,select,textarea{font-family:inherit;}
 .cp-section{margin-bottom:14px;}
 .cp-section-hdr{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;}
 .cp-section-title{font-family:'DM Sans',sans-serif;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);}
-.cp-add-btn{background:none;border:1px solid var(--border);border-radius:100px;padding:4px 10px;font-size:11px;font-weight:700;color:var(--charcoal);cursor:none;}
-.cp-add-btn:hover{border-color:var(--accent);color:var(--tag-ink);}
 .cp-mem{display:flex;align-items:center;gap:10px;padding:8px 4px;}
 .cp-mem-av{width:34px;height:34px;border-radius:10px;color:white;display:flex;align-items:center;justify-content:center;font-family:'Fraunces',serif;font-size:11px;font-weight:700;flex-shrink:0;overflow:hidden;}
 .cp-mem-av img{width:100%;height:100%;object-fit:cover;display:block;}
 .cp-mem-info{flex:1;min-width:0;}
 .cp-mem-name{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 .cp-mem-role{font-size:11px;color:var(--muted);}
-.cp-mem-kick{background:none;border:none;color:var(--error-ink);font-size:11px;font-weight:600;cursor:none;padding:4px 6px;}
-.cp-mem-kick:hover{text-decoration:underline;}
-.cp-mem-mute{background:none;border:none;color:var(--muted);font-size:11px;font-weight:600;cursor:none;padding:4px 6px;}
-.cp-mem-mute:hover{color:var(--charcoal);text-decoration:underline;}
 .cp-action{display:block;width:100%;text-align:left;background:none;border:none;border-top:1px solid var(--border);padding:13px 0;font-family:'DM Sans',sans-serif;font-size:13px;color:var(--charcoal);cursor:none;}
 .cp-action:hover{color:var(--tag-ink);}
 .cp-action.danger{color:var(--error-ink);}
@@ -366,16 +360,10 @@ button,input,select,textarea{font-family:inherit;}
 .req-bar.show{display:block;}
 .req-bar p{font-size:13px;color:var(--soft);line-height:1.55;margin-bottom:10px;}
 .req-btns{display:flex;gap:8px;}
-.btn-acc{font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;background:var(--charcoal);color:var(--on-ink);border:none;padding:8px 20px;border-radius:100px;cursor:none;transition:all .2s;}
-.btn-acc:hover{background:var(--accent);color:var(--on-coral, #160A06);}
-.btn-dec{font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;background:none;color:var(--muted);border:1.5px solid var(--border);padding:8px 20px;border-radius:100px;cursor:none;transition:all .15s;}
-.btn-dec:hover{border-color:rgba(var(--scrim-rgb),.2);color:var(--charcoal);}
-/* Disabled while an Accept / Decline is waiting on the server. */
-.btn-acc:disabled,.btn-dec:disabled{opacity:.5;pointer-events:none;}
 /* Message requests (Dec 2, 2026): the chat's own Block and Report, under
-   Accept and Decline, without accepting. */
-.req-more{display:inline-block;margin-top:8px;padding:4px 0;font-family:'DM Sans',sans-serif;font-size:12.5px;font-weight:600;color:var(--soft);background:none;border:none;text-decoration:underline;text-underline-offset:3px;cursor:none;}
-.req-more:hover{color:var(--charcoal);}
+   Accept and Decline, without accepting. A quiet button; it steps back by
+   its own padding so its words line up with the bar's. */
+.req-more{margin:8px 0 0 -8px;}
 .msgs{flex:1;overflow-y:auto;overflow-x:hidden;padding:18px 22px;display:flex;flex-direction:column;scrollbar-width:thin;scrollbar-color:var(--border) transparent;touch-action:pan-y;--dragx:0px;}
 /* gap on .msgs only spaces .msgs-bubbles from .msgs-footer; the rows
    live INSIDE .msgs-bubbles so the actual message-to-message spacing
@@ -484,11 +472,7 @@ button,input,select,textarea{font-family:inherit;}
 .dm-confirm-t{font-size:16px;font-weight:700;line-height:1.3;}
 .dm-confirm-d{font-size:13.5px;font-weight:500;line-height:1.45;color:var(--soft);margin-bottom:6px;}
 .dm-confirm-row{display:flex;gap:8px;}
-.dm-confirm-row button{flex:1;height:42px;border:none;border-radius:999px;font-family:'DM Sans',sans-serif;font-size:14px;font-weight:700;cursor:none;}
-.dm-confirm-row button:focus-visible{outline:2px solid var(--accent);outline-offset:2px;}
-.dm-confirm-no{background:rgba(var(--scrim-rgb),.07);color:var(--charcoal);}
-.dm-confirm-yes{background:var(--error-ink);color:var(--paper);}
-.dm-confirm-yes[aria-disabled="true"]{opacity:.6;}
+.dm-confirm-row button{flex:1;}
 .dm-act-del:hover{background:rgba(255,80,80,0.18);color:#FF8A8A;}
 .dm-act-report{background:transparent;border:none;padding:2px 6px;color:rgba(255,255,255,0.88);font-size:11.5px;font-weight:700;font-family:'DM Sans',sans-serif;cursor:none;border-radius:6px;display:inline-flex;align-items:center;}
 .dm-act-report:hover{background:rgba(255,255,255,0.12);}
@@ -577,8 +561,6 @@ button,input,select,textarea{font-family:inherit;}
 .empty-icon{width:56px;height:56px;border-radius:18px;background:var(--cream);display:flex;align-items:center;justify-content:center;margin-bottom:14px;}
 .empty h3{font-family:'Fraunces',serif;font-size:19px;font-weight:700;color:var(--charcoal);margin-bottom:7px;}
 .empty p{font-size:14px;text-align:center;max-width:240px;line-height:1.6;}
-.start-btn{margin-top:18px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;background:var(--charcoal);color:var(--on-ink);border:none;padding:11px 26px;border-radius:100px;cursor:none;transition:all .2s;}
-.start-btn:hover{background:var(--accent);transform:translateY(-1px);color:var(--on-coral, #160A06);}
 
 /* Left-column empty (no conversations yet) */
 .t-empty{display:none;flex:1;flex-direction:column;align-items:center;justify-content:center;padding:40px 28px;text-align:center;color:var(--muted);}
@@ -586,8 +568,8 @@ button,input,select,textarea{font-family:inherit;}
 .t-empty-icon{width:52px;height:52px;border-radius:16px;background:var(--cream);display:flex;align-items:center;justify-content:center;margin-bottom:14px;font-size:22px;}
 .t-empty h4{font-family:'Fraunces',serif;font-size:17px;font-weight:700;color:var(--charcoal);margin-bottom:7px;letter-spacing:-.3px;}
 .t-empty p{font-size:13px;line-height:1.6;max-width:220px;margin-bottom:16px;}
-.t-empty-cta{display:inline-flex;align-items:center;gap:5px;font-family:'DM Sans',sans-serif;font-size:12.5px;font-weight:600;color:var(--on-ink);background:var(--charcoal);padding:9px 18px;border-radius:100px;text-decoration:none;cursor:none;transition:all .15s;}
-.t-empty-cta:hover{background:var(--accent);color:var(--on-coral, #160A06);}
+/* Find people → and Retry: the line in the shared set (vb-btn, Dec 2,
+   2026); New above the list stays the column's one key. */
 
 
 /* ════ CALENDAR WIDGET ════ */
@@ -744,14 +726,6 @@ button,input,select,textarea{font-family:inherit;}
   font-size: 15px; font-weight: 700; color: var(--charcoal);
   min-width: 140px; text-align: center;
 }
-.cal-modal-add-btn {
-  display: flex; align-items: center; gap: 6px;
-  background: var(--accent); color: var(--on-coral, #160A06);
-  font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 700;
-  border: none; padding: 9px 18px; border-radius: 100px; cursor: none;
-  transition: all .2s;
-}
-.cal-modal-add-btn:hover { background: #ff7055; transform: translateY(-1px); }
 .cal-modal-close {
   width: 32px; height: 32px; border-radius: 10px;
   background: var(--cream); border: none; cursor: none;
@@ -912,18 +886,9 @@ button,input,select,textarea{font-family:inherit;}
   padding: 14px 22px 20px;
   display: flex; gap: 10px; justify-content: flex-end;
 }
-.btn-cancel {
-  font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 700;
-  background: var(--cream); color: var(--muted); border: none;
-  padding: 10px 20px; border-radius: 100px; cursor: none; transition: all .15s;
-}
-.btn-cancel:hover { background: var(--border); }
-.btn-save-event {
-  font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 700;
-  background: var(--accent); color: var(--on-coral, #160A06); border: none;
-  padding: 10px 24px; border-radius: 100px; cursor: none; transition: all .2s;
-}
-.btn-save-event:hover { background: #ff7055; }
+/* (The create-event form lives on the profile; its Cancel / Save Event
+   rules here had no button to style and went with the shared set, Dec 2,
+   2026.) */
 
 /* ══ VIBE OF THE DAY ═══════════════════════════════════════════════ */
 .votd-wrap {
@@ -1170,7 +1135,7 @@ input,textarea,[contenteditable="true"]{cursor:text!important;}
     <div class="thread-hdr">
       <div class="thread-title-row">
         <div class="thread-title">Messages</div>
-        <button class="t-new-btn" onclick="__dmComposeOpen()" title="New message">
+        <button type="button" class="vb-btn vb-btn--primary vb-btn--sm t-new-btn" onclick="__dmComposeOpen()" title="New message">
           <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M5.5 1v9M1 5.5h9" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
           New
         </button>
@@ -1199,7 +1164,7 @@ input,textarea,[contenteditable="true"]{cursor:text!important;}
       <div class="t-empty-icon">💬</div>
       <h4>No conversations yet</h4>
       <p>Find someone on Vibe, then start a message from their profile.</p>
-      <a href="/network" class="t-empty-cta" onclick="event.preventDefault();window.__vibeTopNav('/network')">Find people →</a>
+      <a href="/network" class="vb-btn vb-btn--secondary vb-btn--sm t-empty-cta" onclick="event.preventDefault();window.__vibeTopNav('/network')">Find people →</a>
     </div>
     <div class="t-scroll" id="tScroll" aria-busy="true">
       <div class="t-skel"><div class="sk-av"></div><div style="flex:1"><div class="sk-l" style="width:55%;margin-bottom:8px"></div><div class="sk-l" style="width:80%"></div></div></div>
@@ -1235,7 +1200,7 @@ input,textarea,[contenteditable="true"]{cursor:text!important;}
         </div>
       </aside>
       <input type="file" id="cPanelPhotoInput" accept="image/jpeg,image/png,image/webp" style="display:none" onchange="__dmPanelPhotoChosen(event)">
-      <div class="req-bar" id="reqBar"><p id="reqBarTxt"></p><div class="req-btns"><button class="btn-acc" onclick="accReq()">Accept</button><button class="btn-dec" onclick="decReq()">Decline</button></div><button class="req-more" type="button" onclick="__dmPanelOpen()">Block or report</button></div>
+      <div class="req-bar" id="reqBar"><p id="reqBarTxt"></p><div class="req-btns"><button type="button" class="vb-btn vb-btn--primary vb-btn--sm btn-acc" onclick="accReq()">Accept</button><button type="button" class="vb-btn vb-btn--secondary vb-btn--sm btn-dec" onclick="decReq()">Decline</button></div><button class="vb-btn vb-btn--quiet vb-btn--sm req-more" type="button" onclick="__dmPanelOpen()">Block or report</button></div>
       <div class="msgs" id="msgsArea"></div>
       <div class="comp" id="compBox">
         <div class="comp-req-note" id="compReqNote" role="note">One text until they accept or reply.</div>
@@ -3164,7 +3129,10 @@ function __dmComposeMediaRenderStaged() {
 // conversation if it's still this one.
 function __dmReqBarBusy(busy) {
   __realDM.reqBusy = !!busy;
-  document.querySelectorAll('#reqBar button').forEach((b) => { b.disabled = !!busy; });
+  document.querySelectorAll('#reqBar button').forEach((b) => {
+    b.disabled = !!busy;
+    if (busy) b.setAttribute('aria-busy', 'true'); else b.removeAttribute('aria-busy');
+  });
 }
 
 async function __dmAccept() {
@@ -3461,7 +3429,7 @@ function __dmPanelRender() {
       '<div class="cp-section">' +
         '<div class="cp-section-hdr">' +
           '<div class="cp-section-title">Members · ' + allMembers.length + '</div>' +
-          (clubRoom ? '' : '<button class="cp-add-btn" onclick="__dmPanelOpenAdd()">+ Add</button>') +
+          (clubRoom ? '' : '<button type="button" class="vb-btn vb-btn--secondary vb-btn--sm cp-add-btn" onclick="__dmPanelOpenAdd()">+ Add</button>') +
         '</div>' +
         allMembers.map((m) => {
           const initials = String(m.name || m.handle || '?').split(/\s+/).slice(0,2).map(s => s[0] || '').join('').toUpperCase();
@@ -3475,11 +3443,11 @@ function __dmPanelRender() {
           // own view — this only silences notifications IN THIS GROUP).
           const muteBtn = m.isSelf
             ? ''
-            : '<button class="cp-mem-mute" onclick="__dmPanelMuteMember(' + idArg + ',' + nameArg + ')" title="Mute in this group">Mute</button>';
+            : '<button type="button" class="vb-btn vb-btn--quiet vb-btn--sm cp-mem-mute" onclick="__dmPanelMuteMember(' + idArg + ',' + nameArg + ')" title="Mute in this group">Mute</button>';
           // Kick affordance: only if viewer is admin AND this row is not the viewer.
           const canKick = (d.viewerRole === 'admin') && !m.isSelf;
           const kickBtn = canKick
-            ? '<button class="cp-mem-kick" onclick="__dmPanelKick(' + idArg + ',' + nameArg + ')">Remove</button>'
+            ? '<button type="button" class="vb-btn vb-btn--danger vb-btn--sm cp-mem-kick" onclick="__dmPanelKick(' + idArg + ',' + nameArg + ')">Remove</button>'
             : '';
           return '<div class="cp-mem">' +
             '<div class="cp-mem-av" style="background:' + __dmAvBg(m.handle || m.id || m.name) + '">' + av + '</div>' +
@@ -3780,7 +3748,7 @@ function __dmConfirmDelete() {
       '<div class="dm-confirm" role="alertdialog" aria-modal="true" aria-labelledby="dmDelT" aria-describedby="dmDelD">' +
         '<div class="dm-confirm-t" id="dmDelT">Delete for everyone?</div>' +
         '<div class="dm-confirm-d" id="dmDelD">It\u2019s removed from this chat for everyone, and a grey \u201cMessage deleted\u201d note stays in its place. Anyone who already got a notification may still see it there.</div>' +
-        '<div class="dm-confirm-row"><button type="button" class="dm-confirm-no">Cancel</button><button type="button" class="dm-confirm-yes">Delete</button></div>' +
+        '<div class="dm-confirm-row"><button type="button" class="vb-btn vb-btn--secondary dm-confirm-no">Cancel</button><button type="button" class="vb-btn vb-btn--danger dm-confirm-yes">Delete</button></div>' +
       '</div>';
     const no = back.querySelector('.dm-confirm-no');
     const yes = back.querySelector('.dm-confirm-yes');
@@ -4441,7 +4409,7 @@ if (IS_PANE) {
       const s = document.getElementById('tScroll');
       if (s) {
         s.removeAttribute('aria-busy');
-        s.innerHTML = '<div class="t-empty visible" style="display:flex"><h4>Couldn\'t load messages</h4><p>Check your connection and try again.</p><a href="#" class="t-empty-cta" onclick="location.reload();return false;">Retry</a></div>';
+        s.innerHTML = '<div class="t-empty visible" style="display:flex"><h4>Couldn\'t load messages</h4><p>Check your connection and try again.</p><a href="#" class="vb-btn vb-btn--secondary vb-btn--sm t-empty-cta" onclick="location.reload();return false;">Retry</a></div>';
       }
       return;
     }
@@ -4567,7 +4535,7 @@ if (IS_PANE) {
       <div class="compose-empty">Start typing to find someone.</div>
     </div>
     <div class="compose-foot" id="composeFoot" style="display:none">
-      <button class="compose-cta" id="composeCreateBtn" onclick="__dmComposeCreateGroup()" disabled>Create group</button>
+      <button type="button" class="vb-btn vb-btn--primary compose-cta" id="composeCreateBtn" onclick="__dmComposeCreateGroup()" disabled>Create group</button>
     </div>
   </div>
 </div>

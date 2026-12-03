@@ -97,15 +97,13 @@ transform-origin:100% 100%;animation:otp-in .36s var(--vibe-spring-soft) both}
 .otp-saw-x:hover{color:var(--charcoal)}
 .otp-saw-x:hover::before{background:var(--otto-raise)}
 @media (hover:none){.otp-saw-x{opacity:1}}
-/* Clear all: a quiet line under the rows */
+/* Clear all: a quiet line under the rows (the app's quiet button, vb-btn--quiet, Dec 2, 2026) */
 /* "Cleared. Undo" (DeskClearToast, the desk's ink toast) sits in the column above the way on, by the rows it
    cleared (review, Nov 11: not the app's coral toast at the page's foot). Empty, it takes no room. */
 .otp-toast-slot{display:flex;justify-content:center}
 .otp-toast-slot:empty{margin-top:-10px}
 .otp-toast-slot .dk-toast{width:100%;max-width:none;justify-content:space-between}
 .otp-saw-foot{display:flex;justify-content:flex-end;border-top:1px solid var(--hairline);margin-right:-6px}
-.otp-saw-all{min-height:44px;padding:0 12px;border:0;background:none;color:var(--ink-2);font:600 13px/1 var(--font-body);cursor:pointer;border-radius:12px}
-.otp-saw-all:hover{color:var(--charcoal);background:var(--otto-raise)}
 
 /* the way on, pinned at the panel's foot: the whole desk (and how much more is on it), and its Stats */
 .otp .otp-links{display:flex;gap:4px;padding:4px;border-radius:16px}
@@ -116,7 +114,7 @@ transform-origin:100% 100%;animation:otp-in .36s var(--vibe-spring-soft) both}
 /* the Messages tab: the framed page itself */
 .otp>.otp-frame{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;border-radius:16px;overflow:hidden;border:1px solid var(--hairline);box-shadow:var(--card-shadow)}
 
-.otp :is(.otp-x,.otp-tab,.otp-link,.otp-saw-all):focus-visible{outline:2px solid var(--charcoal);outline-offset:2px}
+.otp :is(.otp-x,.otp-tab,.otp-link):focus-visible{outline:2px solid var(--charcoal);outline-offset:2px}
 .otp :is(.otp-tab-new,.otp-tab-open,.otp-saw-x):focus-visible{outline:none}
 .otp :is(.otp-tab-new,.otp-tab-open,.otp-saw-x):focus-visible::before{outline:2px solid var(--charcoal);outline-offset:1px}
 .otp:focus{outline:none}

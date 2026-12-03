@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { Drawer } from "vaul";
 
 import { LoadFailed } from "@/components/feedback/LoadFailed";
+import { vbButton } from "@/components/ui/vibe-button";
 import type { PinnedMessage } from "@/lib/chat/types";
 import { useLayerHistory } from "@/lib/chat/use-layer-history";
 import { pinTextCut, type MessagePins } from "@/lib/chat/use-message-pins";
@@ -171,22 +172,6 @@ export function PinnedSheet({ pins, night, isLoaded, onJump, onClose }: PinnedSh
   );
 }
 
-/** `Show all` and `Unpin`: a quiet word with a 44px target. */
-function wordButtonStyle(color: string): React.CSSProperties {
-  return {
-    minHeight: 44,
-    padding: "0 10px",
-    border: "none",
-    background: "transparent",
-    color,
-    fontFamily: "inherit",
-    fontSize: 13,
-    fontWeight: 700,
-    cursor: "pointer",
-    WebkitTapHighlightColor: "transparent",
-  };
-}
-
 /** One pin: the quote and its byline (a button), the "further back" line, then `Show all` and `Unpin`. */
 function PinCard({
   pin,
@@ -265,11 +250,12 @@ function PinCard({
       ) : null}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", padding: "0 4px" }}>
         {opened === null && pinTextCut(pin) ? (
-          <button type="button" onClick={onShowAll} style={{ ...wordButtonStyle(t.coralText), marginRight: "auto" }}>
+          <button type="button" onClick={onShowAll} className={vbButton({ variant: "quiet", size: "sm" })} style={{ marginRight: "auto" }}>
             Show all
           </button>
         ) : null}
-        <button type="button" onClick={(e) => onUnpin(e.timeStamp)} style={wordButtonStyle(t.secondary)}>
+        {/* `Show all` and `Unpin`: quiet words with a 44px target (the shared set's sm). */}
+        <button type="button" onClick={(e) => onUnpin(e.timeStamp)} className={vbButton({ variant: "quiet", size: "sm" })}>
           Unpin
         </button>
       </div>

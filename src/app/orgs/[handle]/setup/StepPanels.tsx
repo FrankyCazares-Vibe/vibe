@@ -12,16 +12,8 @@ import { useEffect, useId, useState } from "react";
 
 import { LoadFailed, asLoadFailure, type LoadFailure } from "@/components/feedback/LoadFailed";
 import { OrgInviteSheet } from "@/components/orgs/OrgInviteSheet";
-import {
-  busyStyle,
-  errorLineStyle,
-  inputStyle,
-  lineStyle,
-  panelStyle,
-  pillStyle,
-  quietStyle,
-  textActionStyle,
-} from "@/components/orgs/club-tool-styles";
+import { errorLineStyle, inputStyle, lineStyle, panelStyle, quietStyle } from "@/components/orgs/club-tool-styles";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import type { JoinPolicy } from "@/lib/orgs/join-state";
 
@@ -86,7 +78,13 @@ export function AboutForm({ handle, onDone }: { handle: string; onDone: () => vo
           aria-invalid={err ? true : undefined}
           style={{ ...inputStyle, flex: 1, minWidth: 0 }}
         />
-        <button type="submit" className="vibe-press" disabled={busy || !value} style={{ ...pillStyle, ...busyStyle(busy || !value) }}>
+        <button
+          type="submit"
+          disabled={busy || !value}
+          aria-busy={busy}
+          className={vbButton({ variant: "secondary" })}
+          style={{ flexShrink: 0 }}
+        >
           {busy ? "Saving…" : "Save"}
         </button>
       </div>
@@ -190,7 +188,13 @@ export function WhoCanJoinPanel({
         </p>
       ) : null}
       <div>
-        <button type="button" className="vibe-press" disabled={busy} onClick={() => void save()} style={{ ...pillStyle, ...busyStyle(busy) }}>
+        <button
+          type="button"
+          disabled={busy}
+          aria-busy={busy}
+          onClick={() => void save()}
+          className={vbButton({ variant: "secondary", size: "sm" })}
+        >
           {busy ? "Saving…" : "Save"}
         </button>
       </div>
@@ -309,10 +313,11 @@ export function OfficersPanel({
             {isOwner ? (
               <button
                 type="button"
-                className="vibe-press"
                 disabled={busyId !== null}
+                aria-busy={busyId === m.user_id}
                 onClick={() => void makeOfficer(m.user_id)}
-                style={{ ...pillStyle, ...busyStyle(busyId !== null) }}
+                className={vbButton({ variant: "secondary", size: "sm" })}
+                style={{ flexShrink: 0 }}
               >
                 {busyId === m.user_id ? "Saving…" : "Make officer"}
               </button>
@@ -331,9 +336,8 @@ export function OfficersPanel({
         <div>
           <button
             type="button"
-            className="vibe-press"
             onClick={() => setInvite(window.matchMedia(PHONE_QUERY).matches ? "sheet" : "modal")}
-            style={pillStyle}
+            className={vbButton({ variant: "secondary", size: "sm" })}
           >
             Invite by name
           </button>
@@ -342,7 +346,13 @@ export function OfficersPanel({
       </div>
       {made > 0 ? null : (
         <div>
-          <button type="button" disabled={skipping} onClick={() => void skip()} style={{ ...textActionStyle, ...busyStyle(skipping) }}>
+          <button
+            type="button"
+            disabled={skipping}
+            aria-busy={skipping}
+            onClick={() => void skip()}
+            className={vbButton({ variant: "quiet", size: "sm" })}
+          >
             {skipping ? "Saving…" : "Skip for now"}
           </button>
         </div>

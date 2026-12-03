@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { CreateEventModal, type EligibleOrg, EventCard } from "@/app/campus/campus-home";
 import { LoadFailed } from "@/components/feedback/LoadFailed";
+import { vbButton } from "@/components/ui/vibe-button";
 import { useHideTabBar } from "@/lib/chat/use-hide-tabbar";
 
 import { useClubEvents } from "./club-page/ClubEventsProvider";
@@ -91,23 +92,8 @@ export function OrgEventsSection({
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
-            style={{
-              padding: "6px 12px",
-              borderRadius: 999,
-              border: "none",
-              background:
-                "linear-gradient(135deg,#FF7A4D 0%,#FF5C35 60%,#E04A26 100%)",
-              // Dark words on the coral fill (4.8:1 at its darkest corner);
-              // white was 3.1:1.
-              color: "var(--on-coral, #160A06)",
-              fontFamily: "DM Sans, sans-serif",
-              fontSize: 12,
-              fontWeight: 800,
-              letterSpacing: "0.02em",
-              cursor: "pointer",
-              boxShadow: "0 6px 16px rgba(255,92,53,0.36)",
-              WebkitTapHighlightColor: "transparent",
-            }}
+            // The line: the club page's one key is the header row's (+ Post).
+            className={vbButton({ variant: "secondary", size: "sm" })}
           >
             + Create event
           </button>

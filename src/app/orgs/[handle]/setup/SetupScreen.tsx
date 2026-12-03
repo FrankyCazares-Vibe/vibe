@@ -24,14 +24,8 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 
 import { MembersLinkPanel } from "@/components/orgs/MembersLinkPanel";
-import {
-  columnStyle,
-  eyebrowStyle,
-  lineStyle,
-  primaryButtonStyle,
-  textActionStyle,
-  titleStyle,
-} from "@/components/orgs/club-tool-styles";
+import { columnStyle, eyebrowStyle, lineStyle, titleStyle } from "@/components/orgs/club-tool-styles";
+import { vbButton } from "@/components/ui/vibe-button";
 import type { SetupStep, SetupStepId } from "@/lib/club-links/setup-steps";
 import type { JoinPolicy, OrgAudience } from "@/lib/orgs/join-state";
 
@@ -120,11 +114,11 @@ export function SetupScreen({
             <div style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 20 }}>
               <p style={{ ...lineStyle, color: "var(--charcoal)", fontWeight: 700, fontSize: 15 }}>All set.</p>
               {embedded && onClose ? (
-                <button type="button" className="vibe-press" onClick={onClose} style={primaryButtonStyle}>
+                <button type="button" onClick={onClose} className={vbButton({ variant: "primary", block: true, wrap: true })}>
                   Open {club.name}
                 </button>
               ) : (
-                <Link href={clubPath} className="vibe-press" style={primaryButtonStyle}>
+                <Link href={clubPath} className={vbButton({ variant: "primary", block: true, wrap: true })}>
                   Open {club.name}
                 </Link>
               )}
@@ -145,7 +139,7 @@ export function SetupScreen({
       )}
       {embedded ? null : (
         <div style={{ marginTop: 16, textAlign: "center" }}>
-          <Link href={clubPath} style={textActionStyle}>
+          <Link href={clubPath} className={vbButton({ variant: "quiet" })}>
             Open the club page
           </Link>
         </div>

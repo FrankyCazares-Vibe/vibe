@@ -32,6 +32,7 @@ import { parseWaiting, saveWaiting } from "@/lib/auth/waiting-code";
 import { leaveDeviceClean } from "@/lib/pwa/leave-device-clean";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { useSignupOpen } from "@/lib/waitlist/use-signup-open";
+import { Arrow } from "@/components/brand/Arrow";
 
 /** Outcomes where a fresh email or the typed code is the way forward. */
 const OFFERS_RECOVERY = new Set<EmailLinkProblem>([
@@ -305,11 +306,9 @@ function SignedOutCard(): JSX.Element {
         {SIGNED_OUT_COPY.body}
       </p>
       <div className="vibe-auth-form">
-        <Link href="/auth/login" className="vibe-auth-submit">
+        <Link href="/auth/login" className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit">
           Sign in
-          <span aria-hidden style={{ marginLeft: 8 }}>
-            →
-          </span>
+          <Arrow direction="right" />
         </Link>
       </div>
       <p className="vibe-auth-tail">
@@ -416,19 +415,17 @@ export function SignedInByLinkCard({
       <div className="vibe-auth-form">
         <button
           type="button"
-          className="vibe-auth-submit"
-          disabled={continuing || signingOut}
+          className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit"
+          disabled={continuing || signingOut} aria-busy={continuing}
           onClick={onContinue}
         >
           {copy.primaryLabel}
-          <span aria-hidden style={{ marginLeft: 8 }}>
-            →
-          </span>
+          <Arrow direction="right" />
         </button>
         <button
           type="button"
-          className="vibe-auth-secondary"
-          disabled={continuing || signingOut}
+          className="vb-btn vb-btn--secondary vb-btn--lg vb-btn--block vibe-auth-secondary"
+          disabled={continuing || signingOut} aria-busy={signingOut}
           onClick={() => void signOut()}
         >
           {signingOut ? "Signing out…" : copy.signOutLabel}
@@ -567,11 +564,9 @@ export function EmailLinkProblemCard({
       {copy.primaryLabel ? (
         <div className="vibe-auth-form">
           {copy.primaryHref ? (
-            <Link href={copy.primaryHref} className="vibe-auth-submit">
+            <Link href={copy.primaryHref} className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit">
               {copy.primaryLabel}
-              <span aria-hidden style={{ marginLeft: 8 }}>
-                →
-              </span>
+              <Arrow direction="right" />
             </Link>
           ) : (
             // Continue once the account it continues into is on screen;
@@ -586,8 +581,8 @@ export function EmailLinkProblemCard({
           {isSignedInCard ? (
             <button
               type="button"
-              className="vibe-auth-secondary"
-              disabled={continuing || signingOut}
+              className="vb-btn vb-btn--secondary vb-btn--lg vb-btn--block vibe-auth-secondary"
+              disabled={continuing || signingOut} aria-busy={signingOut}
               onClick={() => void signOut()}
             >
               {signingOut ? "Signing out…" : SIGNED_IN_BY_LINK_COPY.signOutLabel}

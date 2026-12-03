@@ -105,9 +105,27 @@ function staticWindow(replies: Reply[]) {
 
 // ── profile.html: "Send via Vibe" ────────────────────────────────────────
 
-type Btn = { disabled: boolean; textContent: string; classes: string[]; classList: { add: (c: string) => void } };
+// The row's Send starts as the shared set's line (vb-btn--secondary, Dec 2,
+// 2026); `attrs` holds aria-busy while the send runs.
+type Btn = {
+  disabled: boolean;
+  textContent: string;
+  classes: string[];
+  attrs: Record<string, string>;
+  classList: { add: (c: string) => void; remove: (c: string) => void };
+  setAttribute: (name: string, value: string) => void;
+  removeAttribute: (name: string) => void;
+};
 const button = (): Btn => {
-  const b: Btn = { disabled: false, textContent: "Send", classes: [], classList: { add: (c) => b.classes.push(c) } };
+  const b: Btn = {
+    disabled: false,
+    textContent: "Send",
+    classes: ["vb-btn--secondary"],
+    attrs: {},
+    classList: { add: (c) => b.classes.push(c), remove: (c) => { b.classes = b.classes.filter((x) => x !== c); } },
+    setAttribute: (name, value) => { b.attrs[name] = value; },
+    removeAttribute: (name) => { delete b.attrs[name]; },
+  };
   return b;
 };
 
@@ -141,6 +159,8 @@ test("profile share: a chat that can't start says so in the server's words", asy
   assert.deepEqual(r.calls[0], { url: "/api/me/threads", method: "POST", body: { handle: "made_up_three" } });
   assert.equal(r.btn.textContent, "Send");
   assert.equal(r.btn.disabled, false);
+  assert.equal(r.btn.attrs["aria-busy"], undefined, "no longer busy");
+  assert.deepEqual(r.btn.classes, ["vb-btn--secondary"], "still the line");
   assert.equal(r.recipientSent.size, 0);
 });
 
@@ -167,7 +187,9 @@ test("profile share: a sent profile marks the row, and says nothing else", async
   const r = await shareProfile([CHANNEL, { status: 200, body: { ok: true, message: { id: "m1" } } }]);
   assert.deepEqual(r.toasts, []);
   assert.equal(r.btn.textContent, "Sent ✓");
-  assert.deepEqual(r.btn.classes, ["sent"]);
+  // Done: the line goes quiet, and the row is marked sent.
+  assert.deepEqual(r.btn.classes, ["vb-btn--quiet", "sent"]);
+  assert.equal(r.btn.attrs["aria-busy"], undefined, "no longer busy");
   assert.deepEqual([...r.recipientSent], ["user-3"]);
 });
 

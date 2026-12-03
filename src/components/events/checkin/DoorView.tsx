@@ -38,6 +38,7 @@ import {
   type CheckinErrorCode,
 } from "@/lib/events/event-checkin";
 import { RISE_PX, SPRING_POP, SPRING_SOFT } from "@/lib/motion/springs";
+import { vbButton } from "@/components/ui/vibe-button";
 
 import { DOOR_START_LEAD, doorAfterLine, doorExits, doorOpensLine, doorScreen, doorWhoCameLabel } from "./door-screen";
 import { QrCode } from "./QrCode";
@@ -52,25 +53,12 @@ export type DoorEvent = {
   org: { name: string; handle: string } | null;
 };
 
-/** A visible outline in both themes (the hairline token is too faint for a button edge). */
-export const DOOR_OUTLINE = "1.5px solid rgba(var(--scrim-rgb), 0.22)";
-
-export const doorPill: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  minHeight: 44,
-  padding: "0 20px",
-  borderRadius: 999,
-  border: DOOR_OUTLINE,
-  background: "transparent",
-  color: "var(--charcoal)",
-  font: "inherit",
-  fontSize: 15,
-  fontWeight: 700,
-  textDecoration: "none",
-  cursor: "pointer",
-};
+/**
+ * The door's buttons are the app's one set (vibe-button.css, Dec 2, 2026): the
+ * line for Try again, Done and the body's link, the danger line for Stop, and
+ * Start as the large key, the one thing a full-screen door asks.
+ */
+const LINE_BTN = vbButton({ variant: "secondary" });
 
 const ROOT: CSSProperties = {
   minHeight: "100dvh",
@@ -198,9 +186,9 @@ export function DoorView({
         {/* Re-runs the page's own reads on the server; client state stays. */}
         <button
           type="button"
-          className="vibe-press"
-          style={doorPill}
+          className={LINE_BTN}
           aria-disabled={retrying}
+          aria-busy={retrying || undefined}
           onClick={() => {
             if (!retrying) startRetry(() => router.refresh());
           }}
@@ -216,7 +204,7 @@ export function DoorView({
       <>
         <p style={HEAD_LINE}>{CHECKIN_COPY.doorLoadFailed}</p>
         {refusalLine(door.failCode) ? <p style={LINE}>{refusalLine(door.failCode)}</p> : null}
-        <button type="button" className="vibe-press" style={doorPill} onClick={door.reload}>
+        <button type="button" className={LINE_BTN} onClick={door.reload}>
           {CHECKIN_COPY.tryAgain}
         </button>
       </>
@@ -248,18 +236,9 @@ export function DoorView({
         <button
           ref={startRef}
           type="button"
-          className="vibe-press"
-          style={{
-            ...doorPill,
-            minHeight: 56,
-            padding: "0 32px",
-            fontSize: 17,
-            border: "none",
-            background: "var(--coral)",
-            color: "var(--on-coral)",
-            opacity: door.busy ? 0.75 : 1,
-          }}
+          className={vbButton({ variant: "primary", size: "lg" })}
           aria-disabled={door.busy !== null}
+          aria-busy={door.busy === "start" || undefined}
           onClick={() => void onStart()}
         >
           {door.busy === "start" ? CHECKIN_COPY.starting : CHECKIN_COPY.startCheckin}
@@ -270,11 +249,11 @@ export function DoorView({
   // The body's own link: never a second way to the event's card (Done is that).
   const bodyLink =
     exits.bodyLink === "event" ? (
-      <Link href={eventLink} className="vibe-press" style={doorPill}>
+      <Link href={eventLink} className={LINE_BTN}>
         {CHECKIN_COPY.goToEvent}
       </Link>
     ) : exits.bodyLink === "whoCame" && event.org ? (
-      <Link href={`/orgs/${encodeURIComponent(event.org.handle)}`} className="vibe-press" style={doorPill}>
+      <Link href={`/orgs/${encodeURIComponent(event.org.handle)}`} className={LINE_BTN}>
         {doorWhoCameLabel(count)}
       </Link>
     ) : null;
@@ -320,7 +299,7 @@ export function DoorView({
             for the people still coming (Stop is what closes it). 44 px tall,
             a full touch target (it was 40). */}
         {exits.headerDone ? (
-          <Link ref={doneRef} href={eventLink} className="vibe-press" style={{ ...doorPill, flexShrink: 0, padding: "0 18px" }}>
+          <Link ref={doneRef} href={eventLink} className={LINE_BTN} style={{ flexShrink: 0 }}>
             {CHECKIN_COPY.done}
           </Link>
         ) : null}
@@ -506,14 +485,9 @@ function OpenDoor({
           <button
             ref={stopRef}
             type="button"
-            className="vibe-press"
-            style={{
-              ...doorPill,
-              border: "1.5px solid var(--error-ink)",
-              color: "var(--error-ink)",
-              opacity: door.busy ? 0.75 : 1,
-            }}
+            className={vbButton({ variant: "danger" })}
             aria-disabled={door.busy !== null}
+            aria-busy={door.busy === "stop" || undefined}
             onClick={() => void onStop()}
           >
             {door.busy === "stop" ? CHECKIN_COPY.stopping : CHECKIN_COPY.stopCheckin}

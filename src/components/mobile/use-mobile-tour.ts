@@ -4,13 +4,21 @@ import { useEffect } from "react";
 
 import { campusRowById } from "@/lib/iu/campuses";
 import {
+  endingOn,
+  NETWORK_BUBBLE,
   PHONE_CLUBS_TARGET,
+  PHONE_MESSAGES_STEPS,
+  PHONE_OTTO_STEPS,
   PHONE_TONIGHT_TARGET,
   phoneCampusTourSteps,
   targetHasSize,
+  TOUR_NEXT_LABEL,
+  TOUR_SEEN_KEYS,
+  tourHandoff,
   tourStartDecision,
   withVerifyTip,
   type CampusTourStep,
+  type TourLeg,
 } from "@/lib/tour/campus-tour-steps";
 import { light, lightAll, lightAllUnlessRunning, lightAllUnlessTourRunning } from "@/lib/tour/first-light";
 
@@ -23,26 +31,29 @@ import { light, lightAll, lightAllUnlessRunning, lightAllUnlessTourRunning } fro
  * and if it matches this surface's leg name, fires the spotlight after a
  * short delay so React layout has time to settle.
  *
- * Legs:
- *   profile  → ProfileMobile (cover → identity → actions)
- *   campus   → CampusMobile  (the Otto tab → feed → tabs; first run, Oct 24
- *              2026, the bubbles in src/lib/tour/campus-tour-steps.ts)
- *   network  → NetworkMobile (tabs → otto tab in bottom bar)
+ * Legs, in the tour's order (Dec 3, 2026; TOUR_ORDER in
+ * src/lib/tour/campus-tour-steps.ts, the same on the computer):
+ *   campus   → CampusMobile  (the Otto tab → feed → clubs → Tonight → tabs;
+ *              the bubbles in src/lib/tour/campus-tour-steps.ts)
+ *   profile  → ProfileMobile (cover → identity → search, edit, Settings)
+ *   network  → NetworkMobile (your people)
+ *   messages → MessagesMobile (the inbox → Your week)
+ *   otto     → OttoMobile (the desk → its tabs; the tour ends here)
  *
- * Settings → Replay tour sets `vibe_tour_pending=profile`; the profile leg
- * hands off to campus through the same flag the desktop tour uses. The
- * campus leg is where the phone tour ENDS ("Got it", no navigation): the
- * network leg still runs when its own pending flag is set, but nothing
- * hands off to it any more (wave plan B14t).
+ * Onboarding and Settings → Replay tour both start with the campus leg
+ * (`vibe_tour_pending=campus`). Done on each leg hands on to the next
+ * through the same flag the desktop tour uses (`tourHandoff`), each leg's
+ * last button naming the next (`TOUR_NEXT_LABEL`); Skip ends the whole tour.
+ * A leg whose screen never draws its first target hands straight on.
  *
  * The campus leg also starts on `/campus?welcome=1` (where onboarding
  * lands) when its seen key isn't set, so a fresh student gets it without
  * a pending flag.
  */
 
-// The `window.OttoTour` global is also declared by `campus-home.tsx` and
-// `NetworkPageClient.tsx`. The shape must stay in sync across all three
-// declarations — TypeScript's structural check rejects diverging shapes.
+// The `window.OttoTour` global is also declared by `campus-home.tsx`. The
+// shape must stay in sync across both declarations — TypeScript's
+// structural check rejects diverging shapes.
 declare global {
   interface Window {
     OttoTour?: {
@@ -70,13 +81,9 @@ type TourStep = CampusTourStep;
 const SCRIPT_SRC = "/html/_otto-tour.js";
 
 export const PENDING_KEY = "vibe_tour_pending";
-const SEEN_KEYS = {
-  profile: "vibe_profile_tour_seen_v1",
-  campus: "vibe_campus_tour_seen_v1",
-  network: "vibe_network_tour_seen_v1",
-} as const;
+const SEEN_KEYS = TOUR_SEEN_KEYS;
 
-type Leg = keyof typeof SEEN_KEYS;
+type Leg = TourLeg;
 
 // ── Step content ────────────────────────────────────────────────────────────
 const PROFILE_STEPS: TourStep[] = [
@@ -92,9 +99,8 @@ const PROFILE_STEPS: TourStep[] = [
   },
   {
     selector: "#otto-mobile-tour-actions",
-    title: "Search and edit.",
-    body: "The pencil opens edit mode for your whole profile. The magnifying glass searches people and orgs on campus.",
-    endLabel: "Next: campus →",
+    title: "Search, edit, Settings.",
+    body: "Up here you search people and clubs on campus, edit your whole profile, and open Settings.",
   },
 ];
 
@@ -109,32 +115,16 @@ export const campusTourSteps = phoneCampusTourSteps;
 
 const CAMPUS_STEPS: TourStep[] = campusTourSteps(null);
 
-const NETWORK_STEPS: TourStep[] = [
-  {
-    selector: "#otto-mobile-tour-network-tabs",
-    title: "Your people.",
-    body: "Connections you've made, requests waiting on you, and folks worth meeting next.",
-  },
-  {
-    selector: "#otto-mobile-tour-network-otto",
-    title: "Otto's always around.",
-    body: "Tap the Otto tab any time. He knows your campus, your saved events, and who you've been talking to.",
-    endLabel: "Got it",
-  },
-];
+const NETWORK_STEPS: TourStep[] = [{ selector: "#otto-mobile-tour-network-tabs", ...NETWORK_BUBBLE }];
 
 const STEPS_BY_LEG: Record<Leg, TourStep[]> = {
   profile: PROFILE_STEPS,
   campus: CAMPUS_STEPS,
   network: NETWORK_STEPS,
+  messages: PHONE_MESSAGES_STEPS,
+  otto: PHONE_OTTO_STEPS,
 };
 
-// Where this leg hands off (or null = done).
-const HANDOFFS: Record<Leg, { next: Leg | null; dest: string | null }> = {
-  profile: { next: "campus", dest: "/campus" },
-  campus: { next: null, dest: null },
-  network: { next: null, dest: null },
-};
 
 // ── Script loader ──────────────────────────────────────────────────────────
 let scriptPromise: Promise<void> | null = null;
@@ -228,9 +218,9 @@ async function loadCampusFacts(signal: AbortSignal): Promise<CampusFacts> {
  * Safe to mount unconditionally; the hook is a no-op when nothing asks for
  * this leg.
  */
-export function useMobileTour(leg: Leg) {
+export function useMobileTour(leg: Leg | null) {
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (leg === null || typeof window === "undefined") return;
     let cancelled = false;
 
     // A storage failure reads as "no flag, not seen", so `?welcome=1` can
@@ -303,9 +293,12 @@ export function useMobileTour(leg: Leg) {
           if (cancelled || !window.OttoTour) return;
           if (required.some((s) => !document.querySelector(s.selector))) {
             if (Date.now() - startedAt > MAX_POLL_MS) {
-              // Restore the flag so a refresh / next visit can retry; the
+              // Campus keeps the flag so a refresh / next visit can retry; the
               // page comes in now rather than wait for a tour that won't run.
+              // A later leg hands straight on, so the tour never stalls on a
+              // screen that looks different today.
               if (campus) lightAll();
+              else handleDone(leg, "done");
               return;
             }
             setTimeout(start, POLL_INTERVAL_MS);
@@ -333,10 +326,12 @@ export function useMobileTour(leg: Leg) {
                 facts.needsSchoolCheck,
                 targetHasSize,
               )
-            : STEPS_BY_LEG[leg];
+            : endingOn(STEPS_BY_LEG[leg].filter((s) => targetHasSize(s.selector)), TOUR_NEXT_LABEL[leg]);
           if (!steps.length) {
-            // Nothing drawn to point at: no tour this visit, and nothing held.
+            // Nothing drawn to point at: no campus tour this visit, and
+            // nothing held; a later leg hands straight on.
             if (campus) lightAll();
+            else handleDone(leg, "done");
             return;
           }
           window.OttoTour.start(steps, {
@@ -381,10 +376,10 @@ function handleDone(leg: Leg, reason: "done" | "skip") {
   } catch {
     /* non-fatal */
   }
-  // Skip = bail out of the whole multi-leg flow. Done = advance.
+  // Skip = bail out of the whole tour. Done = on to the next leg, if any.
   if (reason === "skip") return;
-  const handoff = HANDOFFS[leg];
-  if (!handoff.next || !handoff.dest) return;
+  const handoff = tourHandoff(leg);
+  if (!handoff) return;
   try {
     localStorage.setItem(PENDING_KEY, handoff.next);
   } catch {
@@ -392,6 +387,6 @@ function handleDone(leg: Leg, reason: "done" | "skip") {
   }
   // Brief delay so the bubble teardown animation finishes.
   setTimeout(() => {
-    window.location.assign(handoff.dest!);
+    window.location.assign(handoff.dest);
   }, 280);
 }

@@ -10,6 +10,7 @@ import {
   type FollowState,
   type ListUser,
 } from "@/components/mobile/NetworkMobile";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 
 /**
@@ -202,7 +203,8 @@ export function MutualsSheet({
     >
       <Drawer.Portal>
         <Drawer.Overlay style={sheetOverlayStyle} />
-        <Drawer.Content style={sheetContentStyle} aria-describedby={undefined}>
+        {/* Cream in Night too (see sheetNoteStyle), so its buttons take the Light ink. */}
+        <Drawer.Content className="vb-light" style={sheetContentStyle} aria-describedby={undefined}>
           <Drawer.Handle style={sheetHandleStyle} />
           <div
             style={{
@@ -254,21 +256,9 @@ export function MutualsSheet({
                         void loadMore();
                       }}
                       disabled={loading}
-                      style={{
-                        display: "block",
-                        margin: "10px auto 0",
-                        padding: "8px 16px",
-                        borderRadius: 999,
-                        border: "1px solid rgba(28,28,30,0.12)",
-                        background: "rgba(255,255,255,0.7)",
-                        color: "#1C1C1E",
-                        fontFamily: "DM Sans, sans-serif",
-                        fontSize: 13,
-                        fontWeight: 700,
-                        cursor: loading ? "default" : "pointer",
-                        opacity: loading ? 0.6 : 1,
-                        WebkitTapHighlightColor: "transparent",
-                      }}
+                      aria-busy={loading}
+                      className={vbButton({ variant: "secondary", size: "sm" })}
+                      style={{ display: "flex", margin: "10px auto 0" }}
                     >
                       {loading ? "Loading…" : "Show more"}
                     </button>

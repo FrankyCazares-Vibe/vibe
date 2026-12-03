@@ -40,11 +40,10 @@ import { ONB_COPY } from "@/components/mobile/onboarding/onb-copy";
 import { profileToast } from "@/components/mobile/onboarding/profile-toast";
 import {
   COLORS,
-  primaryCtaStyle,
-  secondaryLinkStyle,
   stepSectionStyle,
 } from "@/components/mobile/onboarding/onb-theme";
 import { OttoPlanet } from "@/components/otto/planet/OttoPlanet";
+import { vbButton } from "@/components/ui/vibe-button";
 import { isSafeRelativePath } from "@/lib/auth/login-next";
 import { vibeRequest, type VibeFailure } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
@@ -1089,52 +1088,56 @@ export function OnboardingMobile({
     );
   }
 
+  // The step's one main action is the shared set's key at its largest size;
+  // the text buttons under it are the quiet ones (Dec 2, 2026).
+  const cta = vbButton({ variant: "primary", size: "lg", block: true });
+  const quiet = vbButton({ variant: "quiet", block: true });
   let footer: ReactNode = null;
   if (step === 1) {
     footer = (
-      <button type="button" style={cta(busy)} disabled={busy} onClick={() => goForward(2)}>
+      <button type="button" className={cta} disabled={busy} onClick={() => goForward(2)}>
         {ONB_COPY.hello.cta}
       </button>
     );
   } else if (step === 2) {
     footer = (
-      <button type="button" style={cta(busy)} disabled={busy} onClick={() => void continueCampus()}>
+      <button type="button" className={cta} disabled={busy} aria-busy={savingCampus} onClick={() => void continueCampus()}>
         {savingCampus ? ONB_COPY.campus.saving : ONB_COPY.campus.continue}
       </button>
     );
   } else if (step === 3) {
     footer = (
-      <button type="button" style={cta(busy)} disabled={busy} onClick={() => void continueProfile()}>
+      <button type="button" className={cta} disabled={busy} aria-busy={savingProfile} onClick={() => void continueProfile()}>
         {savingProfile ? ONB_COPY.profile.saving : ONB_COPY.profile.continue}
       </button>
     );
   } else if (step === 4) {
     footer = uploading ? (
-      <button type="button" style={cta(true)} disabled>
+      <button type="button" className={cta} disabled aria-busy>
         {ONB_COPY.photo.uploading}
       </button>
     ) : avatarUrl ? (
       <>
-        <button type="button" style={cta(busy)} disabled={busy} onClick={() => goForward(5)}>
+        <button type="button" className={cta} disabled={busy} onClick={() => goForward(5)}>
           {ONB_COPY.photo.continue}
         </button>
-        <button type="button" style={secondaryTapStyle} disabled={busy} onClick={openPhotoPicker}>
+        <button type="button" className={quiet} disabled={busy} onClick={openPhotoPicker}>
           {ONB_COPY.photo.change}
         </button>
       </>
     ) : (
       <>
-        <button type="button" style={cta(busy)} disabled={busy} onClick={openPhotoPicker}>
+        <button type="button" className={cta} disabled={busy} onClick={openPhotoPicker}>
           {ONB_COPY.photo.choose}
         </button>
-        <button type="button" style={secondaryTapStyle} disabled={busy} onClick={() => goForward(5)}>
+        <button type="button" className={quiet} disabled={busy} onClick={() => goForward(5)}>
           {ONB_COPY.photo.skip}
         </button>
       </>
     );
   } else if (step === 5) {
     footer = (
-      <button type="button" style={cta(busy)} disabled={busy} onClick={() => goForward(6)}>
+      <button type="button" className={cta} disabled={busy} onClick={() => goForward(6)}>
         {anyClubFollowed(clubs.rows, clubs.local) ? ONB_COPY.clubs.continue : ONB_COPY.clubs.skipForNow}
       </button>
     );
@@ -1146,7 +1149,7 @@ export function OnboardingMobile({
         <p style={{ ...noteStyle, color: "rgba(255,255,255,.7)", margin: 0, textAlign: "center" }}>
           {ONB_COPY.people.personalEmail}
         </p>
-        <button type="button" style={cta(busy)} disabled={busy} onClick={() => void finish()}>
+        <button type="button" className={cta} disabled={busy} aria-busy={finishing} onClick={() => void finish()}>
           {finishing ? ONB_COPY.people.finishing : ONB_COPY.people.finish}
         </button>
       </>
@@ -1154,7 +1157,8 @@ export function OnboardingMobile({
   }
 
   return (
-    <div ref={shellRef} style={shellStyle} data-onb-arrive={arrive ?? undefined}>
+    // Profile setup is dark in both looks: `vb-night` gives its buttons the Night ink.
+    <div ref={shellRef} className="vb-night" style={shellStyle} data-onb-arrive={arrive ?? undefined}>
       <StyleTag />
 
       {/* Soft glow accents, clipped by their own fixed layer (not the shell) */}
@@ -1222,11 +1226,6 @@ export function OnboardingMobile({
       {warping && <div style={warpOverlayStyle} />}
     </div>
   );
-}
-
-/** The primary button, dimmed while it can't be tapped. */
-function cta(disabled: boolean): CSSProperties {
-  return disabled ? { ...primaryCtaStyle, opacity: 0.6 } : primaryCtaStyle;
 }
 
 function StyleTag() {
@@ -1372,9 +1371,6 @@ const noteStyle: CSSProperties = {
   color: "rgba(255,255,255,.45)",
   marginTop: 16,
 };
-
-/** The theme's text button, at least 44px tall to tap. */
-const secondaryTapStyle: CSSProperties = { ...secondaryLinkStyle, minHeight: 44 };
 
 const bottomBarStyle: CSSProperties = {
   position: "fixed",

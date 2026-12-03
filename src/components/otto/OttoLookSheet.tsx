@@ -25,6 +25,7 @@ import { createPortal } from "react-dom";
 import { Drawer } from "vaul";
 
 import { vaulContentStyle, vaulHandleStyle, vaulOverlayStyle } from "@/components/mobile/messages/sheet-styles";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { pop } from "@/lib/motion/feedback";
 import { SPRING_SOFT } from "@/lib/motion/springs";
@@ -326,7 +327,7 @@ function LookBody({ onPick, onDone }: { onPick: (look: OttoLook) => void; onDone
         {LOOK_HELP}
       </p>
 
-      <button type="button" onClick={onDone} style={doneStyle}>
+      <button type="button" onClick={onDone} className={vbButton({ variant: "secondary", block: true })}>
         Done
       </button>
     </>
@@ -446,16 +447,3 @@ const helpStyle: CSSProperties = {
   color: "var(--ink-2)",
 };
 
-const doneStyle: CSSProperties = {
-  display: "block",
-  width: "100%",
-  minHeight: 44,
-  borderRadius: 999,
-  border: "1px solid var(--hairline)",
-  background: "transparent",
-  color: "var(--charcoal)",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 15,
-  fontWeight: 700,
-  cursor: "pointer",
-};

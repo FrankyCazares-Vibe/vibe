@@ -1,6 +1,6 @@
 "use client";
 
-import { AnimatePresence, motion, useAnimate } from "motion/react";
+import { useAnimate } from "motion/react";
 import Link from "next/link";
 import {
   useCallback,
@@ -23,6 +23,9 @@ import {
 } from "@/components/mobile/people-suggestion-groups";
 import { useMobileTour } from "@/components/mobile/use-mobile-tour";
 import { useTabScrollMemory } from "@/components/mobile/use-tab-scroll-memory";
+import { CrossGlyph, SearchGlyph } from "@/components/network/glyphs";
+import { EmptyOrbit } from "@/components/network/orbit-mark";
+import { vbButton, type VbVariant } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { Reveal } from "@/lib/motion/Reveal";
 import { SPRING_SNAPPY } from "@/lib/motion/springs";
@@ -34,6 +37,8 @@ import {
   personName,
 } from "@/lib/people/follow-label";
 import { currentTheme, THEME_EVENT } from "@/lib/theme/theme";
+
+import "@/components/network/network.css";
 
 /**
  * iOS-native mobile rebuild of the /network surface. Built around
@@ -114,14 +119,13 @@ const LOAD_FAILURE: Record<Tab, string> = {
 };
 const SEARCH_FAILURE = "Couldn't search people.";
 
-// Night (S67 wave 3): the sticky header and its search field are translucent
-// cream / white steps (.86, .78) with no token yet, so Light keeps today's
-// literal and Night takes the nearest existing step; a --cream-86 /
-// --paper-78 pair in globals.css would replace these ternaries. Same read as
-// MessagesMobile's useNightTheme: <html data-theme> is the truth and
-// applyTheme announces changes with THEME_EVENT. This screen mounts only
-// after hydration (NetworkSwitch gates on useIsMobile), so the first paint
-// already reads the real theme.
+// Night: everything on this screen reads tokens (network.css, Dec 2, 2026),
+// so the header and search follow the theme on their own. The one thing
+// that still asks is LoadFailed's tone. Same read as MessagesMobile's
+// useNightTheme: <html data-theme> is the truth and applyTheme announces
+// changes with THEME_EVENT. This screen mounts only after hydration
+// (NetworkSwitch gates on useIsMobile), so the first paint already reads the
+// real theme.
 function subscribeTheme(onChange: () => void): () => void {
   window.addEventListener(THEME_EVENT, onChange);
   return () => window.removeEventListener(THEME_EVENT, onChange);
@@ -140,7 +144,6 @@ export function NetworkMobile() {
   // sets the network pending flag. Final leg in the 3-leg flow.
   useMobileTour("network");
 
-  const night = useNightTheme();
   const [tab, setTab] = useState<Tab>("discover");
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
@@ -384,30 +387,19 @@ export function NetworkMobile() {
       <VibeBloom />
       <header
         id="otto-mobile-tour-network-tabs"
+        className="vnet"
         style={{
-          padding:
-            "calc(env(safe-area-inset-top, 0px) + 14px) 16px 6px",
-          // Cream at .86 (no --cream-86 yet): Night takes the tab bar's step.
-          background: night ? "var(--tabbar-bg)" : "rgba(250, 247, 242, 0.86)",
+          padding: "calc(env(safe-area-inset-top, 0px) + 16px) 16px 0",
+          background: "var(--tabbar-bg)",
           backdropFilter: "saturate(160%) blur(14px)",
           WebkitBackdropFilter: "saturate(160%) blur(14px)",
           position: "sticky",
           top: 0,
           zIndex: 5,
-          borderBottom: "1px solid rgba(var(--scrim-rgb),0.06)",
         }}
       >
-        <h1
-          style={{
-            fontFamily: "Fraunces, serif",
-            fontSize: 28,
-            fontWeight: 900,
-            letterSpacing: "-0.8px",
-            color: "var(--charcoal)",
-            margin: 0,
-          }}
-        >
-          People
+        <h1 className="vnet-title" style={{ fontSize: 30 }}>
+          Your people<span className="vnet-dot">.</span>
         </h1>
         <SearchInput value={query} onChange={setQuery} />
         <TabStrip active={tab} onChange={setTab} disabled={!!debouncedQuery} />
@@ -494,81 +486,22 @@ function SearchInput({
   value: string;
   onChange: (v: string) => void;
 }) {
-  const night = useNightTheme();
-  const ref = useRef<HTMLInputElement | null>(null);
   return (
-    <div
-      style={{
-        position: "relative",
-        marginTop: 10,
-        marginBottom: 8,
-      }}
-    >
-      <span
-        aria-hidden
-        style={{
-          position: "absolute",
-          left: 14,
-          top: "50%",
-          transform: "translateY(-50%)",
-          color: "var(--ink-muted)",
-          display: "inline-flex",
-        }}
-      >
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <circle cx="7" cy="7" r="5" stroke="currentColor" strokeWidth="1.5" />
-          <path d="M11 11l3 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-        </svg>
-      </span>
+    <div className="vnet-search" style={{ maxWidth: "none", margin: "12px 0 4px" }}>
+      <SearchGlyph />
       <input
-        ref={ref}
         type="search"
         placeholder="Search people"
+        aria-label="Search people"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         autoCorrect="off"
         autoCapitalize="none"
         spellCheck={false}
-        style={{
-          width: "100%",
-          padding: "11px 38px 11px 38px",
-          borderRadius: 14,
-          border: "1px solid rgba(var(--scrim-rgb),0.10)",
-          // White at .78 (no --paper-78 yet): Night takes --paper-70.
-          background: night ? "var(--paper-70)" : "rgba(255,255,255,0.78)",
-          fontFamily: "DM Sans, sans-serif",
-          fontSize: 15,
-          color: "var(--charcoal)",
-          outline: "none",
-          boxShadow: night
-            ? "inset 0 1px 0 rgba(255,255,255,0.04)"
-            : "inset 0 1px 0 rgba(255,255,255,0.7)",
-        }}
       />
       {value ? (
-        <button
-          type="button"
-          aria-label="Clear search"
-          onClick={() => onChange("")}
-          style={{
-            position: "absolute",
-            right: 8,
-            top: "50%",
-            transform: "translateY(-50%)",
-            width: 24,
-            height: 24,
-            borderRadius: 999,
-            border: "none",
-            background: "rgba(var(--scrim-rgb),0.08)",
-            color: "var(--ink-2)",
-            fontSize: 14,
-            cursor: "pointer",
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-          }}
-        >
-          ×
+        <button type="button" className="vnet-clear" aria-label="Clear search" onClick={() => onChange("")}>
+          <CrossGlyph />
         </button>
       ) : null}
     </div>
@@ -584,9 +517,10 @@ function TabStrip({
   onChange: (t: Tab) => void;
   disabled: boolean;
 }) {
-  // The dark pill slides to the new tab (motion pass, Oct 18 2026), the
-  // same way as the campus strip (CampusMobile TabStrip): it lives in the
-  // active button and, when that changes, starts from the old button's box
+  // The ink underline slides to the new tab (motion pass, Oct 18 2026; a
+  // pill until Dec 2), the same way as the campus strip (CampusMobile
+  // TabStrip): it lives in the active button and, when that changes, starts
+  // from the old button's box
   // (x + scaleX, SPRING_SNAPPY) and settles into its own. By hand, not
   // Motion's layoutId: this strip rides the sticky header and a tab change
   // also moves the page (useTabScrollMemory), so page-relative boxes would
@@ -612,17 +546,20 @@ function TabStrip({
   return (
     <div
       ref={scope}
+      role="tablist"
+      aria-label="People"
+      className="vnet-tabs vibe-no-scrollbar"
       style={{
-        display: "flex",
-        gap: 4,
+        flexWrap: "nowrap",
         overflowX: "auto",
         margin: "4px -16px 0",
-        padding: "0 16px 8px",
+        padding: "0 16px",
+        gap: 20,
         scrollbarWidth: "none",
         WebkitOverflowScrolling: "touch",
         opacity: disabled ? 0.45 : 1,
-        // Keeps the z-order below inside the strip.
-        isolation: "isolate",
+        borderBottom: 0,
+        boxShadow: "inset 0 -1px 0 var(--hairline)",
       }}
     >
       {TABS.map((t) => {
@@ -634,48 +571,32 @@ function TabStrip({
               buttonsRef.current[t.id] = el;
             }}
             type="button"
+            role="tab"
+            aria-selected={isActive}
             onClick={() => !disabled && onChange(t.id)}
             disabled={disabled}
-            className="vibe-press"
-            style={{
-              position: "relative",
-              // The open tab sits over the others, so its sliding pill
-              // passes over their backgrounds; their words (zIndex 2) stay
-              // on top of it.
-              zIndex: isActive ? 1 : undefined,
-              padding: "7px 14px",
-              borderRadius: 999,
-              border: "1px solid rgba(var(--scrim-rgb),0.10)",
-              // The open tab's charcoal is the pill below, over this.
-              background: "var(--paper-70)",
-              color: isActive ? "var(--paper)" : "var(--ink-2)",
-              fontFamily: "DM Sans, sans-serif",
-              fontSize: 13,
-              fontWeight: 700,
-              cursor: disabled ? "default" : "pointer",
-              flexShrink: 0,
-              WebkitTapHighlightColor: "transparent",
-            }}
+            className="vnet-tab"
+            // The underline below draws the open tab's line, so it can slide.
+            style={{ flexShrink: 0, borderBottomColor: "transparent" }}
           >
+            {t.label}
             {isActive ? (
               <span
                 ref={pillRef}
                 aria-hidden
                 style={{
                   position: "absolute",
-                  // Over the border too, as the old charcoal background was,
-                  // with the same hairline on it.
-                  inset: -1,
-                  borderRadius: 999,
+                  left: 0,
+                  right: 0,
+                  bottom: -2,
+                  height: 2,
+                  borderRadius: 1,
                   background: "var(--charcoal)",
-                  border: "1px solid rgba(var(--scrim-rgb),0.10)",
-                  boxSizing: "border-box",
                   transformOrigin: "0 50%",
                   pointerEvents: "none",
                 }}
               />
             ) : null}
-            <span style={{ position: "relative", zIndex: 2 }}>{t.label}</span>
           </button>
         );
       })}
@@ -709,28 +630,8 @@ function ListPane({
   }
   if (users === null) return <ListSkeleton />;
   if (users.length === 0) {
-    return (
-      <EmptyState
-        title={
-          tab === "discover"
-            ? "No suggestions yet"
-            : tab === "connections"
-              ? "No mutuals yet"
-              : tab === "following"
-                ? "Not following anyone yet"
-                : "No followers yet"
-        }
-        body={
-          tab === "discover"
-            ? "We'll suggest people once more students on your campus join Vibe, or once you've joined a club or two."
-            : tab === "connections"
-              ? "Connections are people who follow you back. Follow some folks and they may follow you back."
-              : tab === "following"
-                ? "Search for someone above or check Discover."
-                : "Post a clip, RSVP to an event, or join a club — your graph fills in once you show up."
-        }
-      />
-    );
+    const empty = PANE_EMPTY[tab];
+    return <EmptyState title={empty.title} body={empty.body} cta={empty.cta} />;
   }
   // Discover: group by reason category so users see WHY before WHO.
   // Other tabs: flat list — they're relationship views, not discovery.
@@ -746,7 +647,7 @@ function ListPane({
   // Rows rise in as the list lands (motion pass), the first screenful
   // staggered. Keyed by person, so a follow-state change never replays one.
   return (
-    <ul style={listStyle}>
+    <ul className="vnet-list">
       {users.map((u, i) => (
         <Reveal key={u.id} delayIndex={i}>
           <UserRow user={u} onStateChange={onStateChange} variant="relationship" />
@@ -765,11 +666,6 @@ function SuggestionGroups({
   onStateChange: (id: string, next: FollowState) => void;
   onDismiss: (user: ListUser) => void;
 }) {
-  // Track which suggestion row is currently being hovered/touched so we
-  // can render the Aceternity-style soft glow behind it. Single state
-  // for the whole list — only one row glows at a time.
-  const [hoveredId, setHoveredId] = useState<string | null>(null);
-
   // Bucket users by category; the API already pre-sorts by strength
   // (mutuals desc → shared_orgs desc) so within-group order is honored.
   // Group labels depend on the buckets ("At Indianapolis"), so they're
@@ -786,93 +682,27 @@ function SuggestionGroups({
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+    <div>
       {groups.map(({ key, label, blurb }, gi) => {
         const bucket = buckets[key];
         if (bucket.length === 0) return null;
         return (
-          <section key={key}>
-            <header
-              style={{
-                padding: "0 4px 8px",
-                display: "flex",
-                flexDirection: "column",
-                gap: 2,
-              }}
-            >
-              <span
-                style={{
-                  fontFamily: "Fraunces, serif",
-                  fontSize: 16,
-                  fontWeight: 800,
-                  color: "var(--charcoal)",
-                  letterSpacing: "-0.2px",
-                }}
-              >
+          <section key={key} className="vnet-group" aria-labelledby={`vnet-group-${key}`}>
+            <header className="vnet-group-head">
+              <h2 id={`vnet-group-${key}`} className="vnet-group-title">
                 {label}
-              </span>
-              <span
-                style={{
-                  fontFamily: "DM Sans, sans-serif",
-                  fontSize: 11.5,
-                  color: "var(--ink-muted)",
-                  letterSpacing: "0.01em",
-                }}
-              >
-                {blurb}
-              </span>
+              </h2>
+              <p className="vnet-group-blurb">{blurb}</p>
             </header>
-            <ul style={listStyle}>
+            <ul className="vnet-list">
               {bucket.map((u, j) => (
                 <Reveal key={u.id} delayIndex={startAt[gi] + j}>
-                  <div
-                    style={{ position: "relative" }}
-                    onMouseEnter={() => setHoveredId(u.id)}
-                    onMouseLeave={() => setHoveredId(null)}
-                    onPointerDown={() => setHoveredId(u.id)}
-                    onPointerUp={() => setHoveredId(null)}
-                    onPointerCancel={() => setHoveredId(null)}
-                  >
-                    {/* Glow that animates between rows — same hoverBackground
-                        layoutId pattern as Aceternity's card-hover-effect. */}
-                    <AnimatePresence>
-                      {hoveredId === u.id ? (
-                        <motion.span
-                          layoutId="vibe-suggestion-hover"
-                          // Travels between rows on the shared spring, not
-                          // Motion's fixed-time default layout tween.
-                          transition={{ layout: SPRING_SNAPPY }}
-                          aria-hidden
-                          style={{
-                            position: "absolute",
-                            inset: -4,
-                            borderRadius: 20,
-                            background:
-                              "radial-gradient(120% 100% at 50% 50%, rgba(255,92,53,0.18) 0%, rgba(255,222,180,0.10) 55%, rgba(255,222,180,0) 90%)",
-                            pointerEvents: "none",
-                            zIndex: 0,
-                          }}
-                          initial={{ opacity: 0 }}
-                          animate={{
-                            opacity: 1,
-                            transition: { duration: 0.15 },
-                          }}
-                          exit={{
-                            opacity: 0,
-                            transition: { duration: 0.15, delay: 0.1 },
-                          }}
-                        />
-                      ) : null}
-                    </AnimatePresence>
-                    <div style={{ position: "relative", zIndex: 1 }}>
-                      <UserRow
-                        user={u}
-                        onStateChange={onStateChange}
-                        variant="suggestion"
-                        onDismiss={() => onDismiss(u)}
-                      />
-                    </div>
-                  </div>
+                  <UserRow
+                    user={u}
+                    onStateChange={onStateChange}
+                    variant="suggestion"
+                    onDismiss={() => onDismiss(u)}
+                  />
                 </Reveal>
               ))}
             </ul>
@@ -914,20 +744,21 @@ function SearchPane({
   if (results.length === 0) {
     return (
       <EmptyState
-        title={`No matches for "${query}"`}
-        body="Try a name or @handle — we search across your campus."
+        small
+        title={`No one matches "${query}".`}
+        body="Try a name or an @username."
       />
     );
   }
   return (
-    <ul style={listStyle}>
+    <ul className="vnet-list">
       {results.map((u, i) => (
         <Reveal key={u.id} delayIndex={i}>
-          <li style={rowItemStyle}>
+          <li className="vnet-row">
             <UserAvatarLink user={u} />
-            <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="vnet-who">
               <UserNameLink user={u} />
-              <div style={metaLineStyle}>
+              <div className="vnet-meta">
                 {[
                   u.handle ? `@${u.handle}` : null,
                   u.major,
@@ -1000,39 +831,16 @@ export function UserRow({
     }
   };
 
+  // In the shared button set: Follow is the line, Follow back (they already
+  // follow you) the key, and the done states are quiet words.
+  const buttonVariant: VbVariant = isFollowing ? "quiet" : copy.tone === "back" ? "primary" : "secondary";
+
   return (
-    <li style={{ ...rowItemStyle, position: "relative" }}>
-      {variant === "suggestion" && onDismiss ? (
-        <button
-          type="button"
-          aria-label="Dismiss suggestion"
-          onClick={onDismiss}
-          style={{
-            position: "absolute",
-            top: 6,
-            right: 6,
-            width: 22,
-            height: 22,
-            borderRadius: 999,
-            border: "none",
-            background: "rgba(var(--scrim-rgb),0.08)",
-            color: "var(--ink-2)",
-            fontSize: 12,
-            lineHeight: 1,
-            cursor: "pointer",
-            display: "inline-flex",
-            alignItems: "center",
-            justifyContent: "center",
-            WebkitTapHighlightColor: "transparent",
-          }}
-        >
-          ×
-        </button>
-      ) : null}
+    <li className="vnet-row">
       <UserAvatarLink user={user} />
-      <div style={{ flex: 1, minWidth: 0 }}>
+      <div className="vnet-who">
         <UserNameLink user={user} />
-        <div style={metaLineStyle}>
+        <div className="vnet-meta">
           {variant === "suggestion"
             ? [user.handle ? `@${user.handle}` : null, user.major]
                 .filter(Boolean)
@@ -1047,45 +855,30 @@ export function UserRow({
                 .filter(Boolean)
                 .join(" · ")}
         </div>
-        {variant === "suggestion" ? (
-          <SuggestionReason user={user} />
-        ) : null}
+        {variant === "suggestion" ? <SuggestionReason user={user} /> : null}
       </div>
       <button
         type="button"
         onClick={toggle}
         disabled={busy}
+        aria-busy={busy}
         aria-label={copy.state === "connected" ? `Connected. ${CONNECTED_MEANING} Unfollow` : undefined}
-        className="vibe-press"
-        style={{
-          flexShrink: 0,
-          padding: "7px 14px",
-          borderRadius: 999,
-          fontFamily: "DM Sans, sans-serif",
-          fontSize: 12,
-          fontWeight: 700,
-          cursor: busy ? "default" : "pointer",
-          opacity: busy ? 0.6 : 1,
-          background: isFollowing
-            ? "rgba(255,255,255,0.78)"
-            : copy.tone === "back"
-              ? "#FF5C35"
-              : "#1C1C1E",
-          // Follow back sits on orange: dark words there (6.3:1; white
-          // was 3.1:1). White stays on the charcoal "Follow" pill.
-          color: isFollowing
-            ? "#1C1C1E"
-            : copy.tone === "back"
-              ? "var(--on-coral, #160A06)"
-              : "#fff",
-          border: isFollowing
-            ? "1px solid rgba(28,28,30,0.16)"
-            : "1px solid rgba(0,0,0,0.06)",
-          WebkitTapHighlightColor: "transparent",
-        }}
+        className={vbButton({ variant: buttonVariant, size: "sm" })}
+        style={{ flexShrink: 0 }}
       >
         {label}
       </button>
+      {variant === "suggestion" && onDismiss ? (
+        <button
+          type="button"
+          aria-label={`Hide ${personName(user) ?? "this suggestion"}`}
+          title="Hide this suggestion"
+          onClick={onDismiss}
+          className="vnet-dismiss"
+        >
+          <CrossGlyph />
+        </button>
+      ) : null}
     </li>
   );
 }
@@ -1110,45 +903,12 @@ function SuggestionReason({ user }: { user: ListUser }) {
             : category === "system"
               ? elsewhereLabel(user.school_system)
               : "New on Vibe";
-  const accent =
-    category === "mutuals"
-      ? "#FF5C35"
-      : category === "org"
-        ? "#C6A0FF"
-        : category === "major"
-          ? "#FFD23F"
-          : category === "campus"
-            ? "#5BE3B9"
-            : category === "system"
-              ? "#6FA8FF"
-              : "#8A8580";
+  // One quiet line in the ink, its icon a step lighter (Dec 2, 2026): each
+  // reason had its own colour (purple, yellow, mint, blue), four loud
+  // colours where the brand allows one.
   return (
-    <div
-      style={{
-        marginTop: 4,
-        display: "inline-flex",
-        alignItems: "center",
-        gap: 6,
-        fontFamily: "DM Sans, sans-serif",
-        fontSize: 11.5,
-        fontWeight: 700,
-        color: "var(--charcoal)",
-        letterSpacing: "0.01em",
-      }}
-    >
-      <span
-        aria-hidden
-        style={{
-          display: "inline-flex",
-          width: 18,
-          height: 18,
-          borderRadius: 999,
-          background: `${accent}22`,
-          color: accent,
-          alignItems: "center",
-          justifyContent: "center",
-        }}
-      >
+    <div className="vnet-why">
+      <span aria-hidden style={{ display: "inline-flex" }}>
         {category === "mutuals" ? (
           <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
             <circle cx="4" cy="4" r="2" stroke="currentColor" strokeWidth="1.3" />
@@ -1199,25 +959,8 @@ function UserAvatarLink({ user }: { user: ListUser | SearchUser }) {
     <Link
       href={user.handle ? `/profile/${user.handle}` : "#"}
       aria-label={user.name ?? user.handle ?? "Profile"}
-      style={{
-        width: 48,
-        height: 48,
-        borderRadius: 999,
-        background: user.avatar_url
-          ? `url(${user.avatar_url}) center/cover`
-          : "#FFD3C2",
-        flexShrink: 0,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        color: "#1C1C1E",
-        fontFamily: "Fraunces, serif",
-        fontWeight: 800,
-        fontSize: 17,
-        textDecoration: "none",
-        border: "1px solid rgba(255,255,255,0.6)",
-        boxShadow: "0 2px 8px rgba(0,0,0,0.08)",
-      }}
+      className="vnet-avatar"
+      style={user.avatar_url ? { backgroundImage: `url(${user.avatar_url})` } : undefined}
     >
       {!user.avatar_url ? initials : null}
     </Link>
@@ -1226,20 +969,7 @@ function UserAvatarLink({ user }: { user: ListUser | SearchUser }) {
 
 function UserNameLink({ user }: { user: ListUser | SearchUser }) {
   return (
-    <Link
-      href={user.handle ? `/profile/${user.handle}` : "#"}
-      style={{
-        display: "block",
-        fontFamily: "Fraunces, serif",
-        fontSize: 16,
-        fontWeight: 800,
-        color: "var(--charcoal)",
-        textDecoration: "none",
-        whiteSpace: "nowrap",
-        overflow: "hidden",
-        textOverflow: "ellipsis",
-      }}
-    >
+    <Link href={user.handle ? `/profile/${user.handle}` : "#"} className="vnet-name">
       {user.name || (user.handle ? `@${user.handle}` : "Member")}
     </Link>
   );
@@ -1247,114 +977,75 @@ function UserNameLink({ user }: { user: ListUser | SearchUser }) {
 
 function ListSkeleton() {
   return (
-    <ul style={listStyle}>
+    <div aria-hidden>
       {[0, 1, 2, 3, 4].map((i) => (
-        <li
-          key={i}
-          style={{
-            ...rowItemStyle,
-            background: "rgba(255,253,248,0.45)",
-          }}
-        >
-          <div
-            style={{
-              width: 48,
-              height: 48,
-              borderRadius: 999,
-              background: "rgba(var(--scrim-rgb),0.06)",
-              flexShrink: 0,
-            }}
-          />
-          <div style={{ flex: 1 }}>
-            <div
-              style={{
-                width: "55%",
-                height: 14,
-                background: "rgba(var(--scrim-rgb),0.08)",
-                borderRadius: 6,
-                marginBottom: 6,
-              }}
-            />
-            <div
-              style={{
-                width: "75%",
-                height: 11,
-                background: "rgba(var(--scrim-rgb),0.05)",
-                borderRadius: 5,
-              }}
-            />
-          </div>
-        </li>
+        <div key={i} className="vnet-skel">
+          <i />
+          <span>
+            <i style={{ width: `${52 - i * 4}%`, height: 13 }} />
+            <i style={{ width: `${72 - i * 5}%`, height: 10 }} />
+          </span>
+        </div>
       ))}
-    </ul>
+    </div>
   );
 }
 
-function EmptyState({ title, body }: { title: string; body: string }) {
+// What an empty pane says: what the list is, how it fills, and one way to
+// start. Plain words, each true of the app today.
+const PANE_EMPTY: Record<Tab, { title: string; body: string; cta?: { href: string; label: string } }> = {
+  discover: {
+    title: "No one to suggest yet.",
+    body: "Suggestions come from your clubs, your campus, your major and the people you both follow. Join a club or two and look again.",
+    cta: { href: "/campus?tab=orgs", label: "Find clubs to join" },
+  },
+  connections: {
+    title: "No connections yet.",
+    body: "A connection is someone you follow who follows you back.",
+  },
+  following: {
+    title: "You're not following anyone yet.",
+    body: "Search for someone above, or look in Discover.",
+  },
+  followers: {
+    title: "No followers yet.",
+    body: "People find you through your clubs, your posts and the events you go to.",
+  },
+};
+
+function EmptyState({
+  title,
+  body,
+  cta,
+  small = false,
+}: {
+  title: string;
+  body: string;
+  cta?: { href: string; label: string };
+  small?: boolean;
+}) {
   return (
-    <div
-      style={{
-        padding: "36px 18px",
-        textAlign: "center",
-        background: "rgba(255,253,248,0.6)",
-        border: "1px dashed rgba(28,28,30,0.14)",
-        borderRadius: 18,
-        marginTop: 8,
-      }}
-    >
-      <div
-        style={{
-          fontFamily: "Fraunces, serif",
-          fontWeight: 800,
-          fontSize: 17,
-          color: "#1C1C1E",
-          marginBottom: 6,
-        }}
-      >
+    <div className={small ? "vnet-empty vnet-empty--small" : "vnet-empty"}>
+      {small ? null : <EmptyOrbit />}
+      <h2 className="vnet-empty-title" style={small ? { fontSize: 18 } : undefined}>
         {title}
-      </div>
-      <p
-        style={{
-          fontSize: 13.5,
-          color: "#5C5853",
-          margin: 0,
-          lineHeight: 1.5,
-        }}
-      >
-        {body}
-      </p>
+      </h2>
+      <p>{body}</p>
+      {cta ? (
+        <Link href={cta.href} className={vbButton({ variant: "primary" })}>
+          {cta.label}
+        </Link>
+      ) : null}
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
 
+/** For lists of <UserRow>s outside this screen (MutualsSheet): the rows draw
+ *  their own hairlines (network.css), so the list adds no gap. */
 export const listStyle: React.CSSProperties = {
   listStyle: "none",
   padding: 0,
   margin: 0,
-  display: "flex",
-  flexDirection: "column",
-  gap: 8,
-};
-
-const rowItemStyle: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  gap: 12,
-  padding: "10px 12px",
-  background: "var(--glass)",
-  border: "1px solid var(--glass-border)",
-  borderRadius: 16,
-  boxShadow: "var(--card-shadow)",
-};
-
-const metaLineStyle: React.CSSProperties = {
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 12,
-  color: "var(--ink-muted)",
-  marginTop: 2,
-  whiteSpace: "nowrap",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
 };

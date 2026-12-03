@@ -109,32 +109,6 @@ export const fieldErrorStyle: CSSProperties = {
   marginTop: 8,
 };
 
-export const primaryCtaStyle: CSSProperties = {
-  display: "block",
-  width: "100%",
-  background: COLORS.accent,
-  // Dark words on the orange button, as on the landing page: white on coral
-  // is 3.1:1, this ink is 6.3:1. The fall-back is the token's own value.
-  color: "var(--on-coral, #160A06)",
-  fontFamily: "inherit",
-  fontWeight: 700,
-  fontSize: 16,
-  border: "none",
-  borderRadius: 14,
-  padding: "14px 18px",
-  textAlign: "center",
-  boxShadow: "0 6px 20px rgba(255,92,53,.35)",
-};
-
-export const secondaryLinkStyle: CSSProperties = {
-  display: "block",
-  width: "100%",
-  background: "transparent",
-  color: "rgba(255,255,255,.55)",
-  fontFamily: "inherit",
-  fontWeight: 500,
-  fontSize: 14,
-  border: "none",
-  padding: "6px 18px 4px",
-  textAlign: "center",
-};
+// The step buttons (the coral `primaryCtaStyle` and the grey
+// `secondaryLinkStyle`) left on Dec 2, 2026: profile setup's buttons are the
+// shared set (`vbButton`, components/ui/vibe-button.tsx) under `.vb-night`.

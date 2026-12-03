@@ -113,6 +113,9 @@ export function PostAudienceSheet({
         />
         <Drawer.Content
           aria-describedby={undefined}
+          // Cream in Night too, so any shared-set button in its rows takes
+          // the Light ink (`vb-light`, Dec 2, 2026).
+          className="vb-light"
           style={{
             position: "fixed",
             bottom: 0,

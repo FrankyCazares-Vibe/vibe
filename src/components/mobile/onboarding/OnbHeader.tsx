@@ -11,8 +11,10 @@ import {
   useSignsInWithUsername,
 } from "@/app/account/suspended/suspended-actions";
 
+import { vbButton } from "@/components/ui/vibe-button";
+
 import { ONB_COPY } from "./onb-copy";
-import { COLORS, fieldErrorStyle, inputStyle, secondaryLinkStyle } from "./onb-theme";
+import { COLORS, fieldErrorStyle, inputStyle } from "./onb-theme";
 
 /**
  * The phone onboarding's pinned header (wave plan
@@ -76,11 +78,8 @@ export function OnbHeader(p: {
         type="button"
         disabled={skipDisabled || skipHidden}
         onClick={onSkip}
-        style={{
-          ...skipBtnStyle,
-          visibility: skipHidden ? "hidden" : "visible",
-          opacity: skipDisabled ? 0.4 : 1,
-        }}
+        className={vbButton({ variant: "quiet", size: "sm" })}
+        style={{ visibility: skipHidden ? "hidden" : "visible" }}
       >
         {copy.skip}
       </button>
@@ -131,7 +130,8 @@ function AccountSheet({ onClose }: { onClose: () => void }): JSX.Element {
     >
       <Drawer.Portal>
         <Drawer.Overlay style={sheetOverlayStyle} />
-        <Drawer.Content aria-describedby={undefined} style={sheetStyle}>
+        {/* Portaled out of the dark shell, so it says Night itself (`vb-night`). */}
+        <Drawer.Content aria-describedby={undefined} className="vb-night" style={sheetStyle}>
           <Drawer.Handle style={sheetHandleStyle} />
           <Drawer.Title style={sheetTitleStyle}>Your account</Drawer.Title>
           {!confirming ? (
@@ -140,7 +140,8 @@ function AccountSheet({ onClose }: { onClose: () => void }): JSX.Element {
                 type="button"
                 onClick={() => void leave.signOut()}
                 disabled={leave.signingOut}
-                style={sheetRowStyle}
+                aria-busy={leave.signingOut}
+                className={vbButton({ variant: "secondary", block: true })}
               >
                 {leave.signingOut ? "Signing out…" : "Sign out"}
               </button>
@@ -153,7 +154,7 @@ function AccountSheet({ onClose }: { onClose: () => void }): JSX.Element {
                 type="button"
                 onClick={() => setConfirming(true)}
                 disabled={leave.signingOut}
-                style={{ ...sheetRowStyle, color: "#FF6B6B" }}
+                className={vbButton({ variant: "danger", block: true })}
               >
                 Delete account
               </button>
@@ -165,7 +166,7 @@ function AccountSheet({ onClose }: { onClose: () => void }): JSX.Element {
                 type="button"
                 onClick={onClose}
                 disabled={leave.signingOut}
-                style={keepBtnStyle}
+                className={vbButton({ variant: "quiet", block: true })}
               >
                 Cancel
               </button>
@@ -229,15 +230,8 @@ function AccountSheet({ onClose }: { onClose: () => void }): JSX.Element {
                   type="button"
                   onClick={() => void leave.deleteAccount()}
                   disabled={!lit}
-                  style={{
-                    ...deleteBtnStyle,
-                    background: lit
-                      ? "linear-gradient(180deg, #E04848 0%, #B83030 100%)"
-                      : "rgba(220,60,60,0.18)",
-                    color: lit ? "#fff" : "#FF8A8A",
-                    cursor: lit ? "pointer" : "not-allowed",
-                    opacity: deleting ? 0.7 : 1,
-                  }}
+                  aria-busy={deleting}
+                  className={vbButton({ variant: "danger", block: true })}
                 >
                   {deleting ? "Deleting…" : "Permanently delete"}
                 </button>
@@ -249,7 +243,7 @@ function AccountSheet({ onClose }: { onClose: () => void }): JSX.Element {
                   leave.reset();
                 }}
                 disabled={deleting}
-                style={keepBtnStyle}
+                className={vbButton({ variant: "quiet", block: true })}
               >
                 Keep my account
               </button>
@@ -316,18 +310,6 @@ const backBtnStyle: CSSProperties = {
   fontFamily: "inherit",
 };
 
-const skipBtnStyle: CSSProperties = {
-  minWidth: 44,
-  minHeight: 44,
-  padding: "8px 4px",
-  background: "none",
-  border: "none",
-  color: "rgba(255,255,255,.5)",
-  fontSize: 12,
-  fontWeight: 500,
-  fontFamily: "inherit",
-  textAlign: "right",
-};
 
 /**
  * Back's twin on the right: 44 px, pulled into the gutter the same 10 px.
@@ -411,21 +393,6 @@ const sheetColumnStyle: CSSProperties = {
   padding: "8px 20px 4px",
 };
 
-/** One full-width 48 px row per action, like a phone action sheet. */
-const sheetRowStyle: CSSProperties = {
-  width: "100%",
-  minHeight: 48,
-  padding: "12px 16px",
-  borderRadius: 14,
-  border: `1px solid ${COLORS.faintBorder}`,
-  background: COLORS.fieldBg,
-  color: "white",
-  fontFamily: "inherit",
-  fontSize: 16,
-  fontWeight: 600,
-  textAlign: "left",
-  cursor: "pointer",
-};
 
 const sheetBodyStyle: CSSProperties = {
   margin: 0,
@@ -433,17 +400,3 @@ const sheetBodyStyle: CSSProperties = {
   lineHeight: 1.5,
   color: "rgba(255,255,255,.7)",
 };
-
-const deleteBtnStyle: CSSProperties = {
-  width: "100%",
-  minHeight: 48,
-  padding: "12px 18px",
-  borderRadius: 14,
-  border: "1px solid rgba(220,60,60,0.55)",
-  fontFamily: "inherit",
-  fontSize: 16,
-  fontWeight: 700,
-};
-
-/** The theme's text button, at least 44 px tall to tap (as in SkipSheet). */
-const keepBtnStyle: CSSProperties = { ...secondaryLinkStyle, minHeight: 44 };

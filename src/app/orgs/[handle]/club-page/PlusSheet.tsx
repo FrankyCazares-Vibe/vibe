@@ -225,7 +225,7 @@ function PhoneSheet({
     <Drawer.Root open onOpenChange={(o) => { if (!o) onClose(); }}>
       <Drawer.Portal>
         <Drawer.Overlay style={sheetOverlayStyle} />
-        <Drawer.Content className="vibe-night-island" style={sheetContentStyle} aria-describedby={undefined}>
+        <Drawer.Content className="vibe-night-island vb-night" style={sheetContentStyle} aria-describedby={undefined}>
           <Drawer.Handle style={sheetHandleStyle} />
           <div style={headerStyle}>
             <Drawer.Title style={titleStyle}>{title}</Drawer.Title>
@@ -284,7 +284,7 @@ function DesktopDialog({
   return createPortal(
     <div
       ref={rootRef}
-      className="vibe-night-island"
+      className="vibe-night-island vb-night"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}

@@ -77,9 +77,13 @@ test("the tour engine moves on the app's springs, transform and opacity only", a
   const { SPRING_SOFT } = await import("./springs");
   const js = readFileSync(new URL("../../../public/html/_otto-tour.js", import.meta.url), "utf8");
   assert.ok(js.includes(`--otto-tour-soft: ${springLinear(SPRING_SOFT, 480)};`), "SPRING_SOFT over 480ms");
-  assert.ok(js.includes(`--otto-tour-snappy: ${springLinear(SPRING_SNAPPY, 320)};`), "SPRING_SNAPPY over 320ms");
   assert.match(js, /transition: opacity 480ms var\(--otto-tour-soft\), transform 480ms var\(--otto-tour-soft\);/);
-  assert.match(js, /transition: transform 320ms var\(--otto-tour-snappy\);/);
+  // Its buttons are the app's shared set (Dec 2, 2026), which presses on
+  // SPRING_SNAPPY over 320ms (the lift the tour's own Next had).
+  assert.match(js, /class="vb-btn vb-btn--primary vb-btn--sm vb-night otto-tour-next"/);
+  const set = readFileSync(new URL("../../../public/html/_buttons.css", import.meta.url), "utf8");
+  assert.ok(set.includes(`--btn-spring: ${springLinear(SPRING_SNAPPY, 320)};`), "the set's press: SPRING_SNAPPY over 320ms");
+  assert.match(set, /transition: transform 320ms var\(--btn-spring\)/);
   // No fixed timings left, and nothing but transform or opacity animates.
   assert.doesNotMatch(js, /\d+ms (ease|cubic-bezier)/);
   for (const m of js.matchAll(/transition: ([^;']+);/g)) {
@@ -88,8 +92,9 @@ test("the tour engine moves on the app's springs, transform and opacity only", a
       assert.ok(prop === "none" || prop === "opacity" || prop === "transform", `transitions ${prop}`);
     }
   }
-  // Reduced motion: no rise, no hover lift.
-  assert.match(js, /\.otto-tour-next:hover \{ transform: none; \}/);
+  // Reduced motion: no rise, and no press scale on the set's buttons.
+  assert.match(js, /\.otto-tour-bubble, \.otto-tour-bubble\.visible \{ transition: none !important; transform: none; \}/);
+  assert.match(set, /@media \(prefers-reduced-motion: no-preference\) \{\s*\.vb-btn:active[^{]*\{\s*transform: scale/);
 });
 
 test("Otto's wormhole lands on the app's springs, transform and opacity only", async () => {

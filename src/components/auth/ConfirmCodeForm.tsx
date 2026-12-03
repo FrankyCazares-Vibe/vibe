@@ -286,8 +286,8 @@ export function ConfirmCodeForm({
 
       <button
         type="button"
-        className="vibe-auth-submit"
-        disabled={busy}
+        className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit"
+        disabled={busy} aria-busy={busy}
         onClick={() => void onConfirm()}
       >
         {busy ? "Confirming…" : "Confirm with code"}

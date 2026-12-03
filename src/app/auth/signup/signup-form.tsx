@@ -540,8 +540,8 @@ export function SignupForm({
     // and is not, so a new build's reload would drop the password.
     return (
       <div className="vibe-auth-page" data-holds-reload="">
-        <Link href="/" className="vibe-auth-back">
-          <Arrow direction="left" /> back
+        <Link href="/" className="vb-btn vb-btn--quiet vb-btn--sm vibe-auth-back">
+          <Arrow direction="left" /> Back
         </Link>
 
         <div className="vibe-auth-card">
@@ -711,8 +711,8 @@ export function SignupForm({
 
   return (
     <div className="vibe-auth-page">
-      <Link href="/" className="vibe-auth-back">
-        <Arrow direction="left" /> back
+      <Link href="/" className="vb-btn vb-btn--quiet vb-btn--sm vibe-auth-back">
+        <Arrow direction="left" /> Back
       </Link>
 
       <div className="vibe-auth-card">
@@ -953,12 +953,12 @@ export function SignupForm({
               the button waits while the box is still checking, and says so. */}
           <button
             type="submit"
-            disabled={loading || !agreed || humanWait !== null}
-            className={`vibe-auth-submit${!agreed ? " vibe-auth-submit--locked" : ""}`}
+            disabled={loading || !agreed || humanWait !== null} aria-busy={loading}
+            className={`vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit${!agreed ? " vibe-auth-submit--locked" : ""}`}
           >
             {loading ? "Creating…" : agreed && humanWait !== null ? humanWait : "Create account"}
             {loading || (agreed && humanWait !== null) ? null : (
-              <Arrow direction="right" style={{ marginLeft: 8 }} />
+              <Arrow direction="right" />
             )}
           </button>
         </form>

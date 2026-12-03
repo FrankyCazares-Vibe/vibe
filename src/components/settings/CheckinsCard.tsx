@@ -21,6 +21,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { checkinApiPath } from "@/components/events/checkin/use-checkin-state";
 import { asLoadFailure, LoadFailed, type LoadFailure } from "@/components/feedback/LoadFailed";
+import { vbButton } from "@/components/ui/vibe-button";
 import {
   CHECKIN_COPY,
   CHECKIN_ERRORS,
@@ -216,26 +217,34 @@ function CheckinRow({
         >
           <button
             type="button"
-            className="vibe-press"
             onClick={onRemove}
             disabled={busy}
-            style={{ ...pillStyle, color: "var(--error-ink)", cursor: busy ? "wait" : "pointer", opacity: busy ? 0.7 : 1 }}
+            aria-busy={busy}
+            className={vbButton({ variant: "danger", size: "sm" })}
           >
             {CHECKIN_COPY.removeYes}
           </button>
-          <button ref={keepRef} type="button" className="vibe-press" onClick={onKeep} disabled={busy} style={pillStyle}>
+          <button
+            ref={keepRef}
+            type="button"
+            onClick={onKeep}
+            disabled={busy}
+            className={vbButton({ variant: "secondary", size: "sm" })}
+          >
             {CHECKIN_COPY.removeKeep}
           </button>
         </div>
       ) : (
+        // Asks first (the pair above), so it is the line; the red line is
+        // for the press that removes.
         <button
           ref={removeRef}
           type="button"
-          className="vibe-press"
           onClick={onAsk}
           disabled={busy}
           aria-label={named}
-          style={{ ...pillStyle, flexShrink: 0 }}
+          className={vbButton({ variant: "secondary", size: "sm" })}
+          style={{ flexShrink: 0 }}
         >
           {CHECKIN_COPY.removeYes}
         </button>
@@ -301,19 +310,6 @@ const metaStyle: React.CSSProperties = {
   overflow: "hidden",
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
-};
-
-const pillStyle: React.CSSProperties = {
-  minHeight: 32,
-  padding: "6px 14px",
-  borderRadius: 999,
-  border: "1px solid rgba(var(--scrim-rgb),0.14)",
-  background: "rgba(var(--scrim-rgb),0.04)",
-  color: "var(--charcoal)",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 12,
-  fontWeight: 700,
-  cursor: "pointer",
 };
 
 /** The "can't add it back" line under an ended row's details while it asks. */

@@ -4,6 +4,7 @@ import { useCallback, useState } from "react";
 
 import { asLoadFailure, LoadFailed, type LoadFailure } from "@/components/feedback/LoadFailed";
 import { UserCard, type UserCardProps } from "@/components/network/UserCard";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { dayLabelFromDate, dayLabelFromTimestamp } from "@/lib/metrics/day-label";
 import type { ProfileViewerRow } from "@/lib/metrics/profile-viewers";
@@ -154,20 +155,10 @@ export function ProfileViewersList({
             void loadMore();
           }}
           disabled={loading}
-          style={{
-            alignSelf: "flex-start",
-            padding: "7px 14px",
-            borderRadius: 999,
-            border: "1px solid rgba(250,247,242,0.16)",
-            background: "rgba(250,247,242,0.06)",
-            color: "#faf7f2",
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 12,
-            fontWeight: 700,
-            letterSpacing: "0.02em",
-            cursor: loading ? "wait" : "pointer",
-            opacity: loading ? 0.6 : 1,
-          }}
+          aria-busy={loading || undefined}
+          // Otto's metrics are dark glass in both looks: the button reads Night.
+          className={vbButton({ variant: "secondary", size: "sm", className: "vb-night" })}
+          style={{ alignSelf: "flex-start" }}
         >
           {loading ? "Loading…" : "Show more"}
         </button>

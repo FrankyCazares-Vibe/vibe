@@ -8,6 +8,7 @@ import {
   subscribeToast,
   type ToastItem,
 } from "@/lib/feedback/toast";
+import { vbButton } from "@/components/ui/vibe-button";
 import { useIsMobile } from "@/lib/use-is-mobile";
 
 /** Server render has no toast; the client picks up the store after hydration. */
@@ -68,7 +69,7 @@ export function ToastHost() {
   );
 }
 
-/** Dark DM Sans pill; failures get a coral dot and border, actions and buttons a coral button. */
+/** Dark DM Sans pill; failures get a coral dot and border, actions and buttons the ink key. */
 function ToastPill({ item }: { item: ToastItem }) {
   const isError = item.tone === "error";
   const action = item.action;
@@ -127,21 +128,9 @@ function ToastPill({ item }: { item: ToastItem }) {
             // Full navigation, so the server-side gates on the target run.
             else if (action) window.location.assign(action.href);
           }}
-          style={{
-            flexShrink: 0,
-            padding: "6px 12px",
-            borderRadius: 999,
-            border: "none",
-            background: "#FF5C35",
-            // Dark words on coral (6.3:1); cream on coral was 2.9:1.
-            color: "var(--on-coral, #160A06)",
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 12,
-            fontWeight: 700,
-            letterSpacing: "0.02em",
-            whiteSpace: "nowrap",
-            cursor: "pointer",
-          }}
+          // The toast is dark in both looks, so its one key reads Night.
+          className={vbButton({ variant: "primary", size: "sm", className: "vb-night" })}
+          style={{ flexShrink: 0 }}
         >
           {(action ?? button)?.label}
         </button>

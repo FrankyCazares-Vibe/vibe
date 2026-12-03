@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AttendeesModal, type CampusEvent, EventIconTile } from "@/app/campus/campus-home";
+import { vbButton } from "@/components/ui/vibe-button";
 import { CHECKIN_COPY, CHECKIN_ERRORS, checkinCountLine } from "@/lib/events/event-checkin";
 import { vibeRequest } from "@/lib/feedback/request";
 
@@ -103,7 +104,7 @@ export function OrgPastEvents({ orgId, orgHandle }: { orgId: string; orgHandle: 
               {ev.viewer_can_manage ? (
                 <button
                   type="button"
-                  className="vibe-press"
+                  className={vbButton({ variant: "secondary", size: "sm" })}
                   aria-haspopup="dialog"
                   // Visible words first, so the spoken name still contains them.
                   aria-label={`${CHECKIN_COPY.whoCame}: ${ev.title}`}
@@ -111,7 +112,7 @@ export function OrgPastEvents({ orgId, orgHandle }: { orgId: string; orgHandle: 
                     openerRef.current = e.currentTarget;
                     setOpen({ id: ev.id, title: ev.title });
                   }}
-                  style={pillStyle}
+                  style={{ flexShrink: 0 }}
                 >
                   {CHECKIN_COPY.whoCame}
                 </button>
@@ -201,23 +202,4 @@ const countStyle: React.CSSProperties = {
   fontSize: 12,
   fontWeight: 600,
   color: "rgba(255,255,255,0.85)",
-};
-
-/** The event card's "Manage attendees" pill (campus-home.tsx ManageAttendeesAction), at 32 px. */
-const pillStyle: React.CSSProperties = {
-  flexShrink: 0,
-  display: "inline-flex",
-  alignItems: "center",
-  minHeight: 32,
-  boxSizing: "border-box",
-  padding: "5px 12px",
-  borderRadius: 999,
-  border: "1px solid rgba(255,180,150,0.38)",
-  background: "rgba(255,140,90,0.10)",
-  color: "#FFB89C",
-  fontFamily: "DM Sans, sans-serif",
-  fontWeight: 600,
-  fontSize: 11.5,
-  cursor: "pointer",
-  WebkitTapHighlightColor: "transparent",
 };

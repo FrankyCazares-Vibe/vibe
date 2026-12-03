@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MiniMessagesFrame, type MiniMessagesHandle } from "@/components/desktop/messages/MiniMessenger";
 import { asLoadFailure, LoadFailed, type LoadFailure } from "@/components/feedback/LoadFailed";
 import { OttoPlanet } from "@/components/otto/planet/OttoPlanet";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import {
   clubInitials,
@@ -567,7 +568,8 @@ function PanelTabs({
           <button
             type="button"
             onClick={onOpenFull}
-            style={{ height: 30, padding: "0 10px", borderRadius: 999, border: "none", background: "transparent", color: "#FF8A66", fontFamily: "inherit", fontSize: 12, fontWeight: 700, cursor: "pointer" }}
+            // The legacy panel is dark glass in both looks: its buttons read Night.
+            className={vbButton({ variant: "quiet", size: "sm", className: "vb-night" })}
           >
             Open
           </button>
@@ -1237,21 +1239,7 @@ function Footer() {
         flexShrink: 0,
       }}
     >
-      <a
-        href="/otto"
-        style={{
-          display: "block",
-          textAlign: "center",
-          color: "#FFB89C",
-          fontSize: 13,
-          fontWeight: 700,
-          textDecoration: "none",
-          padding: "8px",
-          borderRadius: 999,
-          background: "rgba(255,255,255,0.04)",
-          border: "1px solid rgba(255,140,90,0.18)",
-        }}
-      >
+      <a href="/otto" className={vbButton({ variant: "secondary", block: true, className: "vb-night" })}>
         Open Otto&apos;s command center →
       </a>
     </div>

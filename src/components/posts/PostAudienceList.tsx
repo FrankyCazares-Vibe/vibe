@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { asLoadFailure, LoadFailed, type LoadFailure } from "@/components/feedback/LoadFailed";
+import { vbButton } from "@/components/ui/vibe-button";
 import type { UserCardData } from "@/lib/connections/queries";
 import { vibeRequest } from "@/lib/feedback/request";
 import { dayLabelFromDate, dayLabelFromTimestamp } from "@/lib/metrics/day-label";
@@ -299,19 +300,8 @@ export function PostAudienceList({
             <p style={{ ...noteStyle, color: faint }}>Vibe+ shows you who.</p>
             <Link
               href={plusHref()}
-              style={{
-                alignSelf: "flex-start",
-                marginTop: 2,
-                padding: "7px 14px",
-                borderRadius: 999,
-                background: "#FF5C35",
-                // Dark words on coral (6.3:1); cream on coral was 2.9:1.
-                color: "var(--on-coral, #160A06)",
-                fontFamily: "DM Sans, sans-serif",
-                fontSize: 13,
-                fontWeight: 700,
-                textDecoration: "none",
-              }}
+              className={vbButton({ variant: "primary", size: "sm", className: dark ? "vb-night" : undefined })}
+              style={{ alignSelf: "flex-start", marginTop: 2 }}
             >
               See Vibe+
             </Link>
@@ -398,22 +388,9 @@ export function PostAudienceList({
             void loadMore();
           }}
           disabled={loadingMore}
-          style={{
-            alignSelf: "flex-start",
-            padding: "7px 14px",
-            borderRadius: 999,
-            border: dark
-              ? "1px solid rgba(250,247,242,0.16)"
-              : "1px solid rgba(28,28,30,0.12)",
-            background: dark ? "rgba(250,247,242,0.06)" : "rgba(255,255,255,0.7)",
-            color: ink,
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 12,
-            fontWeight: 700,
-            letterSpacing: "0.02em",
-            cursor: loadingMore ? "wait" : "pointer",
-            opacity: loadingMore ? 0.6 : 1,
-          }}
+          aria-busy={loadingMore || undefined}
+          className={vbButton({ variant: "secondary", size: "sm", className: dark ? "vb-night" : undefined })}
+          style={{ alignSelf: "flex-start" }}
         >
           {loadingMore ? "Loading…" : "Show more"}
         </button>

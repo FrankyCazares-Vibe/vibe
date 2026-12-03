@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type JSX } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { storeUrlFor } from "@/lib/native/store-links";
 import { useAppShell } from "@/lib/native/use-app-shell";
 import {
@@ -207,18 +208,17 @@ export function PushAsk(p: {
         aria-disabled={busy || undefined}
         aria-busy={busy || undefined}
         className={s.primaryClass}
-        style={{ ...s.primary, opacity: busy ? 0.6 : 1, cursor: busy ? "default" : "pointer" }}
       >
         {view.cta}
       </button>
     ) : (
       // A plain link: the store opens from the browser tab (never shown in the app).
-      <a href={view.href} aria-describedby={titleId} className={s.primaryClass} style={s.primary}>
+      <a href={view.href} aria-describedby={titleId} className={s.primaryClass}>
         {ASK_COPY.getAppCta}
       </a>
     );
   const notNow = (
-    <button type="button" onClick={onNotNow} className={s.secondaryClass} style={s.secondary}>
+    <button type="button" onClick={onNotNow} className={s.secondaryClass}>
       {ASK_COPY.notNow}
     </button>
   );
@@ -309,39 +309,23 @@ function readStored(placement: AskPlacement): { snoozedAt: number | null; dmShow
 }
 
 // ── Styles ───────────────────────────────────────────────────────────────────
-// Otto: its dark glass (.otto-room-section and .otto-room-action in
-// globals.css, keeping their hover) with 44 px targets. Campus: the confirm
-// banner's cream card (CampusConfirmBanner.tsx). DM: one line in the
-// message-request bar's strip above the composer (MessagesMobile.tsx).
+// Otto: its dark glass (.otto-room-section in globals.css), so its buttons read
+// Night. Campus: the confirm banner's cream card (CampusConfirmBanner.tsx). DM:
+// one line in the message-request bar's strip above the composer
+// (MessagesMobile.tsx). The buttons are the app's one set (vibe-button.css):
+// the ask is the key, "Not now" the quiet word.
 
 type Look = {
   card: CSSProperties;
   title: CSSProperties;
   body: CSSProperties;
-  primary: CSSProperties;
-  primaryClass?: string;
-  secondary: CSSProperties;
-  secondaryClass?: string;
+  primaryClass: string;
+  secondaryClass: string;
   result: CSSProperties;
   resultMargin: string;
 };
 
 const SANS = "DM Sans, sans-serif";
-
-const buttonBase: CSSProperties = {
-  minHeight: 44,
-  padding: "0 18px",
-  borderRadius: 999,
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  fontFamily: SANS,
-  fontSize: 13,
-  fontWeight: 700,
-  textDecoration: "none",
-  cursor: "pointer",
-  WebkitTapHighlightColor: "transparent",
-};
 
 const ROW: CSSProperties = {
   marginTop: 12,
@@ -375,16 +359,8 @@ const STYLES: Record<AskPlacement, Look> = {
       lineHeight: 1.45,
       color: "rgba(250,247,242,0.72)",
     },
-    primaryClass: "otto-room-action otto-room-action--primary",
-    primary: { minHeight: 44, padding: "0 18px", fontSize: 13, justifyContent: "center" },
-    secondaryClass: "otto-room-action",
-    secondary: {
-      minHeight: 44,
-      padding: "0 14px",
-      fontSize: 13,
-      background: "transparent",
-      borderColor: "transparent",
-    },
+    primaryClass: vbButton({ variant: "primary", className: "vb-night" }),
+    secondaryClass: vbButton({ variant: "quiet", className: "vb-night" }),
     result: { fontFamily: SANS, fontSize: 12.5, lineHeight: 1.4, color: "rgba(250,247,242,0.82)" },
     resultMargin: "10px 0 0",
   },
@@ -404,13 +380,8 @@ const STYLES: Record<AskPlacement, Look> = {
       letterSpacing: "-0.2px",
     },
     body: { margin: "4px 0 0", fontFamily: SANS, fontSize: 13, lineHeight: 1.4, color: "var(--ink-2)" },
-    primary: {
-      ...buttonBase,
-      background: "var(--charcoal)",
-      color: "var(--paper)",
-      border: "1px solid rgba(0,0,0,0.06)",
-    },
-    secondary: { ...buttonBase, padding: "0 10px", background: "transparent", color: "var(--ink-2)", border: "none" },
+    primaryClass: vbButton({ variant: "primary" }),
+    secondaryClass: vbButton({ variant: "quiet" }),
     result: { fontFamily: SANS, fontSize: 12.5, lineHeight: 1.4, color: "var(--ink-2)" },
     resultMargin: "10px 0 0",
   },
@@ -431,16 +402,16 @@ const STYLES: Record<AskPlacement, Look> = {
       color: "var(--charcoal)",
     },
     body: {},
-    // Dark words on the coral button (6.3:1); white was 3.1:1.
-    primary: { ...buttonBase, padding: "0 16px", fontSize: 14, background: "#FF5C35", color: "var(--on-coral, #160A06)", border: "none" },
-    secondary: { ...buttonBase, padding: "0 10px", background: "transparent", color: "var(--ink-2)", border: "none" },
+    // One line in a strip: the in-row size (its tap area is still 44 px).
+    primaryClass: vbButton({ variant: "primary", size: "sm" }),
+    secondaryClass: vbButton({ variant: "quiet", size: "sm" }),
     result: { fontSize: 12.5, lineHeight: 1.4, color: "var(--ink-2)" },
     resultMargin: "6px 0",
   },
 };
 
-// Otto's desk: a paper card (dk-card) with the desk's quiet pill buttons
-// (dk-btn, dk-btn ghost). Theme tokens only, so Night and Light both work.
+// Otto's desk: a paper card (dk-card) with quiet buttons: the line and the word
+// (it was dk-btn and dk-btn ghost). Theme tokens only, so Night and Light both work.
 const DESK_LOOK: Look = {
   card: {},
   title: {
@@ -451,10 +422,8 @@ const DESK_LOOK: Look = {
     color: "var(--charcoal)",
   },
   body: { margin: "4px 0 0", fontSize: 14, lineHeight: 1.4, color: "var(--ink-2)" },
-  primaryClass: "dk-btn",
-  primary: {},
-  secondaryClass: "dk-btn ghost",
-  secondary: {},
+  primaryClass: vbButton({ variant: "secondary" }),
+  secondaryClass: vbButton({ variant: "quiet" }),
   result: { fontSize: 13, lineHeight: 1.4, color: "var(--ink-2)" },
   resultMargin: "10px 0 0",
 };

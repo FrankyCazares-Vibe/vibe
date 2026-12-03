@@ -13,6 +13,7 @@ import { createPortal } from "react-dom";
 import { Drawer } from "vaul";
 
 import { LoadFailed, asLoadFailure, type LoadFailure } from "@/components/feedback/LoadFailed";
+import { vbButton, type VbSize, type VbVariant } from "@/components/ui/vibe-button";
 import { vibeRequest, type VibeFailure } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 import {
@@ -227,6 +228,10 @@ export function OrgInviteSheet({
   const name = orgName.trim() || "this org";
   const dark = presentation === "inline";
   const t = dark ? DARK : LIGHT;
+  // The shared buttons (vibe-button.tsx): inline sits on dark glass in both
+  // themes, so they read Night there; the sheet and modal follow the theme.
+  const btn = (variant: VbVariant, size: VbSize = "sm", status = false) =>
+    vbButton({ variant, size, status, className: dark ? "vb-night" : undefined });
 
   const titleId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -691,7 +696,7 @@ export function OrgInviteSheet({
                       aria-busy={denying || undefined}
                       aria-label={denying ? COPY.deny : undefined}
                       onClick={() => void deny(c)}
-                      style={{ ...t.linkButton, cursor: busyId !== null ? "default" : "pointer" }}
+                      className={btn("quiet")}
                     >
                       {denying ? ORG_COPY.buttons.busy : COPY.deny}
                     </button>
@@ -701,7 +706,7 @@ export function OrgInviteSheet({
                       type="button"
                       disabled={busyId !== null}
                       onClick={() => void undo(c, sentId)}
-                      style={t.linkButton}
+                      className={btn("quiet")}
                     >
                       {COPY.undo}
                     </button>
@@ -715,12 +720,10 @@ export function OrgInviteSheet({
                       if (button.kind === "invite") void invite(c);
                       else if (button.kind === "approve") void approve(c);
                     }}
-                    style={{
-                      ...t.rowButton,
-                      ...(button.kind === "status" ? t.statusButton : t.primaryButton),
-                      cursor: button.disabled || busyId !== null ? "default" : "pointer",
-                      opacity: button.kind !== "status" && busyId !== null && !busy ? 0.6 : 1,
-                    }}
+                    // Invite and Approve are the row's line, like Follow in a
+                    // list; where it stands ("Invited", "Denied") is words alone,
+                    // fully legible though it can't be pressed.
+                    className={btn(button.kind === "status" ? "quiet" : "secondary", "sm", button.kind === "status")}
                   >
                     {busy ? ORG_COPY.buttons.busy : button.label}
                   </button>
@@ -741,8 +744,10 @@ export function OrgInviteSheet({
           <button
             type="button"
             disabled={moreBusy}
+            aria-busy={moreBusy}
             onClick={() => void loadMore()}
-            style={{ ...t.moreButton, opacity: moreBusy ? 0.6 : 1 }}
+            className={btn("secondary", "md")}
+            style={{ alignSelf: "center" }}
           >
             {moreBusy ? COPY.loadingMore : COPY.showMore}
           </button>
@@ -807,7 +812,7 @@ export function OrgInviteSheet({
                       aria-busy={busy || undefined}
                       aria-label={busy ? COPY.revoke : undefined}
                       onClick={() => void revoke(inv)}
-                      style={{ ...t.rowButton, ...t.primaryButton }}
+                      className={btn("danger")}
                     >
                       {busy ? ORG_COPY.buttons.busy : COPY.revoke}
                     </button>
@@ -815,7 +820,7 @@ export function OrgInviteSheet({
                       type="button"
                       disabled={revokingId !== null}
                       onClick={() => setConfirmId(null)}
-                      style={{ ...t.rowButton, ...t.statusButton, cursor: "pointer" }}
+                      className={btn("secondary")}
                     >
                       {COPY.keep}
                     </button>
@@ -825,7 +830,7 @@ export function OrgInviteSheet({
                     type="button"
                     disabled={revokingId !== null}
                     onClick={() => setConfirmId(inv.id)}
-                    style={{ ...t.rowButton, ...t.statusButton, cursor: "pointer" }}
+                    className={btn("secondary")}
                   >
                     {COPY.revoke}
                   </button>
@@ -1016,11 +1021,10 @@ function RowsSkeleton({ t, count = 3 }: { t: Theme; count?: number }): JSX.Eleme
 //
 // The phone sheet and the desktop modal follow the theme (wave B, B5): cream
 // in Light, near-black in Night, all C0 tokens, the same map as wave 3's
-// SharePostSheet. Every LIGHT swap is exact in Light except the Undo/Deny
-// link (#C54323 → --eyebrow-ink #C84A20; #C54323 read 3.6:1 on Night paper).
-// Inline sits in desktop settings' dark glass in both themes: DARK overrides
-// every coloured key, so it doesn't move. PRIMARY and the avatar chip stay
-// literal: they read on both.
+// SharePostSheet. Inline sits in desktop settings' dark glass in both
+// themes: DARK overrides every coloured key, so it doesn't move. The avatar
+// chip stays literal: it reads on both. The buttons are the shared set's
+// (vibe-button.tsx, Dec 2, 2026), `vb-night` when inline.
 
 type Theme = {
   title: CSSProperties;
@@ -1032,33 +1036,12 @@ type Theme = {
   rowName: CSSProperties;
   rowMeta: CSSProperties;
   rowSub: CSSProperties;
-  rowButton: CSSProperties;
-  primaryButton: CSSProperties;
-  statusButton: CSSProperties;
-  linkButton: CSSProperties;
-  moreButton: CSSProperties;
   skeleton: CSSProperties;
 };
 
 const FONT = "DM Sans, sans-serif";
 
-const ROW_BUTTON: CSSProperties = {
-  minHeight: 40,
-  padding: "0 14px",
-  borderRadius: 999,
-  fontFamily: FONT,
-  fontSize: 13,
-  fontWeight: 700,
-  whiteSpace: "nowrap",
-  WebkitTapHighlightColor: "transparent",
-};
-
-const PRIMARY: CSSProperties = {
-  border: "1px solid #FF5C35",
-  background: "#FF5C35",
-  // Dark words on coral (6.3:1); white was 3.1:1.
-  color: "var(--on-coral, #160A06)",
-};
+/** Where a row's status stands ("Invited", "Denied"): a label, not a switched-off control. */
 
 const ELLIPSIS: CSSProperties = {
   whiteSpace: "nowrap",
@@ -1115,38 +1098,6 @@ const LIGHT: Theme = {
   rowName: { ...ELLIPSIS, fontFamily: FONT, fontSize: 14, fontWeight: 700, color: "var(--charcoal)" },
   rowMeta: { ...ELLIPSIS, fontFamily: FONT, fontSize: 12.5, color: "var(--ink-muted)" },
   rowSub: { fontFamily: FONT, fontSize: 12, lineHeight: 1.4, color: "var(--ink-2)" },
-  rowButton: ROW_BUTTON,
-  primaryButton: PRIMARY,
-  statusButton: {
-    border: "1px solid rgba(var(--scrim-rgb),0.10)",
-    background: "rgba(var(--scrim-rgb),0.05)",
-    color: "var(--ink-2)",
-  },
-  linkButton: {
-    minHeight: 40,
-    padding: "0 8px",
-    border: "none",
-    background: "transparent",
-    color: "var(--eyebrow-ink)",
-    fontFamily: FONT,
-    fontSize: 13,
-    fontWeight: 700,
-    textDecoration: "underline",
-    cursor: "pointer",
-  },
-  moreButton: {
-    alignSelf: "center",
-    minHeight: 40,
-    padding: "0 16px",
-    borderRadius: 999,
-    border: "1px solid rgba(var(--scrim-rgb),0.12)",
-    background: "var(--paper-70)",
-    color: "var(--charcoal)",
-    fontFamily: FONT,
-    fontSize: 13,
-    fontWeight: 700,
-    cursor: "pointer",
-  },
   skeleton: { background: "rgba(var(--scrim-rgb),0.07)", borderRadius: 6 },
 };
 
@@ -1176,18 +1127,6 @@ const DARK: Theme = {
   rowName: { ...LIGHT.rowName, color: "#fff" },
   rowMeta: { ...LIGHT.rowMeta, color: "rgba(255,255,255,0.55)" },
   rowSub: { ...LIGHT.rowSub, color: "rgba(255,255,255,0.7)" },
-  statusButton: {
-    border: "1px solid rgba(255,255,255,0.14)",
-    background: "rgba(255,255,255,0.06)",
-    color: "rgba(255,255,255,0.85)",
-  },
-  linkButton: { ...LIGHT.linkButton, color: "#FF9D7E" },
-  moreButton: {
-    ...LIGHT.moreButton,
-    border: "1px solid rgba(255,255,255,0.14)",
-    background: "rgba(255,255,255,0.06)",
-    color: "#fff",
-  },
   skeleton: { background: "rgba(255,255,255,0.08)", borderRadius: 6 },
 };
 

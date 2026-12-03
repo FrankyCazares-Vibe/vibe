@@ -1,0 +1,252 @@
+/* ── Buttons (Dec 2, 2026) ──────────────────────────────────────────────────
+   One set for every call to action in the app, taken from the landing's
+   (PR 17, system.css .fys-cta): a pill that speaks like the headlines, no
+   coral at rest.
+
+   - primary    the key: an ink pill with page-coloured words (cream on
+                Night, charcoal on Light). One per screen or sheet.
+   - secondary  the line: 1 px of ink at half strength, ink words.
+   - quiet      words alone, with a 2 px underline when you reach for them.
+   - danger     the line in the danger ink, for leaving, removing, deleting.
+   Sizes: sm 36 px (its tap area is still 44), md 44 px (the default), lg 54 px.
+
+   The voice: soft Fraunces at 800, the app's headline face. The landing sets
+   its buttons in lowercase to match its lowercase headlines; the app's
+   headlines are sentence case ("Welcome back."), so its buttons are too.
+   Franky kept Fraunces over the brand guide's DM Sans 600 to 700 (Dec 2,
+   2026, after seeing both). It is one switch, --btn-font, --btn-weight and
+   --btn-axes below (DM Sans, 700 and "normal" would put the old voice back
+   everywhere).
+
+   This file is the one source. public/html/_buttons.css is a byte-for-byte
+   copy for the static pages (vibe-button.test.ts keeps them the same), so it
+   reads only its own tokens below and the page's data-theme, never the app's
+   other variables. Colours are rgb triples so each step can take an alpha.
+   Contrast (measured in vibe-button.test.ts): the key's words 15.9:1 on Light
+   and 17.5:1 on Night; danger words 5.6:1 on cream and 7.2:1 on a Night card;
+   the secondary's line 3.2:1 on cream and 4.9:1 on Night (WCAG 1.4.11 asks
+   3:1). The focus ring is the ink: 15.9:1 and 17.5:1. */
+:root {
+  --btn-ink-rgb: 28, 28, 30;
+  --btn-page-rgb: 250, 247, 242;
+  --btn-danger-rgb: 184, 48, 48;
+  --btn-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --btn-font: "Fraunces", Georgia, "Times New Roman", serif;
+  --btn-weight: 800;
+  --btn-axes: "SOFT" 100;
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --btn-spring: linear(0, 0.029 3%, 0.097 6%, 0.218 10%, 0.346 14%, 0.495 19%, 0.62 24%, 0.738 30%, 0.834 37%, 0.904 45%, 0.953 55%, 0.981 67%, 0.994 82%, 1);
+  }
+}
+/* Night, and any surface that is always dark whatever the theme (a photo
+   viewer, the door screen, a club page's .vibe-night-island): .vb-night on
+   it or an ancestor. */
+:root[data-theme="dark"],
+.vibe-night-island,
+.vb-night {
+  --btn-ink-rgb: 246, 241, 234;
+  --btn-page-rgb: 12, 11, 11;
+  --btn-danger-rgb: 255, 122, 107;
+}
+/* A surface that is always cream, inside Night. */
+.vb-light {
+  --btn-ink-rgb: 28, 28, 30;
+  --btn-page-rgb: 250, 247, 242;
+  --btn-danger-rgb: 184, 48, 48;
+}
+
+.vb-btn {
+  --vb-h: 44px;
+  --vb-fs: 16px;
+  --vb-pad: 20px;
+  --vb-wash: rgba(var(--btn-ink-rgb), 0.06);
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-width: 44px;
+  min-height: var(--vb-h);
+  margin: 0;
+  padding: 0 var(--vb-pad);
+  /* transparent here; forced colours draw it, so every pill keeps its edge */
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: rgb(var(--btn-ink-rgb));
+  font-family: var(--btn-font);
+  font-weight: var(--btn-weight);
+  font-size: var(--vb-fs);
+  font-style: normal;
+  font-variation-settings: var(--btn-axes);
+  line-height: 1.1;
+  letter-spacing: -0.01em;
+  text-align: center;
+  text-decoration: none;
+  text-transform: none;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: transform 320ms var(--btn-spring), opacity 160ms ease, border-color 200ms ease;
+}
+/* the wash: under the words, over the fill, so hover and press never move
+   the label or change its colour */
+.vb-btn::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--vb-wash);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+.vb-btn > svg {
+  flex: none;
+  width: 1.1em;
+  height: 1.1em;
+}
+
+.vb-btn--primary {
+  --vb-wash: rgba(var(--btn-page-rgb), 0.16);
+  background: rgb(var(--btn-ink-rgb));
+  color: rgb(var(--btn-page-rgb));
+}
+.vb-btn--secondary {
+  border-color: rgba(var(--btn-ink-rgb), 0.5);
+}
+.vb-btn--quiet {
+  --vb-pad: 10px;
+  --vb-wash: transparent;
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.34em;
+  text-decoration-color: transparent;
+  transition: transform 320ms var(--btn-spring), opacity 160ms ease, text-decoration-color 200ms ease;
+}
+.vb-btn--danger {
+  --vb-wash: rgba(var(--btn-danger-rgb), 0.08);
+  border-color: rgba(var(--btn-danger-rgb), 0.55);
+  color: rgb(var(--btn-danger-rgb));
+}
+
+.vb-btn--sm {
+  --vb-h: 36px;
+  --vb-fs: 14px;
+  --vb-pad: 14px;
+  gap: 6px;
+}
+/* still a 44 px target (WCAG 2.5.5), without a bigger pill */
+.vb-btn--sm::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+}
+.vb-btn--sm.vb-btn--quiet {
+  --vb-pad: 8px;
+}
+.vb-btn--lg {
+  --vb-h: 54px;
+  --vb-fs: 18px;
+  --vb-pad: 24px;
+  gap: 10px;
+}
+.vb-btn--block {
+  display: flex;
+  width: 100%;
+}
+/* a long label wraps inside a taller pill rather than running off a phone */
+.vb-btn--wrap {
+  white-space: normal;
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .vb-btn:hover:not(:disabled, [aria-disabled="true"])::after {
+    opacity: 1;
+  }
+  .vb-btn--secondary:hover:not(:disabled, [aria-disabled="true"]) {
+    border-color: rgba(var(--btn-ink-rgb), 0.9);
+  }
+  .vb-btn--danger:hover:not(:disabled, [aria-disabled="true"]) {
+    border-color: rgba(var(--btn-danger-rgb), 0.9);
+  }
+  .vb-btn--quiet:hover:not(:disabled, [aria-disabled="true"]) {
+    text-decoration-color: currentColor;
+  }
+}
+.vb-btn:active:not(:disabled, [aria-disabled="true"])::after {
+  opacity: 1;
+  transition-duration: 60ms;
+}
+.vb-btn--quiet:active:not(:disabled, [aria-disabled="true"]) {
+  text-decoration-color: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vb-btn:active:not(:disabled, [aria-disabled="true"]) {
+    transform: scale(0.96);
+    transition-duration: 90ms;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .vb-btn {
+    transition: opacity 160ms ease, border-color 160ms ease;
+  }
+}
+
+/* focus: a 2 px ink ring 3 px out that follows the pill (on the key the page
+   gap between them makes it a double ring, like the landing's) */
+.vb-btn:focus-visible {
+  outline: 2px solid rgb(var(--btn-ink-rgb));
+  outline-offset: 3px;
+}
+.vb-btn--danger:focus-visible {
+  outline-color: rgb(var(--btn-danger-rgb));
+}
+.vb-btn:focus:not(:focus-visible) {
+  outline: none;
+}
+
+.vb-btn:disabled,
+.vb-btn[aria-disabled="true"] {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+/* a disabled button that shows where things stand (Member ✓, Requested,
+   Invited), not an action that is switched off: fully readable, no hand */
+.vb-btn--status:disabled,
+.vb-btn--status[aria-disabled="true"] {
+  opacity: 1;
+  cursor: default;
+}
+/* working on it: still reads, never looks switched off */
+.vb-btn[aria-busy="true"] {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+@media (forced-colors: active) {
+  .vb-btn {
+    border-color: ButtonText;
+  }
+  .vb-btn--quiet {
+    border-color: transparent;
+  }
+  .vb-btn:focus-visible {
+    outline-color: Highlight;
+  }
+  .vb-btn:disabled,
+  .vb-btn[aria-disabled="true"] {
+    border-color: GrayText;
+    color: GrayText;
+  }
+}

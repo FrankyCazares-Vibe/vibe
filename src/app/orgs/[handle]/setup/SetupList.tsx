@@ -11,7 +11,8 @@ import dynamic from "next/dynamic";
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
 import { MembersLinkPanel } from "@/components/orgs/MembersLinkPanel";
-import { lineStyle, panelStyle, pillStyle, quietStyle } from "@/components/orgs/club-tool-styles";
+import { lineStyle, panelStyle, quietStyle } from "@/components/orgs/club-tool-styles";
+import { vbButton } from "@/components/ui/vibe-button";
 import type { SetupStep, SetupStepId } from "@/lib/club-links/setup-steps";
 import { toast } from "@/lib/feedback/toast";
 
@@ -50,6 +51,10 @@ const COPY: Record<SetupStepId, { label: string; sub: string; action: string | n
   first_event: { label: "Post your first event", sub: "It goes to Events and Tonight", action: "Add" },
   members_link: { label: "Share the members’ link", sub: "Your members get in and join", action: "Share" },
 };
+
+/** A step's own button ("Add", "Choose", "Share"): an in-row line pill, never the key. */
+const stepButtonClass = vbButton({ variant: "secondary", size: "sm" });
+const stepButtonStyle = { flexShrink: 0 } as const;
 
 /** The steps whose button opens a panel under the row (the rest open a dialog). */
 const PANEL_STEPS: ReadonlySet<SetupStepId> = new Set(["who_can_join", "officers", "members_link"]);
@@ -94,14 +99,14 @@ export function SetupList({
       // since officers come back for it.
       const label = isOpen ? "Close" : step.done ? "Show" : copy.action;
       button = (
-        <button type="button" className="vibe-press" aria-expanded={isOpen} onClick={() => onToggle(step.id)} style={pillStyle}>
+        <button type="button" aria-expanded={isOpen} onClick={() => onToggle(step.id)} className={stepButtonClass} style={stepButtonStyle}>
           {label}
         </button>
       );
     }
     if (!step.done && step.id === "photo") {
       button = (
-        <button type="button" className="vibe-press" onClick={() => setAsset(club.hasLogo ? "banner" : "logo")} style={pillStyle}>
+        <button type="button" onClick={() => setAsset(club.hasLogo ? "banner" : "logo")} className={stepButtonClass} style={stepButtonStyle}>
           {copy.action}
         </button>
       );
@@ -109,7 +114,7 @@ export function SetupList({
     if (!step.done && step.id === "first_event") {
       if (club.verified) {
         button = (
-          <button type="button" className="vibe-press" onClick={() => setEventOpen(true)} style={pillStyle}>
+          <button type="button" onClick={() => setEventOpen(true)} className={stepButtonClass} style={stepButtonStyle}>
             {copy.action}
           </button>
         );

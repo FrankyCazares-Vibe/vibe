@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import type { EventRef } from "@/lib/chat/types";
 import { isSoon } from "@/lib/chat/when";
+import { vbButton } from "@/components/ui/vibe-button";
 
 import { InterestedRing } from "../home/RsvpMark";
 import { FONT, palette, SERIF } from "../v2-tokens";
@@ -75,28 +76,8 @@ export function UpNext({ clubName, events, night, now, officerEmpty, onOpenEvent
     return (
       <section aria-label="Up next" style={{ flexShrink: 0, boxSizing: "border-box", padding: "8px 16px 12px", display: "flex", flexDirection: "column", gap: 8, fontFamily: FONT }}>
         {heading}
-        <Link
-          href="/campus?tab=events"
-          style={{
-            width: "100%",
-            height: 56,
-            boxSizing: "border-box",
-            padding: "0 14px 0 12px",
-            borderRadius: 18,
-            border: `1px dashed ${t.dashedBorder}`,
-            background: "rgba(var(--scrim-rgb),0.03)",
-            color: t.ink,
-            fontSize: 14.5,
-            fontWeight: 700,
-            textDecoration: "none",
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
-          }}
-        >
-          <span aria-hidden="true" style={{ width: 30, height: 30, flexShrink: 0, borderRadius: 999, background: "rgba(var(--scrim-rgb),0.07)", color: t.secondary, display: "flex", alignItems: "center", justifyContent: "center" }}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-          </span>
+        <Link href="/campus?tab=events" className={vbButton({ variant: "secondary", block: true })}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
           Add your first event
         </Link>
         <p style={{ margin: 0, fontSize: 12.5, fontWeight: 500, lineHeight: 1.35, color: t.secondary }}>Every event gets its own chat for the people going.</p>

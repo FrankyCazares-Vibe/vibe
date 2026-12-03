@@ -12,8 +12,8 @@
  * and opens on a second device. When the list already says check-in is
  * open, the pill is a plain link there.
  *
- * COLOURS. The card sits on the always-dark Events scene, so the pill copies
- * the card's own dark values (named below) instead of theme tokens.
+ * COLOURS. The card sits on the always-dark Events scene, so the pill is the
+ * app's line (vibe-button.css, Dec 2, 2026) read as Night (`vb-night`).
  */
 import { useEffect, useRef, useState } from "react";
 
@@ -26,6 +26,7 @@ import {
   type DoorResponse,
 } from "@/lib/events/event-checkin";
 import { vibeRequest } from "@/lib/feedback/request";
+import { vbButton } from "@/components/ui/vibe-button";
 
 export function StartCheckinAction({ ev }: { ev: CheckinCardEvent }) {
   // 0 until hydrated: the phase is null then, and nothing is drawn.
@@ -50,7 +51,7 @@ export function StartCheckinAction({ ev }: { ev: CheckinCardEvent }) {
 
   if (ev.checkin_open) {
     return (
-      <a href={doorPagePath(ev.id)} className="vibe-press" style={pillStyle}>
+      <a href={doorPagePath(ev.id)} className={PILL}>
         {CHECKIN_COPY.showCheckin}
       </a>
     );
@@ -79,37 +80,16 @@ export function StartCheckinAction({ ev }: { ev: CheckinCardEvent }) {
   return (
     <button
       type="button"
-      className="vibe-press"
+      className={PILL}
       // aria-disabled, not disabled: a disabled button drops keyboard focus.
       aria-disabled={busy || undefined}
+      aria-busy={busy || undefined}
       onClick={() => void start()}
-      style={{ ...pillStyle, cursor: busy ? "default" : "pointer", opacity: busy ? 0.7 : 1 }}
     >
       {busy ? CHECKIN_COPY.starting : CHECKIN_COPY.startCheckin}
     </button>
   );
 }
 
-/**
- * campus-home.tsx's `eventCardSubtleLink` (:11021 at 6bb6c04) with the
- * "Manage attendees" coral tint (ManageAttendeesAction, :11101), raised to
- * the 32 px hit area every new control gets (contract 4.0).
- */
-const pillStyle: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 5,
-  minHeight: 32,
-  boxSizing: "border-box",
-  padding: "5px 12px",
-  borderRadius: 999,
-  border: "1px solid rgba(255,180,150,0.38)",
-  background: "rgba(255,140,90,0.10)",
-  color: "#FFB89C",
-  fontFamily: "DM Sans, sans-serif",
-  fontWeight: 600,
-  fontSize: 11,
-  textDecoration: "none",
-  cursor: "pointer",
-  WebkitTapHighlightColor: "transparent",
-};
+/** In the card's action row beside Manage attendees: the line, at the in-row size. */
+const PILL = vbButton({ variant: "secondary", size: "sm", className: "vb-night" });

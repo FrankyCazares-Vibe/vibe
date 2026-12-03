@@ -2,6 +2,7 @@
 
 import type { JSX } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { describeFailure, failureRetryable, type ToastAction } from "@/lib/feedback/failure-copy";
 import type { VibeResult } from "@/lib/feedback/request";
 
@@ -61,7 +62,7 @@ type LoadFailedProps = {
 };
 
 /**
- * A role="alert" box with the message and one coral pill. The pill is the
+ * A role="alert" box with the message and one key (the ink pill). The pill is the
  * failure's mapped action (Sign in / Review Terms) when it has one, since a
  * retry would only fail again; otherwise Retry, unless retrying can't help
  * (`retryable: false`: a gone or refused load), where the line stands alone.
@@ -116,25 +117,10 @@ export function LoadFailed({
             else if (onRetry) onRetry();
             else window.location.reload();
           }}
-          style={{
-            flexShrink: 0,
-            margin: 0,
-            padding: compact ? "5px 12px" : "7px 16px",
-            borderRadius: 999,
-            border: "none",
-            background: "#FF5C35",
-            // The app's coral-button ink (wave-2 contract 11.0): 6.4:1 on the
-            // coral at 13px / 12px; the cream it replaced was 2.9:1 (VIS-S1-3,
-            // INT-ADJUDICATE-10). App-wide: every Retry pill, both tones.
-            color: "#140806",
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: compact ? 12 : 13,
-            fontWeight: 700,
-            letterSpacing: "0.02em",
-            lineHeight: 1.4,
-            whiteSpace: "nowrap",
-            cursor: "pointer",
-          }}
+          // The app's one key (Dec 2, 2026): an ink pill, no coral at rest. On a
+          // dark tone (glass, Otto, the map) it reads Night whatever the theme.
+          className={vbButton({ variant: "primary", size: compact ? "sm" : "md", className: dark ? "vb-night" : undefined })}
+          style={{ flexShrink: 0 }}
         >
           {action ? action.label : "Retry"}
         </button>

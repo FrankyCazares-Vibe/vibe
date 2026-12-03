@@ -4,6 +4,7 @@ import { useCallback, useRef, useState, useSyncExternalStore } from "react";
 
 import { ConfirmDialog, useReportedPostIds } from "@/app/campus/campus-home";
 import { ReportSheet } from "@/components/safety/ReportSheet";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 
@@ -225,13 +226,13 @@ export function OrgPostsList({
                 or admin on any post here, anyone on their own (C5). */}
             {viewerId ? (
               <div
-                style={{ display: "flex", justifyContent: "flex-end", gap: 16, marginTop: 8 }}
+                style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}
               >
                 {p.author?.id !== viewerId ? (
                   <button
                     type="button"
                     onClick={() => setReportFor(p)}
-                    style={postActionStyle("rgba(255,255,255,0.55)")}
+                    className={vbButton({ variant: "quiet", size: "sm" })}
                   >
                     Report post
                   </button>
@@ -244,7 +245,8 @@ export function OrgPostsList({
                       deleteTriggerRef.current = e.currentTarget;
                       setDeleteFor(p);
                     }}
-                    style={postActionStyle("#FFB1A8")}
+                    // Words alone, like Report: the dialog it opens holds the red Delete.
+                    className={vbButton({ variant: "quiet", size: "sm" })}
                   >
                     Delete post
                   </button>
@@ -299,20 +301,4 @@ export function OrgPostsList({
       ) : null}
     </>
   );
-}
-
-/** The quiet underlined text buttons under a post (Report, Delete). */
-function postActionStyle(color: string): React.CSSProperties {
-  return {
-    padding: "6px 0",
-    background: "transparent",
-    border: "none",
-    color,
-    fontFamily: "DM Sans, sans-serif",
-    fontSize: 12,
-    fontWeight: 600,
-    textDecoration: "underline",
-    cursor: "pointer",
-    WebkitTapHighlightColor: "transparent",
-  };
 }

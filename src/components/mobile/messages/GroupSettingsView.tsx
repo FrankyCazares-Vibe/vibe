@@ -4,6 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { Drawer } from "vaul";
 
+import { vbButton } from "@/components/ui/vibe-button";
+
 import { ComposeOverlay } from "./ComposeOverlay";
 import { initialsOf } from "./format";
 import { vaulContentStyle, vaulHandleStyle, vaulOverlayStyle, visuallyHiddenStyle } from "./sheet-styles";
@@ -353,18 +355,8 @@ export function GroupSettingsView({
               type="button"
               onClick={() => void saveName()}
               disabled={busy}
-              style={{
-                padding: "10px 16px",
-                borderRadius: 999,
-                border: "none",
-                background: "#FF5C35",
-                // Dark words on orange (6.3:1; white was 3.1:1).
-                color: "var(--on-coral, #160A06)",
-                fontFamily: "DM Sans, sans-serif",
-                fontSize: 13,
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
+              aria-busy={busy}
+              className={vbButton({ variant: "primary" })}
             >
               Save
             </button>
@@ -457,19 +449,8 @@ export function GroupSettingsView({
             <button
               type="button"
               onClick={() => setAddOpen(true)}
-              style={{
-                background: "transparent",
-                border: "none",
-                // Orange words read --tag-ink (raw coral is 2.9:1 on cream).
-                color: "var(--tag-ink)",
-                fontFamily: "DM Sans, sans-serif",
-                fontSize: 12.5,
-                fontWeight: 800,
-                letterSpacing: "0.02em",
-                cursor: "pointer",
-                padding: 0,
-                textTransform: "none",
-              }}
+              className={vbButton({ variant: "quiet", size: "sm" })}
+              style={{ marginRight: -8 }}
             >
               + Add
             </button>

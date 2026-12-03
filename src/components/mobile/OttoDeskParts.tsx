@@ -6,12 +6,14 @@ import { useAnimate } from "motion/react";
 import { DeskClubMark } from "@/components/otto/desk/DeskDraft";
 import { DeskLinkRow, DeskTitle } from "@/components/otto/desk/DeskName";
 import { DeskIcon } from "@/components/otto/desk/DeskRow";
+import { vbButton } from "@/components/ui/vibe-button";
 import type { DeskClub, DeskItem } from "@/lib/otto/desk";
 import { SPRING_SNAPPY } from "@/lib/motion/springs";
 
 /**
  * The phone desk's own small parts (Nov 10, 2026, the Otto build's Wave 2A),
- * built from the kit's classes (desk.css) and placed by otto-desk-mobile.css:
+ * built from the kit's classes (desk.css) and placed by otto-desk-mobile.css
+ * (its buttons are the shared set since Dec 2, 2026, not the kit's dk-btn):
  * the Desk | Saw | Stats | Settings strip, the Acting as chip, a reminder row
  * with Done, an "Otto saw" row, and the calm card for a desk that didn't load.
  * The reminder bar is ReminderBar.tsx.
@@ -122,7 +124,7 @@ export function ActingAsChip({
       {waiting > 0 && onYou ? (
         <button
           type="button"
-          className="odm-as-you-wait"
+          className={vbButton({ variant: "quiet", size: "sm", className: "odm-as-you-wait" })}
           onClick={onYou}
           disabled={busy}
           aria-label={`Switch to your own desk: ${waiting} waiting`}
@@ -147,7 +149,7 @@ export function ReminderRow({ item, onDone, busy }: { item: DeskItem; onDone: (i
       </span>
       <button
         type="button"
-        className="dk-btn odm-row-btn"
+        className={vbButton({ variant: "secondary", size: "sm", className: "odm-row-btn" })}
         onClick={() => onDone(item)}
         disabled={busy}
         aria-busy={busy || undefined}
@@ -196,7 +198,7 @@ export function DeskLoadFail({ line, onRetry, busy }: { line: string; onRetry?: 
         <div className="dk-fail-go">
           <button
             type="button"
-            className="dk-btn odm-retry"
+            className={vbButton({ variant: "secondary", size: "sm", className: "odm-retry" })}
             disabled={busy}
             aria-busy={busy || undefined}
             onClick={() => {

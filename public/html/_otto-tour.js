@@ -47,18 +47,17 @@
       '    0 0 36px rgba(255, 92, 53, 0.22);',
       '  opacity: 0; transform: translateY(8px);',
       // The app's springs (src/lib/motion/springs.ts), sampled into CSS by
-      // spring-curve.ts: SPRING_SOFT for the bubble arriving, SPRING_SNAPPY
-      // for the button's lift (Oct 24, 2026; was a fixed 240ms curve). Kept
-      // here, not in globals.css: the static profile page loads this file
-      // without the app's stylesheet. spring-curve.test.ts pins both.
+      // spring-curve.ts: SPRING_SOFT for the bubble arriving (Oct 24, 2026;
+      // was a fixed 240ms curve). Kept here, not in globals.css: the static
+      // profile page loads this file without the app's stylesheet.
+      // spring-curve.test.ts pins it. The buttons are the shared set's
+      // (vb-btn, Dec 2, 2026), which presses on SPRING_SNAPPY itself.
       '  --otto-tour-soft: cubic-bezier(0.22, 1, 0.36, 1);',
-      '  --otto-tour-snappy: cubic-bezier(0.22, 1, 0.36, 1);',
       '  transition: opacity 480ms var(--otto-tour-soft), transform 480ms var(--otto-tour-soft);',
       '}',
       '@supports (transition-timing-function: linear(0, 1)) {',
       '  .otto-tour-bubble {',
       '    --otto-tour-soft: linear(0, 0.026 3%, 0.088 6%, 0.198 10%, 0.319 14%, 0.464 19%, 0.589 24%, 0.71 30%, 0.812 37%, 0.889 45%, 0.945 55%, 0.977 67%, 0.993 82%, 1);',
-      '    --otto-tour-snappy: linear(0, 0.029 3%, 0.097 6%, 0.218 10%, 0.346 14%, 0.495 19%, 0.62 24%, 0.738 30%, 0.834 37%, 0.904 45%, 0.953 55%, 0.981 67%, 0.994 82%, 1);',
       '  }',
       '}',
       '.otto-tour-bubble.visible { opacity: 1; transform: translateY(0); }',
@@ -87,31 +86,11 @@
       '  font-size: 10px; font-weight: 700; letter-spacing: 0.16em;',
       '  color: rgba(250, 247, 242, 0.4);',
       '}',
-      '.otto-tour-skip {',
-      '  appearance: none; border: none; background: none;',
-      '  font-family: "DM Sans", sans-serif; font-size: 11px; font-weight: 600;',
-      '  color: rgba(250, 247, 242, 0.5); cursor: pointer; padding: 6px 10px;',
-      '  letter-spacing: 0.06em;',
-      '}',
-      '.otto-tour-skip:hover { color: #faf7f2; }',
-      '.otto-tour-next {',
-      '  appearance: none; border: none; cursor: pointer;',
-      '  font-family: "DM Sans", sans-serif; font-size: 12px; font-weight: 700;',
-      '  letter-spacing: 0.08em;',
-      '  padding: 9px 16px; border-radius: 999px;',
-      '  background: #ff5c35; color: var(--on-coral, #160A06);',
-      '  box-shadow: 0 6px 18px rgba(255, 92, 53, 0.4), inset 0 1px 0 rgba(255,255,255,0.18);',
-      // Transform only on the spring; the glow changes with no animation.
-      '  transition: transform 320ms var(--otto-tour-snappy);',
-      '}',
-      '.otto-tour-next:hover {',
-      '  transform: translateY(-1px);',
-      '  box-shadow: 0 10px 26px rgba(255, 92, 53, 0.55), inset 0 1px 0 rgba(255,255,255,0.25);',
-      '}',
+      // Skip tour (quiet) and Next (the key): the shared set, in its Night
+      // look (the bubble is dark in both looks). Its press respects reduced
+      // motion on its own.
       '@media (prefers-reduced-motion: reduce) {',
       '  .otto-tour-bubble, .otto-tour-bubble.visible { transition: none !important; transform: none; }',
-      '  .otto-tour-next { transition: none; }',
-      '  .otto-tour-next:hover { transform: none; }',
       '}'
     ].join('\n');
     var style = document.createElement('style');
@@ -250,8 +229,8 @@
       + '<h3 class="otto-tour-title">' + step.title + '</h3>'
       + '<p class="otto-tour-body">' + step.body + '</p>'
       + '<div class="otto-tour-row">'
-      +   '<button type="button" class="otto-tour-skip" data-act="skip">Skip tour</button>'
-      +   '<button type="button" class="otto-tour-next" data-act="next">' + nextLabel + '</button>'
+      +   '<button type="button" class="vb-btn vb-btn--quiet vb-btn--sm vb-night otto-tour-skip" data-act="skip">Skip tour</button>'
+      +   '<button type="button" class="vb-btn vb-btn--primary vb-btn--sm vb-night otto-tour-next" data-act="next">' + nextLabel + '</button>'
       + '</div>';
     bubble.onclick = function (e) {
       var t = e.target;

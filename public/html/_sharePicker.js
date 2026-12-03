@@ -44,8 +44,9 @@
     .vsp-empty{padding:32px 16px;text-align:center;color:var(--ink-muted, #6C6761);font-size:12.5px;}
     .vsp-foot{padding:12px 16px;border-top:1px solid var(--hairline,rgba(28,28,30,.08));display:flex;flex-direction:column;gap:10px;}
     .vsp-caption{width:100%;border:1.5px solid var(--hairline,rgba(28,28,30,.08));border-radius:10px;padding:9px 12px;font-family:inherit;font-size:13px;outline:none;resize:none;min-height:32px;max-height:80px;}
-    .vsp-cta{background:#FF5C35;color:var(--on-coral, #160A06);border:none;border-radius:100px;padding:9px 18px;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;align-self:flex-end;}
-    .vsp-cta:disabled{opacity:.45;cursor:not-allowed;}
+    /* Send: the sheet's key in the app's shared set (vb-btn, Dec 2, 2026;
+       /html/_buttons.css, which every page that loads this file links). */
+    .vsp-cta{align-self:flex-end;}
     /* Night (S68 wave 5): the picker's own copy of the Night tokens it reads,
        scoped to its overlay, so it paints Night on any host (messages.html
        has no --hairline). Light sets nothing here: each var()
@@ -76,7 +77,7 @@
       <div class="vsp-list" id="vspList"><div class="vsp-empty">Loading your threads…</div></div>
       <div class="vsp-foot">
         <textarea class="vsp-caption" id="vspCaption" rows="1" placeholder="Add a message (optional)"></textarea>
-        <button class="vsp-cta" id="vspCta" type="button" onclick="window.__vibeSharePickerSend()" disabled>Pick a chat to send</button>
+        <button class="vb-btn vb-btn--primary vsp-cta" id="vspCta" type="button" onclick="window.__vibeSharePickerSend()" disabled>Pick a chat to send</button>
       </div>
     </div>
   `;
@@ -214,6 +215,7 @@
     const btn = document.getElementById("vspCta");
     if (!btn) return;
     const n = state.selectedIds.size;
+    btn.removeAttribute("aria-busy");
     btn.disabled = n === 0;
     btn.textContent = n === 0 ? "Pick a chat to send" : (n === 1 ? "Send" : `Send to ${n}`);
   }
@@ -332,6 +334,7 @@
     const post = state.post;
     const cta = document.getElementById("vspCta");
     cta.disabled = true;
+    cta.setAttribute("aria-busy", "true");
     cta.textContent = "Sending…";
     const caption = (document.getElementById("vspCaption").value || "").trim();
     const ids = Array.from(state.selectedIds);

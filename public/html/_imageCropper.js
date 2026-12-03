@@ -42,19 +42,15 @@
       .vc-zoom-label { font-size: 11px; font-weight: 700; color: var(--ink-muted, #6C6761);
         letter-spacing: 0.4px; text-transform: uppercase; }
       .vc-zoom-slider { flex: 1; accent-color: #FF5C35; }
+      /* Cancel and Save: the app's shared set (vb-btn, Dec 2, 2026), from
+         /html/_buttons.css, which every page that loads this file links. */
       .vc-actions { display: flex; justify-content: flex-end; gap: 8px; }
-      .vc-btn { padding: 8px 14px; min-height: 44px; border-radius: 999px; font-family: inherit;
-        font-size: 12px; font-weight: 700; cursor: pointer; border: 1px solid rgba(var(--scrim-rgb, 28,28,30),0.12);
-        background: transparent; color: var(--charcoal, #1C1C1E); }
-      .vc-btn-primary { padding: 8px 18px; border: none; background: #FF5C35; color: var(--on-coral, #160A06);
-        box-shadow: 0 4px 14px rgba(255,92,53,0.32); }
-      .vc-btn[disabled] { opacity: 0.5; cursor: default; box-shadow: none; }
       /* Night (S68 wave 5): the cropper's own copy of the Night tokens it
          reads, scoped to its backdrop. It must not borrow the host's: on
          onboarding.html --charcoal is the page BACKGROUND (dark in Night),
          so the card sets its own ink. Light sets nothing here; each var()
-         falls back to the literal it replaced. The black stage, the dim
-         backdrop and the coral Save stay as they are. */
+         falls back to the literal it replaced. The black stage and the dim
+         backdrop stay as they are; the buttons follow the theme themselves. */
       html[data-theme="dark"] .vc-back { --paper: #161515; --charcoal: #F6F1EA;
         --ink-muted: #9C958C; --scrim-rgb: 255,255,255; --vc-legend-ink: #CFC8BE; }
     `;
@@ -124,8 +120,8 @@
         "  </div>" +
         '  <div class="vc-legend"></div>' +
         '  <div class="vc-actions">' +
-        '    <button type="button" class="vc-btn vc-cancel">Cancel</button>' +
-        '    <button type="button" class="vc-btn vc-btn-primary vc-save" disabled>Save</button>' +
+        '    <button type="button" class="vb-btn vb-btn--secondary vc-cancel">Cancel</button>' +
+        '    <button type="button" class="vb-btn vb-btn--primary vc-save" disabled>Save</button>' +
         "  </div>" +
         "</div>";
 
@@ -324,6 +320,7 @@
       saveBtn.addEventListener("click", async function () {
         if (!imgW || !imgH) return;
         saveBtn.disabled = true;
+        saveBtn.setAttribute("aria-busy", "true");
         cancelBtn.disabled = true;
         saveBtn.textContent = "Saving…";
         try {

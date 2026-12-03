@@ -2,6 +2,7 @@
 
 import { MembersOnlyChip } from "@/components/events/MembersOnlyChip";
 import { isMembersOnly } from "@/components/events/members-only";
+import { vbButton } from "@/components/ui/vibe-button";
 import type { EventRef, Person } from "@/lib/chat/types";
 import { eventTime } from "@/lib/chat/when";
 
@@ -160,17 +161,23 @@ export function EventAbout({ event, night, now, onRsvp }: EventAboutProps) {
         <span style={{ minWidth: 0, fontSize: 14, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
           {event.going_count} going <span style={{ fontSize: 13, fontWeight: 600, color: t.muted }}>· {event.maybe_count} interested</span>
         </span>
-        <button type="button" aria-label={pill.label} aria-disabled={closed || undefined} onClick={closed ? undefined : onRsvp} style={{ marginLeft: "auto", flexShrink: 0, height: 44, padding: 0, border: "none", background: "transparent", fontFamily: "inherit", cursor: closed ? "default" : "pointer", display: "flex", alignItems: "center", WebkitTapHighlightColor: "transparent" }}>
-          <span style={{ height: 34, boxSizing: "border-box", padding: event.viewer_status ? "0 12px 0 8px" : "0 14px", borderRadius: 999, border: event.viewer_status === "going" ? "1px solid rgba(255,92,53,0.50)" : `1px solid ${t.hairline}`, background: event.viewer_status === "going" ? "rgba(255,92,53,0.16)" : t.surface, color: t.ink, fontSize: 13, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 6 }}>
-            {event.viewer_status === "going" ? (
-              <span aria-hidden="true" style={{ width: 18, height: 18, flexShrink: 0, borderRadius: 999, background: t.coral, color: "#140806", display: "flex", alignItems: "center", justifyContent: "center" }}>
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-              </span>
-            ) : event.viewer_status === "maybe" ? (
-              <span aria-hidden="true" style={{ width: 8, height: 8, flexShrink: 0, borderRadius: 999, background: t.muted }} />
-            ) : null}
-            {pill.text}
-          </span>
+        {/* No answer yet: the line ("RSVP"). Going / Interested: the done state, words and its mark. */}
+        <button
+          type="button"
+          aria-label={pill.label}
+          aria-disabled={closed || undefined}
+          onClick={closed ? undefined : onRsvp}
+          className={vbButton({ variant: event.viewer_status ? "quiet" : "secondary", size: "sm" })}
+          style={{ marginLeft: "auto", flexShrink: 0 }}
+        >
+          {event.viewer_status === "going" ? (
+            <span aria-hidden="true" style={{ width: 18, height: 18, flexShrink: 0, borderRadius: 999, background: t.coral, color: "#140806", display: "flex", alignItems: "center", justifyContent: "center" }}>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3.4" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+            </span>
+          ) : event.viewer_status === "maybe" ? (
+            <span aria-hidden="true" style={{ width: 8, height: 8, flexShrink: 0, borderRadius: 999, background: t.muted }} />
+          ) : null}
+          {pill.text}
         </button>
       </div>
     </>

@@ -10,7 +10,8 @@
  */
 import { useState, type JSX } from "react";
 
-import { busyStyle, inputStyle, primaryButtonStyle, quietStyle, textActionStyle } from "@/components/orgs/club-tool-styles";
+import { busyStyle, inputStyle, quietStyle } from "@/components/orgs/club-tool-styles";
+import { vbButton } from "@/components/ui/vibe-button";
 import { CLUB_TITLE_MAX, clubFlairLabel, normalizeClubTitle } from "@/lib/profile/club-flair";
 
 import { filterMembers, type MemberAction } from "./member-rules";
@@ -125,16 +126,16 @@ export function TitleForm({
           {line}
         </p>
       ) : null}
-      <button type="submit" disabled={!canSave} className="vibe-press" style={{ ...primaryButtonStyle, ...busyStyle(!canSave) }}>
+      <button type="submit" disabled={!canSave} aria-busy={busy} className={vbButton({ variant: "primary", block: true })}>
         {busy ? "Saving…" : "Save title"}
       </button>
       <div style={{ display: "flex", justifyContent: "center", gap: 16 }}>
         {current ? (
-          <button type="button" disabled={busy} onClick={() => void save(null)} style={textActionStyle}>
+          <button type="button" disabled={busy} onClick={() => void save(null)} className={vbButton({ variant: "quiet" })}>
             Remove title
           </button>
         ) : null}
-        <button type="button" disabled={busy} onClick={onClose} style={textActionStyle}>
+        <button type="button" disabled={busy} onClick={onClose} className={vbButton({ variant: "quiet" })}>
           Cancel
         </button>
       </div>

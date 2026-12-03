@@ -254,7 +254,7 @@ export const ACTION_LABELS: Record<UpNextAction, string> = {
   see_who_came: CHECKIN_COPY.seeWhoCame,
 };
 
-/** One coral primary, always the next thing to do, and at most one quiet secondary. */
+/** One primary (the shared set's key), always the next thing to do, and at most one quiet secondary. */
 export function upNextActions(
   step: UpNextStep,
   ev: StepEvent,

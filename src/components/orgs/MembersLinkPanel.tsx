@@ -19,15 +19,10 @@ import { QrCode } from "@/components/events/checkin/QrCode";
 import { LoadFailed, asLoadFailure, type LoadFailure } from "@/components/feedback/LoadFailed";
 import { copyText, vibeRequest } from "@/lib/feedback/request";
 import { nativeShare } from "@/lib/native/bridge";
+import { vbButton } from "@/components/ui/vibe-button";
 import { appShellOnClient } from "@/lib/native/detect";
 
-import {
-  busyStyle,
-  lineStyle,
-  pillStyle,
-  primaryButtonStyle,
-  quietStyle,
-} from "./club-tool-styles";
+import { lineStyle, quietStyle } from "./club-tool-styles";
 
 type LinkView = {
   url: string;
@@ -137,10 +132,10 @@ export function MembersLinkPanel({
     body = (
       <button
         type="button"
-        className="vibe-press"
         disabled={busy !== null}
+        aria-busy={busy === "make"}
         onClick={() => void act("make")}
-        style={{ ...primaryButtonStyle, ...busyStyle(busy !== null) }}
+        className={vbButton({ variant: "primary", block: true })}
       >
         {busy === "make" ? "Making the link…" : "Make the members’ link"}
       </button>
@@ -215,10 +210,10 @@ function LinkBody({
             {link.url}
           </div>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-            <button type="button" className="vibe-press" onClick={() => void copyText(link.url)} style={{ ...pillStyle, flex: "1 1 120px" }}>
+            <button type="button" onClick={() => void copyText(link.url)} className={vbButton({ variant: "secondary" })} style={{ flex: "1 1 120px" }}>
               Copy
             </button>
-            <button type="button" className="vibe-press" onClick={() => void share()} style={{ ...pillStyle, flex: "1 1 120px" }}>
+            <button type="button" onClick={() => void share()} className={vbButton({ variant: "secondary" })} style={{ flex: "1 1 120px" }}>
               Share
             </button>
           </div>
@@ -248,24 +243,24 @@ function LinkBody({
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           <button
             type="button"
-            className="vibe-press"
             disabled={busy !== null}
+            aria-busy={busy === "off" || busy === "on"}
             onClick={() => onAction(live ? "off" : "on")}
-            style={{ ...pillStyle, ...busyStyle(busy !== null) }}
+            className={vbButton({ variant: "secondary" })}
           >
             {busy === "off" ? "Turning off…" : busy === "on" ? "Turning on…" : live ? "Turn off" : "Turn on"}
           </button>
           {/* A link that went somewhere it shouldn't: a new one, the old one dead. */}
           <button
             type="button"
-            className="vibe-press"
             disabled={busy !== null}
+            aria-busy={busy === "new"}
             onClick={() => {
               if (window.confirm("Make a new link? The old link stops working. People who already joined stay.")) {
                 onAction("new");
               }
             }}
-            style={{ ...pillStyle, ...busyStyle(busy !== null) }}
+            className={vbButton({ variant: "secondary" })}
           >
             {busy === "new" ? "Making…" : "New link"}
           </button>

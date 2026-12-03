@@ -23,6 +23,7 @@
  */
 import { useEffect, useId, useRef, useState } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import {
   CHECKIN_COPY,
   CHECKIN_ERRORS,
@@ -253,9 +254,10 @@ export function CheckinCodeForm({
           />
           <button
             type="submit"
-            className="vibe-press"
+            className={KEY}
             disabled={!isDoorCode(code) || busy || locked}
-            style={{ ...primaryButtonStyle, marginTop: 12, opacity: !isDoorCode(code) || locked ? 0.5 : 1 }}
+            aria-busy={busy || undefined}
+            style={{ marginTop: 12 }}
           >
             {busy ? CHECKIN_COPY.checking : CHECKIN_COPY.checkIn}
           </button>
@@ -295,17 +297,11 @@ function TokenStep({
   return (
     <div>
       <p style={tokenLineStyle}>{checkInToLine(title)}</p>
-      <button
-        type="button"
-        className="vibe-press"
-        onClick={onHere}
-        disabled={busy || locked}
-        style={{ ...primaryButtonStyle, opacity: locked ? 0.5 : 1 }}
-      >
+      <button type="button" className={KEY} onClick={onHere} disabled={busy || locked} aria-busy={busy || undefined}>
         {busy ? CHECKIN_COPY.checking : CHECKIN_COPY.imHere}
       </button>
       <div style={{ display: "flex", justifyContent: "center", marginTop: 8 }}>
-        <button type="button" className="vibe-press" onClick={onTypeCode} disabled={busy} style={textButtonStyle}>
+        <button type="button" className={vbButton({ variant: "quiet", size: "sm" })} onClick={onTypeCode} disabled={busy}>
           {CHECKIN_COPY.typeCodeInstead}
         </button>
       </div>
@@ -344,38 +340,8 @@ const codeInputStyle: React.CSSProperties = {
   textAlign: "center",
 };
 
-const primaryButtonStyle: React.CSSProperties = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  width: "100%",
-  minHeight: 48,
-  padding: "0 18px",
-  borderRadius: 999,
-  border: "none",
-  background: "var(--coral)",
-  color: "var(--on-coral)",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 15,
-  fontWeight: 800,
-  letterSpacing: "0.01em",
-  cursor: "pointer",
-  WebkitTapHighlightColor: "transparent",
-};
-
-const textButtonStyle: React.CSSProperties = {
-  minHeight: 32,
-  padding: "6px 12px",
-  borderRadius: 999,
-  border: "none",
-  background: "transparent",
-  color: "var(--tag-ink)",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 13.5,
-  fontWeight: 700,
-  cursor: "pointer",
-  WebkitTapHighlightColor: "transparent",
-};
+/** The form's one key, full width (the app's set, vibe-button.css, Dec 2, 2026). */
+const KEY = vbButton({ variant: "primary", block: true });
 
 const tokenLineStyle: React.CSSProperties = {
   margin: "0 0 14px",

@@ -67,7 +67,7 @@
 .dk-draft-when .dk-ico{width:16px;height:16px}
 .dk-draft-when b{color:var(--charcoal);font-weight:700}
 .dk-draft-go{display:flex;gap:8px}
-.dk-draft-go .primary{flex:1}
+.dk-draft-go .vb-btn--primary{flex:1}
 .dk-draft-foot{margin:4px 0 0;font-size:13px;line-height:1.35;color:var(--ink-2)}
 /* .mini: the rest of Ready, folded to one row. Holds one dk-row whose last child is a quiet button */
 .dk-draft.mini{padding:2px 8px 2px 12px}

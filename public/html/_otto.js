@@ -466,8 +466,10 @@
       background: repeating-linear-gradient(90deg, rgba(255,255,255,.13) 0, rgba(255,255,255,.02) 4px, rgba(0,0,0,.1) 11px, rgba(255,255,255,.13) 12px);
     }
     #ottoPanel.op-desk .m-planet { --m-surface: var(--paper, #FFFFFF); }
-    #ottoPanel.op-desk a, #ottoPanel.op-desk button { cursor: none; font-family: 'DM Sans', sans-serif; }
-    #ottoPanel.op-desk :is(a, button):focus-visible { outline: 2px solid var(--charcoal, #1C1C1E); outline-offset: 2px; }
+    #ottoPanel.op-desk a, #ottoPanel.op-desk button { cursor: none; }
+    /* The shared set's buttons (vb-btn) keep their own face and focus ring. */
+    #ottoPanel.op-desk :is(a, button):not(.vb-btn) { font-family: 'DM Sans', sans-serif; }
+    #ottoPanel.op-desk :is(a, button):not(.vb-btn):focus-visible { outline: 2px solid var(--charcoal, #1C1C1E); outline-offset: 2px; }
 
     /* The React panel's parts (OttoSidePanel.tsx on the desk's dk- parts,
        src/components/otto/kit/desk.css), by hand: keep the two in step. */
@@ -581,7 +583,6 @@
     #ottoPanel.op-desk .op-foot { margin: 4px 0 0; font-size: 13px; line-height: 1.35; color: var(--ink-2, #5C5853); }
     #ottoPanel.op-desk .op-draft.mini { padding: 2px 8px 2px 12px; }
     #ottoPanel.op-desk .op-draft.mini .op-row { min-height: 60px; gap: 10px; }
-    #ottoPanel.op-desk .op-draft.mini .op-btn { padding: 0 14px; }
 
     /* A row (dk-row): icon square, two lines, then a quiet button. */
     #ottoPanel.op-desk .op-list { padding: 2px 6px 2px 14px; }
@@ -599,17 +600,11 @@
       font-size: 14px; line-height: 1.3; color: var(--ink-2, #5C5853); font-variant-numeric: tabular-nums;
       overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
-    #ottoPanel.op-desk .op-btn {
-      height: 44px; box-sizing: border-box; padding: 0 18px; border-radius: 999px;
-      border: 1px solid var(--op-line-2); background: transparent;
-      color: var(--charcoal, #1C1C1E); font-size: 14px; font-weight: 600; line-height: 1;
-      display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; text-decoration: none; flex: none;
-      transition: transform .32s var(--vibe-spring-soft, ease);
-    }
-    #ottoPanel.op-desk .op-btn:active { transform: scale(.97); }
-    #ottoPanel.op-desk .op-btn:disabled { opacity: .6; transform: none; }
-    /* The frame's one coral fill: the top Ready item's verb (plus his moon). */
-    #ottoPanel.op-desk .op-btn.primary { flex: 1; background: #FF5C35; border-color: #FF5C35; color: var(--on-coral, #160A06); font-weight: 700; }
+    /* A row's verb, Open, Done and Try again: the app's shared set (vb-btn,
+       Dec 2, 2026; /html/_buttons.css), as DeskRow.tsx draws them: the line,
+       and the frame's one key (the top Ready item's verb) stretched across. */
+    #ottoPanel.op-desk .op-btn { flex: none; }
+    #ottoPanel.op-desk .op-btn.primary { flex: 1; }
 
     /* Otto saw: quiet rows, tell only. Each row: its own link stretched under it, the person's name lifted above
        as their profile link (ink, never coral), and a quiet × that clears it (polish 1; OttoSidePanel.tsx SawRow). */
@@ -646,11 +641,7 @@
     #ottoPanel.op-desk .op-saw-x:focus-visible::before { outline: 2px solid var(--charcoal, #1C1C1E); outline-offset: 1px; }
     @media (hover: none) { #ottoPanel.op-desk .op-saw-x { opacity: 1; } }
     #ottoPanel.op-desk .op-saw-foot { display: flex; justify-content: flex-end; border-top: 1px solid var(--hairline, rgba(28,28,30,.08)); margin-right: -6px; }
-    #ottoPanel.op-desk .op-saw-all {
-      min-height: 44px; padding: 0 12px; border: 0; border-radius: 12px; background: none;
-      color: var(--ink-2, #5C5853); font-size: 13px; font-weight: 600;
-    }
-    #ottoPanel.op-desk .op-saw-all:hover { color: var(--charcoal, #1C1C1E); background: var(--op-raise); }
+    /* Clear all: a quiet button in the shared set (vb-btn, Dec 2, 2026). */
     /* "Cleared. Undo" in the panel, above the way on (the desk's dk-toast, by hand); empty, it takes no room. */
     #ottoPanel.op-desk .op-toast-slot { flex: none; display: flex; }
     #ottoPanel.op-desk .op-toast-slot:empty { margin-top: -10px; }
@@ -727,7 +718,7 @@
     @media (prefers-reduced-motion: reduce) {
       #ottoPanel.op-desk, #ottoCorner.otto-pop .otto-shell { animation: none; }
       #ottoPanel.op-desk.op-out, #ottoPanel.op-desk > :is(.otto-panel-header, .vmm-tabs, .otto-panel-body, .vmm-frame, .otto-panel-footer), #ottoCorner:is(.otto-hop, .otto-settle) .m-planet { animation: none; }
-      #ottoPanel.op-desk .op-btn, #ottoPanel.op-desk .op-name, #ottoPanel.op-desk .op-saw-x, #ottoPanel.op-desk .op-saw-x::before { transition: none; }
+      #ottoPanel.op-desk .op-name, #ottoPanel.op-desk .op-saw-x, #ottoPanel.op-desk .op-saw-x::before { transition: none; }
     }
   `;
   document.head.appendChild(deskStyle);
@@ -1219,7 +1210,8 @@
   function _ottoVerbHTML(item, primary, short) {
     const v = item.verb;
     if (!v) return '';
-    const cls = 'op-btn' + (primary ? ' primary' : '');
+    // The shared set (Dec 2, 2026): the frame's key when primary, else the line.
+    const cls = 'vb-btn ' + (primary ? 'vb-btn--primary' : 'vb-btn--secondary') + ' vb-btn--sm op-btn' + (primary ? ' primary' : '');
     const label = _ottoEsc(v.label + ': ' + item.title);
     if (v.kind === 'link') {
       const href = _ottoHref(v.href);
@@ -1276,12 +1268,12 @@
   function _ottoReadyHTML(item, i) {
     if (item.kind === 'reminder') {
       const busy = _ottoDeskBusy === item.id;
-      const done = `<button type="button" class="op-btn" data-op-done="${_ottoEsc(item.id)}" aria-label="${_ottoEsc('Done: ' + item.title)}"${busy ? ' disabled aria-busy="true"' : ''}>Done</button>`;
+      const done = `<button type="button" class="vb-btn vb-btn--secondary vb-btn--sm op-btn" data-op-done="${_ottoEsc(item.id)}" aria-label="${_ottoEsc('Done: ' + item.title)}"${busy ? ' disabled aria-busy="true"' : ''}>Done</button>`;
       return `<div class="op-paper op-list">${_ottoRowHTML(item, done)}</div>`;
     }
     const href = _ottoHref(item.href);
     const openLink = href && !(item.verb && item.verb.kind === 'link' && item.verb.href === item.href)
-      ? `<a class="op-btn" href="${_ottoEsc(href)}" target="_top" aria-label="${_ottoEsc('Open: ' + item.title)}">Open</a>` : '';
+      ? `<a class="vb-btn vb-btn--secondary vb-btn--sm op-btn" href="${_ottoEsc(href)}" target="_top" aria-label="${_ottoEsc('Open: ' + item.title)}">Open</a>` : '';
     if (i > 0) {
       const go = item.verb ? _ottoVerbHTML(item, false, true) : openLink;
       return `<article class="op-draft mini" aria-label="${_ottoEsc(item.title)}">${_ottoRowHTML(item, go)}</article>`;
@@ -1470,10 +1462,10 @@
     if (!d) {
       body.innerHTML = _ottoDeskSettled
         ? `<div class="op-paper op-card op-fail" role="alert"><p><b>Your desk didn’t load.</b> Everything on it is still where it was.</p>
-            <div class="op-go"><button type="button" class="op-btn" data-op-retry>Try again</button></div></div>`
+            <div class="op-go"><button type="button" class="vb-btn vb-btn--secondary op-btn" data-op-retry>Try again</button></div></div>`
         : '<div class="op-paper op-loading"><p role="status">Opening your desk…</p></div>';
       const retry = body.querySelector('[data-op-retry]');
-      if (retry) retry.addEventListener('click', () => { retry.disabled = true; _ottoLoadDesk(); });
+      if (retry) retry.addEventListener('click', () => { retry.disabled = true; retry.setAttribute('aria-busy', 'true'); _ottoLoadDesk(); });
       bindCursorOn(body);
       return;
     }
@@ -1488,7 +1480,7 @@
       : readyPartial ? '' : _ottoEmptyHTML(empty.ready || 'nothing needs you right now.'))
       + (readyPartial ? _ottoNoteHTML(OTTO_PART_FAILED) : '');
     const shownSaw = saw.slice(0, OTTO_PANEL_SAW);
-    const sawHTML = (shownSaw.length ? `<div class="op-paper op-saw-card">${shownSaw.map(_ottoSawHTML).join('')}<div class="op-saw-foot"><button type="button" class="op-saw-all" data-op-clear-all>Clear all</button></div></div>`
+    const sawHTML = (shownSaw.length ? `<div class="op-paper op-saw-card">${shownSaw.map(_ottoSawHTML).join('')}<div class="op-saw-foot"><button type="button" class="vb-btn vb-btn--quiet vb-btn--sm op-saw-all" data-op-clear-all>Clear all</button></div></div>`
       : sawFailed ? '' : _ottoEmptyHTML(empty.saw || 'quiet so far.'))
       + (sawFailed ? _ottoNoteHTML(shownSaw.length ? OTTO_PART_FAILED : "What Otto saw didn't load. Try again in a bit.") : '');
     body.innerHTML = _ottoSecHTML('opReadyH', 'Ready for you', ready.length, readyHTML)

@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 
+import { vbButton } from "@/components/ui/vibe-button";
+
 import { FONT, palette, SERIF } from "../v2-tokens";
 
 /**
@@ -81,10 +83,11 @@ export function ClubEmpty({ orgHandle, night, onPostWelcome }: ClubEmptyProps) {
           <button
             type="button"
             onClick={onPostWelcome}
-            style={{ width: "100%", height: 52, boxSizing: "border-box", padding: "0 12px", borderRadius: 16, border: "none", background: t.coralButton.bg, color: t.coralButton.ink, fontFamily: "inherit", textAlign: "left", display: "flex", alignItems: "center", gap: 12, cursor: "pointer", WebkitTapHighlightColor: "transparent" }}
+            className={vbButton({ variant: "primary", block: true })}
+            style={{ justifyContent: "flex-start", textAlign: "left" }}
           >
-            <span aria-hidden="true" style={{ ...ring, border: "none", background: "#140806", color: "#FF8A66", fontWeight: 800 }}>1</span>
-            <span style={{ ...quietLabel, fontWeight: 800 }}>Post a welcome on the Board</span>
+            <span aria-hidden="true" style={{ ...ring, border: "1.5px solid currentColor", color: "inherit", fontFamily: FONT }}>1</span>
+            <span style={{ ...quietLabel, fontSize: "inherit", fontWeight: "inherit" }}>Post a welcome on the Board</span>
             <Chevron color="currentColor" />
           </button>
         </li>

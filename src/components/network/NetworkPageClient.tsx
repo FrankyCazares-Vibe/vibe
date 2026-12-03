@@ -5,65 +5,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { VIBE_BLOOM_HOST_NETWORK, VibeBloom } from "@/components/bloom/VibeBloom";
 import { asLoadFailure, LoadFailed, type LoadFailure } from "@/components/feedback/LoadFailed";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
+import { NETWORK_BUBBLE } from "@/lib/tour/campus-tour-steps";
+import { useDesktopTourPart } from "@/lib/tour/use-desktop-tour";
 
+import { CrossGlyph, SearchGlyph } from "./glyphs";
+import { EmptyOrbit, OrbitMark } from "./orbit-mark";
 import { UserCard, type UserCardProps } from "./UserCard";
 
-declare global {
-  interface Window {
-    OttoTour?: {
-      start: (
-        steps: Array<{
-          selector: string;
-          title: string;
-          body: string;
-          endLabel?: string;
-          nextLabel?: string;
-          onShow?: () => void;
-        }>,
-        options?: {
-          onDone?: () => void;
-          onSkip?: () => void;
-        },
-      ) => void;
-      isRunning: () => boolean;
-    };
-  }
-}
-
-const OTTO_TOUR_SCRIPT = "/html/_otto-tour.js";
-function loadOttoTourScript(): Promise<void> {
-  if (typeof window === "undefined") return Promise.resolve();
-  if (window.OttoTour) return Promise.resolve();
-  return new Promise<void>((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      `script[src="${OTTO_TOUR_SCRIPT}"]`,
-    );
-    if (existing) {
-      existing.addEventListener("load", () => resolve(), { once: true });
-      existing.addEventListener("error", () => reject(), { once: true });
-      return;
-    }
-    const s = document.createElement("script");
-    s.src = OTTO_TOUR_SCRIPT;
-    s.async = true;
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error("otto tour failed to load"));
-    document.head.appendChild(s);
-  });
-}
-
-function stripWelcomeParam() {
-  if (typeof window === "undefined") return;
-  try {
-    const url = new URL(window.location.href);
-    if (!url.searchParams.has("welcome")) return;
-    url.searchParams.delete("welcome");
-    window.history.replaceState({}, "", url.pathname + url.search + url.hash);
-  } catch {
-    /* never block render on param strip */
-  }
-}
+import "./network.css";
 
 type Tab = "connections" | "following" | "followers" | "suggestions";
 
@@ -134,64 +85,11 @@ export function NetworkPageClient() {
     return () => window.clearTimeout(id);
   }, [query]);
 
-  // Network tour: final leg, triggered by ?welcome=1 or pending-flag handoff.
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    // Desktop-only. Mobile network tour is wired in `useMobileTour` and
-    // targets `#otto-mobile-tour-network-tabs` + the Otto tab in the
-    // bottom bar. Skip here so the engine doesn't fall back to a
-    // centered bubble with desktop-targeted selectors that don't exist.
-    if (window.matchMedia("(max-width: 899px)").matches) return;
-    const params = new URLSearchParams(window.location.search);
-    const fromUrl = params.get("welcome") === "1";
-    let fromPending = false;
-    try { fromPending = localStorage.getItem("vibe_tour_pending") === "network"; } catch {}
-    if (!fromUrl && !fromPending) return;
-    const seenKey = "vibe_network_tour_seen_v1";
-    if (localStorage.getItem(seenKey) === "1") {
-      stripWelcomeParam();
-      try { localStorage.removeItem("vibe_tour_pending"); } catch {}
-      return;
-    }
-    let cancelled = false;
-    loadOttoTourScript().then(() => {
-      if (cancelled) return;
-      window.OttoTour?.start(
-        [
-          {
-            selector: "#network-tabs",
-            title: "Your <span class=\"accent\">people</span>, sorted.",
-            body: "Connections, who you follow, your followers, and people Otto thinks you'd vibe with.",
-          },
-          {
-            selector: "#otto-corner",
-            title: "I'm always <span class=\"accent\">right here</span>.",
-            body: "Tap me anytime for notifications, reminders, or to bounce a thought. I won't pester you.",
-            endLabel: "I'm set →",
-          },
-        ],
-        {
-          onDone: () => {
-            try {
-              localStorage.setItem(seenKey, "1");
-              localStorage.removeItem("vibe_tour_pending");
-            } catch {}
-            stripWelcomeParam();
-          },
-          onSkip: () => {
-            try {
-              localStorage.setItem(seenKey, "1");
-              localStorage.removeItem("vibe_tour_pending");
-            } catch {}
-            stripWelcomeParam();
-          },
-        },
-      );
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  // Otto's tour, its Network part (Dec 3, 2026): one bubble on the tabs,
+  // then on to Messages (src/lib/tour/use-desktop-tour.ts runs it).
+  useDesktopTourPart("network", (hasSize) =>
+    [{ selector: "#network-tabs", ...NETWORK_BUBBLE }].filter((st) => hasSize(st.selector)),
+  );
 
   // Counts refetched after follow toggles + on first mount.
   const refreshCounts = useCallback(async () => {
@@ -355,117 +253,77 @@ export function NetworkPageClient() {
     return pool;
   }, [suggestions, debouncedQ, suggestionFilter]);
 
+  const ring = tab === "suggestions" ? null : tab;
+
   return (
     <main
-      className={`vibe-network-main ${VIBE_BLOOM_HOST_NETWORK}`}
+      className={`vibe-network-main vnet ${VIBE_BLOOM_HOST_NETWORK}`}
       style={{
-        // Same warm radial cream wash the campus Feed uses — keeps the surface
-        // continuous when bouncing between Campus → Network → Messages.
-        // Night (S68 wave 5): the wash is --network-backdrop (Light: today's
-        // three layers exactly; Night: the campus feed's near-black bloom),
-        // and UserCard, the tabs, filters, search and empty islands read the
-        // C0 glass steps, so the page follows the theme. Each new token's
-        // fallback is today's Light literal, so Light can't drift.
-        // Since Oct 13 the wash itself comes from the host class
-        // (`--network-backdrop`), or from the drifting <VibeBloom> layer
-        // when motion is allowed (components/bloom/VibeBloom.tsx).
+        // The page's wash comes from the host class (`--network-backdrop`),
+        // or from the drifting <VibeBloom> layer when motion is allowed
+        // (components/bloom/VibeBloom.tsx). Everything on it is a token, so
+        // Night and Light come from the same rules (network.css).
         color: "var(--charcoal)",
         borderRight: "1px solid var(--hairline)",
-        padding: "32px 28px 80px",
+        padding: "36px 40px 80px",
         minWidth: 0,
       }}
     >
       <VibeBloom variant="network" column />
-      <header style={{ marginBottom: 24 }}>
-        <div
-          style={{
-            fontFamily: "Fraunces, serif",
-            fontSize: 11,
-            fontWeight: 700,
-            letterSpacing: "0.18em",
-            textTransform: "uppercase",
-            color: "var(--eyebrow-ink)",
-            marginBottom: 6,
-          }}
-        >
-          Network
+      <div style={{ position: "relative", maxWidth: 860 }}>
+        <header className="vnet-head">
+          <div>
+            <h1 className="vnet-title">
+              Your people<span className="vnet-dot">.</span>
+            </h1>
+            <p className="vnet-sub">
+              Who you follow, who follows you, and people you may know from your clubs, your major and the
+              people you both follow.
+            </p>
+          </div>
+          <OrbitMark counts={counts} active={ring} />
+        </header>
+
+        <div id="network-tabs">
+          <NetworkTabs tab={tab} counts={counts} suggestionsCount={suggestions.length} onSelect={setTab} />
         </div>
-        <h1
-          style={{
-            fontFamily: "Fraunces, serif",
-            fontSize: "clamp(26px, 3vw, 32px)",
-            fontWeight: 900,
-            color: "var(--charcoal)",
-            letterSpacing: "-0.02em",
-            margin: 0,
-          }}
-        >
-          People in your orbit
-        </h1>
-        <p
-          style={{
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 14,
-            color: "var(--ink-2)",
-            margin: "6px 0 0",
-          }}
-        >
-          Connections, following, followers, and people we think you should know.
-        </p>
-      </header>
 
-      <div id="network-tabs">
-        <NetworkTabs
-          tab={tab}
-          counts={counts}
-          suggestionsCount={suggestions.length}
-          onSelect={setTab}
-        />
-      </div>
-
-      <SearchBar
-        query={query}
-        onChange={setQuery}
-        placeholder={
-          tab === "suggestions"
-            ? "Search suggestions"
-            : `Search ${TAB_LABEL[tab].toLowerCase()}`
-        }
-      />
-
-      {tab === "suggestions" ? (
-        <SuggestionFilters
-          value={suggestionFilter}
-          onChange={setSuggestionFilter}
-        />
-      ) : null}
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-        {tab === "suggestions" ? (
-          <SuggestionsList
-            loading={loading}
-            loadErr={loadErr}
-            onRetry={() => setRetryTick((n) => n + 1)}
-            users={filteredSuggestions}
-            isFiltered={
-              debouncedQ.length > 0 || suggestionFilter !== "all"
-            }
-            onStateChange={onCardStateChange}
+        <div className="vnet-tools">
+          <SearchBar
+            query={query}
+            onChange={setQuery}
+            placeholder={tab === "suggestions" ? "Search suggestions" : `Search ${TAB_LABEL[tab].toLowerCase()}`}
           />
-        ) : (
-          <ListBody
-            tab={tab}
-            loading={loading}
-            loadErr={loadErr}
-            onRetry={() => setRetryTick((n) => n + 1)}
-            users={users}
-            tabTotal={tabTotal}
-            hasMore={hasMore}
-            onLoadMore={loadMore}
-            onStateChange={onCardStateChange}
-            isFiltered={debouncedQ.length > 0}
-          />
-        )}
+          {tab === "suggestions" ? (
+            <SuggestionFilters value={suggestionFilter} onChange={setSuggestionFilter} />
+          ) : null}
+        </div>
+
+        <div role="tabpanel" aria-label={TAB_LABEL[tab]}>
+          {tab === "suggestions" ? (
+            <SuggestionsList
+              loading={loading}
+              loadErr={loadErr}
+              onRetry={() => setRetryTick((n) => n + 1)}
+              users={filteredSuggestions}
+              isFiltered={debouncedQ.length > 0 || suggestionFilter !== "all"}
+              onStateChange={onCardStateChange}
+            />
+          ) : (
+            <ListBody
+              tab={tab}
+              loading={loading}
+              loadErr={loadErr}
+              onRetry={() => setRetryTick((n) => n + 1)}
+              users={users}
+              tabTotal={tabTotal}
+              hasMore={hasMore}
+              onLoadMore={loadMore}
+              onStateChange={onCardStateChange}
+              isFiltered={debouncedQ.length > 0}
+            />
+          )}
+        </div>
       </div>
     </main>
   );
@@ -483,71 +341,26 @@ function NetworkTabs({
   onSelect: (t: Tab) => void;
 }) {
   const countFor = (t: Tab): number | null => {
-    if (!counts && t !== "suggestions") return null;
-    if (t === "connections") return counts!.connections;
-    if (t === "following") return counts!.following;
-    if (t === "followers") return counts!.followers;
-    return suggestionsCount > 0 ? suggestionsCount : null;
+    if (t === "suggestions") return suggestionsCount > 0 ? suggestionsCount : null;
+    if (!counts) return null;
+    return counts[t];
   };
 
   return (
-    <div
-      role="tablist"
-      style={{
-        display: "flex",
-        gap: 8,
-        marginBottom: 16,
-        flexWrap: "wrap",
-      }}
-    >
+    <div role="tablist" aria-label="People" className="vnet-tabs">
       {TAB_ORDER.map((t) => {
-        const active = tab === t;
         const count = countFor(t);
         return (
           <button
             key={t}
             role="tab"
-            aria-selected={active}
+            aria-selected={tab === t}
             type="button"
             onClick={() => onSelect(t)}
-            style={{
-              padding: "8px 14px",
-              borderRadius: 999,
-              border: active
-                ? "1px solid rgba(200,74,32,0.4)"
-                : "1px solid rgba(var(--scrim-rgb),0.10)",
-              background: active
-                ? "linear-gradient(180deg, #FF7B4A 0%, #FF5C35 100%)"
-                : "linear-gradient(180deg, var(--glass) 0%, var(--glass-warm-68, rgba(255,250,240,0.68)) 100%)",
-              // Dark words on the coral pill (6.3:1 or better); white was 3.1:1.
-              color: active ? "var(--on-coral, #160A06)" : "var(--charcoal)",
-              fontFamily: "DM Sans, sans-serif",
-              fontSize: 13,
-              fontWeight: 700,
-              cursor: "pointer",
-              backdropFilter: "blur(12px) saturate(160%)",
-              WebkitBackdropFilter: "blur(12px) saturate(160%)",
-              boxShadow: active
-                ? "inset 0 1px 0 rgba(255,255,255,0.32), 0 4px 12px rgba(255,92,53,0.22)"
-                : "inset 0 1px 0 var(--sheen)",
-              transition: "background 120ms ease, color 120ms ease",
-            }}
+            className="vnet-tab"
           >
             {TAB_LABEL[t]}
-            {count !== null ? (
-              <span
-                style={{
-                  marginLeft: 6,
-                  fontWeight: 700,
-                  // --on-coral at 78%, the count's old dimming kept (4.7:1 on
-                  // the pill). A plain rgba: color-mix over var() fails on
-                  // old iPhones.
-                  color: active ? "rgba(22,10,6,0.78)" : "var(--ink-muted)",
-                }}
-              >
-                {count}
-              </span>
-            ) : null}
+            {count !== null ? <span className="vnet-count">{count}</span> : null}
           </button>
         );
       })}
@@ -565,27 +378,20 @@ function SearchBar({
   placeholder: string;
 }) {
   return (
-    <div style={{ marginBottom: 14 }}>
+    <div className="vnet-search">
+      <SearchGlyph />
       <input
+        type="search"
         value={query}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        style={{
-          width: "100%",
-          padding: "11px 16px",
-          borderRadius: 999,
-          border: "1px solid rgba(var(--scrim-rgb),0.10)",
-          background:
-            "linear-gradient(180deg, var(--glass) 0%, var(--glass-warm-68, rgba(255,250,240,0.68)) 100%)",
-          backdropFilter: "blur(12px) saturate(160%)",
-          WebkitBackdropFilter: "blur(12px) saturate(160%)",
-          boxShadow: "inset 0 1px 0 var(--sheen)",
-          color: "var(--charcoal)",
-          fontFamily: "DM Sans, sans-serif",
-          fontSize: 14,
-          outline: "none",
-        }}
+        aria-label={placeholder}
       />
+      {query ? (
+        <button type="button" className="vnet-clear" aria-label="Clear search" onClick={() => onChange("")}>
+          <CrossGlyph />
+        </button>
+      ) : null}
     </div>
   );
 }
@@ -598,42 +404,24 @@ function SuggestionFilters({
   onChange: (v: "all" | "orgs" | "mutuals" | "major") => void;
 }) {
   const opts: Array<{ id: "all" | "orgs" | "mutuals" | "major"; label: string }> = [
-    { id: "all", label: "All" },
-    { id: "orgs", label: "From your orgs" },
-    { id: "mutuals", label: "Mutuals" },
-    { id: "major", label: "Same major" },
+    { id: "all", label: "Everyone" },
+    { id: "orgs", label: "From your clubs" },
+    { id: "mutuals", label: "You both follow" },
+    { id: "major", label: "Your major" },
   ];
   return (
-    <div style={{ display: "flex", gap: 6, marginBottom: 14, flexWrap: "wrap" }}>
-      {opts.map((o) => {
-        const active = value === o.id;
-        return (
-          <button
-            key={o.id}
-            type="button"
-            onClick={() => onChange(o.id)}
-            style={{
-              padding: "6px 12px",
-              borderRadius: 999,
-              border: active
-                ? "1px solid rgba(200,74,32,0.4)"
-                : "1px solid rgba(var(--scrim-rgb),0.10)",
-              background: active
-                ? "rgba(255,140,90,0.20)"
-                : "linear-gradient(180deg, var(--glass) 0%, var(--glass-warm-68, rgba(255,250,240,0.68)) 100%)",
-              color: active ? "var(--eyebrow-ink)" : "var(--ink-2)",
-              fontFamily: "DM Sans, sans-serif",
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: "pointer",
-              backdropFilter: "blur(8px)",
-              WebkitBackdropFilter: "blur(8px)",
-            }}
-          >
-            {o.label}
-          </button>
-        );
-      })}
+    <div className="vnet-filters" role="group" aria-label="Show">
+      {opts.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          aria-pressed={value === o.id}
+          onClick={() => onChange(o.id)}
+          className="vnet-filter"
+        >
+          {o.label}
+        </button>
+      ))}
     </div>
   );
 }
@@ -664,48 +452,30 @@ function ListBody({
   // A failed first page is never "No followers yet" or "Nothing matches
   // that search." (empty-states design §1).
   if (loadErr) return <LoadFailed failure={loadErr} onRetry={onRetry} />;
-  if (loading && users.length === 0) {
-    return <SkeletonList />;
-  }
-  if (users.length === 0) {
-    return <EmptyState tab={tab} isFiltered={isFiltered} />;
-  }
+  if (loading && users.length === 0) return <SkeletonList />;
+  if (users.length === 0) return <EmptyState tab={tab} isFiltered={isFiltered} />;
+  const left = Math.max(0, tabTotal - users.length);
   return (
     <>
-      {users.map((u) => (
-        <UserCard
-          key={u.id}
-          {...u}
-          onStateChange={(next) => onStateChange(u.id, next)}
-        />
-      ))}
+      <ul className="vnet-list">
+        {users.map((u) => (
+          <li key={u.id}>
+            <UserCard {...u} onStateChange={(next) => onStateChange(u.id, next)} />
+          </li>
+        ))}
+      </ul>
       {hasMore ? (
-        <button
-          type="button"
-          onClick={onLoadMore}
-          disabled={loading}
-          style={{
-            margin: "10px auto 0",
-            padding: "10px 18px",
-            borderRadius: 999,
-            border: "1px solid rgba(var(--scrim-rgb),0.10)",
-            background:
-              "linear-gradient(180deg, var(--glass) 0%, var(--glass-warm-68, rgba(255,250,240,0.68)) 100%)",
-            backdropFilter: "blur(12px) saturate(160%)",
-            WebkitBackdropFilter: "blur(12px) saturate(160%)",
-            boxShadow: "inset 0 1px 0 var(--sheen)",
-            color: "var(--charcoal)",
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 13,
-            fontWeight: 700,
-            cursor: loading ? "wait" : "pointer",
-            opacity: loading ? 0.6 : 1,
-          }}
-        >
-          {loading
-            ? "Loading…"
-            : `Load more (${Math.max(0, tabTotal - users.length)} left)`}
-        </button>
+        <div className="vnet-more">
+          <button
+            type="button"
+            onClick={onLoadMore}
+            disabled={loading}
+            aria-busy={loading}
+            className={vbButton({ variant: "secondary" })}
+          >
+            {loading ? "Loading…" : left > 0 ? `Show ${left} more` : "Show more"}
+          </button>
+        </div>
       ) : null}
     </>
   );
@@ -728,159 +498,77 @@ function SuggestionsList({
 }) {
   // A failed load is never "Nothing to suggest yet".
   if (loadErr) return <LoadFailed failure={loadErr} onRetry={onRetry} />;
-  if (loading && users.length === 0) {
-    return <SkeletonList />;
-  }
-  if (users.length === 0) {
-    return <EmptyState tab="suggestions" isFiltered={isFiltered} />;
-  }
+  if (loading && users.length === 0) return <SkeletonList />;
+  if (users.length === 0) return <EmptyState tab="suggestions" isFiltered={isFiltered} />;
   return (
-    <>
+    <ul className="vnet-list">
       {users.map((u) => (
-        <UserCard
-          key={u.id}
-          {...u}
-          reason={u.reason}
-          onStateChange={(next) => onStateChange(u.id, next)}
-        />
+        <li key={u.id}>
+          <UserCard {...u} reason={u.reason} onStateChange={(next) => onStateChange(u.id, next)} />
+        </li>
       ))}
-    </>
+    </ul>
   );
 }
 
 function SkeletonList() {
   return (
-    <>
-      {[0, 1, 2, 3].map((i) => (
-        <div
-          key={i}
-          aria-hidden
-          style={{
-            height: 88,
-            borderRadius: 18,
-            background:
-              "linear-gradient(180deg, var(--glass-55) 0%, var(--glass-warm-40, rgba(255,250,240,0.4)) 100%)",
-            border: "1px solid var(--glass-border-60, rgba(255,255,255,0.6))",
-            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.8)",
-            opacity: 0.7,
-          }}
-        />
+    <div aria-hidden>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <div key={i} className="vnet-skel">
+          <i />
+          <span>
+            <i style={{ width: `${46 - i * 4}%`, height: 13 }} />
+            <i style={{ width: `${68 - i * 5}%`, height: 10 }} />
+          </span>
+        </div>
       ))}
-    </>
+    </div>
   );
 }
 
-function EmptyState({
-  tab,
-  isFiltered,
-}: {
-  tab: Tab;
-  isFiltered: boolean;
-}) {
+// What an empty list says: what the list is, how it fills, and one way to
+// start. Plain words, each true of the app today.
+const EMPTY: Record<Tab, { title: string; body: string; cta: { href: string; label: string } }> = {
+  connections: {
+    title: "No connections yet.",
+    body: "A connection is someone you follow who follows you back. Your clubs are the easiest place to start.",
+    cta: { href: "/campus?tab=orgs", label: "Find your clubs" },
+  },
+  following: {
+    title: "You're not following anyone yet.",
+    body: "Follow the people you want to keep up with. Your clubs' members and the Suggestions tab are good places to look.",
+    cta: { href: "/campus?tab=orgs", label: "Browse clubs" },
+  },
+  followers: {
+    title: "No followers yet.",
+    body: "People find you through your clubs, your posts and the events you go to.",
+    cta: { href: "/campus?tab=feed", label: "Open Campus" },
+  },
+  suggestions: {
+    title: "No one to suggest yet.",
+    body: "Suggestions come from your clubs, your major and the people you both follow. Join a club or two and look again.",
+    cta: { href: "/campus?tab=orgs", label: "Find clubs to join" },
+  },
+};
+
+function EmptyState({ tab, isFiltered }: { tab: Tab; isFiltered: boolean }) {
   if (isFiltered) {
     return (
-      <div
-        style={{
-          padding: "28px 18px",
-          borderRadius: 18,
-          background:
-            "linear-gradient(180deg, var(--glass-60, rgba(255,253,248,0.6)) 0%, var(--glass-warm-50, rgba(255,250,240,0.5)) 100%)",
-          border: "1px dashed rgba(var(--scrim-rgb),0.14)",
-          textAlign: "center",
-          fontFamily: "DM Sans, sans-serif",
-          color: "var(--ink-2)",
-          fontSize: 14,
-        }}
-      >
-        Nothing matches that search.
+      <div className="vnet-empty vnet-empty--small">
+        <p>No one matches that.</p>
       </div>
     );
   }
-  const copy: Record<Tab, { title: string; body: string; cta?: { href: string; label: string } }> = {
-    connections: {
-      title: "No mutuals yet",
-      body: "Connections are people who follow you back. Start by following classmates, club members, or the people Otto suggests.",
-      cta: { href: "/campus?tab=orgs", label: "Find your clubs →" },
-    },
-    following: {
-      title: "Not following anyone yet",
-      body: "Follow people you actually want to keep up with. Browse Discover or your org rosters to find them.",
-      cta: { href: "/campus?tab=orgs", label: "Browse orgs →" },
-    },
-    followers: {
-      title: "No followers yet",
-      body: "Post a clip, RSVP to an event, or join a club — your graph fills in once you show up.",
-      cta: { href: "/campus?tab=feed", label: "Open the feed →" },
-    },
-    suggestions: {
-      title: "Nothing to suggest yet",
-      body: "We'll surface people once your school has more students on Vibe — or once you've joined a club or two.",
-      cta: { href: "/campus?tab=orgs", label: "Find clubs to join →" },
-    },
-  };
-  const c = copy[tab];
+  const c = EMPTY[tab];
   return (
-    <div
-      style={{
-        padding: "36px 24px",
-        borderRadius: 22,
-        background:
-          "linear-gradient(180deg, var(--glass) 0%, var(--glass-peach-66, rgba(255,243,228,0.66)) 100%)",
-        border: "1px solid var(--glass-border)",
-        boxShadow: [
-          "inset 0 1px 0 var(--sheen)",
-          "inset 0 -1px 0 rgba(28,28,30,0.04)",
-          "0 8px 28px rgba(180,120,60,0.10)",
-        ].join(", "),
-        color: "var(--charcoal)",
-        textAlign: "center",
-      }}
-    >
-      <div
-        style={{
-          fontFamily: "Fraunces, serif",
-          fontSize: 22,
-          fontWeight: 900,
-          color: "var(--charcoal)",
-          letterSpacing: "-0.01em",
-          marginBottom: 6,
-        }}
-      >
-        {c.title}
-      </div>
-      <p
-        style={{
-          fontFamily: "DM Sans, sans-serif",
-          fontSize: 14,
-          color: "var(--ink-2)",
-          margin: "0 auto 16px",
-          maxWidth: 440,
-          lineHeight: 1.5,
-        }}
-      >
-        {c.body}
-      </p>
-      {c.cta ? (
-        <Link
-          href={c.cta.href}
-          style={{
-            display: "inline-block",
-            padding: "10px 18px",
-            borderRadius: 999,
-            background: "linear-gradient(180deg, #FF7B4A 0%, #FF5C35 100%)",
-            color: "var(--on-coral, #160A06)",
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 13,
-            fontWeight: 700,
-            textDecoration: "none",
-            border: "1px solid rgba(200,74,32,0.35)",
-            boxShadow:
-              "inset 0 1px 0 rgba(255,255,255,0.32), 0 4px 12px rgba(255,92,53,0.22)",
-          }}
-        >
-          {c.cta.label}
-        </Link>
-      ) : null}
+    <div className="vnet-empty">
+      <EmptyOrbit />
+      <h2 className="vnet-empty-title">{c.title}</h2>
+      <p>{c.body}</p>
+      <Link href={c.cta.href} className={vbButton({ variant: "primary" })}>
+        {c.cta.label}
+      </Link>
     </div>
   );
 }

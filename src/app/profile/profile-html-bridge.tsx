@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import {
   getAppShellHomeHref,
   isGlobalFeedSurfaceEnabled,
@@ -133,13 +134,10 @@ export function ProfileHtmlBridge() {
         }}
       >
         <p style={{ margin: 0, lineHeight: 1.55 }}>{fatal}</p>
-        <Link
-          href="/auth/login?next=%2Fprofile"
-          style={{ color: "var(--tag-ink)", fontWeight: 600 }}
-        >
+        <Link href="/auth/login?next=%2Fprofile" className={vbButton({ variant: "quiet" })}>
           Sign in again
         </Link>
-        <Link href={getAppShellHomeHref()} style={{ color: "#666" }}>
+        <Link href={getAppShellHomeHref()} className={vbButton({ variant: "quiet" })}>
           {isGlobalFeedSurfaceEnabled() ? "Back to feed" : "Back to campus"}
         </Link>
       </div>

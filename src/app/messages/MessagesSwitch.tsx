@@ -6,6 +6,8 @@ import { CampusAppShell } from "@/components/campus-app-shell";
 import { MiniFrame } from "@/components/desktop/messages/MiniFrame";
 import { MessagesMobile } from "@/components/mobile/MessagesMobile";
 import { MobileShell } from "@/components/mobile/MobileShell";
+import { messagesTourSteps } from "@/lib/tour/campus-tour-steps";
+import { useDesktopTourPart } from "@/lib/tour/use-desktop-tour";
 import { useClientReady } from "@/lib/use-client-ready";
 import { useIsMobile } from "@/lib/use-is-mobile";
 
@@ -61,6 +63,10 @@ export function MessagesSwitch({
   const isMobile = useIsMobile();
   // Read on every render (a hook cannot sit behind the prop); used only with the switch on.
   const ready = useClientReady();
+  // Otto's tour, its Messages part on a computer (Dec 3, 2026): the inbox and
+  // Your week, or the whole frame on the older page; then on to Otto. Never
+  // inside the small Messages window.
+  useDesktopTourPart("messages", messagesTourSteps, !mini && !isMobile);
 
   // The small Messages window (public/html/_miniMessenger.js and
   // MiniMessenger.tsx frame this page): the phone's Messages, no shell, no

@@ -35,6 +35,9 @@
      (globals.css). planet-static-drift.test.ts holds both. _otto.js paints
      the device's look (vibe_otto_look) onto every .m-planet here. -->
 <link rel="stylesheet" href="/html/_otto-planet.css">
+<!-- The app's one set of buttons (Dec 2, 2026): a byte copy of
+     src/components/ui/vibe-button.css (vibe-button.test.ts holds them equal). -->
+<link rel="stylesheet" href="/html/_buttons.css">
 <style>
 :root{ --vibe-spring-pop: cubic-bezier(0.34, 1.56, 0.64, 1); --vibe-spring-soft: cubic-bezier(0.22, 1, 0.36, 1); }
 @supports (transition-timing-function: linear(0, 1)) {
@@ -278,8 +281,6 @@ html.vibe-pre-paint .profile-cover { opacity: 0; }
   --post-glass: linear-gradient(180deg, rgba(22,21,21,0.86) 0%, rgba(22,21,21,0.78) 100%);
   --sheet-bg: linear-gradient(180deg, #161515 0%, #121111 100%);
 }
-/* Night: the one hover that darkens a charcoal fill lightens it instead. */
-:root[data-theme="dark"] .action-btn.rec:hover { background: var(--ink-2); }
 /* Night: #1C1C1E fills (person search avatars) vanish on Night paper; a
    hairline ring keeps their edge. (The black event colour is gone since Oct
    19, 2026; an old entry in it follows var(--charcoal), vibeCalBar.) */
@@ -317,6 +318,10 @@ button, input, select, textarea { font-family: inherit; }
 .cursor.hover { width:6px;height:6px;background:var(--accent); }
 .cursor-ring.hover { width:44px;height:44px;opacity:.35;border-color:var(--accent); }
 .cursor.clicking { width:5px;height:5px; }
+/* The shared buttons (_buttons.css) ask for the system pointer; on this
+   page the dot above is the pointer, as on every other button here. The
+   touch rule near the end hands the system one back. */
+.vb-btn, .vb-btn:disabled, .vb-btn[aria-disabled="true"], .vb-btn[aria-busy="true"] { cursor:none; }
 
 /* ── NAV ── */
 nav {
@@ -391,8 +396,6 @@ nav {
   padding:9px 20px;border-radius:100px;border:none;cursor:none;
   transition:all .2s;
 }
-.btn-nav.dark { background:var(--charcoal);color:var(--on-ink); }
-.btn-nav.dark:hover { background:var(--accent);transform:translateY(-1px);color:var(--on-coral, #160A06); }
 .btn-nav.ghost { background:none;color:var(--muted);border:1px solid var(--border); }
 .btn-nav.ghost:hover { color:var(--charcoal);border-color:rgba(var(--scrim-rgb),.2); }
 
@@ -514,12 +517,8 @@ body.edit-mode .avatar:hover .avatar-edit-hint { opacity:1; }
   padding:10px 20px;border-radius:100px;border:none;cursor:none;
   transition:all .2s;
 }
-.action-btn.primary { background:var(--accent);color:var(--on-coral, #160A06); }
-.action-btn.primary:hover { background:#ff7055;transform:translateY(-1px);box-shadow:0 8px 20px rgba(255,92,53,.3); }
-.action-btn.outline { background:transparent;border:1.5px solid rgba(var(--scrim-rgb),.15);color:var(--charcoal); }
-.action-btn.outline:hover { border-color:var(--charcoal); }
-.action-btn.rec { background:var(--charcoal);color:var(--on-ink); }
-.action-btn.rec:hover { background:#2d2d2d; }
+/* .action-btn is left with the "⋯" icon button alone; the Follow button
+   beside it is in the shared set (vb-btn, Dec 2, 2026). */
 
 /* ── MAIN GRID ── */
 .profile-grid {
@@ -581,17 +580,9 @@ body.edit-mode .profile-handle:hover { color:var(--charcoal); cursor:none; }
   margin:-4px 0 10px; font-size:13px; font-weight:600; line-height:1.3;
 }
 .school-check-row[hidden] { display:none; }
-.school-check-row-add, .school-check-row-later {
-  display:inline-flex; align-items:center; min-height:32px; padding:0; border:0;
-  background:transparent; font:inherit; cursor:none;
-}
-.school-check-row-add {
-  color:var(--ink-2); text-decoration:underline; text-decoration-color:var(--hairline); text-underline-offset:3px;
-}
-.school-check-row-later { color:var(--ink-muted); }
-.school-check-row-add:focus-visible, .school-check-row-later:focus-visible {
-  outline:2px solid var(--accent); outline-offset:2px; border-radius:4px;
-}
+/* Both words are quiet buttons in the shared set (vb-btn, Dec 2, 2026); the
+   first steps back by its own padding so its words line up with the name. */
+.school-check-row-add { margin-left:-8px; }
 .school-check-row-error { flex-basis:100%; color:var(--error-ink); font-weight:500; }
 .profile-tagline {
   font-family:'Fraunces',serif;font-style:italic;
@@ -827,16 +818,10 @@ body.edit-mode .tag-add { display:flex;align-items:center;gap:5px; }
   letter-spacing:-.3px;margin-bottom:16px;
   display:flex;align-items:center;justify-content:space-between;
 }
-/* DM Sans by name: it sits inside the Fraunces card titles, so the
-   buttons-inherit rule above would turn "+ Add role" into Fraunces
-   (Oct 19, 2026). */
-.card-add-btn {
-  font-family:'DM Sans',sans-serif;
-  font-size:12px;font-weight:600;color:var(--tag-ink);
-  background:none;border:none;cursor:none;display:none;
-  transition:opacity .15s;
-}
-body.edit-mode .card-add-btn { display:block; }
+/* "+ Add role" and its kind: quiet buttons in the shared set (vb-btn,
+   Dec 2, 2026), shown in edit mode only. */
+.card-add-btn { display:none; }
+body.edit-mode .card-add-btn { display:inline-flex; }
 body.edit-mode .current-item { gap:6px; }
 body.edit-mode .current-item .current-text { outline:1px dashed rgba(255,92,53,.3); border-radius:4px; padding:1px 4px; }
 
@@ -1382,16 +1367,7 @@ body.edit-mode .vibe-add-thumb { display:flex; }
   display:none;gap:8px;align-items:center;margin-top:14px;
 }
 body.edit-mode .resume-upload-row { display:flex; }
-.resume-upload-btn {
-  font-size:12px;font-weight:700;border:none;border-radius:999px;cursor:none;
-  padding:9px 14px;background:var(--accent);color:var(--on-coral, #160A06);transition:all .15s;
-}
-.resume-upload-btn:hover { background:#ff7055;transform:translateY(-1px); }
-.resume-clear-btn {
-  font-size:12px;font-weight:700;border:1px solid var(--border);border-radius:999px;cursor:none;
-  padding:9px 14px;background:transparent;color:var(--muted);transition:all .15s;
-}
-.resume-clear-btn:hover { color:var(--tag-ink);border-color:rgba(255,92,53,.25);background:var(--wash-coral-faint); }
+/* Attach and Clear are in the shared set (vb-btn, Dec 2, 2026). */
 
 .doc-viewer-grid {
   display:grid;grid-template-columns:180px 1fr;gap:14px;
@@ -1609,13 +1585,7 @@ body.doc-modal-open { overflow:hidden; }
 .doc-nav-right {
   display:flex;gap:8px;align-items:center;
 }
-.doc-nav-btn {
-  font-size:12px;font-weight:700;border:none;border-radius:999px;cursor:none;
-  padding:9px 14px;background:var(--cream);color:var(--charcoal);transition:all .15s;
-}
-.doc-nav-btn:hover { background:var(--border); }
-.doc-nav-btn.primary { background:var(--charcoal);color:var(--on-ink); }
-.doc-nav-btn.primary:hover { background:var(--accent);color:var(--on-coral, #160A06); }
+/* Prev, Next and Done are in the shared set (vb-btn, Dec 2, 2026). */
 .doc-counter {
   font-size:12px;color:var(--muted);font-weight:700;
 }
@@ -1700,22 +1670,8 @@ body.viewer-mode .redaction-delete { display:none !important; }
   flex-wrap:wrap;
   margin-top:10px;
 }
-.redaction-chip {
-  font-size:11px;
-  font-weight:700;
-  padding:6px 10px;
-  border-radius:999px;
-  border:1px solid var(--border);
-  background:var(--cream);
-  color:var(--charcoal);
-  cursor:pointer;
-  transition:all .15s;
-}
-.redaction-chip:hover {
-  background:var(--paper);
-  border-color:rgba(255,92,53,.25);
-  color:var(--tag-ink);
-}
+/* Clear all bars and View as others see it: the line in the shared set
+   (vb-btn, Dec 2, 2026). */
 .redaction-hint {
   font-size:11px;
   color:var(--muted);
@@ -1789,10 +1745,8 @@ body.viewer-mode .doc-edit-cta { display:none; }
 .form-textarea { resize:vertical;min-height:80px;line-height:1.6; }
 .form-row { display:grid;grid-template-columns:1fr 1fr;gap:12px; }
 .modal-actions { display:flex;gap:10px;margin-top:24px;justify-content:flex-end; }
-.btn-cancel { background:var(--cream);color:var(--muted);border:none;padding:11px 20px;border-radius:100px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:600;cursor:none;transition:background .15s; }
-.btn-cancel:hover { background:var(--border); }
-.btn-save-modal { background:var(--accent);color:var(--on-coral, #160A06);border:none;padding:11px 24px;border-radius:100px;font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;cursor:none;transition:all .2s; }
-.btn-save-modal:hover { background:#ff7055;transform:translateY(-1px); }
+/* Cancel and the save (Apply, Add skill, Save role, ...) are in the shared
+   set (vb-btn, Dec 2, 2026). */
 
 /* ── Image upload zones ── */
 .upload-drop-zone {
@@ -1846,14 +1800,9 @@ body.viewer-mode .doc-edit-cta { display:none; }
   pointer-events:none;
 }
 body.edit-mode .profile-cover:hover .cover-panel { opacity:1;pointer-events:all; }
-.cover-panel-btn {
-  font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;
-  padding:10px 22px;border-radius:100px;border:none;cursor:pointer;
-  transition:transform .15s;display:flex;align-items:center;gap:7px;
-}
-.cover-panel-btn:hover { transform:scale(1.04); }
-.cover-panel-btn.upload { background:var(--paper);color:var(--charcoal); }
-.cover-panel-btn.gradient { background:rgba(255,255,255,.15);color:white;border:1.5px solid rgba(255,255,255,.3); }
+/* Upload photo and Choose gradient are in the shared set (vb-btn, Dec 2,
+   2026), in its Night look (.vb-night on the panel): the panel is a dark
+   wash over the cover photo in both looks. */
 .cover-panel-row { display:flex;gap:10px; }
 /* Hidden file inputs for cover + avatar */
 #coverFileInput,#avatarFileInput { display:none; }
@@ -1949,14 +1898,9 @@ body.edit-mode .profile-cover:hover .cover-panel { opacity:1;pointer-events:all;
 }
 .pin-post-name { font-size:14px;font-weight:700; }
 .pin-post-role { font-size:12px;color:var(--muted); }
-.pin-unpin-btn {
-  margin-left:auto;font-size:11px;font-weight:700;color:var(--muted);
-  background:var(--cream);border:1px solid var(--border);
-  padding:5px 12px;border-radius:100px;cursor:none;transition:all .15s;
-  display:none;
-}
-body.edit-mode:not(.viewer-mode) .pin-unpin-btn { display:block; }
-.pin-unpin-btn:hover { color:var(--tag-ink);border-color:rgba(255,92,53,.3); }
+/* Unpin: a shared-set button (vb-btn, Dec 2, 2026), edit mode only. */
+.pin-unpin-btn { margin-left:auto; display:none; }
+body.edit-mode:not(.viewer-mode) .pin-unpin-btn { display:inline-flex; }
 body.viewer-mode .pin-unpin-btn { display:none !important; }
 .pin-post-body { font-size:14px;line-height:1.75;color:var(--soft);margin-bottom:12px; }
 .pin-post-body strong { color:var(--charcoal); }
@@ -1976,7 +1920,6 @@ body.viewer-mode .viewer-only { display:block !important; }
 body:not(.viewer-mode) .viewer-only { display:none !important; }
 body.viewer-mode .edit-toggle,
 body.viewer-mode #editToggle { display:none !important; }
-body.viewer-mode #viewerBtn { background:rgba(255,92,53,.1);color:var(--tag-ink);border-color:rgba(255,92,53,.3); }
 
 /* Edit-mode visitor-preview button: only shown while editing. The
    .owner-edit-only class also hides itself in viewer mode (the floating
@@ -2037,13 +1980,8 @@ body:not(.edit-mode) .meta-item:has(> [data-user-field]:empty) { display: none; 
   font-family: 'DM Sans', sans-serif; font-size: 13px;
 }
 .preview-edit-pill .pep-text { color: rgba(255,255,255,.78); }
-.preview-edit-pill .pep-cta {
-  padding: 6px 14px; border-radius: 999px;
-  background: var(--accent); color: var(--on-coral, #160A06);
-  border: none; font-family: inherit; font-size: 12px; font-weight: 700;
-  cursor: none;
-}
-.preview-edit-pill .pep-cta:hover { background: #FF7B4A; }
+/* Back to edit: the pill's key in the shared set (vb-btn, Dec 2, 2026), in
+   its Night look (.vb-night on the pill, which is dark in both looks). */
 body.owner-mode .shared-section { display:block !important; opacity:1 !important; }
 body.owner-mode .shared-section .current-delete { display:none; }
 
@@ -2187,7 +2125,7 @@ body.edit-mode #profileSavedGrid .vibe-grid-play { display:flex; }
 body.viewer-mode .avatar-row-actions {
   display:flex;
 }
-/* Tighter pills in viewer mode so the action row's footprint is small. */
+/* Tighter "⋯" in viewer mode so the action row's footprint is small. */
 body.viewer-mode .avatar-row-actions .action-btn {
   padding:8px 14px; font-size:12.5px;
 }
@@ -2301,12 +2239,7 @@ body.viewer-mode .avatar-row-actions .action-btn {
 .composer-field::placeholder { color:var(--muted); }
 .composer-field:focus { border-color:rgba(var(--scrim-rgb),.25); }
 .composer-btns { display:flex;align-items:center;justify-content:space-between; }
-.composer-publish {
-  font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;
-  background:var(--accent);color:var(--on-coral, #160A06);border:none;padding:8px 18px;
-  border-radius:100px;cursor:none;transition:all .2s;
-}
-.composer-publish:hover { background:#ff7055;transform:translateY(-1px); }
+/* Publish: the composer's key in the shared set (vb-btn, Dec 2, 2026). */
 
 /* ── Profile post cards (Stage 7 — liquid-glass match for campus feed) ── */
 .profile-post-card {
@@ -2370,8 +2303,10 @@ body.viewer-mode .ppost-pin { display:none !important; }
 /* Read more truncation (LinkedIn-style) — clamped to 6 lines until expanded. */
 .ppost-body.is-clamped { display:-webkit-box; -webkit-line-clamp:6; -webkit-box-orient:vertical; overflow:hidden; }
 .ppost-body.is-expanded { display:block; }
-.ppost-readmore { display:none; background:none;border:none;padding:0;margin:-2px 0 10px;color:var(--tag-ink);font-family:'DM Sans',sans-serif;font-size:13px;font-weight:700;cursor:none; }
-.ppost-readmore.show { display:inline-block; }
+/* Read more: a quiet shared-set button (vb-btn, Dec 2, 2026); it steps back
+   by its own padding so its words line up with the post's. */
+.ppost-readmore { display:none; margin:-2px 0 10px -8px; }
+.ppost-readmore.show { display:inline-flex; }
 .ppost-tags { display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px; }
 .ppost-tag { font-size:11px;font-weight:600;padding:3px 9px;border-radius:100px;background:var(--paper);color:var(--muted); }
 /* A saved tag inside the caption (decision 5, Oct 19, 2026): it opens the
@@ -2411,10 +2346,6 @@ body.viewer-mode .layout-toggle { display:flex; }
 .layout-btn.active { background:var(--paper);color:var(--charcoal);box-shadow:0 1px 4px rgba(0,0,0,.08); }
 
 /* ── Connection system ── */
-.action-btn.following { background:var(--wash-coral);color:var(--tag-ink);border:1.5px solid rgba(255,92,53,.3); }
-.action-btn.following:hover { background:var(--wash-coral-deep); }
-.action-btn.pending   { opacity:.6;pointer-events:none; }
-.action-btn.connected { background:var(--cream);color:var(--charcoal);border:1.5px solid var(--border); }
 .action-btn:disabled  { opacity:.55;pointer-events:none; }
 /* Post pin button */
 .ppost-pin-btn { font-size:11px;font-weight:700;color:var(--muted);background:none;border:none;cursor:none;transition:color .15s;display:none; }
@@ -2423,37 +2354,10 @@ body.viewer-mode .layout-toggle { display:flex; }
 body.edit-mode:not(.viewer-mode) .ppost-pin-btn { display:block; }
 
 /* ── The Follow button: Follow / Following ✓ / Follow back, and Message
-   once you follow each other (setVibeRelState). ── */
-.vibe-connect-btn {
-  display: flex; align-items: center; gap: 7px;
-  padding: 10px 22px; border-radius: 100px;
-  font-size: 14px; font-weight: 700;
-  transition: all .2s;
-  min-width: 130px; justify-content: center;
-}
-/* Following ✓: quiet, and a click unfollows. */
-.vibe-connect-btn.state-following {
-  background: var(--cream); color: var(--charcoal);
-  border: 1.5px solid var(--border);
-}
-.vibe-connect-btn.state-following:hover { border-color: var(--charcoal); }
-/* Follow back: they already follow you (UserCard's gold, the Connections
-   list's .connect-back). */
-.vibe-connect-btn.state-back {
-  background: var(--wash-gold); color: var(--amber-ink);
-  border: 1.5px solid var(--amber-ink);
-}
-.vibe-connect-btn.state-back:hover { transform: translateY(-1px); }
-.vibe-connect-btn.state-message {
-  background: var(--charcoal); color: var(--on-ink); border: none;
-}
-.vibe-connect-btn.state-message:hover {
-  background: var(--accent); transform: translateY(-1px);
-  box-shadow: 0 8px 20px rgba(255,92,53,.25); color: var(--on-coral, #160A06);
-}
-.vibe-connect-btn.state-message svg path {
-  /* swap + to message icon via CSS — icon swapped in JS */
-}
+   once you follow each other (setVibeRelState). The look is the shared set
+   (vb-btn, Dec 2, 2026): Follow and Follow back are the key, Following ✓
+   and Message the line. This keeps only its width. ── */
+.vibe-connect-btn { min-width: 130px; }
 /* Connected ✓ badge under stats */
 .connected-badge {
   display: none; align-items: center; gap: 5px;
@@ -2506,8 +2410,9 @@ body.edit-mode:not(.viewer-mode) .ppost-pin-btn { display:block; }
 .prof-search-wrap .sr-info{flex:1;min-width:0;}
 .prof-search-wrap .sr-name{font-size:13px;font-weight:700;color:var(--charcoal);}
 .prof-search-wrap .sr-role{font-size:11px;color:var(--muted);margin-top:1px;}
-.prof-search-wrap .sr-action{font-size:11px;font-weight:700;color:var(--tag-ink);background:var(--wash-coral-soft);border:1px solid rgba(255,92,53,.2);border-radius:100px;padding:3px 10px;flex-shrink:0;cursor:none;}
-.prof-search-wrap .sr-action:hover{background:var(--accent);color:var(--on-coral, #160A06);}
+/* The row's action (Follow, View, Open, Following ✓): the shared set
+   (vb-btn, Dec 2, 2026). */
+.prof-search-wrap .sr-action{flex-shrink:0;}
 .prof-search-wrap .sr-remove{width:22px;height:22px;border-radius:999px;border:none;background:transparent;color:var(--muted);font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center;flex-shrink:0;cursor:none;opacity:0;transition:opacity .12s,background .12s,color .12s;margin-left:-2px;}
 .prof-search-wrap .search-result:hover .sr-remove{opacity:1;}
 .prof-search-wrap .sr-remove:hover{background:rgba(255,92,53,.12);color:var(--tag-ink);}
@@ -2872,14 +2777,7 @@ body.edit-mode:not(.viewer-mode) .ppost-pin-btn { display:block; }
   font-size: 15px; font-weight: 700; color: var(--charcoal);
   min-width: 140px; text-align: center;
 }
-.cal-modal-add-btn {
-  display: flex; align-items: center; gap: 6px;
-  background: var(--accent); color: var(--on-coral, #160A06);
-  font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 700;
-  border: none; padding: 9px 18px; border-radius: 100px; cursor: none;
-  transition: all .2s;
-}
-.cal-modal-add-btn:hover { background: #ff7055; transform: translateY(-1px); }
+/* New Event: the calendar's key in the shared set (vb-btn, Dec 2, 2026). */
 .cal-modal-close {
   width: 32px; height: 32px; border-radius: 10px;
   background: var(--cream); border: none; cursor: none;
@@ -2978,14 +2876,8 @@ a.cal-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px
 .cal-move-offer[hidden] { display: none; }
 .cal-move-text { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
 .cal-move-actions { display: flex; gap: 8px; }
-.cal-move-go, .cal-move-drop {
-  font: 700 12px 'DM Sans', sans-serif; border: none; border-radius: 100px;
-  padding: 8px 14px; cursor: none; white-space: nowrap;
-}
-.cal-move-go { background: var(--accent); color: var(--on-coral, #160A06); }
-.cal-move-drop { background: var(--paper); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--border); }
-.cal-move-drop.armed { color: var(--error-ink); box-shadow: inset 0 0 0 1px var(--error-ink); }
-.cal-move-go:focus-visible, .cal-move-drop:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Move and Discard are in the shared set (vb-btn, Dec 2, 2026); Discard
+   turns from the line to danger when it asks again (_calDropOld). */
 
 /* Right panel */
 .cal-modal-sidebar {
@@ -3050,14 +2942,9 @@ a.cal-modal-event-name:hover { text-decoration: underline; }
   font: 700 11px 'DM Sans', sans-serif; color: var(--error-ink);
   padding: 4px 8px; border-radius: 100px; box-shadow: inset 0 0 0 1px var(--error-ink);
 }
-.cal-modal-add-more {
-  width: 100%; margin-top: 8px; padding: 10px; border-radius: 12px;
-  border: 1.5px dashed var(--border); background: none; color: var(--muted);
-  font: 700 12px 'DM Sans', sans-serif; cursor: none; transition: border-color .15s, color .15s;
-}
-.cal-modal-no-events .cal-modal-add-more { width: auto; border: none; padding: 0; margin-top: 8px; color: var(--tag-ink); font-size: 13px; }
-.cal-modal-add-more:hover { border-color: var(--accent); color: var(--tag-ink); }
-.cal-modal-add-more:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* "+ Add another event" (the line, full width) and "+ Add an event" (quiet,
+   in the empty day): the shared set (vb-btn, Dec 2, 2026). */
+.cal-modal-add-more { margin-top: 8px; }
 .cal-modal-load-fail { font-size: 12px; color: var(--ink-2); padding: 10px 12px; margin-bottom: 8px; border-radius: 12px; background: rgba(var(--scrim-rgb),.05); }
 .cal-modal-load-fail button { font: 700 12px 'DM Sans', sans-serif; color: var(--tag-ink); background: none; border: none; padding: 0; cursor: none; }
 .cal-modal-no-events {
@@ -3115,18 +3002,7 @@ a.cal-modal-event-name:hover { text-decoration: underline; }
   padding: 14px 22px 20px;
   display: flex; gap: 10px; justify-content: flex-end;
 }
-.btn-cancel {
-  font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 700;
-  background: var(--cream); color: var(--muted); border: none;
-  padding: 10px 20px; border-radius: 100px; cursor: none; transition: all .15s;
-}
-.btn-cancel:hover { background: var(--border); }
-.btn-save-event {
-  font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 700;
-  background: var(--accent); color: var(--on-coral, #160A06); border: none;
-  padding: 10px 24px; border-radius: 100px; cursor: none; transition: all .2s;
-}
-.btn-save-event:hover { background: #ff7055; }
+/* Cancel and Save Event: the shared set (vb-btn, Dec 2, 2026). */
 
 /* ══ VIBE OF THE DAY ═══════════════════════════════════════════════ */
 .votd-wrap {
@@ -3333,28 +3209,7 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
 .empty-actions {
   display: flex; gap: 14px; flex-wrap: wrap; justify-content: center;
 }
-.empty-primary, .empty-secondary {
-  font-family: 'DM Sans', sans-serif;
-  font-size: 14px; font-weight: 600;
-  padding: 14px 26px; border-radius: 100px;
-  border: 1px solid; cursor: none;
-  transition: all .18s;
-}
-.empty-primary {
-  background: var(--charcoal); color: var(--on-ink); border-color: var(--charcoal);
-  text-decoration: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-.empty-primary:not([disabled]):hover {
-  background: var(--accent); border-color: var(--accent); color: var(--on-coral, #160A06);
-}
-.empty-primary[disabled] { opacity: .5; cursor: not-allowed; }
-.empty-secondary {
-  background: var(--paper); color: var(--charcoal); border-color: var(--border);
-}
-.empty-secondary:hover { border-color: var(--charcoal); }
+/* Sign in again and Try again: the shared set (vb-btn, Dec 2, 2026). */
 
 /* ── MOBILE RESPONSIVE SWEEP ──
    Profile is desktop-first (8.7k lines of CSS at 1000px-wide). At <=760px
@@ -3576,7 +3431,7 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
     <!-- Visitor-preview pill — only visible in edit mode. Lets the user
          see their profile as a visitor would, while preserving "in edit"
          intent so cancelling drops them back into edit mode. -->
-    <button class="btn-nav ghost owner-edit-only" id="viewerBtn" onclick="toggleViewerMode()" style="display:none;">View as visitor</button>
+    <button type="button" class="vb-btn vb-btn--secondary vb-btn--sm owner-edit-only" id="viewerBtn" onclick="toggleViewerMode()" style="display:none;">View as visitor</button>
     <!-- Custom edit pencil. Click → enter edit mode (highlight every
          editable field, show the visitor-preview button). Click again
          to exit edit mode. -->
@@ -3618,18 +3473,18 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
   <h1 class="empty-title" id="profileEmptyTitle">one sec — <em>loading</em> your profile.</h1>
   <p class="empty-otto-line" id="profileEmptyLine">"pulling your profile from the server. this usually takes a blink."</p>
   <div class="empty-actions" id="profileEmptyActions" style="display:none">
-    <a class="empty-primary" href="/auth/login?next=%2Fprofile">Sign in again</a>
-    <button class="empty-secondary" onclick="location.reload()">Try again</button>
+    <a class="vb-btn vb-btn--primary" href="/auth/login?next=%2Fprofile">Sign in again</a>
+    <button type="button" class="vb-btn vb-btn--secondary" onclick="location.reload()">Try again</button>
   </div>
 </div>
 
 <!-- COVER -->
 <div class="profile-cover" id="profileCover">
   <div class="cover-overlay"></div>
-  <div class="cover-panel">
+  <div class="cover-panel vb-night">
     <div class="cover-panel-row">
-      <button class="cover-panel-btn upload" onclick="document.getElementById('coverFileInput').click()">Upload photo</button>
-      <button class="cover-panel-btn gradient" onclick="openGradientModal()">Choose gradient</button>
+      <button type="button" class="vb-btn vb-btn--primary" onclick="document.getElementById('coverFileInput').click()">Upload photo</button>
+      <button type="button" class="vb-btn vb-btn--secondary" onclick="openGradientModal()">Choose gradient</button>
     </div>
   </div>
 </div>
@@ -3683,7 +3538,7 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
            the action pills against the avatar's bottom — no chance of
            drifting into the cover gradient. -->
       <div class="avatar-row-actions" id="profileViewerActions">
-        <button class="action-btn primary vibe-connect-btn" id="vibeConnectBtn" onclick="handleVibConnect()">
+        <button type="button" class="vb-btn vb-btn--primary vibe-connect-btn" id="vibeConnectBtn" onclick="handleVibConnect()">
           <svg width="13" height="13" viewBox="0 0 13 13" fill="none" style="flex-shrink:0"><path d="M6.5 1v11M1 6.5h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
           Follow
         </button>
@@ -3742,8 +3597,8 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
          row (badge-marks.ts). Shown only when the owner's bootstrap says
          showSchoolCheckRow; .owner-only keeps it off every visitor's screen. -->
     <div class="school-check-row owner-only" id="schoolCheckRow" hidden>
-      <a class="school-check-row-add" id="schoolCheckRowAdd" href="/settings#school-email"></a>
-      <button type="button" class="school-check-row-later" id="schoolCheckRowLater"></button>
+      <a class="vb-btn vb-btn--quiet vb-btn--sm school-check-row-add" id="schoolCheckRowAdd" href="/settings#school-email"></a>
+      <button type="button" class="vb-btn vb-btn--quiet vb-btn--sm school-check-row-later" id="schoolCheckRowLater"></button>
       <span class="school-check-row-error" id="schoolCheckRowError" role="status"></span>
     </div>
     <!-- Club flair (club model 3A): up to three chips, ClubFlair.tsx's
@@ -3812,17 +3667,9 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
     .otto-profile-hero .op-tile { width: 26px; height: 26px; border-radius: 7px; transition: transform .15s; }
     .otto-profile-hero .op-tile:hover { transform: translateY(-2px) scale(1.06); }
 
-    .otto-profile-hero .op-review {
-      font-size: 12px; padding: 9px 18px;
-      background: var(--accent); color: var(--on-coral, #160A06);
-      border-radius: 100px; font-weight: 600; letter-spacing: .2px;
-      text-decoration: none; cursor: none; flex-shrink: 0;
-      position: relative; z-index: 1;
-      transition: background .15s, transform .15s;
-      font-family: 'DM Sans', sans-serif; border: none;
-      display: inline-flex; align-items: center; gap: 5px;
-    }
-    .otto-profile-hero .op-review:hover { background: #ff7055; transform: translateY(-1px); }
+    /* Open →: the card's key in the shared set (vb-btn, Dec 2, 2026), in its
+       Night look (.vb-night): this card is dark in both looks. */
+    .otto-profile-hero .op-review { flex-shrink: 0; position: relative; z-index: 1; }
 
     @media (max-width: 720px) {
       .otto-profile-hero { flex-wrap: wrap; }
@@ -3902,7 +3749,7 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
            whenever the polling fires. -->
       <div class="op-status-line" id="ottoHeroStatusLine">loading your activity…</div>
     </div>
-    <button type="button" class="op-review" onclick="if(typeof window.__ottoOpenPanel==='function')window.__ottoOpenPanel();else if(window.openOttoPanel)openOttoPanel();">Open &rarr;</button>
+    <button type="button" class="vb-btn vb-btn--primary vb-btn--sm vb-night op-review" onclick="if(typeof window.__ottoOpenPanel==='function')window.__ottoOpenPanel();else if(window.openOttoPanel)openOttoPanel();">Open &rarr;</button>
   </div>
   <!-- ══ END OTTO STATUS HERO ══════════════════════════════════════════════ -->
 
@@ -3942,7 +3789,7 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
       <div class="card fade-in" id="experience" data-widget="experience" style="animation-delay:.15s">
         <div class="card-title">
           Experience
-          <button class="card-add-btn" onclick="openWorkModal()">+ Add role</button>
+          <button type="button" class="vb-btn vb-btn--quiet vb-btn--sm card-add-btn" onclick="openWorkModal()">+ Add role</button>
         </div>
         <div class="work-list" id="workList"></div>
       </div>
@@ -3951,7 +3798,7 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
       <div class="card fade-in" id="skills" data-widget="skills" style="animation-delay:.2s">
         <div class="card-title">
           Skills
-          <button class="card-add-btn" onclick="addSkill()">+ Add skill</button>
+          <button type="button" class="vb-btn vb-btn--quiet vb-btn--sm card-add-btn" onclick="addSkill()">+ Add skill</button>
         </div>
         <div class="skills-wrap" id="skillsWrap"></div>
       </div>
@@ -3977,10 +3824,9 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
               style="position:absolute;top:6px;right:6px;background:rgba(0,0,0,.65);color:white;border:none;border-radius:999px;width:24px;height:24px;font-size:14px;line-height:1;cursor:none;">&times;</button>
           </div>
           <div class="composer-btns">
-            <button type="button" onclick="composerChooseImage()" title="Attach image"
-              style="font-family:'DM Sans',sans-serif;font-size:12px;font-weight:600;background:transparent;color:var(--charcoal);border:1px solid rgba(var(--scrim-rgb),.18);padding:6px 12px;border-radius:100px;cursor:none;">+ Photo</button>
+            <button type="button" class="vb-btn vb-btn--secondary vb-btn--sm" onclick="composerChooseImage()" title="Attach image">+ Photo</button>
             <span style="font-size:12px;color:var(--muted);flex:1;text-align:right;margin-right:10px;">Share with your connections</span>
-            <button class="composer-publish" onclick="publishProfilePost()">Publish</button>
+            <button type="button" class="vb-btn vb-btn--primary vb-btn--sm composer-publish" onclick="publishProfilePost()">Publish</button>
           </div>
         </div>
 
@@ -4088,8 +3934,8 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
       </div>
 
       <div class="resume-upload-row" style="margin-top:12px">
-        <button class="resume-upload-btn" onclick="document.getElementById('resumeUploadInput').click()">Attach</button>
-        <button class="resume-clear-btn" onclick="clearResumePortfolio()">Clear</button>
+        <button type="button" class="vb-btn vb-btn--primary vb-btn--sm" onclick="document.getElementById('resumeUploadInput').click()">Attach</button>
+        <button type="button" class="vb-btn vb-btn--secondary vb-btn--sm" onclick="clearResumePortfolio()">Clear</button>
       </div>
 <input type="file" id="resumeUploadInput" accept="application/pdf,image/*" multiple onchange="handleResumeUpload(this)" style="display:none">
     </div>
@@ -4101,7 +3947,7 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
 
 <div class="stat-card fade-in shared-section" data-widget="working_on" style="animation-delay:.15s">
   <div class="stat-card-title" style="display:flex;align-items:center;justify-content:space-between">
-    Currently working on <button class="card-add-btn" onclick="openCurrentModal()" style="font-size:11px;padding:3px 10px">+ Add</button>
+    Currently working on <button type="button" class="vb-btn vb-btn--quiet vb-btn--sm card-add-btn" onclick="openCurrentModal()">+ Add</button>
   </div>
   <div id="currentList" style="display:flex;flex-direction:column;gap:6px;margin-top:4px"></div>
 </div>
@@ -4140,11 +3986,11 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
         </div>
         <div class="doc-nav">
           <div class="doc-nav-left">
-            <button class="doc-nav-btn" onclick="prevDocPage()">← Prev</button>
-            <button class="doc-nav-btn" onclick="nextDocPage()">Next →</button>
+            <button type="button" class="vb-btn vb-btn--secondary vb-btn--sm" onclick="prevDocPage()">← Prev</button>
+            <button type="button" class="vb-btn vb-btn--secondary vb-btn--sm" onclick="nextDocPage()">Next →</button>
           </div>
           <div class="doc-nav-right">
-            <button class="doc-nav-btn primary" onclick="closeModal('docModal')">Done</button>
+            <button type="button" class="vb-btn vb-btn--primary vb-btn--sm" onclick="closeModal('docModal')">Done</button>
           </div>
         </div>
         <!-- Owner-only edit-mode CTA. Shows ONLY when the viewer owns
@@ -4172,8 +4018,8 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
                hides the chip for one (_renderDocPrivacy). -->
           <div class="redaction-privacy owner-only" id="docPrivacyLine">Only you see your original. Everyone else sees the blacked-out copy.</div>
           <div class="redaction-toolbar owner-only" style="margin-top:12px">
-            <button class="redaction-chip" onclick="clearRedactions()">Clear all bars</button>
-            <button class="redaction-chip" id="docViewPublicBtn" onclick="openDocAsOthersSee()">View as others see it</button>
+            <button type="button" class="vb-btn vb-btn--secondary vb-btn--sm redaction-chip" onclick="clearRedactions()">Clear all bars</button>
+            <button type="button" class="vb-btn vb-btn--secondary vb-btn--sm redaction-chip" id="docViewPublicBtn" onclick="openDocAsOthersSee()">View as others see it</button>
           </div>
           <div class="redaction-hint owner-only">Click and drag anywhere on the document to add a blackout bar. Click a bar to select — drag to move, use handles to resize, or click the × to delete. Bars are saved with your profile.</div>
         </div>
@@ -4210,8 +4056,8 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
       <div class="gradient-swatches" id="gradientSwatches"></div>
     </div>
     <div class="modal-actions">
-      <button class="btn-cancel" onclick="closeModal('gradientModal')">Cancel</button>
-      <button class="btn-save-modal" onclick="applyGradient()">Apply</button>
+      <button type="button" class="vb-btn vb-btn--secondary" onclick="closeModal('gradientModal')">Cancel</button>
+      <button type="button" class="vb-btn vb-btn--primary" onclick="applyGradient()">Apply</button>
     </div>
   </div>
 </div>
@@ -4229,8 +4075,8 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
       <!-- injected by JS -->
     </div>
     <div class="modal-actions">
-      <button class="btn-cancel" onclick="closeModal('skillModal')">Cancel</button>
-      <button class="btn-save-modal" onclick="saveSkillModal()">Add skill</button>
+      <button type="button" class="vb-btn vb-btn--secondary" onclick="closeModal('skillModal')">Cancel</button>
+      <button type="button" class="vb-btn vb-btn--primary" onclick="saveSkillModal()">Add skill</button>
     </div>
   </div>
 </div>
@@ -4282,8 +4128,8 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
       </div>
     </div>
     <div class="modal-actions">
-      <button class="btn-cancel" onclick="closeModal('workModal')">Cancel</button>
-      <button class="btn-save-modal" onclick="saveWork()">Save role</button>
+      <button type="button" class="vb-btn vb-btn--secondary" onclick="closeModal('workModal')">Cancel</button>
+      <button type="button" class="vb-btn vb-btn--primary" onclick="saveWork()">Save role</button>
     </div>
   </div>
 </div>
@@ -4303,8 +4149,8 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
       <input class="form-input" id="c-text" placeholder="e.g. Learning to code in Rust">
     </div>
     <div class="modal-actions">
-      <button class="btn-cancel" onclick="closeModal('currentModal')">Cancel</button>
-      <button class="btn-save-modal" onclick="saveCurrent()">Add it</button>
+      <button type="button" class="vb-btn vb-btn--secondary" onclick="closeModal('currentModal')">Cancel</button>
+      <button type="button" class="vb-btn vb-btn--primary" onclick="saveCurrent()">Add it</button>
     </div>
   </div>
 </div>
@@ -4328,8 +4174,8 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
       </div>
     </div>
     <div class="modal-actions">
-      <button class="btn-cancel" onclick="closeModal('tagModal')">Cancel</button>
-      <button class="btn-save-modal" onclick="saveTag()">Add tag</button>
+      <button type="button" class="vb-btn vb-btn--secondary" onclick="closeModal('tagModal')">Cancel</button>
+      <button type="button" class="vb-btn vb-btn--primary" onclick="saveTag()">Add tag</button>
     </div>
   </div>
 </div>
@@ -6436,7 +6282,7 @@ function pinFromProfile(contentId, btn) {
       <div class="pin-post-header">
         <div class="pin-post-av" style="background:var(--charcoal)">${avMarkup}</div>
         <div><div class="pin-post-name">${_esc(me.name)}</div><div class="pin-post-role">${_esc(me.headline)}</div></div>
-        <button class="pin-unpin-btn" onclick="event.stopPropagation();pinFromProfile('${contentId}',this)">Unpin</button>
+        <button type="button" class="vb-btn vb-btn--secondary vb-btn--sm pin-unpin-btn" onclick="event.stopPropagation();pinFromProfile('${contentId}',this)">Unpin</button>
       </div>
       <div class="pin-post-body">${body}</div>
       ${tagsHTML ? `<div class="pin-post-tags">${tagsHTML}</div>` : ''}
@@ -6508,7 +6354,7 @@ function refreshPinButtons() {
   });
 
   document.querySelectorAll('.pin-unpin-btn').forEach(btn => {
-    btn.style.display = showState ? 'block' : 'none';
+    btn.style.display = showState ? 'inline-flex' : 'none';
   });
 }
 
@@ -6551,9 +6397,9 @@ function showPreviewEditPill() {
   if (document.getElementById('previewEditPill')) return;
   const el = document.createElement('div');
   el.id = 'previewEditPill';
-  el.className = 'preview-edit-pill';
+  el.className = 'preview-edit-pill vb-night';
   el.innerHTML = '<span class="pep-text">Previewing as visitor</span>'
-    + '<button class="pep-cta" type="button">Back to edit</button>';
+    + '<button class="vb-btn vb-btn--primary vb-btn--sm pep-cta" type="button">Back to edit</button>';
   el.querySelector('.pep-cta').onclick = () => toggleViewerMode();
   document.body.appendChild(el);
 }
@@ -6988,9 +6834,9 @@ async function publishProfilePost() {
   // without the photo the student can see attached.
   const job = _composerUpload;
   if (job) {
-    if (btn) { btn.disabled = true; btn.textContent = 'Adding photo…'; }
+    if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = 'Adding photo…'; }
     const res = await job.promise;
-    if (btn) { btn.disabled = false; btn.textContent = 'Publish'; }
+    if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); btn.textContent = 'Publish'; }
     // Failed: composerOnImagePicked says so and removes the preview. Stop
     // here (checked first: that removal also bumps the seq); the caption
     // stays in the box for another try.
@@ -7005,7 +6851,7 @@ async function publishProfilePost() {
     text = (input && input.value || '').trim();
   }
 
-  if (btn) { btn.disabled = true; btn.textContent = 'Publishing…'; }
+  if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = 'Publishing…'; }
   try {
     const r = await fetch('/api/me/publish-post', {
       method: 'POST',
@@ -7026,7 +6872,7 @@ async function publishProfilePost() {
   } catch (e) {
     showToast(e && e.message ? e.message : 'Could not publish');
   } finally {
-    if (btn) { btn.disabled = false; btn.textContent = 'Publish'; }
+    if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); btn.textContent = 'Publish'; }
   }
 }
 
@@ -7126,9 +6972,11 @@ function setVibeRelState(state) {
   const badge = document.getElementById('connectedBadge');
   if (!btn) return;
 
-  // Reset
-  btn.className = 'action-btn vibe-connect-btn';
+  // Reset. The look is the shared set (vb-btn, Dec 2, 2026): Follow and
+  // Follow back are the profile's key, Following ✓ and Message the line.
+  btn.className = 'vb-btn vibe-connect-btn';
   btn.disabled  = false;
+  btn.removeAttribute('aria-busy');
   btn.removeAttribute('title');
   if (badge) badge.classList.remove('show');
 
@@ -7136,20 +6984,18 @@ function setVibeRelState(state) {
     case 'none':
     case 'followed_by':
       btn.innerHTML = ICONS.connect + ' ' + VIBE_FOLLOW_LABELS[state];
-      // Follow is the coral call to action; Follow back is the warm gold
-      // the other desktop screens use for "they already follow you".
-      btn.className += state === 'followed_by' ? ' state-back' : ' primary';
+      btn.className += ' vb-btn--primary';
       break;
 
     case 'following':
       btn.textContent = VIBE_FOLLOW_LABELS.following;
-      btn.className += ' state-following';
+      btn.className += ' vb-btn--secondary';
       btn.title = 'Unfollow';
       break;
 
     case 'connected':
       btn.innerHTML = ICONS.message + ' Message';
-      btn.className += ' state-message';
+      btn.className += ' vb-btn--secondary';
       if (badge) {
         badge.textContent = VIBE_FOLLOW_LABELS.connected;
         badge.title = VIBE_CONNECTED_MEANING;
@@ -7302,7 +7148,7 @@ async function handleVibConnect() {
   if (undo && !window.confirm('Unfollow ' + (real.handle ? '@' + real.handle : name) + '?')) return;
   const btn = document.getElementById('vibeConnectBtn');
   _vibeFollowBusy = true;
-  if (btn) btn.disabled = true;
+  if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); }
   const r = await window.vibeRequest('/api/me/follow', {
     method: undo ? 'DELETE' : 'POST',
     json: { target_id: real.id },
@@ -7562,7 +7408,7 @@ function renderProfDefault() {
   if (recent.length) {
     out += '<div class="search-section-label" style="display:flex;justify-content:space-between;align-items:center">'
       + '<span>Recently searched</span>'
-      + '<button onclick="clearRecentSearches()" style="background:none;border:none;color:var(--ink-muted);font-size:11px;font-weight:600;cursor:none">Clear</button>'
+      + '<button type="button" class="vb-btn vb-btn--quiet vb-btn--sm" onclick="clearRecentSearches()">Clear</button>'
       + '</div>'
       + recent.slice(0,5).map(function(r){ return renderProfSR(r, true); }).join('');
     // Recently-searched rows carry a stale `rel` from when the chip was
@@ -7620,7 +7466,7 @@ async function _refreshRecentSearchRel(rows) {
     if (fresh.length) {
       rerendered = '<div class="search-section-label" style="display:flex;justify-content:space-between;align-items:center">'
         + '<span>Recently searched</span>'
-        + '<button onclick="clearRecentSearches()" style="background:none;border:none;color:var(--ink-muted);font-size:11px;font-weight:600;cursor:none">Clear</button>'
+        + '<button type="button" class="vb-btn vb-btn--quiet vb-btn--sm" onclick="clearRecentSearches()">Clear</button>'
         + '</div>'
         + fresh.map(function (row) { return renderProfSR(row, true); }).join('');
     } else {
@@ -7655,9 +7501,13 @@ function renderProfResults(people, orgs, events) {
 function renderProfSR(r, isRecent) {
   // Action button by kind.
   var action;
+  // The pill's look (the shared set, Dec 2, 2026): the line for an action,
+  // quiet once it is done (Following ✓, Connected ✓).
+  var actionLook = 'vb-btn--secondary';
   if (r.type === 'person') {
     // Follow / Following ✓ / Follow back / Connected ✓ (VIBE_FOLLOW_LABELS).
     action = VIBE_FOLLOW_LABELS[vibeFollowStateOf(r.rel)];
+    if (_profSRDone(r.rel)) actionLook = 'vb-btn--quiet';
   } else if (r.type === 'org') {
     action = 'View';
   } else if (r.type === 'event') {
@@ -7716,7 +7566,7 @@ function renderProfSR(r, isRecent) {
   return '<div class="search-result"' + clickAttr + '>'
     +'<div class="sr-av" style="background:'+r.col+';border-radius:'+avRadius+';overflow:hidden">'+avatarInner+'</div>'
     +'<div class="sr-info"><div class="sr-name">'+_esc(r.name)+'</div><div class="sr-role">'+_esc(r.role || '')+'</div></div>'
-    +'<button class="sr-action"' + actionAttr + '>'+action+'</button>'
+    +'<button type="button" class="vb-btn ' + actionLook + ' vb-btn--sm sr-action"' + actionAttr + '>'+action+'</button>'
     + removeBtn
     +'</div>';
 }
@@ -7739,23 +7589,31 @@ function _profSRAction(btn, ev) {
     _profSRFollow(btn);
   }
 }
+// Following ✓ and Connected ✓ are done: the pill goes quiet.
+function _profSRDone(rel) {
+  var state = vibeFollowStateOf(rel);
+  return state === 'following' || state === 'connected';
+}
 // Flip the pill only once the server confirms the follow.
 async function _profSRFollow(btn) {
   var id = btn.dataset.srId;
   if (!id || btn.disabled) return;
   var who = btn.dataset.srName || (btn.dataset.srHandle ? '@' + btn.dataset.srHandle : 'them');
   btn.disabled = true;
+  btn.setAttribute('aria-busy', 'true');
   var r = await window.vibeRequest('/api/me/follow', {
     method: 'POST',
     json: { target_id: id },
     failure: "Couldn't follow " + who + ".",
   });
   btn.disabled = false;
+  btn.removeAttribute('aria-busy');
   if (!r.ok) return;
   // Following back makes it mutual (Connected ✓); otherwise Following ✓.
   var next = vibeFollowStateAfterTap(btn.dataset.srRel);
   btn.dataset.srRel = next;
   btn.textContent = VIBE_FOLLOW_LABELS[next];
+  if (_profSRDone(next)) { btn.classList.remove('vb-btn--secondary'); btn.classList.add('vb-btn--quiet'); }
   if (next === 'connected') btn.title = VIBE_CONNECTED_MEANING;
 }
 function openProfSearch() {
@@ -7960,13 +7818,14 @@ const _CAL_EMPTY_ICON='<svg width="36" height="36" viewBox="0 0 36 36" fill="non
 function renderModalSidebar(){
   const listEl=document.getElementById('modalEventsList'),dateEl=document.getElementById('modalSidebarDate');
   if(!listEl)return;
-  const addBtn=(words)=>'<button type="button" class="cal-modal-add-more" onclick="openCreateEventForKey(\''+(modalSelectedKey||'')+'\')">'+words+'</button>';
+  // The line, full width, under a day's events; quiet in an empty day (vb-btn, Dec 2, 2026).
+  const addBtn=(words,look)=>'<button type="button" class="vb-btn '+(look||'vb-btn--secondary vb-btn--block')+' vb-btn--sm cal-modal-add-more" onclick="openCreateEventForKey(\''+(modalSelectedKey||'')+'\')">'+words+'</button>';
   const failNote=_calState==='error'?'<div class="cal-modal-load-fail" role="status">Couldn\'t load your calendar. <button type="button" onclick="refreshCalendar()">Try again</button></div>':'';
   if(!modalSelectedKey){dateEl.textContent='Click a day to see events';listEl.innerHTML=failNote+'<div class="cal-modal-no-events">'+_CAL_EMPTY_ICON+'Select a day to see<br>or add events</div>';return;}
   const p=modalSelectedKey.split('-').map(Number),dateObj=new Date(p[0],p[1]-1,p[2]);
   dateEl.textContent=dateObj.toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'});
   const evts=calendarEvents[modalSelectedKey]||[];
-  if(!evts.length){listEl.innerHTML=failNote+'<div class="cal-modal-no-events">'+_CAL_EMPTY_ICON+'No events yet<br>'+addBtn('+ Add an event')+'</div>';return;}
+  if(!evts.length){listEl.innerHTML=failNote+'<div class="cal-modal-no-events">'+_CAL_EMPTY_ICON+'No events yet<br>'+addBtn('+ Add an event','vb-btn--quiet')+'</div>';return;}
   listEl.innerHTML=failNote+evts.map(_calCardHTML).join('')+addBtn('+ Add another event');
 }
 
@@ -8000,9 +7859,9 @@ async function saveNewEvent(){
   const start=new Date(dateStr+'T'+time+':00');
   if(isNaN(start.getTime())){document.getElementById('evtDate').focus();return;}
   const btn=document.querySelector('.btn-save-event');
-  _calSaving=true;if(btn){btn.disabled=true;btn.textContent='Saving…';}
+  _calSaving=true;if(btn){btn.disabled=true;btn.setAttribute('aria-busy','true');btn.textContent='Saving…';}
   const r=await window.vibeRequest('/api/me/personal-events',{method:'POST',json:{title:name,starts_at:start.toISOString(),location,notes,color:selectedEventColor},failure:"Couldn't save that event."});
-  _calSaving=false;if(btn){btn.disabled=false;btn.textContent='Save Event';}
+  _calSaving=false;if(btn){btn.disabled=false;btn.removeAttribute('aria-busy');btn.textContent='Save Event';}
   if(!r.ok)return;
   const ev=r.data&&r.data.event;
   if(ev&&ev.id)_calSet(calEntries.concat([Object.assign({kind:'personal'},ev)]));
@@ -8116,8 +7975,8 @@ function _calRenderOffer(){
   if(_calMoving){box.innerHTML='<div class="cal-move-text" role="status">Moving your events…</div>';return;}
   const n=old.length,names=old.slice(0,2).map(x=>_calEsc(x.body.title)).join(', ')+(n>2?' and '+(n-2)+' more':'');
   box.innerHTML='<div class="cal-move-text"><b>'+(n===1?'1 event is':n+' events are')+' saved only in this browser</b> ('+names+'). Move '+(n===1?'it':'them')+' to your calendar so '+(n===1?'it shows':'they show')+' on your phone and in My Calendar too.</div>'
-    +'<div class="cal-move-actions"><button type="button" class="cal-move-go" onclick="_calMoveOld()">Move '+(n===1?'it':'them')+'</button>'
-    +'<button type="button" class="cal-move-drop" onclick="_calDropOld(this)">Discard</button></div>';
+    +'<div class="cal-move-actions"><button type="button" class="vb-btn vb-btn--primary vb-btn--sm cal-move-go" onclick="_calMoveOld()">Move '+(n===1?'it':'them')+'</button>'
+    +'<button type="button" class="vb-btn vb-btn--secondary vb-btn--sm cal-move-drop" onclick="_calDropOld(this)">Discard</button></div>';
 }
 async function _calMoveOld(){
   if(_calMoving)return;
@@ -8139,7 +7998,7 @@ async function _calMoveOld(){
 }
 // Discard asks once more, like a delete.
 function _calDropOld(btn){
-  if(btn.dataset.armed!=='1'){btn.dataset.armed='1';btn.classList.add('armed');btn.textContent='Discard for good';return;}
+  if(btn.dataset.armed!=='1'){btn.dataset.armed='1';btn.classList.add('armed');btn.classList.remove('vb-btn--secondary');btn.classList.add('vb-btn--danger');btn.textContent='Discard for good';return;}
   _calKeepOld([]);_calRenderOffer();
   if(typeof showToast==='function')showToast('Discarded');
 }
@@ -10096,8 +9955,8 @@ function renderBlockedByTargetView(v) {
     ? `Unblock to see their content. Follows don't come back on their own — you'll need to follow them again.`
     : `This account has restricted you. You can't see their profile or message them.`;
   const actionHtml = viewerHasBlocked
-    ? `<button id="vibeBlockedUnblockBtn" style="display:inline-block;padding:10px 22px;border-radius:100px;background:var(--charcoal);color:var(--on-ink);text-decoration:none;font-size:13px;font-weight:700;border:none;cursor:pointer">Unblock ${_esc(firstName)}</button>`
-    : `<a href="/campus" style="display:inline-block;padding:9px 18px;border-radius:100px;background:var(--charcoal);color:var(--on-ink);text-decoration:none;font-size:13px;font-weight:700">← Back to campus</a>`;
+    ? `<button type="button" id="vibeBlockedUnblockBtn" class="vb-btn vb-btn--primary">Unblock ${_esc(firstName)}</button>`
+    : `<a href="/campus" class="vb-btn vb-btn--primary">← Back to campus</a>`;
   const wrap = document.querySelector('.profile-wrap') || document.body;
   wrap.innerHTML = `
     <div style="max-width:420px;margin:80px auto 0;padding:48px 32px;text-align:center;font-family:'DM Sans',sans-serif;">
@@ -10119,6 +9978,7 @@ function renderBlockedByTargetView(v) {
     if (btn) {
       btn.addEventListener('click', async () => {
         btn.disabled = true;
+        btn.setAttribute('aria-busy', 'true');
         try {
           const r = await fetch('/api/me/block', {
             method: 'DELETE',
@@ -10133,6 +9993,7 @@ function renderBlockedByTargetView(v) {
           window.location.reload();
         } catch (e) {
           btn.disabled = false;
+          btn.removeAttribute('aria-busy');
           if (typeof showToast === 'function') {
             showToast(e && e.message ? e.message : 'Could not unblock');
           }
@@ -11746,7 +11607,7 @@ function _renderPostCard(p) {
     </div>
     ${p.removedHTML || ''}
     <div class="ppost-body is-clamped">${p.bodyHTML || ''}</div>
-    <button type="button" class="ppost-readmore" onclick="_togglePostReadMore(this, event)">Read more</button>
+    <button type="button" class="vb-btn vb-btn--quiet vb-btn--sm ppost-readmore" onclick="_togglePostReadMore(this, event)">Read more</button>
     ${tagsBlock}
     ${platformBlock}
     <div class="ppost-reactions">
@@ -12187,7 +12048,7 @@ function showWelcomeBanner() {
           <button class="cal-modal-nav-btn" onclick="modalChangeMonth(1)" aria-label="Next month">&#8250;</button>
         </div>
         <div class="cal-modal-header-actions">
-          <button class="cal-modal-add-btn" onclick="openCreateEvent()">
+          <button type="button" class="vb-btn vb-btn--primary vb-btn--sm" onclick="openCreateEvent()">
             <svg width="13" height="13" viewBox="0 0 13 13" fill="none"><path d="M6.5 1v11M1 6.5h11" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
             New Event
           </button>
@@ -12269,8 +12130,8 @@ function showWelcomeBanner() {
       </div>
     </div>
     <div class="create-event-footer">
-      <button class="btn-cancel" onclick="closeCreateEvent()">Cancel</button>
-      <button class="btn-save-event" onclick="saveNewEvent()">Save Event</button>
+      <button type="button" class="vb-btn vb-btn--secondary" onclick="closeCreateEvent()">Cancel</button>
+      <button type="button" class="vb-btn vb-btn--primary btn-save-event" onclick="saveNewEvent()">Save Event</button>
     </div>
   </div>
 </div>
@@ -12368,30 +12229,14 @@ function showWelcomeBanner() {
     font-size: 12px; color: var(--ink-2); margin-top: 2px;
     overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  #connectionsModal .conn-row .conn-action {
-    flex-shrink: 0; padding: 6px 12px; border-radius: 999px;
-    font-size: 12px; font-weight: 700; cursor: pointer;
-    border: 1px solid rgba(var(--scrim-rgb),0.14);
-    background: rgba(var(--scrim-rgb),0.04); color: var(--charcoal);
-  }
-  #connectionsModal .conn-row .conn-action.connect {
-    background: linear-gradient(180deg, #FF7B4A 0%, #FF5C35 100%);
-    color: var(--on-coral, #160A06); border-color: rgba(200,74,32,0.35);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.32), 0 3px 8px rgba(255,92,53,0.2);
-  }
-  #connectionsModal .conn-row .conn-action.connect-back {
-    background: rgba(255,200,90,0.16); color: var(--amber-ink);
-    border-color: rgba(200,140,30,0.45);
-  }
+  /* The row's Follow / Follow back (the line) and Following ✓ / Connected ✓
+     (quiet), Load more and Retry: the shared set (vb-btn, Dec 2, 2026). */
+  #connectionsModal .conn-row .conn-action { flex-shrink: 0; }
   #connectionsModal .conn-empty,
   #connectionsModal .conn-loading {
     padding: 40px 16px; text-align: center; color: var(--ink-muted); font-size: 14px;
   }
-  #connectionsModal .conn-load-more {
-    margin: 6px auto 0; padding: 9px 18px; border-radius: 999px;
-    border: 1px solid rgba(var(--scrim-rgb),0.12); background: rgba(var(--paper-rgb),0.7);
-    font-size: 13px; font-weight: 700; cursor: pointer; color: var(--charcoal);
-  }
+  #connectionsModal .conn-load-more { margin: 6px auto 0; }
   #connectionsModal .conn-retry { margin-top: 12px; }
 </style>
 
@@ -12456,19 +12301,9 @@ function showWelcomeBanner() {
     background: rgba(var(--paper-rgb),0.7); color: var(--charcoal);
     font-family: 'DM Sans', sans-serif; font-size: 13px; outline: none;
   }
-  #shareProfileModal .share-copy-btn {
-    padding: 10px 16px; border-radius: 12px;
-    background: linear-gradient(180deg, #FF7B4A 0%, #FF5C35 100%);
-    color: var(--on-coral, #160A06); border: 1px solid rgba(200,74,32,0.35);
-    font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 700;
-    cursor: none; flex-shrink: 0;
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.32), 0 4px 12px rgba(255,92,53,0.22);
-  }
-  #shareProfileModal .share-copy-btn.copied {
-    background: linear-gradient(180deg, #6BD18C 0%, #4AB872 100%);
-    border-color: rgba(40,140,80,0.4);
-    box-shadow: inset 0 1px 0 rgba(255,255,255,0.32), 0 4px 12px rgba(70,180,110,0.22);
-  }
+  /* Copy (the key), each row's Send (the line; Sent ✓ quiet) and Retry: the
+     shared set (vb-btn, Dec 2, 2026). */
+  #shareProfileModal .share-copy-btn { flex-shrink: 0; }
   #shareProfileModal .share-recipient-search {
     width: 100%; padding: 10px 14px; border-radius: 999px;
     border: 1px solid rgba(var(--scrim-rgb),0.10);
@@ -12511,26 +12346,11 @@ function showWelcomeBanner() {
   #shareProfileModal .share-row .share-handle-line {
     font-size: 12px; color: var(--ink-muted); margin-top: 2px;
   }
-  #shareProfileModal .share-row .share-send-btn {
-    padding: 6px 12px; border-radius: 999px;
-    background: rgba(var(--scrim-rgb),0.04); color: var(--charcoal);
-    border: 1px solid rgba(var(--scrim-rgb),0.14);
-    font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 700;
-    cursor: none; flex-shrink: 0;
-  }
-  #shareProfileModal .share-row .share-send-btn.sent {
-    background: linear-gradient(180deg, #6BD18C 0%, #4AB872 100%);
-    color: white; border-color: rgba(40,140,80,0.4);
-  }
+  #shareProfileModal .share-row .share-send-btn { flex-shrink: 0; }
   #shareProfileModal .share-empty {
     padding: 24px 12px; text-align: center; color: var(--ink-muted); font-size: 13px;
   }
-  #shareProfileModal .share-retry {
-    margin-top: 10px; padding: 6px 14px; border-radius: 999px;
-    border: 1px solid rgba(var(--scrim-rgb),0.14); background: var(--paper); color: var(--charcoal);
-    font-family: 'DM Sans', sans-serif; font-size: 12px; font-weight: 700;
-    cursor: none;
-  }
+  #shareProfileModal .share-retry { margin-top: 10px; }
 </style>
 
 <div id="shareProfileModal" onclick="if(event.target===this) closeShareProfileModal();">
@@ -12547,7 +12367,7 @@ function showWelcomeBanner() {
         <div class="share-section-eyebrow">Copy link</div>
         <div class="share-link-row">
           <input class="share-link-input" id="shareLinkInput" type="text" readonly />
-          <button class="share-copy-btn" id="shareCopyBtn" onclick="copyShareProfileLink()" type="button">Copy</button>
+          <button class="vb-btn vb-btn--primary vb-btn--sm share-copy-btn" id="shareCopyBtn" onclick="copyShareProfileLink()" type="button">Copy</button>
         </div>
       </div>
       <div>
@@ -12625,7 +12445,7 @@ function showWelcomeBanner() {
             <div class="share-name-line">${escapeHTML(u.name || u.handle || 'Member')}</div>
             <div class="share-handle-line">@${escapeHTML(u.handle || '')}</div>
           </div>
-          <button class="share-send-btn ${sent ? 'sent' : ''}" type="button">${sent ? 'Sent ✓' : 'Send'}</button>
+          <button class="vb-btn ${sent ? 'vb-btn--quiet sent' : 'vb-btn--secondary'} vb-btn--sm share-send-btn" type="button">${sent ? 'Sent ✓' : 'Send'}</button>
         </div>`;
       }).join('');
       // Wire send buttons
@@ -12654,7 +12474,7 @@ function showWelcomeBanner() {
         recipients = [];
         if (wrap) {
           const line = r.ok ? "Couldn't load your connections. Try again." : r.message;
-          wrap.innerHTML = `<div class="share-empty">${escapeHTML(line)}<br><button type="button" class="share-retry">Retry</button></div>`;
+          wrap.innerHTML = `<div class="share-empty">${escapeHTML(line)}<br><button type="button" class="vb-btn vb-btn--secondary vb-btn--sm share-retry">Retry</button></div>`;
           wrap.querySelector('.share-retry').onclick = (e) => {
             e.preventDefault(); e.stopPropagation();
             loadRecipients(query);
@@ -12682,6 +12502,7 @@ function showWelcomeBanner() {
         ? `Check out ${shareTarget.name}'s profile on Vibe → ${url}`
         : `Here's my profile on Vibe → ${url}`;
       btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
       btn.textContent = 'Sending…';
       // Both steps go through window.vibeRequest, so a refusal shows the
       // server's own sentence through the shared failure copy
@@ -12706,8 +12527,12 @@ function showWelcomeBanner() {
         })
         : null;
       btn.disabled = false;
+      btn.removeAttribute('aria-busy');
       if (sent && sent.ok) {
         recipientSent.add(userId);
+        // Done: the line goes quiet (the shared set, Dec 2, 2026).
+        btn.classList.remove('vb-btn--secondary');
+        btn.classList.add('vb-btn--quiet');
         btn.classList.add('sent');
         btn.textContent = 'Sent ✓';
         return;
@@ -12909,7 +12734,10 @@ function showWelcomeBanner() {
     function actionFor(u) {
       if (u.follow_state === 'self') return null;
       const state = vibeFollowStateOf(u.follow_state);
-      const cls = state === 'none' ? 'connect' : state === 'followed_by' ? 'connect-back' : '';
+      // The shared set (Dec 2, 2026): the line for Follow and Follow back,
+      // quiet once done (Following ✓, Connected ✓).
+      const cls = state === 'none' ? 'vb-btn--secondary connect'
+        : state === 'followed_by' ? 'vb-btn--secondary connect-back' : 'vb-btn--quiet';
       return { label: VIBE_FOLLOW_LABELS[state], cls };
     }
 
@@ -12921,7 +12749,7 @@ function showWelcomeBanner() {
       const handleSpan = u.handle ? `<span class="conn-handle">@${escapeHTML(u.handle)}</span>` : '';
       const meta = metaLine(u);
       const actionBtn = action
-        ? `<button class="conn-action ${action.cls}" data-act-id="${escapeHTML(u.id)}" data-act-handle="${escapeHTML(u.handle || '')}" data-act-name="${escapeHTML(u.name || '')}" data-act-state="${escapeHTML(u.follow_state)}">${action.label}</button>`
+        ? `<button type="button" class="vb-btn ${action.cls} vb-btn--sm conn-action" data-act-id="${escapeHTML(u.id)}" data-act-handle="${escapeHTML(u.handle || '')}" data-act-name="${escapeHTML(u.name || '')}" data-act-state="${escapeHTML(u.follow_state)}">${action.label}</button>`
         : '';
       const profileHref = u.handle ? `/profile/${encodeURIComponent(u.handle)}` : '#';
       return `<a class="conn-row" href="${profileHref}">
@@ -12939,7 +12767,7 @@ function showWelcomeBanner() {
       if (!body) return;
       if (activeError) {
         // A failed read is not "No one here yet."
-        body.innerHTML = `<div class="conn-empty">${escapeHTML(activeError)}<br><button class="conn-load-more conn-retry" onclick="window.__retryConnModal()">Retry</button></div>`;
+        body.innerHTML = `<div class="conn-empty">${escapeHTML(activeError)}<br><button type="button" class="vb-btn vb-btn--primary vb-btn--sm conn-retry" onclick="window.__retryConnModal()">Retry</button></div>`;
         return;
       }
       if (activeUsers.length === 0) {
@@ -12950,7 +12778,7 @@ function showWelcomeBanner() {
       }
       const rows = activeUsers.map(rowHTML).join('');
       const more = activeHasMore
-        ? `<button class="conn-load-more" onclick="window.__loadMoreConnModal()">Load more</button>`
+        ? `<button type="button" class="vb-btn vb-btn--secondary vb-btn--sm conn-load-more" onclick="window.__loadMoreConnModal()">Load more</button>`
         : '';
       body.innerHTML = rows + more;
       // Wire action buttons (stop card-link navigation, hit follow API)
@@ -12973,6 +12801,7 @@ function showWelcomeBanner() {
       const state = btn.dataset.actState;
       if (!id || btn.disabled) return;
       btn.disabled = true;
+      btn.setAttribute('aria-busy', 'true');
       if (state === 'connected') {
         // Message — start a thread, jump to it (top-level, in case this
         // page is framed). The threads POST is terms-gated.
@@ -12982,6 +12811,7 @@ function showWelcomeBanner() {
           failure: "Couldn't open a chat with this person.",
         });
         btn.disabled = false;
+        btn.removeAttribute('aria-busy');
         if (!r.ok) return;
         window.__vibeTopNav(r.data.channel_id
           ? '/messages?channel=' + encodeURIComponent(r.data.channel_id)
@@ -12996,6 +12826,7 @@ function showWelcomeBanner() {
         failure: isFollow ? `Couldn't follow ${who}.` : `Couldn't unfollow ${who}.`,
       });
       btn.disabled = false;
+      btn.removeAttribute('aria-busy');
       if (!r.ok) return;
       // Update local state + repaint, now that the server has it
       const u = activeUsers.find(x => x.id === id);
@@ -13119,11 +12950,14 @@ function showWelcomeBanner() {
 
 <script src="/html/_otto-tour.js"></script>
 <script>
-// ── First-visit Otto tour on the profile ──────────────────────────────────
-// Triggered by the `?welcome=1` flag the onboarding flow appends. Walks the
-// user through the four most-edited surfaces, then warps them to /campus
-// for the second half of the tour. localStorage tracks completion so a
-// refresh on a share link with ?welcome=1 doesn't re-pop the tour.
+// ── Otto's tour, its profile part ─────────────────────────────────────────
+// The second of three parts (Dec 3, 2026): Campus, then here, then Network
+// (TOUR_ORDER in src/lib/tour/campus-tour-steps.ts, which this page can't
+// import; campus-tour-steps.test.ts keeps the hand-on below in step). It
+// shows what's here and asks for nothing (no photo, bio or post ask, the
+// Oct 24 rule), and Done goes on to /network through the pending flag.
+// localStorage tracks completion so a refresh on a share link with
+// ?welcome=1 doesn't re-pop the tour.
 (function maybeStartProfileTour() {
   try {
     // Trigger comes from either the URL flag (post-onboarding) or a
@@ -13150,40 +12984,49 @@ function showWelcomeBanner() {
       return;
     }
 
+    function sized(selector) {
+      var el = document.querySelector(selector);
+      if (!el) return false;
+      var r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    }
     function go() {
       if (!window.OttoTour) { setTimeout(go, 150); return; }
       window.OttoTour.start([
         {
           selector: '#profileCover',
-          title: 'This is your <span class="accent">banner</span>.',
-          body: "Tap it to swap the cover image. First impression real estate.",
+          title: 'This is <span class="accent">you</span>.',
+          body: "Your cover, photo and bio are what people see first. Click any of them to change it.",
         },
         {
-          selector: '#avatarEl',
-          title: 'Your face on vibe.',
-          body: "Drop a photo so people know it's you — your avatar shows up everywhere.",
+          selector: '#profileClubs',
+          title: 'Your <span class="accent">clubs</span>.',
+          body: "The clubs you're in show here, unless you hide one. The ones you only follow, only you can see.",
         },
         {
-          selector: '.bio-text',
-          title: 'A few lines about you.',
-          body: "Tell people what you're into. Click anywhere in your bio to edit.",
+          // The list of posts, or the post box while there are none yet.
+          selector: sized('#profilePostsList') ? '#profilePostsList' : '.profile-composer',
+          title: 'Your <span class="accent">posts</span>.',
+          body: "What you post shows here and in your campus feed.",
+          endLabel: 'Next: your people →',
         },
-        {
-          selector: '.profile-composer',
-          title: 'Drop your <span class="accent">first post</span>.',
-          body: "Type something, throw on a #hashtag, or attach a photo. Otto will keep it in front of the right people.",
-          endLabel: 'Take me to campus →',
-        },
-      ], {
+      ].filter(function (s) {
+        // A part of the page that isn't drawn (no clubs card yet) is left out,
+        // so no bubble floats over nothing.
+        return sized(s.selector);
+      }).map(function (s, i, all) {
+        // The last bubble left names the next part.
+        return i === all.length - 1 ? Object.assign({}, s, { endLabel: 'Next: your people →' }) : s;
+      }), {
         onDone: function () {
           try {
             localStorage.setItem(seenKey, '1');
-            // Hand the pending flag to the next leg so the campus tour fires
-            // even if its URL param gets stripped somewhere.
-            localStorage.setItem('vibe_tour_pending', 'campus');
+            // Hand the pending flag to the next part, so the Network tour
+            // starts even if its URL param gets stripped somewhere.
+            localStorage.setItem('vibe_tour_pending', 'network');
           } catch (e) {}
           stripWelcome();
-          window.location.href = '/campus?welcome=1';
+          window.location.href = '/network?welcome=1';
         },
         onSkip: function () {
           try {

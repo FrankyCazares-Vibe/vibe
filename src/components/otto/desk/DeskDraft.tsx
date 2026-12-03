@@ -6,6 +6,7 @@ import "../kit/motion.css";
 
 import Link from "next/link";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import type { DeskClub, DeskItem, DeskKind } from "@/lib/otto/desk";
 import { CAMPUS_TIME_ZONE } from "@/lib/push/event-notice";
 
@@ -117,7 +118,7 @@ export function DeskDraft({ item, open = true, onVerb, busy, foot }: DeskDraftPr
           {item.verb ? (
             <DeskVerbButton item={item} verb={item.verb} onVerb={onVerb} busy={busy} short />
           ) : item.href ? (
-            <Link className="dk-btn" href={item.href} aria-label={`Open: ${item.title}`}>
+            <Link className={vbButton({ variant: "secondary", size: "sm" })} href={item.href} aria-label={`Open: ${item.title}`}>
               Open
             </Link>
           ) : null}
@@ -190,10 +191,10 @@ export function DeskDraft({ item, open = true, onVerb, busy, foot }: DeskDraftPr
       {item.verb || openLink ? (
         <div className="dk-draft-go">
           {item.verb ? (
-            <DeskVerbButton item={item} verb={item.verb} primary={item.primary === true} onVerb={onVerb} busy={busy} />
+            <DeskVerbButton item={item} verb={item.verb} primary={item.primary === true} onVerb={onVerb} busy={busy} size="md" />
           ) : null}
           {openLink ? (
-            <Link className="dk-btn" href={openLink} aria-label={`Open: ${item.title}`}>
+            <Link className={vbButton({ variant: "secondary" })} href={openLink} aria-label={`Open: ${item.title}`}>
               Open
             </Link>
           ) : null}

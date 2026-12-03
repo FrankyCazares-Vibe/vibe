@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useLayoutEffect, useRef, useState } from "react";
 
 import { LoadFailed, type LoadFailure } from "@/components/feedback/LoadFailed";
+import { vbButton } from "@/components/ui/vibe-button";
 import { clubEventHref } from "@/lib/calendar/calendar-key";
 import {
   isSameLocalDay,
@@ -340,7 +341,8 @@ export function YourWeek({
           <p style={{ margin: 0, fontSize: 13.5, fontWeight: 500, lineHeight: 1.35, color: t.secondary, whiteSpace: "nowrap" }}>{offset === 0 ? "Nothing on your week yet." : "Nothing that week yet."}</p>
           <Link
             href="/campus?tab=events"
-            style={{ marginLeft: "auto", height: 44, flexShrink: 0, boxSizing: "border-box", padding: "0 10px", display: "flex", alignItems: "center", gap: 3, textDecoration: "none", color: t.coralText, fontSize: 13.5, fontWeight: 700, lineHeight: 1, whiteSpace: "nowrap" }}
+            className={vbButton({ variant: "quiet", size: "sm" })}
+            style={{ marginLeft: "auto", flexShrink: 0 }}
           >
             Find events
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

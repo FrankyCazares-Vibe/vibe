@@ -6,6 +6,7 @@ import { Drawer } from "vaul";
 
 import { LoadFailed, asLoadFailure, type LoadFailure } from "@/components/feedback/LoadFailed";
 import { ClubSeal } from "@/components/marks/ClubSeal";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 
@@ -455,6 +456,8 @@ function OwnerClubs({ store, note }: { store: MyClubsStore; note?: string }): JS
                 type="button"
                 onClick={store.loadMore}
                 disabled={store.loadingMore}
+                aria-busy={store.loadingMore}
+                className={vbButton({ variant: "secondary", block: true })}
                 style={showMoreStyle}
               >
                 {store.loadingMore ? CLUBS_COPY.loadingMore : CLUBS_COPY.showMore}
@@ -804,20 +807,8 @@ const moreButtonStyle: CSSProperties = {
   WebkitTapHighlightColor: "transparent",
 };
 
-const showMoreStyle: CSSProperties = {
-  display: "block",
-  width: "100%",
-  minHeight: 44,
-  marginTop: 8,
-  borderRadius: 999,
-  border: "1px solid rgba(var(--scrim-rgb),0.12)",
-  background: "transparent",
-  color: "var(--charcoal)",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 13,
-  fontWeight: 700,
-  cursor: "pointer",
-};
+/** "Show more": the shared set's line, full width; only its spacing lives here. */
+const showMoreStyle: CSSProperties = { marginTop: 8 };
 
 const skeletonStyle: CSSProperties = {
   display: "block",

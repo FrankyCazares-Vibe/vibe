@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useLayoutEffect, useRef, useSyncExternalStore } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import {
   boxesTouch,
   COOKIE_NOTICE_COPY,
@@ -159,14 +160,14 @@ export function CookieNotice({ tone = "theme" }: { tone?: "theme" | "night" }) {
       ref={box}
       role="region"
       aria-label={COOKIE_NOTICE_COPY.label}
-      className={`vibe-cookie-notice${tone === "night" ? " vibe-cookie-notice--night" : ""}`}
+      className={`vibe-cookie-notice${tone === "night" ? " vibe-cookie-notice--night vb-night" : ""}`}
     >
       <p className="vibe-cookie-notice-text">{COOKIE_NOTICE_COPY.text}</p>
       <div className="vibe-cookie-notice-row">
         <Link href={COOKIE_NOTICE_COPY.linkHref} className="vibe-cookie-notice-link">
           {COOKIE_NOTICE_COPY.link}
         </Link>
-        <button type="button" className="vibe-cookie-notice-btn" onClick={close}>
+        <button type="button" className={vbButton({ variant: "primary", size: "sm", className: "vibe-cookie-notice-btn" })} onClick={close}>
           {COOKIE_NOTICE_COPY.button}
         </button>
       </div>

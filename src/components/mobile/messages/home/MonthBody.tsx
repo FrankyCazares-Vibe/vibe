@@ -4,6 +4,7 @@ import Link from "next/link";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 
 import { asLoadFailure, LoadFailed, type LoadFailure } from "@/components/feedback/LoadFailed";
+import { vbButton } from "@/components/ui/vibe-button";
 import { clubEventHref } from "@/lib/calendar/calendar-key";
 import { addMonths, clampMonth, compareMonths, isSameLocalDay, monthBounds, monthGrid, monthName, monthOf, type MonthRef, startOfLocalDay } from "@/lib/chat/week";
 import { vibeRequest } from "@/lib/feedback/request";
@@ -275,9 +276,10 @@ function MonthHeader({
         type="button"
         onClick={onToday}
         aria-label={`Jump to today, ${spokenDay(now)}`}
-        style={{ height: 44, flexShrink: 0, padding: "0 4px", border: "none", background: "transparent", display: "flex", alignItems: "center", cursor: "pointer", fontFamily: "inherit", WebkitTapHighlightColor: "transparent" }}
+        className={vbButton({ variant: "secondary", size: "sm" })}
+        style={{ flexShrink: 0, margin: "0 4px" }}
       >
-        <span style={{ height: 30, boxSizing: "border-box", padding: "0 13px", borderRadius: 999, border: `1px solid ${t.chipBorder}`, color: t.secondary, fontSize: 13, fontWeight: 700, display: "flex", alignItems: "center" }}>Today</span>
+        Today
       </button>
       {chevron(`Previous month, ${before}`, canBack, -1)}
       {chevron(`Next month, ${after}`, canForward, 1)}
@@ -322,7 +324,8 @@ function DayPlans({
         <p style={{ margin: 0, fontSize: 13.5, fontWeight: 500, lineHeight: 1.35, color: t.secondary, whiteSpace: "nowrap" }}>Nothing planned.</p>
         <Link
           href="/campus?tab=events"
-          style={{ marginLeft: "auto", height: 44, flexShrink: 0, boxSizing: "border-box", padding: "0 10px", display: "flex", alignItems: "center", gap: 3, textDecoration: "none", color: t.coralText, fontSize: 13.5, fontWeight: 700, lineHeight: 1, whiteSpace: "nowrap" }}
+          className={vbButton({ variant: "quiet", size: "sm" })}
+          style={{ marginLeft: "auto", flexShrink: 0 }}
         >
           Find events
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

@@ -52,7 +52,16 @@ function makePage() {
   const input = { style: style(), value: "" };
   const preview = { style: style() };
   const img = { style: style(), src: "" };
-  const btn = { style: style(), disabled: false, textContent: "Publish" };
+  // Publish is in the shared set (Dec 2, 2026): aria-busy while it works.
+  const attrs: Record<string, string> = {};
+  const btn = {
+    style: style(),
+    disabled: false,
+    textContent: "Publish",
+    attrs,
+    setAttribute: (name: string, value: string) => { attrs[name] = value; },
+    removeAttribute: (name: string) => { delete attrs[name]; },
+  };
   const toasts: string[] = [];
   const published: Array<Record<string, unknown>> = [];
   const localCards: Array<{ text: string; image: string }> = [];
@@ -129,6 +138,7 @@ test("caption + photo, Publish clicked while the photo is still uploading: the p
   await tick();
   assert.equal(p.published.length, 0, "must not publish before the upload answers");
   assert.equal(p.btn.textContent, "Adding photo…");
+  assert.equal(p.btn.attrs["aria-busy"], "true", "working on it, not switched off");
   p.uploads[0].resolve({ ok: true, url: PHOTO });
   await publishing;
   assert.equal(p.published.length, 1);
@@ -137,6 +147,7 @@ test("caption + photo, Publish clicked while the photo is still uploading: the p
   assert.deepEqual(p.localCards, [{ text: "Out in the forest #hike", image: PHOTO }]);
   assert.equal(p.btn.textContent, "Publish");
   assert.equal(p.btn.disabled, false);
+  assert.equal(p.btn.attrs["aria-busy"], undefined, "no longer busy");
 });
 
 test("caption + photo, the upload fails: nothing is published and the caption stays", async () => {

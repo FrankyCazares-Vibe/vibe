@@ -13,6 +13,8 @@
  */
 import Link from "next/link";
 
+import { vbButton } from "@/components/ui/vibe-button";
+
 import { ClubMark, IconChevron } from "./TonightBits";
 // After TonightBits (which brings tonight.css): the layout file wins ties.
 import "./feed-side.css";
@@ -62,7 +64,7 @@ export function YourClubsPanel({ state, onFindClubs }: YourClubsPanelProps) {
         </ul>
       )}
       <div className="tonight-side-foot">
-        <button type="button" className="tonight-link tonight-find tonight-focus vibe-press" onClick={onFindClubs}>
+        <button type="button" className={vbButton({ variant: "quiet", size: "sm" })} onClick={onFindClubs}>
           {TONIGHT_COPY.findClubs}
           <IconChevron size={12} />
         </button>

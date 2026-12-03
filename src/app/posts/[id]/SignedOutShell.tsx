@@ -37,7 +37,7 @@ export function SignedOutShell({ postId }: { postId: string }) {
           Vibe is the social app for students at IU and Purdue. Sign in and this post opens right
           after.
         </p>
-        <Link href={loginHref} className="vibe-auth-submit" style={{ display: "block", textAlign: "center", textDecoration: "none" }}>
+        <Link href={loginHref} className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit">
           Sign in <span aria-hidden>&rarr;</span>
         </Link>
       </div>

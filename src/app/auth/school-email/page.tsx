@@ -15,6 +15,7 @@ import { useAppShell } from "@/lib/native/use-app-shell";
 import { isIosPlatform } from "@/lib/pwa/display-mode";
 import { useIsStandalone, usePlatform } from "@/lib/pwa/use-standalone";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { Arrow } from "@/components/brand/Arrow";
 
 /**
  * "@iu.edu or @purdue.edu", from the code map. Never the env-aware label:
@@ -600,7 +601,7 @@ function SchoolEmailInner() {
             account, so it can&apos;t be used to make a second one. Sign in to that account
             instead: it signs in with a different email.
           </p>
-          <button type="button" className="vibe-auth-submit" onClick={() => void signOutToLogin()}>
+          <button type="button" className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit" onClick={() => void signOutToLogin()}>
             Sign in to that account <span aria-hidden>&rarr;</span>
           </button>
           <p className="vibe-auth-tip" style={{ marginTop: 14 }}>
@@ -620,8 +621,8 @@ function SchoolEmailInner() {
       {/* Back to wherever the student came from inside Vibe; with nothing
           to go back to (they opened the email link) it's /campus, never
           "/", which is the logged-out landing page. */}
-      <Link href="/campus" className="vibe-auth-back" onClick={onBack}>
-        <span aria-hidden>←</span> back
+      <Link href="/campus" className="vb-btn vb-btn--quiet vb-btn--sm vibe-auth-back" onClick={onBack}>
+        <Arrow direction="left" /> Back
       </Link>
 
       <div className="vibe-auth-card">
@@ -748,17 +749,15 @@ function SchoolEmailInner() {
               </p>
             ) : null}
             {signedOut ? (
-              <Link href={loginHref} className="vibe-auth-secondary">
+              <Link href={loginHref} className="vb-btn vb-btn--secondary vb-btn--lg vb-btn--block vibe-auth-secondary">
                 Sign in
               </Link>
             ) : null}
 
-            <button type="submit" disabled={codeBusy} className="vibe-auth-submit">
+            <button type="submit" disabled={codeBusy} aria-busy={codeBusy} className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit">
               {codeBusy ? "Verifying…" : "Verify with code"}
               {codeBusy ? null : (
-                <span aria-hidden style={{ marginLeft: 8 }}>
-                  →
-                </span>
+                <Arrow direction="right" />
               )}
             </button>
 
@@ -770,8 +769,8 @@ function SchoolEmailInner() {
 
             <button
               type="button"
-              className="vibe-auth-secondary"
-              disabled={loading || cooling}
+              className="vb-btn vb-btn--secondary vb-btn--lg vb-btn--block vibe-auth-secondary"
+              disabled={loading || cooling} aria-busy={loading}
               onClick={onResend}
             >
               {loading
@@ -847,17 +846,15 @@ function SchoolEmailInner() {
               </div>
             ) : null}
             {signedOut ? (
-              <Link href={loginHref} className="vibe-auth-secondary">
+              <Link href={loginHref} className="vb-btn vb-btn--secondary vb-btn--lg vb-btn--block vibe-auth-secondary">
                 Sign in
               </Link>
             ) : null}
 
-            <button type="submit" disabled={loading} className="vibe-auth-submit">
+            <button type="submit" disabled={loading} aria-busy={loading} className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit">
               {loading ? "Sending…" : "Send my code"}
               {loading ? null : (
-                <span aria-hidden style={{ marginLeft: 8 }}>
-                  →
-                </span>
+                <Arrow direction="right" />
               )}
             </button>
           </form>

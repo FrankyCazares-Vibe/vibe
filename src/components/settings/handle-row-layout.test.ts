@@ -47,5 +47,9 @@ test("the text box keeps room to type in", () => {
 
 test("Save never shrinks", () => {
   const save = styleAfter("onClick={submit}");
-  assert.match(save, /whiteSpace: "nowrap", flex: "0 0 auto",/);
+  assert.match(save, /flex: "0 0 auto"/);
+  // One line: the shared button set (vibe-button.css) is white-space: nowrap
+  // unless `wrap` is asked for, and it isn't here.
+  const button = CARD.slice(CARD.indexOf("onClick={submit}"));
+  assert.match(button, /^onClick=\{submit\} disabled=\{!canSave\} aria-busy=\{saving\} className=\{vbButton\(\{ variant: "primary" \}\)\}/);
 });

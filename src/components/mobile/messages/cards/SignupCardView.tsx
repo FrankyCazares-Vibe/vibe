@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import type { Card, PollCard, PollCardOption } from "@/lib/chat/types";
 
 import { toastSendFailure } from "../send-failure";
@@ -32,8 +33,8 @@ import { castVote, PersonDisc, PillSpinner, Ring } from "./card-parts";
  * two-line 56px layout (open point 14.34) — with the slot label, the taker
  * chips (three, then `+N` for the rest of the VISIBLE takers), and at the
  * right `Leave` when `mine` (full or not), else `Full`, else `<K> open` +
- * `Take a spot` (the first open row gets the coral pill, the others the
- * outlined one); the footer progress (`min(Σ capacity, 12)` segments, a
+ * `Take a spot` (the first open row gets the key pill, the others the
+ * outlined one; the shared set since Dec 2, 2026); the footer progress (`min(Σ capacity, 12)` segments, a
  * continuous bar past 12) and `<taken> of <total> filled`.
  *
  * `Take a spot` → `PUT …/vote { option_id, on: true }`, `Leave` → `on:
@@ -93,23 +94,9 @@ export function SignupCardView({ card, roomId, messageId, createdAt, author, isM
     else if (r.code === "poll_closed") onCard(messageId, { ...card, closed: true });
   };
 
-  const pill = (coral: boolean): React.CSSProperties => ({
-    position: "relative",
-    height: 32,
-    boxSizing: "border-box",
-    padding: "0 14px",
-    borderRadius: 999,
-    border: coral ? "none" : "1px solid rgba(var(--scrim-rgb),0.16)",
-    background: coral ? t.coralButton.bg : "rgba(var(--scrim-rgb),0.04)",
-    color: coral ? t.coralButton.ink : t.ink,
-    fontSize: 13,
-    fontWeight: coral ? 800 : 700,
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-  });
-
-  const actionButton = (option: PollCardOption, kind: "take" | "leave", open: number, coral: boolean) => {
+  // The first open slot's `Take a spot` is the card's key; the other open
+  // slots take the line; `Leave` is the danger line.
+  const actionButton = (option: PollCardOption, kind: "take" | "leave", open: number, key: boolean) => {
     const spinning = busy === option.id;
     const blocked = closed || busy !== null;
     const text = kind === "take" ? TAKE_A_SPOT : LEAVE;
@@ -118,17 +105,17 @@ export function SignupCardView({ card, roomId, messageId, createdAt, author, isM
         type="button"
         aria-label={kind === "take" ? takeSpotLabel(option.label, open) : leaveLabel(option.label)}
         aria-disabled={blocked || undefined}
+        aria-busy={spinning || undefined}
         onClick={() => void act(option, kind === "take")}
-        style={{ marginLeft: "auto", flexShrink: 0, height: 44, padding: 0, border: "none", background: "transparent", fontFamily: "inherit", cursor: blocked ? "default" : "pointer", display: "flex", alignItems: "center", WebkitTapHighlightColor: "transparent" }}
+        className={vbButton({ variant: kind === "leave" ? "danger" : key ? "primary" : "secondary", size: "sm" })}
+        style={{ marginLeft: "auto", flexShrink: 0 }}
       >
-        <span style={pill(coral)}>
-          <span style={{ visibility: spinning ? "hidden" : "visible" }}>{text}</span>
-          {spinning ? (
-            <span style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
-              <PillSpinner color={coral ? t.coralButton.ink : t.ink} />
-            </span>
-          ) : null}
-        </span>
+        <span style={{ visibility: spinning ? "hidden" : "visible" }}>{text}</span>
+        {spinning ? (
+          <span style={{ position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center" }}>
+            <PillSpinner color="currentColor" />
+          </span>
+        ) : null}
       </button>
     );
   };

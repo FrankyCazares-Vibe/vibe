@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Drawer } from "vaul";
 
 import { campusViewName, isVisitingCampus, withCampus } from "@/components/campus/viewing-campus";
+import { vbButton } from "@/components/ui/vibe-button";
 import {
   asLoadFailure,
   LoadFailed,
@@ -455,7 +456,9 @@ export function MapMobile({
             <Link
               href="/settings#campus"
               onPointerDown={(e) => e.stopPropagation()}
-              style={{ marginTop: 12, fontFamily: "DM Sans, sans-serif", fontSize: 12, fontWeight: 800, color: "#fff", background: "rgba(120,200,255,0.18)", border: "1px solid rgba(120,200,255,0.45)", padding: "10px 16px", borderRadius: 999, textDecoration: "none", WebkitTapHighlightColor: "transparent" }}
+              // The map is dark in both looks.
+              className={vbButton({ variant: "secondary", className: "vb-night" })}
+              style={{ marginTop: 12 }}
             >
               Go to Settings →
             </Link>

@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { asLoadFailure, LoadFailed, type LoadFailure } from "@/components/feedback/LoadFailed";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 
 import { initialsOf } from "./format";
@@ -140,21 +141,7 @@ export function ComposeOverlay({
           borderBottom: "1px solid rgba(var(--scrim-rgb),0.06)",
         }}
       >
-        <button
-          type="button"
-          onClick={onCancel}
-          style={{
-            background: "transparent",
-            border: "none",
-            color: "var(--charcoal)",
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 14,
-            fontWeight: 600,
-            padding: "8px 4px",
-            cursor: "pointer",
-            WebkitTapHighlightColor: "transparent",
-          }}
-        >
+        <button type="button" onClick={onCancel} className={vbButton({ variant: "quiet", size: "sm" })} style={{ marginLeft: -4 }}>
           Cancel
         </button>
         <span

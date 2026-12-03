@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import type { CSSProperties, JSX } from "react";
 
-import { OrgControlButton, PILL, useOrgControl, type Palette } from "@/components/orgs/OrgJoinControl";
+import { CLUB_PAGE_LOOK, OrgControlButton, useOrgControl, type ControlLook } from "@/components/orgs/OrgJoinControl";
 import { ORG_COPY, membershipBoxView, type OrgRelation } from "@/lib/orgs/join-copy";
 
 /**
@@ -154,19 +154,9 @@ const actionsStyle: CSSProperties = {
   gap: 8,
 };
 
-/** Solid coral for the one way in; the Follow above steps down to outline. */
-const BOX: Palette = {
-  base: { ...PILL, borderRadius: 12 },
-  filled: { color: "var(--on-coral)", background: "var(--coral)", border: "1px solid var(--coral)" },
-  outline: {
-    color: "var(--charcoal)",
-    background: "transparent",
-    border: "1px solid rgba(var(--scrim-rgb),0.28)",
-  },
-  quiet: {
-    color: "var(--ink-2)",
-    background: "rgba(var(--scrim-rgb),0.06)",
-    border: "1px solid rgba(var(--scrim-rgb),0.14)",
-  },
-  sub: subStyle,
-};
+/**
+ * The one way in is the key (the shared set's primary, Dec 2, 2026; no
+ * coral at rest), the rest its line; the Follow above steps down. The club
+ * page's look (OrgJoinControl.tsx), with this box's own fine print.
+ */
+const BOX: ControlLook = { ...CLUB_PAGE_LOOK, sub: subStyle };

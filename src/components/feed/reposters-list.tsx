@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 
 import { asLoadFailure, LoadFailed, type LoadFailure } from "@/components/feedback/LoadFailed";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { Reveal } from "@/lib/motion/Reveal";
 import {
@@ -144,12 +145,9 @@ function ReposterRow({ person }: { person: NamedReposter }) {
     setBusy(false);
   };
 
-  const tone =
-    copy.tone === "quiet"
-      ? { background: "transparent", color: "var(--charcoal)", border: "1px solid rgba(var(--scrim-rgb),0.16)" }
-      : copy.tone === "back"
-        ? { background: "var(--coral)", color: "var(--on-coral)", border: "1px solid transparent" }
-        : { background: "var(--charcoal)", color: "var(--cream)", border: "1px solid transparent" };
+  // Follow in a list row is the app's line; once done (Following, Connected,
+  // Requested) the quiet word (vibe-button.css, Dec 2, 2026).
+  const followClass = vbButton({ variant: copy.tone === "quiet" ? "quiet" : "secondary", size: "sm" });
 
   return (
     <li className="vibe-rp-row" style={rowStyle}>
@@ -176,8 +174,9 @@ function ReposterRow({ person }: { person: NamedReposter }) {
           // Said without the check mark ("Following, Maya Okafor"), which a
           // screen reader would read out as a word.
           aria-label={copy.state === "connected" ? `Connected. ${CONNECTED_MEANING} Unfollow ${name}` : `${copy.label.replace(/ ✓$/, "")}, ${name}`}
-          className="vibe-press vibe-rp-follow"
-          style={{ ...followStyle, ...tone, opacity: busy ? 0.6 : 1, cursor: busy ? "default" : "pointer" }}
+          aria-busy={busy || undefined}
+          className={followClass}
+          style={{ flexShrink: 0 }}
         >
           {copy.label}
         </button>
@@ -248,7 +247,7 @@ function RowsSkeleton() {
 const ROW_CSS = `
 .vibe-rp-row { transition: background-color 120ms ease; }
 @media (hover: hover) { .vibe-rp-row:hover { background: var(--row-hover); } }
-.vibe-rp-link:focus-visible, .vibe-rp-follow:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
+.vibe-rp-link:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .vibe-rp-row { transition: none; } }
 `;
 
@@ -272,15 +271,4 @@ const faceStyle: React.CSSProperties = {
 };
 const nameStyle: React.CSSProperties = { fontFamily: "var(--font-body)", fontSize: 14.5, fontWeight: 700, color: "var(--charcoal)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
 const handleStyle: React.CSSProperties = { fontFamily: "var(--font-body)", fontSize: 12.5, color: "var(--ink-muted)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
-const followStyle: React.CSSProperties = {
-  flexShrink: 0,
-  minHeight: 32,
-  padding: "6px 14px",
-  borderRadius: 999,
-  fontFamily: "var(--font-body)",
-  fontSize: 12.5,
-  fontWeight: 700,
-  whiteSpace: "nowrap",
-  WebkitTapHighlightColor: "transparent",
-};
 const lineStyle: React.CSSProperties = { margin: 0, padding: "10px 8px", fontFamily: "var(--font-body)", fontSize: 13.5, lineHeight: 1.45, color: "var(--ink-muted)" };

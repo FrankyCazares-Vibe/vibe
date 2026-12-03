@@ -66,7 +66,7 @@ export function LeaveWarning({
   // screen reader already on the buttons would never hear it; an alert is
   // read out the moment it appears.
   return (
-    <div role="alert" className={night ? "vibe-night-island" : undefined} style={{ ...boxStyle, ...style }}>
+    <div role="alert" className={night ? "vibe-night-island vb-night" : undefined} style={{ ...boxStyle, ...style }}>
       <p style={titleStyle}>{view.title}</p>
       <p style={bodyStyle}>{view.body}</p>
       <ul style={listStyle}>

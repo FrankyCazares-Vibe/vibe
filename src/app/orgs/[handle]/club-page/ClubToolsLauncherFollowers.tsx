@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type JSX, type ReactNode } from "react";
 
 import { LoadFailed, asLoadFailure, type LoadFailure } from "@/components/feedback/LoadFailed";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest, type VibeFailure } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 import {
@@ -22,8 +23,6 @@ import {
   ArcPersonRow,
   ArcRise,
   ArcSkeleton,
-  ghostStyle,
-  pillStyle,
   statusStyle,
 } from "./ClubToolsLauncherParts";
 
@@ -356,7 +355,7 @@ function FollowerLine({
     end = (
       <span style={{ display: "inline-flex", alignItems: "center", gap: 4, flexShrink: 0 }}>
         {button.undo && sentId ? (
-          <button type="button" disabled={locked} onClick={() => onUndo(sentId)} style={undoStyle}>
+          <button type="button" disabled={locked} onClick={() => onUndo(sentId)} className={vbButton({ variant: "quiet", size: "sm" })}>
             {COPY.undo}
           </button>
         ) : null}
@@ -369,22 +368,12 @@ function FollowerLine({
     end = (
       <button
         type="button"
-        className="vibe-arc-ghost"
+        className={vbButton({ variant: "secondary", size: "sm" })}
         disabled={button.disabled || locked}
         aria-busy={busy || undefined}
         aria-label={`${label}: ${who}`}
         onClick={button.kind === "approve" ? onApprove : onInvite}
-        style={{
-          ...pillStyle,
-          ...ghostStyle,
-          padding: "0 14px",
-          fontSize: 13,
-          border: "1px solid var(--tag-ink)",
-          color: "var(--tag-ink)",
-          flexShrink: 0,
-          opacity: button.disabled || (locked && !busy) ? 0.55 : 1,
-          cursor: button.disabled || locked ? "default" : "pointer",
-        }}
+        style={{ flexShrink: 0 }}
       >
         {busy ? ORG_COPY.buttons.busy : label}
       </button>
@@ -415,18 +404,4 @@ const eyebrowStyle = {
   letterSpacing: "0.16em",
   textTransform: "uppercase" as const,
   color: "var(--tag-ink)",
-};
-
-const undoStyle = {
-  minHeight: 44,
-  padding: "0 8px",
-  border: "none",
-  background: "transparent",
-  color: "var(--ink-2)",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 12.5,
-  fontWeight: 600,
-  textDecoration: "underline",
-  textUnderlineOffset: 3,
-  cursor: "pointer",
 };

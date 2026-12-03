@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import type { DeskClub, DeskModel } from "@/lib/otto/desk";
 
 import { DeskClubMark } from "./desk/DeskDraft";
@@ -74,7 +75,7 @@ export function OttoDeskActingAs({
       {youWaiting > 0 ? (
         <button
           type="button"
-          className="odc-as-you-wait"
+          className={vbButton({ variant: "quiet", size: "sm", className: "odc-as-you-wait" })}
           disabled={busy}
           onClick={() => pick("me")}
           aria-label={`Switch to your own desk: ${youWaiting} waiting`}

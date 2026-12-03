@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import { LoadFailed, asLoadFailure, type LoadFailure } from "@/components/feedback/LoadFailed";
+import { vbButton } from "@/components/ui/vibe-button";
 import { copyText, vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 import type { SchoolSystem } from "@/lib/iu/campuses";
@@ -294,7 +295,8 @@ function PersonPickRow({
         aria-pressed={following}
         aria-busy={busy || undefined}
         onClick={() => onToggle(person)}
-        style={following ? followingButtonStyle : followButtonStyle}
+        className={vbButton({ variant: following ? "quiet" : "secondary", size: "sm" })}
+        style={{ flexShrink: 0 }}
       >
         {following ? copy.following : copy.follow}
       </button>
@@ -304,7 +306,7 @@ function PersonPickRow({
 
 function ShareButton({ onShare }: { onShare: () => void }): JSX.Element {
   return (
-    <button type="button" onClick={onShare} style={shareButtonStyle}>
+    <button type="button" onClick={onShare} className={vbButton({ variant: "secondary" })}>
       {ONB_COPY.people.share}
     </button>
   );
@@ -328,7 +330,8 @@ function PeopleSkeleton(): JSX.Element {
 }
 
 // ── Styles ──────────────────────────────────────────────────────────────────
-// The same charcoal cards as `StepClubs`, with a 44px Follow pill.
+// The same charcoal cards as `StepClubs`; Follow is the shared set's line
+// (sm, a 44px tap) and Following ✓ its quiet done state (Dec 2, 2026).
 
 const listWrapStyle: CSSProperties = {
   width: "100%",
@@ -415,42 +418,6 @@ const metaStyle: CSSProperties = {
   whiteSpace: "nowrap",
   overflow: "hidden",
   textOverflow: "ellipsis",
-};
-
-const pillBase: CSSProperties = {
-  flexShrink: 0,
-  minHeight: 44,
-  padding: "0 16px",
-  borderRadius: 999,
-  fontFamily: "inherit",
-  fontSize: 13.5,
-  fontWeight: 700,
-  lineHeight: 1.2,
-  whiteSpace: "nowrap",
-  cursor: "pointer",
-  WebkitTapHighlightColor: "transparent",
-};
-
-const followButtonStyle: CSSProperties = {
-  ...pillBase,
-  // Dark words on orange (6.3:1; white was 3.1:1).
-  color: "var(--on-coral, #160A06)",
-  background: COLORS.accent,
-  border: `1px solid ${COLORS.accent}`,
-};
-
-const followingButtonStyle: CSSProperties = {
-  ...pillBase,
-  color: "rgba(255,255,255,.85)",
-  background: "rgba(255,255,255,.06)",
-  border: "1px solid rgba(255,255,255,.12)",
-};
-
-const shareButtonStyle: CSSProperties = {
-  ...pillBase,
-  color: "#fff",
-  background: "transparent",
-  border: "1px solid rgba(255,255,255,.28)",
 };
 
 const sparseBoxStyle: CSSProperties = {

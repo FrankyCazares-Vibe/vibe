@@ -7,6 +7,7 @@ import { personColor } from "@/components/mobile/messages/avatar";
 import { authorName } from "@/components/mobile/messages/club/helpers";
 import { initialsOf } from "@/components/mobile/messages/format";
 import { palette } from "@/components/mobile/messages/v2-tokens";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 
 import type { RoomPeopleProps, RosterRow } from "./contracts";
@@ -72,10 +73,7 @@ const PICKER_MAX_HEIGHT = 220;
 const PEOPLE_CSS = `
 .vibe-people-pick { background: transparent; }
 .vibe-people-pick:not([aria-disabled="true"]):hover { background: rgba(var(--scrim-rgb), 0.045); }
-.vibe-people-word { background: rgba(var(--scrim-rgb), 0.06); }
-.vibe-people-word:not([aria-disabled="true"]):hover { background: rgba(var(--scrim-rgb), 0.1); }
 .vibe-people-pick:focus-visible, .vibe-people-field:focus-visible { outline: 2px solid var(--coral); outline-offset: -2px; }
-.vibe-people-word:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
 .vibe-people-field::placeholder { color: var(--vibe-people-ph); opacity: 1; }
 `;
 
@@ -170,7 +168,9 @@ function People({ orgHandle, roomId, night, title, roster, skipRoles, onChanged 
   };
 
   const quiet = (text: string) => <p style={{ margin: 0, padding: "6px 0", fontSize: 13, lineHeight: 1.45, color: t.muted }}>{text}</p>;
-  const wordStyle: React.CSSProperties = { height: 30, boxSizing: "border-box", flexShrink: 0, padding: "0 12px", border: "none", borderRadius: 999, color: t.ink, fontFamily: "inherit", fontSize: 12.5, fontWeight: 700, cursor: busy ? "default" : "pointer", opacity: busy ? 0.5 : 1 };
+  // The app's one button set (Dec 2, 2026), at the in-row size: Remove is the danger line, Add someone the line.
+  const removeClass = vbButton({ variant: "danger", size: "sm" });
+  const addClass = vbButton({ variant: "secondary", size: "sm" });
 
   return (
     <section ref={rootRef} tabIndex={-1} aria-label={title} style={{ outline: "none", color: t.ink }}>
@@ -190,7 +190,7 @@ function People({ orgHandle, roomId, night, title, roster, skipRoles, onChanged 
                   <PersonLines person={person} muted={t.muted} />
                   <button
                     type="button"
-                    className="vibe-people-word"
+                    className={removeClass}
                     aria-label={`Remove ${authorName(person)}`}
                     aria-disabled={busy !== null || undefined}
                     onClick={(e) => {
@@ -198,7 +198,7 @@ function People({ orgHandle, roomId, night, title, roster, skipRoles, onChanged 
                       if (e.detail > 1) return;
                       void remove(person, e.currentTarget);
                     }}
-                    style={wordStyle}
+                    style={{ flexShrink: 0 }}
                   >
                     Remove
                   </button>
@@ -226,10 +226,10 @@ function People({ orgHandle, roomId, night, title, roster, skipRoles, onChanged 
               <button
                 ref={addRef}
                 type="button"
-                className="vibe-people-word"
+                className={addClass}
                 aria-expanded={adding}
                 onClick={() => (adding ? closePicker() : setAdding(true))}
-                style={{ ...wordStyle, cursor: "pointer", opacity: 1, display: "inline-flex", alignItems: "center", gap: 6 }}
+                style={{ flexShrink: 0 }}
               >
                 <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
                   <path d="M12 5v14M5 12h14" />

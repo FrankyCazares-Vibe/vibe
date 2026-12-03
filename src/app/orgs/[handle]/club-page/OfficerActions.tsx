@@ -26,6 +26,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type CSSProperties, type JSX, useEffect, useRef, useState } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import type { JoinPolicy, OrgAudience } from "@/lib/orgs/join-state";
 
 import { EditPageModal, UploadAssetModal } from "../admin-actions";
@@ -145,7 +146,7 @@ export function EditPageButton(props: EditProps): JSX.Element {
       <button
         ref={buttonRef}
         type="button"
-        className="vibe-press vibe-club-edit-page"
+        className={vbButton({ variant: "secondary", className: "vibe-club-edit-page" })}
         aria-haspopup="dialog"
         onClick={() => {
           returnTo.current = null;
@@ -243,7 +244,7 @@ export function SharePageButton({
       <button
         ref={ref}
         type="button"
-        className="vibe-press"
+        className={compact ? "vibe-press" : vbButton({ variant: "secondary" })}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
         aria-label={compact ? "Share page" : undefined}
@@ -289,10 +290,10 @@ export function RowPostButton({
       <button
         ref={ref}
         type="button"
-        className="vibe-press vibe-club-row-post"
+        className={vbButton({ variant: "primary", className: "vibe-club-row-post" })}
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        style={postPillStyle}
+        style={halfPillStyle}
       >
         <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
           <path d="M12 5v14M5 12h14" />
@@ -317,13 +318,13 @@ export function RowClubToolsButton({ orgHandle }: { orgHandle: string }): JSX.El
   return (
     <Link
       href={`/orgs/${encodeURIComponent(orgHandle)}/tools`}
-      className="vibe-press vibe-club-row-tools"
+      className={vbButton({ variant: "secondary", className: "vibe-club-row-tools" })}
       onClick={(e) => {
         // A new tab or window still gets the page.
         if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
         if (openClubToolsLauncher(e.currentTarget)) e.preventDefault();
       }}
-      style={{ ...halfPillStyle, textDecoration: "none" }}
+      style={halfPillStyle}
     >
       Club tools
     </Link>
@@ -332,42 +333,33 @@ export function RowClubToolsButton({ orgHandle }: { orgHandle: string }): JSX.El
 
 // ─── Looks ────────────────────────────────────────────────────────────────
 
-/** Half of the button row (C9 item 4): the page's dark glass, 44px. */
+/** Half of the button row (C9 item 4): the shared set's pill, sharing the row. */
 const halfPillStyle: CSSProperties = {
   flex: 1,
   minWidth: 0,
+};
+
+/**
+ * The visitor's and member's share square: an icon-only button, so it keeps
+ * its own look (the page's dark glass, 44px) beside the set's pills.
+ */
+const squarePillStyle: CSSProperties = {
+  flex: "0 0 44px",
+  width: 44,
   height: 44,
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
   boxSizing: "border-box",
-  padding: "0 14px",
-  borderRadius: 12,
-  border: "1px solid rgba(var(--scrim-rgb),0.10)",
-  background: "rgba(var(--scrim-rgb),0.09)",
+  padding: 0,
+  // A round icon button with the secondary's line, so it sits with the
+  // pills beside it (the shared set, vibe-button.css).
+  borderRadius: 999,
+  border: "1px solid rgba(var(--btn-ink-rgb),0.5)",
+  background: "transparent",
   color: "var(--charcoal)",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 14.5,
-  fontWeight: 700,
-  whiteSpace: "nowrap",
   cursor: "pointer",
   WebkitTapHighlightColor: "transparent",
-};
-
-const squarePillStyle: CSSProperties = {
-  ...halfPillStyle,
-  flex: "0 0 44px",
-  width: 44,
-  padding: 0,
-};
-
-/** The row's + Post: the half pill in the brand coral, dark ink on it. */
-const postPillStyle: CSSProperties = {
-  ...halfPillStyle,
-  gap: 6,
-  border: "1px solid var(--coral)",
-  background: "var(--coral)",
-  color: "var(--on-coral)",
 };
 
 function ShareGlyph() {

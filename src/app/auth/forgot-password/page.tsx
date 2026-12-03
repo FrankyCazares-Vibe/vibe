@@ -55,8 +55,8 @@ export default function ForgotPasswordPage() {
 
   return (
     <div className="vibe-auth-page">
-      <Link href="/auth/login" className="vibe-auth-back">
-        <Arrow direction="left" /> back
+      <Link href="/auth/login" className="vb-btn vb-btn--quiet vb-btn--sm vibe-auth-back">
+        <Arrow direction="left" /> Back
       </Link>
 
       <div className="vibe-auth-card">
@@ -108,10 +108,10 @@ export default function ForgotPasswordPage() {
             </div>
           ) : null}
 
-          <button type="submit" disabled={loading} className="vibe-auth-submit">
+          <button type="submit" disabled={loading} aria-busy={loading} className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit">
             {loading ? "Sending…" : "Send reset link"}
             {loading ? null : (
-              <Arrow direction="right" style={{ marginLeft: 8 }} />
+              <Arrow direction="right" />
             )}
           </button>
         </form>

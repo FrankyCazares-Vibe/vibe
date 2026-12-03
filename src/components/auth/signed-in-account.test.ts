@@ -112,7 +112,7 @@ test("with no account to name, the way on is a link to log in, never a grey butt
 
 test("Continue is live once the account is named, and waits only while it is read", () => {
   const named = draw(pure.signedInAction({ status: "signed_in", label: "@maya_rod" }));
-  assert.match(named, /^<button [^>]*class="vibe-auth-submit"/);
+  assert.match(named, /^<button [^>]*class="vb-btn vb-btn--primary [^"]*vibe-auth-submit"/);
   assert.match(named, /Continue/);
   assert.doesNotMatch(named, /disabled/);
   assert.match(draw(pure.signedInAction({ status: "loading" })), /disabled/);

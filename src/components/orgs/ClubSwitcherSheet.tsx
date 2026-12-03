@@ -5,6 +5,7 @@ import { useEffect, useState, type CSSProperties, type JSX, type ReactNode } fro
 import { Drawer } from "vaul";
 
 import { ClubLogo } from "@/components/profile/ClubFlair";
+import { vbButton } from "@/components/ui/vibe-button";
 import {
   sameHandle,
   setSwitchedClub,
@@ -147,7 +148,7 @@ function ClubRows({
     return (
       <div style={failStyle} role="status">
         <span>{SWITCHER_COPY.loadFailed}</span>
-        <button type="button" onClick={runs.retry} style={retryStyle}>
+        <button type="button" onClick={runs.retry} className={vbButton({ variant: "secondary", size: "sm" })} style={{ flexShrink: 0 }}>
           {SWITCHER_COPY.retry}
         </button>
       </div>
@@ -408,20 +409,6 @@ const failStyle: CSSProperties = {
   alignItems: "center",
   justifyContent: "space-between",
   gap: 12,
-};
-
-const retryStyle: CSSProperties = {
-  flexShrink: 0,
-  minHeight: 44,
-  padding: "0 16px",
-  borderRadius: 999,
-  border: "1px solid rgba(var(--scrim-rgb),0.12)",
-  background: "transparent",
-  color: "var(--charcoal)",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 13,
-  fontWeight: 700,
-  cursor: "pointer",
 };
 
 const skeletonStyle: CSSProperties = {

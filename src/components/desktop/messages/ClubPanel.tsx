@@ -17,6 +17,7 @@ import {
 } from "@/components/mobile/messages/club/helpers";
 import { initialsOf } from "@/components/mobile/messages/format";
 import { FONT, palette, type Palette, SERIF } from "@/components/mobile/messages/v2-tokens";
+import { vbButton } from "@/components/ui/vibe-button";
 import { DELETED_POST_LINE } from "@/lib/chat/deleted-note";
 import type { ChatMessage, EventRef, Person } from "@/lib/chat/types";
 import { eventTime, rowTime, rowTimeSpoken } from "@/lib/chat/when";
@@ -74,14 +75,9 @@ import { chatEntry } from "./desktop-rules";
  */
 
 const PANEL_CSS = `
-.vibe-club-panel a:focus-visible, .vibe-club-panel button:focus-visible, .vibe-club-panel section:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
+.vibe-club-panel a:not(.vb-btn):focus-visible, .vibe-club-panel button:not(.vb-btn):focus-visible, .vibe-club-panel section:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
 .vibe-club-panel-row { background: transparent; transition: background 240ms ease; }
 .vibe-club-panel-row:hover { background: rgba(var(--scrim-rgb), 0.045); }
-.vibe-club-panel-wash { background: rgba(var(--scrim-rgb), 0.07); transition: background 240ms ease; }
-.vibe-club-panel-wash:hover { background: rgba(var(--scrim-rgb), 0.11); }
-.vibe-club-panel-pill { background: rgba(var(--scrim-rgb), 0.05); transition: background 240ms ease; }
-.vibe-club-panel-pill:hover { background: rgba(var(--scrim-rgb), 0.1); }
-.vibe-club-panel-word:hover { text-decoration: underline; }
 `;
 
 /** The panel's width (3.2: the club's right panel is 320). */
@@ -118,8 +114,13 @@ const TWO_LINES: React.CSSProperties = { display: "-webkit-box", WebkitBoxOrient
 /** One line, then an ellipsis. */
 const ONE_LINE: React.CSSProperties = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
 
-/** The words `See all` and the two heading links. */
-const WORD: React.CSSProperties = { minHeight: 28, flexShrink: 0, margin: "0 -6px", padding: "0 6px", border: "none", borderRadius: 8, background: "transparent", display: "inline-flex", alignItems: "center", fontFamily: "inherit", fontSize: 12.5, fontWeight: 700, lineHeight: "18px", textDecoration: "none", whiteSpace: "nowrap", cursor: "pointer" };
+/**
+ * The panel's buttons are the app's one set (vibe-button.css, Dec 2, 2026). `See all` is the quiet word, its
+ * negative margin keeping the word on the panel's edge; the event's RSVP the line (the quiet word once answered);
+ * the two doors at the foot the line, at the in-row size so both fit the 320px panel.
+ */
+const SEE_ALL = vbButton({ variant: "quiet", size: "sm" });
+const WORD: React.CSSProperties = { flexShrink: 0, margin: "0 -8px" };
 
 /** The hide button's mark: a window with its right column (the board's own icon). */
 function PanelIcon() {
@@ -191,10 +192,9 @@ function EventCard({ event, t, now, onOpenRoom, onRsvp }: { event: EventRef; t: 
       <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 8 }}>
         <button
           type="button"
-          className="vibe-club-panel-pill"
+          className={vbButton({ variant: event.viewer_status ? "quiet" : "secondary", size: "sm" })}
           aria-label={pill.label}
           onClick={firstClick(() => onRsvp(event.id, event.viewer_status))}
-          style={{ height: 34, boxSizing: "border-box", padding: event.viewer_status ? "0 12px 0 8px" : "0 14px", borderRadius: 999, border: `1px solid ${t.chipBorder}`, color: t.ink, fontFamily: "inherit", fontSize: 13, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" }}
         >
           {event.viewer_status === "going" ? (
             <span aria-hidden="true" style={{ width: 18, height: 18, flexShrink: 0, borderRadius: 999, background: t.coral, color: t.coralButton.ink, display: "flex", alignItems: "center", justifyContent: "center" }}>
@@ -353,7 +353,7 @@ export function ClubPanel({ space, activeRoomKind, night, now, mode, faces, onHi
     ? { position: "absolute", top: 0, right: 0, bottom: 0, zIndex: 2, padding: "8px 12px 12px", background: t.page, borderLeft: `1px solid ${t.hairline}` }
     : { alignSelf: "stretch", height: "100%", padding: "8px 12px 12px 0" };
   const heading: React.CSSProperties = { margin: 0, minWidth: 0, fontFamily: SERIF, fontWeight: 700, fontSize: 16, lineHeight: "18px", letterSpacing: -0.2, ...ONE_LINE };
-  const manage: React.CSSProperties = { flex: "1 1 0", minWidth: 0, height: 40, boxSizing: "border-box", padding: "0 10px", border: "none", borderRadius: 999, color: t.ink, fontFamily: "inherit", fontSize: 13, fontWeight: 700, lineHeight: "18px", display: "flex", alignItems: "center", justifyContent: "center", textDecoration: "none", whiteSpace: "nowrap", cursor: "pointer" };
+  const manage: React.CSSProperties = { flex: "1 1 0", minWidth: 0 };
 
   return (
     <aside className="vibe-club-panel" aria-labelledby={eventsId} style={{ flex: `0 0 ${PANEL_WIDTH}px`, width: PANEL_WIDTH, minHeight: 0, boxSizing: "border-box", display: "flex", color: t.ink, fontFamily: FONT, ...place }}>
@@ -387,7 +387,7 @@ export function ClubPanel({ space, activeRoomKind, night, now, mode, faces, onHi
                   </span>
                   {ORG_COPY.board.title}
                 </h2>
-                <a {...roomLink(board.id, () => openBoard(board.id))} id={boardAllId} aria-labelledby={`${boardAllId} ${boardId}`} className="vibe-club-panel-word" style={{ ...WORD, color: t.secondary }}>
+                <a {...roomLink(board.id, () => openBoard(board.id))} id={boardAllId} aria-labelledby={`${boardAllId} ${boardId}`} className={SEE_ALL} style={WORD}>
                   See all
                 </a>
               </div>
@@ -407,7 +407,7 @@ export function ClubPanel({ space, activeRoomKind, night, now, mode, faces, onHi
           <section id={membersId} tabIndex={-1} aria-label="Members" style={{ marginTop: 18, minHeight: 36, flexShrink: 0, borderRadius: 8, display: "flex", alignItems: "center", gap: 10 }}>
             {shown.length > 0 ? <Faces faces={shown} memberCount={space.org.member_count} t={t} /> : null}
             <span id={countId} style={{ marginRight: "auto", minWidth: 0, fontSize: 12.5, fontWeight: 600, lineHeight: "18px", color: t.muted, ...ONE_LINE }}>{countWord(space.org.member_count, "member")}</span>
-            <button type="button" id={membersAllId} aria-labelledby={`${membersAllId} ${countId}`} className="vibe-club-panel-word" onClick={firstClick(onSeeMembers)} style={{ ...WORD, color: t.secondary }}>
+            <button type="button" id={membersAllId} aria-labelledby={`${membersAllId} ${countId}`} className={SEE_ALL} onClick={firstClick(onSeeMembers)} style={WORD}>
               See all
             </button>
           </section>
@@ -415,10 +415,10 @@ export function ClubPanel({ space, activeRoomKind, night, now, mode, faces, onHi
           {onManageRooms ? (
             // Owner and admin only (C11): the caller hands `onManageRooms` to nobody else, and both doors hang on it.
             <div style={{ marginTop: "auto", paddingTop: 18, flexShrink: 0, display: "flex", gap: 8 }}>
-              <a href={`/campus?manage=${encodeURIComponent(space.org.handle)}`} className="vibe-club-panel-wash" style={manage}>
+              <a href={`/campus?manage=${encodeURIComponent(space.org.handle)}`} className={vbButton({ variant: "secondary", size: "sm" })} style={manage}>
                 Manage club
               </a>
-              <button type="button" className="vibe-club-panel-wash" onClick={firstClick(onManageRooms)} style={manage}>
+              <button type="button" className={vbButton({ variant: "secondary", size: "sm" })} onClick={firstClick(onManageRooms)} style={manage}>
                 Manage rooms
               </button>
             </div>

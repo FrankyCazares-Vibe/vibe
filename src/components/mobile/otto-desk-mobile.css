@@ -35,9 +35,8 @@
 /* "You · 2 waiting": quiet, beside the chip, while acting as a club */
 .odm-as-row{align-items:center;gap:10px}
 .odm-as-row .odm-as{min-width:0}
-.odm-as-you-wait{flex:none;min-height:44px;padding:0 4px;border:0;background:none;color:var(--ink-2);font:600 13px/1.2 var(--font-body);cursor:pointer;-webkit-tap-highlight-color:transparent;white-space:nowrap}
-.odm-as-you-wait:focus-visible{outline:2px solid var(--charcoal);outline-offset:2px;border-radius:8px}
-.odm-as-you-wait:disabled{opacity:.6}
+/* its look is the shared set's quiet sm (vb-btn, Dec 2, 2026); this only keeps it whole beside the chip */
+.odm-as-you-wait{flex:none}
 /* the Acting as sheet draws the desk's own club mark at the sheet's 40px */
 .odm-sheet-mark{display:inline-flex;flex:none}
 .odm-sheet-mark .dk-club{width:40px;height:40px;border-radius:12px;font-size:15px;line-height:40px}

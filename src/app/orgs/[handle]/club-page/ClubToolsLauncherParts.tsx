@@ -4,6 +4,7 @@ import { motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useId, useRef, type CSSProperties, type JSX, type ReactNode } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { RISE_PX, SPRING_SNAPPY, SPRING_SOFT } from "@/lib/motion/springs";
 
 import { avatarTint, initials, type ArcPersonLine, type ArcTool, type ArcToolId } from "./club-tools-arc";
@@ -12,8 +13,8 @@ import { avatarTint, initials, type ArcPersonLine, type ArcTool, type ArcToolId 
  * What every card of the Arc shares (Oct 22, 2026; the launcher is
  * ClubToolsLauncher.tsx): the card itself, springing in from the arc, its
  * header (the tool's glyph, its name, a grey line, ×), a person's row, a
- * plain row with a glyph, the pill buttons and the way to the tool's full
- * page. Dark in Light and Night alike, like the club page under it: the
+ * plain row with a glyph, the status pill and the way to the tool's full
+ * page (its buttons are the shared set's, vibe-button.tsx, since Dec 2, 2026). Dark in Light and Night alike, like the club page under it: the
  * launcher is a `vibe-night-island`, so the theme tokens here read as Night.
  * Motion on transform and opacity only, from springs.ts; with reduce motion
  * on, MotionRoot leaves the fades.
@@ -206,7 +207,7 @@ export function ArcPersonRow({
 }
 
 /**
- * The way to the tool's whole page: a ghost pill. Following it closes the
+ * The way to the tool's whole page: a secondary pill. Following it closes the
  * launcher (`onLeave`). With `onOpen` (Oct 22, 2026) a plain click opens the
  * tool in place, in the panel, instead; a cmd- or middle-click still gets the
  * page in a new tab, since Link only asks `onNavigate` about a plain click.
@@ -225,14 +226,13 @@ export function ArcPageLink({
   return (
     <Link
       href={href}
-      className="vibe-arc-ghost"
+      className={vbButton({ variant: "secondary", block: true })}
       onNavigate={(e) => {
         if (onOpen) {
           e.preventDefault();
           onOpen();
         } else onLeave(href);
       }}
-      style={{ ...pillStyle, ...ghostStyle, width: "100%" }}
     >
       {label}
     </Link>
@@ -339,42 +339,22 @@ export const tagStyle: CSSProperties = {
   color: "var(--charcoal)",
 };
 
-/** A 44px pill: the card's buttons and links. */
-export const pillStyle: CSSProperties = {
+/** A pill that only says where a row stands ("Invited", "Member"): no fill, no tap. */
+export const statusStyle: CSSProperties = {
   display: "inline-flex",
   alignItems: "center",
   justifyContent: "center",
-  gap: 8,
-  minHeight: 44,
-  boxSizing: "border-box",
-  padding: "0 16px",
-  borderRadius: 999,
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 14,
-  fontWeight: 700,
-  textDecoration: "none",
-  whiteSpace: "nowrap",
-  cursor: "pointer",
-  WebkitTapHighlightColor: "transparent",
-};
-
-export const primaryStyle: CSSProperties = { border: "none", background: "var(--coral)", color: "var(--on-coral)" };
-
-export const ghostStyle: CSSProperties = {
-  border: "1px solid rgba(255,255,255,0.14)",
-  background: "rgba(255,255,255,0.07)",
-  color: "var(--charcoal)",
-};
-
-/** A pill that only says where a row stands ("Invited", "Member"): no fill, no tap. */
-export const statusStyle: CSSProperties = {
-  ...pillStyle,
   minHeight: 32,
+  boxSizing: "border-box",
   padding: "0 10px",
+  borderRadius: 999,
   border: "1px solid rgba(255,255,255,0.10)",
   background: "transparent",
   color: "var(--ink-2)",
+  fontFamily: "DM Sans, sans-serif",
   fontSize: 12.5,
+  fontWeight: 700,
+  whiteSpace: "nowrap",
   cursor: "default",
 };
 

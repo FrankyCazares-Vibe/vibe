@@ -12,6 +12,7 @@
 
 import { useState } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { WAITLIST_YEAR_OPTIONS } from "@/lib/waitlist/form";
 import type { AdminWaitlistRow, WaitlistStatus } from "@/lib/waitlist/types";
 import { canBatchInvite, leavingLabel, tooLateForCode } from "@/lib/waitlist/view";
@@ -184,7 +185,7 @@ export function WaitlistRowCard({
           <div style={{ color: COLORS.muted, overflowWrap: "anywhere" }}>
             {email ?? row.maskedEmail}
             {email ? (
-              <button type="button" onClick={() => setEmail(null)} style={linkButton}>Hide</button>
+              <button type="button" onClick={() => setEmail(null)} className={vbButton({ variant: "quiet", size: "sm" })} style={{ marginLeft: 8 }}>Hide</button>
             ) : null}
           </div>
           <div style={{ color: COLORS.muted }}>{aboutLine(row)}</div>
@@ -252,14 +253,3 @@ export function WaitlistRowCard({
     </div>
   );
 }
-
-const linkButton: React.CSSProperties = {
-  marginLeft: 8,
-  padding: 0,
-  border: 0,
-  background: "none",
-  color: COLORS.accent,
-  font: "inherit",
-  fontWeight: 600,
-  cursor: "pointer",
-};

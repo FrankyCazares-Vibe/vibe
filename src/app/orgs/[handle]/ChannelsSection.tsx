@@ -10,6 +10,7 @@ import {
   type LoadFailure,
 } from "@/components/feedback/LoadFailed";
 import { OrgJoinControl } from "@/components/orgs/OrgJoinControl";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { channelsGateCopy, type BoardCard, type OrgRelation } from "@/lib/orgs/join-copy";
 
@@ -159,24 +160,10 @@ export function ChannelsSection({
             type="button"
             onClick={() => void joinAllPublic()}
             disabled={subscribing}
-            style={{
-              padding: "5px 10px",
-              borderRadius: 999,
-              border: "none",
-              background:
-                "linear-gradient(135deg,#FF7A4D 0%,#FF5C35 60%,#E04A26 100%)",
-              // Dark words on the coral fill (4.8:1 at its darkest corner);
-              // white was 3.1:1.
-              color: "var(--on-coral, #160A06)",
-              fontFamily: "DM Sans, sans-serif",
-              fontSize: 11.5,
-              fontWeight: 800,
-              letterSpacing: "0.02em",
-              cursor: subscribing ? "default" : "pointer",
-              opacity: subscribing ? 0.7 : 1,
-              boxShadow: "0 4px 12px rgba(255,92,53,0.32)",
-              WebkitTapHighlightColor: "transparent",
-            }}
+            aria-busy={subscribing}
+            // The line, not the key: the club page keeps one (+ Post for
+            // officers, the way in for everyone else).
+            className={vbButton({ variant: "secondary", size: "sm" })}
           >
             {subscribing ? "Joining…" : "+ Join all public"}
           </button>
@@ -527,7 +514,7 @@ export function BoardSection({ card, relation }: { card: BoardCard; relation: Or
             onChange={() => router.refresh()}
           />
         ) : card.href ? (
-          <Link href={card.href} style={boardLinkStyle}>
+          <Link href={card.href} className={vbButton({ variant: "secondary", size: "sm" })} style={boardLinkStyle}>
             {card.cta}
           </Link>
         ) : null}
@@ -536,27 +523,10 @@ export function BoardSection({ card, relation }: { card: BoardCard; relation: Or
   );
 }
 
-/** The org page's coral glass pill (`OrgJoinControl`'s filled header look). */
+/** Where Read the Board sits: the row's right end, up to 280px (the set draws the pill). */
 const boardLinkStyle: CSSProperties = {
   flex: "1 1 auto",
   maxWidth: 280,
-  minHeight: 44,
-  padding: "0 18px",
-  boxSizing: "border-box",
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  borderRadius: 12,
-  color: "#fff",
-  background: "linear-gradient(180deg, rgba(255,92,53,0.55) 0%, rgba(255,92,53,0.22) 100%)",
-  border: "1px solid rgba(255,180,150,0.5)",
-  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.22)",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 13.5,
-  fontWeight: 700,
-  textDecoration: "none",
-  whiteSpace: "nowrap",
-  WebkitTapHighlightColor: "transparent",
 };
 
 function MegaphoneGlyph() {

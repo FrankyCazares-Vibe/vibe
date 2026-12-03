@@ -367,7 +367,7 @@ function ClubToolsTray({
       aria-label="Club tools, only officers"
       // The tools panel's coral focus ring (globals.css), and none on a card
       // that only took focus to bring the keyboard in.
-      className="vibe-night-island vibe-tools-panel"
+      className="vibe-night-island vb-night vibe-tools-panel"
       inert={!present}
       onKeyDown={onKeyDown}
       initial={{ opacity: 0, y: -8, scale: 0.96 }}

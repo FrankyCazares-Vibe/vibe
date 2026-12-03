@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { AttendeesModal, CreateEventModal, type CampusEvent, useEventCoverSrc } from "@/app/campus/campus-home";
+import { vbButton } from "@/components/ui/vibe-button";
 import { emitCalendarChanged } from "@/lib/calendar/calendar-sync";
 import { useHideTabBar } from "@/lib/chat/use-hide-tabbar";
 import { CHECKIN_COPY, doorPagePath, type DoorResponse } from "@/lib/events/event-checkin";
@@ -131,11 +132,11 @@ export function UpNextSteps({
   };
 
   const button = (action: UpNextAction, primary: boolean): ReactNode => {
-    const style = primary ? primaryStyle : secondaryStyle;
+    const className = vbButton({ variant: primary ? "primary" : "secondary", size: "sm" });
     // Show check-in is a plain link to the door page, as on the event card.
     if (action === "show_checkin") {
       return (
-        <a href={doorPagePath(ev.id)} className="vibe-press" style={style}>
+        <a href={doorPagePath(ev.id)} className={className}>
           {ACTION_LABELS.show_checkin}
         </a>
       );
@@ -145,12 +146,12 @@ export function UpNextSteps({
     return (
       <button
         type="button"
-        className="vibe-press"
+        className={className}
         aria-haspopup={opensDialog ? "dialog" : undefined}
         // aria-disabled, not disabled: a disabled button drops keyboard focus.
         aria-disabled={busy || undefined}
+        aria-busy={busy || undefined}
         onClick={(e) => run(action, e.currentTarget)}
-        style={{ ...style, cursor: busy ? "default" : "pointer", opacity: busy ? 0.7 : 1 }}
       >
         {busy ? CHECKIN_COPY.starting : ACTION_LABELS[action]}
       </button>
@@ -392,38 +393,6 @@ const actionsStyle: CSSProperties = {
   flexWrap: "wrap",
   gap: 8,
   marginTop: 12,
-};
-
-/** PILL's shape (OrgJoinControl.tsx): 44px tall, one line. */
-const pillBase: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  minHeight: 44,
-  padding: "0 18px",
-  boxSizing: "border-box",
-  borderRadius: 999,
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 14,
-  fontWeight: 700,
-  lineHeight: 1.2,
-  textDecoration: "none",
-  whiteSpace: "nowrap",
-  WebkitTapHighlightColor: "transparent",
-};
-
-const primaryStyle: CSSProperties = {
-  ...pillBase,
-  border: "1px solid var(--coral)",
-  background: "var(--coral)",
-  color: "var(--on-coral)",
-};
-
-const secondaryStyle: CSSProperties = {
-  ...pillBase,
-  border: "1px solid rgba(var(--scrim-rgb),0.28)",
-  background: "transparent",
-  color: "var(--charcoal)",
 };
 
 const visuallyHidden: CSSProperties = {

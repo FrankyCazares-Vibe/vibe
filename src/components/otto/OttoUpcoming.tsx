@@ -5,7 +5,7 @@ import Link from "next/link";
 import type { UpcomingRow } from "@/app/api/me/otto/route";
 import { LoadFailed } from "@/components/feedback/LoadFailed";
 
-import { OttoSection } from "./OttoSection";
+import { OttoSection, ROW_ACTION, ROW_PASS } from "./OttoSection";
 
 type Props = {
   rows: UpcomingRow[];
@@ -82,14 +82,14 @@ export function OttoUpcoming({ rows, onDismissReminder, onActReminder, failed }:
                 <div className="otto-room-row-actions">
                   <button
                     type="button"
-                    className="otto-room-action otto-room-action--primary"
+                    className={ROW_ACTION}
                     onClick={() => onActReminder(r.id)}
                   >
                     Done
                   </button>
                   <button
                     type="button"
-                    className="otto-room-action"
+                    className={ROW_PASS}
                     onClick={() => onDismissReminder(r.id)}
                   >
                     Dismiss

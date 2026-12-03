@@ -7,6 +7,7 @@ import "../kit/motion.css";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import type { DeskItem, DeskKind, DeskVerb } from "@/lib/otto/desk";
 
 import { DeskLinkRow, DeskTitle } from "./DeskName";
@@ -101,18 +102,20 @@ export function deskLine(item: Pick<DeskItem, "detail" | "whenLabel">, withWhen 
 export type DeskVerbProps = {
   item: DeskItem;
   verb: DeskVerb;
-  /** The frame's one coral fill (ready[0] only). */
+  /** The frame's one key (ready[0] only). */
   primary?: boolean;
   /** Runs a join_request verb; the parent calls the existing approve route. */
   onVerb?: (item: DeskItem) => void;
   busy?: boolean;
   /** A folded row: a link verb reads "Open" (its full label stays in the accessible name). */
   short?: boolean;
+  /** "md" in a full draft's button row; a row or a folded draft keeps the in-row "sm". */
+  size?: "sm" | "md";
 };
 
-/** The verb as a button: a link, or Accept (handed to `onVerb`). Quiet unless `primary`. */
-export function DeskVerbButton({ item, verb, primary, onVerb, busy, short }: DeskVerbProps) {
-  const cls = primary ? "dk-btn primary" : "dk-btn";
+/** The verb as a button: a link, or Accept (handed to `onVerb`). The line unless `primary` (the frame's one key). */
+export function DeskVerbButton({ item, verb, primary, onVerb, busy, short, size = "sm" }: DeskVerbProps) {
+  const cls = vbButton({ variant: primary ? "primary" : "secondary", size });
   const label = `${verb.label}: ${item.title}`;
   if (verb.kind === "link") {
     // A folded row says only "Open", as on the board, so its title keeps the

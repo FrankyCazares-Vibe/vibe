@@ -7,10 +7,11 @@ import { useEffect, useRef, type CSSProperties, type JSX, type ReactNode } from 
 import { LoadFailed, type LoadFailure } from "@/components/feedback/LoadFailed";
 import { ineligibleLine } from "@/components/orgs/tools/member-rules";
 import { RISE_PX, SPRING_POP, SPRING_SNAPPY, SPRING_SOFT } from "@/lib/motion/springs";
+import { vbButton } from "@/components/ui/vibe-button";
 import { ORG_COPY } from "@/lib/orgs/join-copy";
 
 import { ARC_TOOLS, bubbleLabel, chipText, displayName, type ArcCounts, type ArcTool, type ArcToolId } from "./club-tools-arc";
-import { ARC_ICON, ArcAvatar, ArcGlyph, ghostStyle, metaStyle, nameStyle, pillStyle, primaryStyle } from "./ClubToolsLauncherParts";
+import { ARC_ICON, ArcAvatar, ArcGlyph, metaStyle, nameStyle } from "./ClubToolsLauncherParts";
 import { PLANET_SURFACE } from "./ClubToolsLauncherPlanet";
 import type { RequestRow } from "./use-join-requests";
 
@@ -257,22 +258,23 @@ function NeedsYouStrip({
         {canApprove ? (
           <button
             type="button"
-            className="vibe-arc-primary vibe-press"
+            // The same pair as every request row (RequestsScreen.tsx): the line, then words.
+            className={vbButton({ variant: "secondary", size: "sm" })}
             disabled={busy}
+            aria-busy={busy}
             aria-label={`Approve ${who}`}
             onClick={() => act(row, "approve")}
-            style={{ ...pillStyle, ...primaryStyle, padding: "0 15px", boxShadow: "0 6px 16px rgba(255,92,53,0.32)", opacity: busy ? 0.6 : 1 }}
           >
             {busy ? ORG_COPY.buttons.busy : "Approve"}
           </button>
         ) : null}
         <button
           type="button"
-          className="vibe-arc-ghost vibe-press"
+          className={vbButton({ variant: "quiet", size: "sm" })}
           disabled={busy}
+          aria-busy={busy}
           aria-label={`Decline ${who}`}
           onClick={() => act(row, "deny")}
-          style={{ ...pillStyle, ...ghostStyle, padding: "0 13px", opacity: busy ? 0.6 : 1 }}
         >
           Decline
         </button>

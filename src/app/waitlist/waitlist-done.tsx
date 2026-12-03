@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { WAITLIST_RETENTION_DAYS } from "@/lib/waitlist/types";
 
 const CLUB_HREF = "mailto:help@connectvibe.app?subject=Bring%20my%20club%20to%20Vibe";
@@ -39,7 +40,7 @@ export function WaitlistDone({ email, onStartOver }: { email: string; onStartOve
       </p>
       <p>Nothing after a few minutes? Check your junk folder.</p>
       <div className="vwl-actions">
-        <button type="button" className="vwl-quiet" onClick={onStartOver}>
+        <button type="button" className={vbButton({ variant: "quiet", className: "vwl-flush" })} onClick={onStartOver}>
           Wrong address? Start over
         </button>
       </div>

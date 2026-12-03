@@ -96,6 +96,7 @@ import {
   ReportSheet,
 } from "@/components/safety/ReportSheet";
 import { MouseSpotlight } from "@/components/ui/mouse-spotlight";
+import { vbButton } from "@/components/ui/vibe-button";
 import { BOARD_POSTER_ROLES } from "@/lib/chat/room-rules";
 import {
   REFUSAL_SENTENCES,
@@ -229,7 +230,7 @@ import {
   CAMPUS_TOUR_TARGETS,
   campusTourSteps,
   withVerifyTip,
-  endsOnClubs,
+  tourHandoff,
   targetHasSize,
   tourStartDecision,
   waitUntil,
@@ -691,8 +692,9 @@ export function CampusHome({
   useLayoutEffect(holdOnClientArrival, []);
 
   // Campus tour (first run, Oct 24 2026: handoffs/2026-10-23-onboarding-
-  // review/PLAN.md beats 9-12). Otto, the feed, Tonight on the right, Your
-  // clubs on the left; the last button, "Show me clubs", opens the Orgs tab.
+  // review/PLAN.md beats 9-12). Otto, the feed, Your clubs, Tonight; since
+  // Dec 3 it's the first of three parts, and its last button, "Next: your
+  // profile →", goes on to the profile (TOUR_ORDER in campus-tour-steps.ts).
   // The bubbles and the start rule live in src/lib/tour/campus-tour-steps.ts,
   // shared with the phone. Triggered by `?welcome=1` (post-onboarding) or the
   // `vibe_tour_pending=campus` flag (a club-link guest lands on the club page
@@ -786,9 +788,9 @@ export function CampusHome({
         stripWelcomeParam();
         return;
       }
-      // The tour ends where it is: seen, nothing pending, no redirect; Done
-      // on "Show me clubs" opens the Orgs tab.
-      const finish = (openClubs: boolean) => {
+      // Seen either way. Skip ends the whole tour here; Done hands on to the
+      // profile part through the pending flag (tourHandoff).
+      const finish = (done: boolean) => {
         // Whatever is still held (Skip part-way, a strip that came late) comes in.
         lightAll();
         // The flag first, on its own: if marking it seen fails (storage
@@ -800,10 +802,16 @@ export function CampusHome({
           localStorage.setItem(seenKey, "1");
         } catch {}
         stripWelcomeParam();
-        if (openClubs) setTab("orgs");
+        const handoff = done ? tourHandoff("campus") : null;
+        if (!handoff) return;
+        try {
+          localStorage.setItem("vibe_tour_pending", handoff.next);
+        } catch {}
+        // After the bubble's own exit (the phone waits the same 280 ms).
+        window.setTimeout(() => window.location.assign(handoff.dest), 280);
       };
       window.OttoTour.start(steps, {
-        onDone: () => finish(endsOnClubs(steps)),
+        onDone: () => finish(true),
         onSkip: () => finish(false),
       });
     }).catch(() => {
@@ -1590,37 +1598,17 @@ function CreateOrgModal({
             type="button"
             onClick={onClose}
             disabled={busy}
-            style={{
-              flex: 1,
-              padding: "10px 14px",
-              borderRadius: 10,
-              border: "1px solid rgba(255,255,255,0.12)",
-              background: "rgba(255,255,255,0.04)",
-              color: "#fff",
-              fontFamily: "inherit",
-              fontWeight: 600,
-              cursor: "pointer",
-            }}
+            className={modalCancelClass}
+            style={{ flex: 1 }}
           >
             Cancel
           </button>
           <button
             type="submit"
             disabled={busy}
-            style={{
-              flex: 1,
-              padding: "10px 14px",
-              borderRadius: 10,
-              border: "1px solid rgba(255,180,150,0.5)",
-              background:
-                "linear-gradient(180deg, rgba(255,92,53,0.55) 0%, rgba(255,92,53,0.28) 100%)",
-              color: "#fff",
-              fontFamily: "inherit",
-              fontWeight: 700,
-              cursor: busy ? "default" : "pointer",
-              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.3), 0 4px 16px rgba(255,92,53,0.28)",
-              opacity: busy ? 0.6 : 1,
-            }}
+            aria-busy={busy || undefined}
+            className={modalSubmitClass}
+            style={{ flex: 1 }}
           >
             {busy ? "Creating…" : "Create org"}
           </button>
@@ -1761,13 +1749,14 @@ function CreateChannelModal({
         {error ? <div style={modalErrorStyle}>{error}</div> : null}
 
         <div style={modalFooterStyle}>
-          <button type="button" onClick={onClose} style={modalCancelStyle}>
+          <button type="button" onClick={onClose} className={modalCancelClass}>
             Cancel
           </button>
           <button
             type="submit"
             disabled={busy || !name.trim()}
-            style={modalSubmitStyle(!busy && !!name.trim())}
+            aria-busy={busy || undefined}
+            className={modalSubmitClass}
           >
             {busy ? "Creating…" : "Create channel"}
           </button>
@@ -2230,8 +2219,9 @@ function SettingsOverview({
         <button
           type="button"
           disabled={!dirty || busy}
+          aria-busy={busy || undefined}
           onClick={save}
-          style={modalSubmitStyle(dirty && !busy)}
+          className={modalSubmitClass}
         >
           {busy ? "Saving…" : "Save changes"}
         </button>
@@ -2443,19 +2433,20 @@ function ChannelEditorRow({
             {core ? (
               <span />
             ) : (
-            <button type="button" onClick={remove} disabled={busy} style={modalDangerStyle}>
+            <button type="button" onClick={remove} disabled={busy} aria-busy={busy || undefined} className={rowDangerClass}>
               Delete channel
             </button>
             )}
             <div style={{ display: "flex", gap: 8 }}>
-              <button type="button" onClick={() => setOpen(false)} style={modalCancelStyle}>
+              <button type="button" onClick={() => setOpen(false)} className={rowLineClass}>
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={save}
                 disabled={!dirty || busy}
-                style={modalSubmitStyle(dirty && !busy)}
+                aria-busy={busy || undefined}
+                className={rowKeyClass}
               >
                 {busy ? "Saving…" : "Save"}
               </button>
@@ -2712,7 +2703,7 @@ function SettingsMembers({
                   type="button"
                   aria-expanded={titleFor === m.user_id}
                   onClick={() => setTitleFor((cur) => (cur === m.user_id ? null : m.user_id))}
-                  style={{ ...modalCancelStyle, padding: "6px 10px", fontSize: 12 }}
+                  className={rowLineClass}
                 >
                   {title ? "Edit title" : "Add title"}
                 </button>
@@ -2721,18 +2712,9 @@ function SettingsMembers({
                 <button
                   type="button"
                   disabled={busyId === m.user_id}
+                  aria-busy={busyId === m.user_id || undefined}
                   onClick={() => kick(m)}
-                  style={{
-                    padding: "6px 10px",
-                    borderRadius: 8,
-                    border: "1px solid rgba(232,77,77,0.45)",
-                    background: "rgba(232,77,77,0.18)",
-                    color: "#FFD0CC",
-                    fontFamily: "DM Sans, sans-serif",
-                    fontSize: 12,
-                    fontWeight: 600,
-                    cursor: "pointer",
-                  }}
+                  className={rowDangerClass}
                 >
                   Kick
                 </button>
@@ -2858,15 +2840,15 @@ function MemberTitleEditor({
           onChange={(e) => setDraft(e.target.value)}
           style={{ ...inputStyle, flex: "1 1 180px", width: "auto", padding: "6px 10px", fontSize: 13 }}
         />
-        <button type="submit" disabled={!canSave} style={modalSubmitStyle(canSave)}>
+        <button type="submit" disabled={!canSave} aria-busy={busy || undefined} className={rowKeyClass}>
           {busy ? "Saving…" : "Save"}
         </button>
         {current ? (
-          <button type="button" disabled={busy} onClick={() => void save(null)} style={modalCancelStyle}>
+          <button type="button" disabled={busy} onClick={() => void save(null)} className={rowLineClass}>
             Remove title
           </button>
         ) : null}
-        <button type="button" disabled={busy} onClick={() => onDone(undefined)} style={modalCancelStyle}>
+        <button type="button" disabled={busy} onClick={() => onDone(undefined)} className={rowQuietClass}>
           Cancel
         </button>
       </div>
@@ -3154,7 +3136,7 @@ function SettingsFollowers({
             {heading}
           </div>
           {canInvite ? (
-            <button type="button" onClick={onInvite} style={modalSubmitStyle(true)}>
+            <button type="button" onClick={onInvite} className={modalSubmitClass}>
               Invite followers
             </button>
           ) : null}
@@ -3189,8 +3171,9 @@ function SettingsFollowers({
           <button
             type="button"
             disabled={loadingMore}
+            aria-busy={loadingMore || undefined}
             onClick={() => void loadMore()}
-            style={modalCancelStyle}
+            className={rowLineClass}
           >
             {loadingMore ? "Loading…" : "Show more"}
           </button>
@@ -3293,7 +3276,7 @@ function FollowerListRow({
           Member
         </span>
       ) : (
-        <button type="button" disabled={busy} onClick={onRemove} style={modalCancelStyle}>
+        <button type="button" disabled={busy} aria-busy={busy || undefined} onClick={onRemove} className={rowDangerClass}>
           {busy ? "Removing…" : "Remove"}
         </button>
       )}
@@ -3498,7 +3481,7 @@ function SettingsRequests({ org }: { org: Org }) {
               type="button"
               disabled={busyId === r.id}
               onClick={() => act(r, "deny")}
-              style={modalCancelStyle}
+              className={rowQuietClass}
             >
               Deny
             </button>
@@ -3517,8 +3500,9 @@ function SettingsRequests({ org }: { org: Org }) {
               <button
                 type="button"
                 disabled={busyId === r.id}
+                aria-busy={busyId === r.id || undefined}
                 onClick={() => act(r, "approve")}
-                style={modalSubmitStyle(busyId !== r.id)}
+                className={rowLineClass}
               >
                 Approve
               </button>
@@ -3660,23 +3644,12 @@ function DangerCard({
           type="button"
           onClick={onClick}
           disabled={disabled}
-          style={{
-            padding: "8px 14px",
-            borderRadius: 10,
-            border: "1px solid rgba(232,77,77,0.45)",
-            background: "rgba(232,77,77,0.22)",
-            color: "#FFD0CC",
-            fontFamily: "DM Sans, sans-serif",
-            fontWeight: 700,
-            fontSize: 13,
-            cursor: disabled ? "default" : "pointer",
-            opacity: disabled ? 0.55 : 1,
-          }}
+          className={modalDangerClass}
         >
           {actionLabel}
         </button>
         {onCancel ? (
-          <button type="button" onClick={onCancel} disabled={disabled} style={modalCancelStyle}>
+          <button type="button" onClick={onCancel} disabled={disabled} className={modalCancelClass}>
             Cancel
           </button>
         ) : null}
@@ -4130,7 +4103,7 @@ function ChannelOverview({
             type="button"
             onClick={() => move(-1)}
             disabled={!canReorder || reordering || idx <= 0}
-            style={modalCancelStyle}
+            className={rowLineClass}
           >
             ↑ Up
           </button>
@@ -4138,7 +4111,7 @@ function ChannelOverview({
             type="button"
             onClick={() => move(1)}
             disabled={!canReorder || reordering || idx >= regular.length - 1}
-            style={modalCancelStyle}
+            className={rowLineClass}
           >
             ↓ Down
           </button>
@@ -4160,8 +4133,9 @@ function ChannelOverview({
         <button
           type="button"
           disabled={!dirty || busy}
+          aria-busy={busy || undefined}
           onClick={save}
-          style={modalSubmitStyle(dirty && !busy)}
+          className={modalSubmitClass}
         >
           {busy ? "Saving…" : "Save changes"}
         </button>
@@ -4292,7 +4266,8 @@ function ChannelAccess({ org, channel }: { org: Org; channel: Channel }) {
           type="button"
           onClick={() => void add()}
           disabled={adding || !handleInput.trim()}
-          style={modalSubmitStyle(!adding && !!handleInput.trim())}
+          aria-busy={adding || undefined}
+          className={modalSubmitClass}
         >
           {adding ? "Adding…" : "Grant access"}
         </button>
@@ -4382,8 +4357,9 @@ function ChannelAccess({ org, channel }: { org: Org; channel: Channel }) {
             <button
               type="button"
               disabled={busyId === m.user_id}
+              aria-busy={busyId === m.user_id || undefined}
               onClick={() => remove(m)}
-              style={modalDangerStyle}
+              className={rowDangerClass}
             >
               Revoke
             </button>
@@ -4563,35 +4539,19 @@ const modalFooterStyle: React.CSSProperties = {
   marginTop: 4,
 };
 
-const modalCancelStyle: React.CSSProperties = {
-  padding: "8px 14px",
-  borderRadius: 10,
-  border: "1px solid rgba(255,255,255,0.14)",
-  background: "rgba(255,255,255,0.04)",
-  color: "#fff",
-  fontFamily: "DM Sans, sans-serif",
-  fontWeight: 600,
-  fontSize: 13,
-  cursor: "pointer",
-};
-
-function modalSubmitStyle(enabled: boolean): React.CSSProperties {
-  return {
-    padding: "8px 14px",
-    borderRadius: 10,
-    border: "1px solid rgba(255,180,150,0.45)",
-    background: enabled
-      ? "linear-gradient(180deg, rgba(255,92,53,0.55) 0%, rgba(255,92,53,0.28) 100%)"
-      : "rgba(255,255,255,0.06)",
-    color: "#fff",
-    fontFamily: "DM Sans, sans-serif",
-    fontWeight: 700,
-    fontSize: 13,
-    cursor: enabled ? "pointer" : "default",
-    opacity: enabled ? 1 : 0.6,
-    boxShadow: "inset 0 1px 0 rgba(255,255,255,0.22)",
-  };
-}
+// ── Buttons (Dec 2, 2026): the app's one set (vibe-button.css) ─────────────
+// The glass dialogs, the club rails, the Events scene and its cards are dark in
+// both looks, so their buttons read Night (`vb-night`). A dialog's footer is
+// the default size; an action in a row (a member, a request, a channel) is
+// `sm`. Rows repeat, so a row's yes is the line, never the key: one key per
+// dialog.
+const modalCancelClass = vbButton({ variant: "secondary", className: "vb-night" });
+const modalSubmitClass = vbButton({ variant: "primary", className: "vb-night" });
+const modalDangerClass = vbButton({ variant: "danger", className: "vb-night" });
+const rowLineClass = vbButton({ variant: "secondary", size: "sm", className: "vb-night" });
+const rowQuietClass = vbButton({ variant: "quiet", size: "sm", className: "vb-night" });
+const rowDangerClass = vbButton({ variant: "danger", size: "sm", className: "vb-night" });
+const rowKeyClass = vbButton({ variant: "primary", size: "sm", className: "vb-night" });
 
 function modalSegmentStyle(on: boolean): React.CSSProperties {
   return {
@@ -4664,18 +4624,6 @@ const modalOkStyle: React.CSSProperties = {
   color: "#D7F5DD",
   fontSize: 13,
   fontFamily: "DM Sans, sans-serif",
-};
-
-const modalDangerStyle: React.CSSProperties = {
-  padding: "8px 14px",
-  borderRadius: 10,
-  border: "1px solid rgba(232,77,77,0.45)",
-  background: "rgba(232,77,77,0.22)",
-  color: "#FFD0CC",
-  fontFamily: "DM Sans, sans-serif",
-  fontWeight: 700,
-  fontSize: 13,
-  cursor: "pointer",
 };
 
 const inputStyle: React.CSSProperties = {
@@ -4810,7 +4758,7 @@ function LinksEditor({
             type="button"
             onClick={add}
             disabled={!draftLabel.trim() || !draftUrl.trim()}
-            style={modalSubmitStyle(!!draftLabel.trim() && !!draftUrl.trim())}
+            className={rowLineClass}
           >
             Add
           </button>
@@ -6443,15 +6391,9 @@ function CampusSearchBar({
                 >
                   <span style={ddSectionLabel}>Recently searched</span>
                   <button
+                    type="button"
                     onClick={clearRecents}
-                    style={{
-                      background: "none",
-                      border: "none",
-                      color: COLORS.faint,
-                      fontSize: 11,
-                      fontWeight: 600,
-                      cursor: "pointer",
-                    }}
+                    className={vbButton({ variant: "quiet", size: "sm" })}
                   >
                     Clear
                   </button>
@@ -7432,21 +7374,8 @@ function FeedTabBody({
           <button
             type="button"
             onClick={onClearTagFilter}
-            style={{
-              alignSelf: "flex-start",
-              padding: "9px 18px",
-              borderRadius: 999,
-              border: "1px solid rgba(255,255,255,0.16)",
-              background: "rgba(20,16,32,0.72)",
-              color: "#fff",
-              fontFamily: "DM Sans, sans-serif",
-              fontWeight: 700,
-              fontSize: 13,
-              cursor: "pointer",
-              backdropFilter: "blur(20px)",
-              WebkitBackdropFilter: "blur(20px)",
-              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.18), 0 6px 22px rgba(0,0,0,0.35)",
-            }}
+            className={vbButton({ variant: "secondary" })}
+            style={{ alignSelf: "flex-start" }}
           >
             ← Back to main feed
           </button>
@@ -7977,18 +7906,8 @@ function FeedComposer({
             type="button"
             onClick={submit}
             disabled={busy || !hasContent}
-            style={{
-              padding: "8px 20px",
-              borderRadius: 999,
-              border: "none",
-              background: hasContent && !busy ? COLORS.accent : "rgba(var(--scrim-rgb),0.18)",
-              color: hasContent && !busy ? COLORS.onAccent : "#fff",
-              fontFamily: "DM Sans, sans-serif",
-              fontWeight: 700,
-              fontSize: 13,
-              cursor: busy || !hasContent ? "default" : "pointer",
-              boxShadow: hasContent && !busy ? "0 2px 8px rgba(255,92,53,0.3)" : "none",
-            }}
+            aria-busy={busy || undefined}
+            className={vbButton({ variant: "primary", size: "sm" })}
           >
             {busy ? "Posting…" : "Post"}
           </button>
@@ -8918,18 +8837,7 @@ function FeedRow({
                 type="button"
                 onClick={cancelEdit}
                 disabled={savingEdit}
-                style={{
-                  padding: "7px 14px",
-                  borderRadius: 999,
-                  border: "1px solid rgba(var(--scrim-rgb),0.12)",
-                  background: "transparent",
-                  color: COLORS.text,
-                  fontFamily: "inherit",
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: savingEdit ? "default" : "pointer",
-                  opacity: savingEdit ? 0.6 : 1,
-                }}
+                className={vbButton({ variant: "secondary", size: "sm" })}
               >
                 Cancel
               </button>
@@ -8938,18 +8846,7 @@ function FeedRow({
                 onClick={() => void saveEdit()}
                 disabled={!canSaveEdit}
                 aria-busy={savingEdit || undefined}
-                style={{
-                  padding: "7px 16px",
-                  borderRadius: 999,
-                  border: "none",
-                  background: "#1C1C1E",
-                  color: "#fff",
-                  fontFamily: "inherit",
-                  fontSize: 13,
-                  fontWeight: 700,
-                  cursor: canSaveEdit ? "pointer" : "default",
-                  opacity: canSaveEdit || savingEdit ? 1 : 0.45,
-                }}
+                className={vbButton({ variant: "primary", size: "sm" })}
               >
                 {savingEdit ? "Saving…" : "Save"}
               </button>
@@ -9462,16 +9359,7 @@ function RepostMenu({
           type="button"
           onClick={onClose}
           disabled={busy}
-          style={{
-            padding: "6px 12px",
-            borderRadius: 999,
-            border: "1px solid rgba(var(--scrim-rgb),0.12)",
-            background: "transparent",
-            fontSize: 12,
-            fontWeight: 600,
-            cursor: busy ? "default" : "pointer",
-            color: COLORS.faint,
-          }}
+          className={vbButton({ variant: "secondary", size: "sm" })}
         >
           Cancel
         </button>
@@ -9480,16 +9368,8 @@ function RepostMenu({
             type="button"
             onClick={() => submit("undo")}
             disabled={busy}
-            style={{
-              padding: "6px 14px",
-              borderRadius: 999,
-              border: "none",
-              background: "#E0245E",
-              color: "#fff",
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: busy ? "default" : "pointer",
-            }}
+            aria-busy={busy || undefined}
+            className={vbButton({ variant: "danger", size: "sm" })}
           >
             Undo repost
           </button>
@@ -9498,16 +9378,8 @@ function RepostMenu({
             type="button"
             onClick={() => submit("repost")}
             disabled={busy}
-            style={{
-              padding: "6px 16px",
-              borderRadius: 999,
-              border: "none",
-              background: "#1A8754",
-              color: "#fff",
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: busy ? "default" : "pointer",
-            }}
+            aria-busy={busy || undefined}
+            className={vbButton({ variant: "primary", size: "sm" })}
           >
             Repost
           </button>
@@ -9723,16 +9595,8 @@ function CommentsDrawer({
               type="button"
               onClick={submit}
               disabled={submitting || !draft.trim()}
-              style={{
-                padding: "8px 16px",
-                borderRadius: 999,
-                border: "none",
-                background: draft.trim() ? COLORS.accent : "rgba(var(--scrim-rgb),0.18)",
-                color: draft.trim() ? COLORS.onAccent : "#fff",
-                fontSize: 12,
-                fontWeight: 700,
-                cursor: submitting || !draft.trim() ? "default" : "pointer",
-              }}
+              aria-busy={submitting || undefined}
+              className={vbButton({ variant: "primary", size: "sm" })}
             >
               Post
             </button>
@@ -10167,17 +10031,8 @@ function CommentRow({
               type="button"
               onClick={submitReply}
               disabled={replySubmitting || !replyDraft.trim()}
-              style={{
-                padding: "6px 12px",
-                borderRadius: 999,
-                border: "none",
-                background: replyDraft.trim() ? COLORS.accent : "rgba(var(--scrim-rgb),0.18)",
-                color: replyDraft.trim() ? COLORS.onAccent : "#fff",
-                fontSize: 11,
-                fontWeight: 700,
-                cursor:
-                  replySubmitting || !replyDraft.trim() ? "default" : "pointer",
-              }}
+              aria-busy={replySubmitting || undefined}
+              className={vbButton({ variant: "primary", size: "sm" })}
             >
               Post
             </button>
@@ -10663,33 +10518,8 @@ function EventsTabBody({
           <button
             type="button"
             onClick={() => setShowCreate(true)}
-            style={{
-              padding: "10px 18px",
-              borderRadius: 999,
-              border: "1px solid rgba(255,92,53,0.45)",
-              background:
-                "linear-gradient(180deg, #FF5C35 0%, #E04918 100%)",
-              color: COLORS.onAccent,
-              fontFamily: "DM Sans, sans-serif",
-              fontWeight: 700,
-              fontSize: 13,
-              cursor: "pointer",
-              whiteSpace: "nowrap",
-              boxShadow:
-                "0 6px 18px rgba(255,92,53,0.35), inset 0 1px 0 rgba(255,255,255,0.18)",
-              letterSpacing: "0.02em",
-              transition: "transform 150ms ease, box-shadow 150ms ease",
-            }}
-            onMouseEnter={(e) => {
-              e.currentTarget.style.transform = "translateY(-1px)";
-              e.currentTarget.style.boxShadow =
-                "0 10px 24px rgba(255,92,53,0.45), inset 0 1px 0 rgba(255,255,255,0.25)";
-            }}
-            onMouseLeave={(e) => {
-              e.currentTarget.style.transform = "translateY(0)";
-              e.currentTarget.style.boxShadow =
-                "0 6px 18px rgba(255,92,53,0.35), inset 0 1px 0 rgba(255,255,255,0.18)";
-            }}
+            className={vbButton({ variant: "primary" })}
+            style={{ flexShrink: 0 }}
           >
             + Create event
           </button>
@@ -11093,6 +10923,8 @@ export function EventCard({
     // carries the flash ring and clears the sticky campus header.
     <div
       id={`event-${ev.id}`}
+      // Dark glass in both looks, wherever it's drawn: its buttons read Night.
+      className="vb-night"
       style={{
         // Desktop /campus (the only place that provides the view): the top
         // bar scrolls away with the page, so 32px of air is enough. Phone
@@ -11259,7 +11091,6 @@ export function EventCard({
         <RsvpButton
           label="Going"
           active={status === "going"}
-          accent={accent}
           onClick={() => setRsvp(status === "going" ? null : "going")}
           disabled={busy}
           blockedTitle={rsvpAtHomeOnly && status !== "going" ? VISITING_COPY.rsvpTitle : undefined}
@@ -11268,7 +11099,6 @@ export function EventCard({
         <RsvpButton
           label={`Interested${interested > 0 ? ` · ${interested}` : ""}`}
           active={status === "maybe"}
-          accent={accent}
           onClick={() => setRsvp(status === "maybe" ? null : "maybe")}
           disabled={busy}
           blockedTitle={rsvpAtHomeOnly && status !== "maybe" ? VISITING_COPY.rsvpTitle : undefined}
@@ -11325,7 +11155,7 @@ export function EventCard({
             <a
               href={`/api/events/${ev.id}/ics`}
               download
-              style={eventCardSubtleLink}
+              className={rowLineClass}
               onClick={(e) => e.stopPropagation()}
             >
               <CalendarIcon /> Add to calendar
@@ -11379,22 +11209,6 @@ const RSVP_REMOVE_HINT = "Tap to take your name off";
  *  the student in the event's chat, where the people in it see their name. */
 const EVENT_CHAT_LINE = "You'll appear in the event chat.";
 
-const eventCardSubtleLink: React.CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 5,
-  padding: "5px 10px",
-  borderRadius: 999,
-  border: "1px solid rgba(255,255,255,0.16)",
-  background: "rgba(255,255,255,0.06)",
-  color: "rgba(255,255,255,0.85)",
-  fontFamily: "DM Sans, sans-serif",
-  fontWeight: 600,
-  fontSize: 11,
-  textDecoration: "none",
-  cursor: "pointer",
-};
-
 function CalendarIcon() {
   return (
     <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
@@ -11424,14 +11238,8 @@ function EventReportAction({ eventId }: { eventId: string }) {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        style={{
-          ...eventCardSubtleLink,
-          marginLeft: "auto",
-          border: "1px solid rgba(255,255,255,0.10)",
-          background: "transparent",
-          color: "rgba(255,255,255,0.6)",
-          WebkitTapHighlightColor: "transparent",
-        }}
+        className={rowLineClass}
+        style={{ marginLeft: "auto" }}
       >
         Report event
       </button>
@@ -11459,7 +11267,7 @@ function ManageAttendeesAction({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        style={{ ...eventCardSubtleLink, border: "1px solid rgba(255,180,150,0.38)", color: "#FFB89C", background: "rgba(255,140,90,0.10)" }}
+        className={rowLineClass}
       >
         Manage attendees
       </button>
@@ -11542,13 +11350,6 @@ function eventRemovedToast(
   if (n > 0) return { message: `Event cancelled · ${n} notified`, tone: "info" };
   return { message: ended ? "Event deleted" : "Event cancelled", tone: "info" };
 }
-
-const eventCardDangerLink: React.CSSProperties = {
-  ...eventCardSubtleLink,
-  border: "1px solid rgba(255,138,122,0.38)",
-  color: "#FFB1A8",
-  background: "rgba(196,43,28,0.14)",
-};
 
 /**
  * "Edit event" and "Cancel event" on an upcoming club event, "Delete event"
@@ -11635,7 +11436,7 @@ function EventOfficerActions({
           type="button"
           onClick={() => setEditOpen(true)}
           aria-haspopup="dialog"
-          style={eventCardSubtleLink}
+          className={rowLineClass}
         >
           Edit event
         </button>
@@ -11645,7 +11446,7 @@ function EventOfficerActions({
         type="button"
         onClick={() => setConfirm({ ended: eventHasEnded(ev.ends_at) })}
         aria-haspopup="dialog"
-        style={eventCardDangerLink}
+        className={rowDangerClass}
       >
         {ended ? "Delete event" : "Cancel event"}
       </button>
@@ -11735,16 +11536,6 @@ export function ConfirmDialog({
 
   if (typeof document === "undefined") return null;
 
-  const buttonBase: React.CSSProperties = {
-    padding: "9px 16px",
-    borderRadius: 999,
-    fontFamily: "DM Sans, sans-serif",
-    fontWeight: 700,
-    fontSize: 13,
-    cursor: busy ? "default" : "pointer",
-    WebkitTapHighlightColor: "transparent",
-  };
-
   return createPortal(
     <div
       role="presentation"
@@ -11805,12 +11596,7 @@ export function ConfirmDialog({
             type="button"
             onClick={onCancel}
             disabled={busy}
-            style={{
-              ...buttonBase,
-              border: "1px solid rgba(255,255,255,0.18)",
-              background: "transparent",
-              color: "rgba(255,255,255,0.85)",
-            }}
+            className={modalCancelClass}
           >
             {cancelLabel}
           </button>
@@ -11819,12 +11605,8 @@ export function ConfirmDialog({
             type="button"
             onClick={onConfirm}
             disabled={busy}
-            style={{
-              ...buttonBase,
-              border: "none",
-              background: busy ? "rgba(255,255,255,0.18)" : "#D93A24",
-              color: "#fff",
-            }}
+            aria-busy={busy || undefined}
+            className={modalDangerClass}
           >
             {busy ? busyLabel : confirmLabel}
           </button>
@@ -12226,19 +12008,9 @@ export function AttendeesModal({
               type="button"
               onClick={messageAll}
               disabled={busy}
-              style={{
-                padding: "8px 14px",
-                borderRadius: 999,
-                border: "none",
-                background: COLORS.accent,
-                color: COLORS.onAccent,
-                fontFamily: "DM Sans, sans-serif",
-                fontWeight: 700,
-                fontSize: 12,
-                cursor: busy ? "default" : "pointer",
-                whiteSpace: "nowrap",
-                boxShadow: "0 4px 16px rgba(255,92,53,0.32)",
-              }}
+              aria-busy={busy || undefined}
+              className={rowKeyClass}
+              style={{ flexShrink: 0 }}
             >
               {busy ? "Creating…" : `Message all (${goingCount})`}
             </button>
@@ -12308,11 +12080,9 @@ export function AttendeesModal({
             <button
               ref={clearRef}
               type="button"
-              className="vibe-press"
               aria-haspopup="dialog"
               onClick={() => setConfirmClear(true)}
-              // eventCardDangerLink at the size of Close beside it.
-              style={{ ...eventCardDangerLink, minHeight: 32, boxSizing: "border-box", padding: "8px 14px", fontSize: 12 }}
+              className={rowDangerClass}
             >
               {CHECKIN_COPY.clearAll}
             </button>
@@ -12321,17 +12091,7 @@ export function AttendeesModal({
             ref={closeRef}
             type="button"
             onClick={onClose}
-            style={{
-              padding: "8px 14px",
-              borderRadius: 999,
-              border: "1px solid rgba(255,255,255,0.18)",
-              background: "transparent",
-              color: "rgba(255,255,255,0.78)",
-              fontFamily: "DM Sans, sans-serif",
-              fontWeight: 600,
-              fontSize: 12,
-              cursor: "pointer",
-            }}
+            className={rowLineClass}
           >
             Close
           </button>
@@ -12520,17 +12280,8 @@ function AttendeeList({
                   type="button"
                   onClick={() => onMessage(a.user.handle)}
                   disabled={!a.user.handle}
-                  style={{
-                    padding: "4px 12px",
-                    borderRadius: 999,
-                    border: "1px solid rgba(255,255,255,0.18)",
-                    background: "rgba(255,255,255,0.06)",
-                    color: "rgba(255,255,255,0.85)",
-                    fontFamily: "DM Sans, sans-serif",
-                    fontWeight: 600,
-                    fontSize: 11,
-                    cursor: a.user.handle ? "pointer" : "default",
-                  }}
+                  className={rowLineClass}
+                  style={{ flexShrink: 0 }}
                 >
                   Message
                 </button>
@@ -12546,7 +12297,6 @@ function AttendeeList({
 function RsvpButton({
   label,
   active,
-  accent,
   onClick,
   disabled,
   blockedTitle,
@@ -12554,7 +12304,6 @@ function RsvpButton({
 }: {
   label: string;
   active: boolean;
-  accent: string;
   onClick: () => void;
   disabled?: boolean;
   /** Set while RSVP can't happen here (visiting, C5): the button is off,
@@ -12570,35 +12319,21 @@ function RsvpButton({
   return (
     <button
       type="button"
-      className={blocked ? undefined : "vibe-press"}
       onClick={onClick}
       disabled={disabled || blocked}
+      // While the RSVP is out: busy, not off (busy beats disabled in the set).
+      aria-busy={(disabled && !blocked) || undefined}
       title={blockedTitle ?? removeHint}
       aria-label={
         blocked ? `${label}. ${blockedTitle}` : removeHint ? `${label}. ${removeHint}` : undefined
       }
+      // The app's set (Dec 2, 2026): the student's own answer is the card's
+      // key, the other the line. The card is dark (vb-night on EventCard).
+      className={vbButton({ variant: active ? "primary" : "secondary", size: "sm" })}
       style={{
-        ...(blocked ? { opacity: 0.45 } : null),
         // Away, the two buttons size to their words so the italic note fits
         // beside them on a wide card and wraps under them on a narrow one.
         flex: away ? "1 1 auto" : 1,
-        padding: "8px 12px",
-        borderRadius: 10,
-        border: active
-          ? `1px solid ${accent}`
-          : "1px solid rgba(255,255,255,0.20)",
-        background: active
-          ? `${hexToRgba(accent, 0.28)}`
-          : "rgba(255,255,255,0.08)",
-        color: "#fff",
-        fontFamily: "DM Sans, sans-serif",
-        fontWeight: 700,
-        fontSize: 13,
-        cursor: blocked ? "not-allowed" : disabled ? "default" : "pointer",
-        boxShadow: active
-          ? `inset 0 1px 0 rgba(255,255,255,0.22), 0 4px 14px ${hexToRgba(accent, 0.28)}`
-          : "inset 0 1px 0 rgba(255,255,255,0.18)",
-        transition: `background 120ms ease, border-color 120ms ease, ${PRESS_TRANSITION}`,
       }}
     >
       {label}
@@ -13173,17 +12908,7 @@ export function CreateEventModal(props: CreateEventModalProps) {
             type="button"
             onClick={onClose}
             disabled={busy}
-            style={{
-              padding: "8px 14px",
-              borderRadius: 999,
-              border: "1px solid rgba(255,255,255,0.18)",
-              background: "transparent",
-              color: "rgba(255,255,255,0.78)",
-              fontFamily: "DM Sans, sans-serif",
-              fontWeight: 600,
-              fontSize: 12,
-              cursor: busy ? "default" : "pointer",
-            }}
+            className={modalCancelClass}
           >
             {/* Not "Cancel" on an edit: beside an event that has a "Cancel
                 event" button, it would read as that. */}
@@ -13193,18 +12918,8 @@ export function CreateEventModal(props: CreateEventModalProps) {
             type="button"
             onClick={submit}
             disabled={!canSubmit}
-            style={{
-              padding: "8px 18px",
-              borderRadius: 999,
-              border: "none",
-              background: canSubmit ? COLORS.accent : "rgba(255,255,255,0.18)",
-              color: canSubmit ? COLORS.onAccent : "#fff",
-              fontFamily: "DM Sans, sans-serif",
-              fontWeight: 700,
-              fontSize: 12,
-              cursor: canSubmit ? "pointer" : "default",
-              boxShadow: canSubmit ? "0 4px 16px rgba(255,92,53,0.32)" : "none",
-            }}
+            aria-busy={busy || undefined}
+            className={modalSubmitClass}
           >
             {editing
               ? busy
@@ -13468,11 +13183,12 @@ function EventCoverField({
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         <button
           type="button"
-          className="vibe-press"
           onClick={() => inputRef.current?.click()}
           disabled={off}
+          aria-busy={uploading || undefined}
           aria-describedby={describedBy}
-          style={preview ? coverButtonStyle(off) : { ...coverButtonStyle(off), flex: 1, border: "1px dashed rgba(255,255,255,0.18)" }}
+          className={modalCancelClass}
+          style={preview ? undefined : { flex: 1 }}
         >
           {preview ? "Change" : "Add a cover photo"}
         </button>
@@ -13480,7 +13196,7 @@ function EventCoverField({
           // Live while a photo uploads (Oct 23, 2026 review): an upload that
           // stalls would otherwise hold Save with no way out but closing
           // the form. Its late answer is dropped (coverSeq).
-          <button type="button" className="vibe-press" onClick={onRemove} disabled={disabled} style={coverButtonStyle(disabled)}>
+          <button type="button" onClick={onRemove} disabled={disabled} className={modalDangerClass}>
             Remove
           </button>
         ) : null}
@@ -13500,23 +13216,6 @@ function EventCoverField({
       ) : null}
     </div>
   );
-}
-
-/** Change / Remove / Add a cover photo: the modal's quiet pill, 44px tall. */
-function coverButtonStyle(off: boolean): React.CSSProperties {
-  return {
-    minHeight: 44,
-    padding: "0 16px",
-    borderRadius: 999,
-    border: "1px solid rgba(255,255,255,0.18)",
-    background: "rgba(255,255,255,0.04)",
-    color: "rgba(255,255,255,0.86)",
-    fontFamily: "DM Sans, sans-serif",
-    fontWeight: 600,
-    fontSize: 13,
-    cursor: off ? "default" : "pointer",
-    opacity: off ? 0.6 : 1,
-  };
 }
 
 const coverSrOnly: React.CSSProperties = {
@@ -14346,17 +14045,8 @@ function OrgsTabBody({ onCreateOrg }: { onCreateOrg: () => void }) {
                       <button
                         type="button"
                         onClick={() => selectFilter("following")}
-                        style={{
-                          marginTop: 10,
-                          padding: "6px 0",
-                          border: "none",
-                          background: "none",
-                          color: "var(--eyebrow-ink)",
-                          fontFamily: "DM Sans, sans-serif",
-                          fontSize: 13,
-                          fontWeight: 700,
-                          cursor: "pointer",
-                        }}
+                        className={vbButton({ variant: "quiet", size: "sm" })}
+                        style={{ marginTop: 10 }}
                       >
                         See all clubs you follow →
                       </button>
@@ -14763,23 +14453,8 @@ function OrgQuickViewModal({
                 onChange={(next) => onChange(relation, next)}
               />
             </div>
-            <Link
-              href={`/orgs/${org.handle}`}
-              style={{
-                padding: "10px 14px",
-                borderRadius: 10,
-                border: "1px solid rgba(255,255,255,0.16)",
-                background: "rgba(255,255,255,0.06)",
-                color: "#fff",
-                fontFamily: "DM Sans, sans-serif",
-                fontWeight: 600,
-                fontSize: 13,
-                cursor: "pointer",
-                textDecoration: "none",
-                display: "inline-flex",
-                alignItems: "center",
-              }}
-            >
+            {/* Beside the club's Join (OrgJoinControl, its card size): the line. */}
+            <Link href={`/orgs/${org.handle}`} className={rowLineClass}>
               Open profile →
             </Link>
           </div>
@@ -15359,20 +15034,7 @@ function DiscoverCard({
         <Link
           href={`/orgs/${org.handle}`}
           onClick={(e) => e.stopPropagation()}
-          style={{
-            padding: "9px 12px",
-            borderRadius: 10,
-            border: "1px solid rgba(255,255,255,0.14)",
-            background: "rgba(255,255,255,0.04)",
-            color: "rgba(255,255,255,0.85)",
-            fontFamily: "DM Sans, sans-serif",
-            fontWeight: 600,
-            fontSize: 13,
-            cursor: "pointer",
-            textDecoration: "none",
-            display: "inline-flex",
-            alignItems: "center",
-          }}
+          className={rowLineClass}
         >
           Profile
         </Link>
@@ -15968,7 +15630,9 @@ export function MapTabBody() {
             <Link
               href="/settings#campus"
               onPointerDown={(e) => e.stopPropagation()}
-              style={{ marginTop: 10, fontFamily: "DM Sans, sans-serif", fontSize: 10, fontWeight: 800, letterSpacing: "0.18em", textTransform: "uppercase", color: "rgba(120,200,255,0.95)", background: "rgba(8,12,28,0.78)", border: "1px solid rgba(120,200,255,0.45)", padding: "8px 14px", borderRadius: 999, textDecoration: "none", pointerEvents: "auto" }}
+              // The map is dark in both looks: the line reads Night.
+              className={rowLineClass}
+              style={{ marginTop: 10, pointerEvents: "auto" }}
             >
               Go to Settings →
             </Link>
@@ -17889,17 +17553,8 @@ function ChannelRail({
             <button
               type="button"
               onClick={onOpenCreateChannel}
-              style={{
-                flex: 1,
-                padding: "6px 10px",
-                borderRadius: 6,
-                border: `1px solid rgba(255,255,255,0.12)`,
-                background: "rgba(255,255,255,0.04)",
-                color: COLORS.railText,
-                fontFamily: "inherit",
-                fontSize: 12,
-                cursor: "pointer",
-              }}
+              className={rowLineClass}
+              style={{ flex: 1 }}
             >
               + Channel
             </button>
@@ -17907,17 +17562,8 @@ function ChannelRail({
           <button
             type="button"
             onClick={onOpenSettings}
-            style={{
-              flex: canManage ? 1 : 1,
-              padding: "6px 10px",
-              borderRadius: 6,
-              border: `1px solid rgba(255,255,255,0.12)`,
-              background: "rgba(255,255,255,0.04)",
-              color: COLORS.railText,
-              fontFamily: "inherit",
-              fontSize: 12,
-              cursor: "pointer",
-            }}
+            className={rowLineClass}
+            style={{ flex: 1 }}
           >
             Settings
           </button>
@@ -18930,21 +18576,8 @@ function ChannelChat({
             type="button"
             onClick={() => void send()}
             disabled={!draft.trim() || sending}
-            style={{
-              padding: "6px 14px",
-              borderRadius: 999,
-              border: "1px solid rgba(255,180,150,0.4)",
-              background: draft.trim()
-                ? "linear-gradient(180deg, rgba(255,92,53,0.5) 0%, rgba(255,92,53,0.22) 100%)"
-                : "rgba(255,255,255,0.06)",
-              color: "#fff",
-              fontFamily: "DM Sans, sans-serif",
-              fontWeight: 700,
-              fontSize: 12,
-              cursor: draft.trim() ? "pointer" : "default",
-              opacity: sending ? 0.6 : 1,
-              boxShadow: "inset 0 1px 0 rgba(255,255,255,0.22)",
-            }}
+            aria-busy={sending || undefined}
+            className={rowKeyClass}
           >
             Send
           </button>

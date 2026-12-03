@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { WAITLIST_RETENTION_DAYS, type WaitlistPublicState } from "@/lib/waitlist/types";
 
 /** What the page can be showing: a list state, or one of its own. */
@@ -155,17 +156,17 @@ export function ConfirmClient() {
       {view === "unconfirmed" || view === "error" || copy.link ? (
         <div className="vwl-actions">
           {view === "unconfirmed" ? (
-            <button type="button" className="vln-btn" disabled={busy} onClick={() => void act("/api/waitlist/confirm")}>
+            <button type="button" className={vbButton({ variant: "primary" })} disabled={busy} aria-busy={busy} data-keep-clear onClick={() => void act("/api/waitlist/confirm")}>
               {busy ? "Confirming…" : "Confirm my spot"}
             </button>
           ) : null}
           {view === "error" ? (
-            <button type="button" className="vln-btn" onClick={() => { setView("loading"); setRound((n) => n + 1); }}>
+            <button type="button" className={vbButton({ variant: "primary" })} data-keep-clear onClick={() => { setView("loading"); setRound((n) => n + 1); }}>
               Try again
             </button>
           ) : null}
           {copy.link ? (
-            <Link href={copy.link.href} className={GHOST.has(view) ? "vln-btn vln-btn-ghost" : "vln-btn"}>
+            <Link href={copy.link.href} className={vbButton({ variant: GHOST.has(view) ? "secondary" : "primary" })} data-keep-clear>
               {copy.link.label}
             </Link>
           ) : null}
@@ -188,17 +189,17 @@ export function ConfirmClient() {
             <>
               <p>This takes you off the list and deletes your answers.</p>
               <div className="vwl-actions" style={{ marginTop: 6 }}>
-                <button type="button" className="vln-btn vln-btn-ghost" disabled={busy} onClick={() => void act("/api/waitlist/leave", "left")}>
+                <button type="button" className={vbButton({ variant: "danger" })} disabled={busy} aria-busy={busy} data-keep-clear onClick={() => void act("/api/waitlist/leave", "left")}>
                   {busy ? "Taking you off…" : "Yes, take me off"}
                 </button>
-                <button type="button" className="vwl-quiet" disabled={busy} onClick={() => setLeaving(false)}>
+                <button type="button" className={vbButton({ variant: "quiet" })} disabled={busy} onClick={() => setLeaving(false)}>
                   Keep my spot
                 </button>
               </div>
             </>
           ) : (
             <p>
-              <button type="button" className="vwl-quiet" onClick={() => setLeaving(true)}>Take me off the list</button>
+              <button type="button" className={vbButton({ variant: "quiet", className: "vwl-flush" })} onClick={() => setLeaving(true)}>Take me off the list</button>
             </p>
           )}
         </div>

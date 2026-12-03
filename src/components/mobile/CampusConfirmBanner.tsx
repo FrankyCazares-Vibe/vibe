@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type CSSProperties, type JSX } from "react";
+import { useEffect, useRef, useState, type JSX } from "react";
 
 import {
   CAMPUS_CONFIRM_DISMISSED_KEY,
@@ -9,6 +9,7 @@ import {
   type CampusConfirmBannerView,
   type CampusConfirmState,
 } from "@/components/mobile/campus-confirm-banner-view";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 
@@ -162,20 +163,20 @@ export function CampusConfirmBanner({
                 onClick={() => void onYes()}
                 disabled={busy}
                 aria-busy={busy || undefined}
-                style={{ ...primaryButton, opacity: busy ? 0.6 : 1, cursor: busy ? "default" : "pointer" }}
+                className={primaryButton}
               >
                 {busy ? "…" : "Yes"}
               </button>
-              <Link href="/settings#campus" style={secondaryButton}>
+              <Link href="/settings#campus" className={secondaryButton}>
                 Change
               </Link>
             </>
           ) : (
-            <Link href="/settings#campus" style={primaryButton}>
+            <Link href="/settings#campus" className={primaryButton}>
               Pick campus
             </Link>
           )}
-          <button type="button" onClick={onNotNow} style={textButton}>
+          <button type="button" onClick={onNotNow} className={textButton}>
             Not now
           </button>
         </div>
@@ -206,39 +207,7 @@ function readDismissed(): boolean {
   }
 }
 
-const buttonBase: CSSProperties = {
-  minHeight: 44,
-  padding: "0 18px",
-  borderRadius: 999,
-  display: "inline-flex",
-  alignItems: "center",
-  justifyContent: "center",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 13,
-  fontWeight: 700,
-  textDecoration: "none",
-  cursor: "pointer",
-  WebkitTapHighlightColor: "transparent",
-};
-
-const primaryButton: CSSProperties = {
-  ...buttonBase,
-  background: "var(--charcoal)",
-  color: "var(--paper)",
-  border: "1px solid rgba(0,0,0,0.06)",
-};
-
-const secondaryButton: CSSProperties = {
-  ...buttonBase,
-  background: "rgba(255,255,255,0.78)",
-  color: "#1C1C1E",
-  border: "1px solid rgba(28,28,30,0.16)",
-};
-
-const textButton: CSSProperties = {
-  ...buttonBase,
-  padding: "0 10px",
-  background: "transparent",
-  color: "var(--ink-2)",
-  border: "none",
-};
+// The card's buttons: the shared set at its in-card size (Dec 2, 2026).
+const primaryButton = vbButton({ variant: "primary", size: "sm" });
+const secondaryButton = vbButton({ variant: "secondary", size: "sm" });
+const textButton = vbButton({ variant: "quiet", size: "sm" });

@@ -6,13 +6,8 @@ import { cache } from "react";
 import { clubInitials } from "@/app/c/club-link-view";
 import { qrSvgFor } from "@/components/events/checkin/qr-path";
 import { LoadFailed } from "@/components/feedback/LoadFailed";
-import {
-  columnStyle,
-  eyebrowStyle,
-  pageStyle,
-  pillStyle,
-  quietStyle,
-} from "@/components/orgs/club-tool-styles";
+import { columnStyle, eyebrowStyle, pageStyle, quietStyle } from "@/components/orgs/club-tool-styles";
+import { vbButton } from "@/components/ui/vibe-button";
 import { enforceCampusAccess } from "@/lib/auth/campus-access";
 import { getSiteUrl } from "@/lib/auth/site-url";
 import { appShellFromRequest } from "@/lib/native/server";
@@ -344,8 +339,8 @@ export default async function TableCardPage({ params }: Props) {
           {inApp ? null : <PrintButton />}
           <Link
             href={clubHref}
-            className="vibe-press"
-            style={{ ...pillStyle, flex: inApp ? "1 1 auto" : "0 0 auto" }}
+            className={vbButton({ variant: "secondary" })}
+            style={{ flex: inApp ? "1 1 auto" : "0 0 auto" }}
           >
             Back to the club
           </Link>

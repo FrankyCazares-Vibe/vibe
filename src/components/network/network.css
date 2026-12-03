@@ -1,0 +1,491 @@
+/* ── Network: "Your people." (Dec 2, 2026) ─────────────────────────────────
+   The people pages, desktop (NetworkPageClient + UserCard) and phone
+   (NetworkMobile's header, tabs, rows and empty states). It replaced glass
+   cards, a coral tab pill, rainbow avatar tints and a 360 px decorative
+   gradient on every row. What is left:
+
+   - one headline in the app's voice ("Your people." with the coral full
+     stop), and the orbit mark: you as the coral dot, and the people you
+     follow, who follow you and both, as dots on three rings (the brand's
+     "find your system", drawn from the real counts);
+   - tabs as words with an ink underline, counts beside them;
+   - people as rows on hairlines, not cards: a neutral avatar, the name in
+     soft Fraunces, one quiet line of why, and the shared button set
+     (vibe-button.css) for Follow and the rest;
+   - empty states as a sentence and one action.
+   Colour is ink and page only; coral is the full stop and your dot. Every
+   value is a token, so Night and Light come out of the same rules. */
+
+.vnet {
+  container-type: inline-size;
+  container-name: vnet;
+}
+
+/* The header: the headline and its line on the left, the orbit mark right. */
+.vnet-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  margin: 4px 0 22px;
+}
+.vnet-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-variation-settings: "SOFT" 100;
+  font-weight: 900;
+  font-size: clamp(30px, 4.2cqi, 44px);
+  line-height: 1;
+  letter-spacing: -0.03em;
+  color: var(--charcoal);
+}
+.vnet-dot {
+  color: var(--coral);
+}
+.vnet-sub {
+  margin: 10px 0 0;
+  max-width: 46ch;
+  font-size: 14.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.vnet-mark {
+  flex: none;
+  width: 132px;
+  height: 132px;
+  color: var(--charcoal);
+}
+.vnet-mark circle.ring {
+  fill: none;
+  stroke: currentColor;
+  stroke-opacity: 0.16;
+  stroke-width: 1;
+  transition: stroke-opacity 240ms ease;
+}
+.vnet-mark circle.ring[data-on] {
+  stroke-opacity: 0.5;
+}
+.vnet-mark circle.person {
+  fill: currentColor;
+  fill-opacity: 0.38;
+  transition: fill-opacity 240ms ease;
+}
+.vnet-mark g[data-on] circle.person {
+  fill-opacity: 0.95;
+}
+.vnet-mark circle.you {
+  fill: var(--coral);
+}
+@container vnet (max-width: 520px) {
+  .vnet-mark {
+    width: 72px;
+    height: 72px;
+  }
+}
+
+/* Tabs: words on one hairline, the open one in ink with a 2 px underline. */
+.vnet-tabs {
+  display: flex;
+  gap: 4px 22px;
+  flex-wrap: wrap;
+  margin: 0 0 16px;
+  border-bottom: 1px solid var(--hairline);
+}
+.vnet-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 44px;
+  margin: 0 0 -1px;
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--ink-muted);
+  font: 600 14.5px/1.2 var(--font-body);
+  cursor: pointer;
+  white-space: nowrap;
+  -webkit-tap-highlight-color: transparent;
+  transition: color 160ms ease, border-color 160ms ease;
+}
+.vnet-tab[aria-selected="true"] {
+  color: var(--charcoal);
+  border-bottom-color: var(--charcoal);
+}
+@media (hover: hover) and (pointer: fine) {
+  .vnet-tab:hover {
+    color: var(--charcoal);
+  }
+}
+.vnet-tab:focus-visible {
+  outline: 2px solid var(--charcoal);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.vnet-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+/* Search and the suggestion filters. */
+.vnet-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 0 0 8px;
+}
+.vnet-search {
+  position: relative;
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+.vnet-search svg {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+.vnet-search input {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 40px 0 38px;
+  border: 1px solid rgba(var(--scrim-rgb), 0.12);
+  border-radius: 999px;
+  background: rgba(var(--scrim-rgb), 0.03);
+  color: var(--charcoal);
+  font: 400 15px/1.2 var(--font-body);
+  outline: none;
+  transition: border-color 160ms ease;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.vnet-search input::placeholder {
+  color: var(--ink-muted);
+}
+.vnet-search input:focus-visible {
+  border-color: rgba(var(--scrim-rgb), 0.55);
+}
+.vnet-search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+}
+.vnet-clear {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+}
+.vnet-clear:focus-visible {
+  outline: 2px solid var(--charcoal);
+  outline-offset: -2px;
+}
+.vnet-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.vnet-filter {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid rgba(var(--scrim-rgb), 0.12);
+  border-radius: 999px;
+  background: none;
+  color: var(--ink-2);
+  font: 600 13px/1 var(--font-body);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 160ms ease, color 160ms ease;
+}
+.vnet-filter[aria-pressed="true"] {
+  border-color: var(--charcoal);
+  color: var(--charcoal);
+}
+.vnet-filter:focus-visible {
+  outline: 2px solid var(--charcoal);
+  outline-offset: 2px;
+}
+
+/* A group of suggestions on the phone: its name, and why. */
+.vnet-group + .vnet-group {
+  margin-top: 22px;
+}
+.vnet-group-head {
+  padding: 0 0 4px;
+}
+.vnet-group-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-variation-settings: "SOFT" 100;
+  font-weight: 800;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+  color: var(--charcoal);
+}
+.vnet-group-blurb {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+/* The rows. */
+.vnet-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.vnet-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  padding: 12px 10px;
+  margin: 0 -10px;
+  border-radius: 14px;
+  color: var(--charcoal);
+}
+.vnet-row::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 1px;
+  background: var(--hairline);
+}
+@media (hover: hover) and (pointer: fine) {
+  .vnet-row:hover {
+    background: rgba(var(--scrim-rgb), 0.035);
+  }
+}
+.vnet-row--compact {
+  gap: 10px;
+  padding: 10px 8px;
+  margin: 0 -8px;
+}
+.vnet-avatar {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  background: rgba(var(--scrim-rgb), 0.07);
+  background-size: cover;
+  background-position: center;
+  box-shadow: inset 0 0 0 1px rgba(var(--scrim-rgb), 0.08);
+  color: var(--ink-2);
+  font-family: var(--font-display);
+  font-variation-settings: "SOFT" 100;
+  font-weight: 800;
+  font-size: 17px;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+}
+.vnet-row--compact .vnet-avatar {
+  width: 40px;
+  height: 40px;
+  font-size: 14.5px;
+}
+.vnet-avatar:focus-visible,
+.vnet-name:focus-visible,
+.vnet-cover:focus-visible {
+  outline: 2px solid var(--charcoal);
+  outline-offset: 2px;
+}
+.vnet-who {
+  flex: 1;
+  min-width: 0;
+}
+.vnet-name {
+  display: block;
+  overflow: hidden;
+  color: var(--charcoal);
+  font-family: var(--font-display);
+  font-variation-settings: "SOFT" 100;
+  font-weight: 800;
+  font-size: 16.5px;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vnet-handle {
+  margin-left: 6px;
+  font-family: var(--font-body);
+  font-weight: 500;
+  font-size: 13px;
+  letter-spacing: 0;
+  color: var(--ink-muted);
+}
+.vnet-meta {
+  margin-top: 3px;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--ink-2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vnet-why {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 4px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.vnet-why svg {
+  flex: none;
+  color: var(--ink-muted);
+}
+.vnet-extra {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+.vnet-row--compact .vnet-extra {
+  margin-top: 2px;
+}
+/* A person's own cover, small, only when they set one. */
+.vnet-cover {
+  flex: none;
+  width: 72px;
+  height: 44px;
+  border-radius: 10px;
+  background-size: cover;
+  background-position: center;
+  box-shadow: inset 0 0 0 1px rgba(var(--scrim-rgb), 0.1);
+}
+@container vnet (max-width: 640px) {
+  .vnet-cover {
+    display: none;
+  }
+}
+/* Hides a suggestion. An icon button: 44 px to tap, quiet to look at. */
+.vnet-dismiss {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: 0 -8px 0 -4px;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--ink-muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.vnet-dismiss::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+.vnet-dismiss:focus-visible {
+  outline: 2px solid var(--charcoal);
+  outline-offset: 0;
+}
+/* The follow button's two words share one cell, so it keeps the wider one's
+   width when the hover word shows. */
+.vnet-swap {
+  display: inline-grid;
+  justify-items: center;
+}
+.vnet-swap > * {
+  grid-area: 1 / 1;
+}
+
+.vnet-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 18px;
+}
+
+/* Waiting rows. */
+.vnet-skel {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--hairline);
+}
+.vnet-skel i {
+  display: block;
+  border-radius: 999px;
+  background: rgba(var(--scrim-rgb), 0.07);
+}
+.vnet-skel i:first-child {
+  flex: none;
+  width: 48px;
+  height: 48px;
+}
+.vnet-skel span {
+  flex: 1;
+  display: grid;
+  gap: 8px;
+}
+
+/* Empty: a small orbit, a sentence that ends in a full stop, one action. */
+.vnet-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 44px 16px 36px;
+  text-align: center;
+}
+.vnet-empty svg {
+  color: var(--charcoal);
+}
+.vnet-empty-title {
+  margin: 4px 0 0;
+  font-family: var(--font-display);
+  font-variation-settings: "SOFT" 100;
+  font-weight: 900;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  color: var(--charcoal);
+}
+.vnet-empty p {
+  margin: 0;
+  max-width: 40ch;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.vnet-empty .vb-btn {
+  margin-top: 8px;
+}
+.vnet-empty--small {
+  padding: 28px 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vnet-mark circle,
+  .vnet-tab,
+  .vnet-filter,
+  .vnet-search input {
+    transition: none;
+  }
+}

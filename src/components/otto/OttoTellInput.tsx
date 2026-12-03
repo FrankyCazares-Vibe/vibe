@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { vbButton } from "@/components/ui/vibe-button";
 import { parseReminder } from "@/lib/otto/parse-reminder";
 
 import { OttoSection } from "./OttoSection";
@@ -76,8 +77,10 @@ export function OttoTellInput({ onCreated }: Props) {
         />
         <button
           type="submit"
-          className="otto-room-tell-submit"
+          // The room's one key; dark glass in both looks, so it reads Night.
+          className={vbButton({ variant: "primary", className: "vb-night" })}
           disabled={busy || !value.trim()}
+          aria-busy={busy || undefined}
         >
           {busy ? "Saving…" : "Save"}
         </button>

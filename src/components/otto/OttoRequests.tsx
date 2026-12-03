@@ -7,7 +7,7 @@ import type { AskingRow } from "@/app/api/me/otto/route";
 import { LoadFailed } from "@/components/feedback/LoadFailed";
 import { FOLLOW_LABELS } from "@/lib/people/follow-label";
 
-import { OttoSection } from "./OttoSection";
+import { OttoSection, ROW_ACTION, ROW_PASS } from "./OttoSection";
 
 type Props = {
   rows: AskingRow[];
@@ -55,7 +55,7 @@ export function OttoRequests({
                   <div className="otto-room-row-actions">
                     <Link
                       href="/messages"
-                      className="otto-room-action otto-room-action--primary"
+                      className={ROW_ACTION}
                     >
                       Open inbox →
                     </Link>
@@ -92,7 +92,7 @@ export function OttoRequests({
                   <div className="otto-room-row-actions">
                     <button
                       type="button"
-                      className="otto-room-action otto-room-action--primary"
+                      className={ROW_ACTION}
                       onClick={() => {
                         void onFollowBack(r.user_id);
                       }}
@@ -101,7 +101,7 @@ export function OttoRequests({
                     </button>
                     <button
                       type="button"
-                      className="otto-room-action"
+                      className={ROW_PASS}
                       onClick={() => onPassFollower(r.user_id)}
                     >
                       Pass
@@ -120,14 +120,14 @@ export function OttoRequests({
                 <div className="otto-room-row-actions">
                   <button
                     type="button"
-                    className="otto-room-action otto-room-action--primary"
+                    className={ROW_ACTION}
                     onClick={() => onActReminder(r.id)}
                   >
                     Done
                   </button>
                   <button
                     type="button"
-                    className="otto-room-action"
+                    className={ROW_PASS}
                     onClick={() => onDismissReminder(r.id)}
                   >
                     Pass

@@ -89,7 +89,8 @@ test("campus bubbles: the Otto tab, the feed with the campus name, Tonight, then
   assert.equal(steps[0]?.title, 'Hi again. I\'m <span class="accent">Otto</span>.');
   assert.equal(steps[1]?.title, 'This is Indianapolis, <span class="accent">live</span>.');
   assert.equal(steps[1]?.body, "What students and clubs here are posting. Clubs and people you follow come first.");
-  assert.equal(steps[4]?.endLabel, "Got it");
+  // Its last button goes on to the profile (one tour, three pages, Dec 3).
+  assert.equal(steps[4]?.endLabel, "Next: your profile →");
   for (const s of steps) assert.doesNotMatch(`${s.title} ${s.body}`, /Chat|Tap \+|post text/);
 });
 
@@ -97,10 +98,12 @@ test("campus bubbles: fallback when the name didn't load", () => {
   assert.equal(campusTourSteps(null)[1]?.title, 'This is your campus, <span class="accent">live</span>.');
 });
 
-test("the campus leg ends the tour: no handoff to /network, old copy gone", () => {
+test("each leg hands on to the next one in the tour's order (Campus, profile, Network); old copy gone", () => {
   const src = readFileSync(new URL("components/mobile/use-mobile-tour.ts", SRC_ROOT), "utf8");
-  assert.match(src, /campus: \{ next: null, dest: null \}/);
-  assert.doesNotMatch(src, /Next: network/);
+  // The order lives in one place, tourHandoff (campus-tour-steps.ts, tested there).
+  assert.match(src, /const handoff = tourHandoff\(leg\)/);
+  assert.doesNotMatch(src, /const HANDOFFS/);
+  assert.doesNotMatch(src, /Next: network|Next: campus/);
   assert.doesNotMatch(src, /Posts from people you follow, ranked/);
   assert.match(src, /fetch\("\/api\/me\/onboarding-state"/);
 });

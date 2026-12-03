@@ -1,6 +1,8 @@
 import Link from "next/link";
 import type { JSX } from "react";
 
+import { Arrow } from "../brand/Arrow";
+
 import type { SignedInAction } from "./signed-in-account";
 
 /**
@@ -21,13 +23,11 @@ export function SignedInPrimary({
   onContinue: () => void;
 }): JSX.Element {
   const arrow = (
-    <span aria-hidden style={{ marginLeft: 8 }}>
-      →
-    </span>
+    <Arrow direction="right" />
   );
   if (action.kind === "log_in") {
     return (
-      <Link href={action.href} className="vibe-auth-submit">
+      <Link href={action.href} className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit">
         {action.label}
         {arrow}
       </Link>
@@ -36,8 +36,8 @@ export function SignedInPrimary({
   return (
     <button
       type="button"
-      className="vibe-auth-submit"
-      disabled={busy || action.waiting}
+      className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit"
+      disabled={busy || action.waiting} aria-busy={busy}
       onClick={onContinue}
     >
       {continueLabel}

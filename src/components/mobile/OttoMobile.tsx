@@ -22,6 +22,7 @@ import { OttoDeskPanes } from "./OttoDeskPanes";
 import { ActingAsChip, DESK_TABS, DeskTabs, paneId, tabId, type DeskTab } from "./OttoDeskParts";
 import { OttoMobileLegacy } from "./OttoMobileLegacy";
 import { ReminderBar } from "./ReminderBar";
+import { useMobileTour } from "./use-mobile-tour";
 import { useOttoDesk } from "./use-otto-desk";
 
 /**
@@ -63,6 +64,8 @@ const ASK_FOOT = "Otto's desk shows what this club needs. Your Profile tab doesn
  * existing approve route, and the bar saves a reminder.
  */
 function OttoDeskMobile({ initial }: { initial: OttoPayload }) {
+  // Otto's tour ends here on phones (Dec 3, 2026): the desk, then its tabs.
+  useMobileTour("otto");
   const searchParams = useSearchParams();
   const asked = searchParams.get("tab");
   const [tab, setTab] = useState<DeskTab>(DESK_TABS.includes(asked as DeskTab) ? (asked as DeskTab) : "desk");

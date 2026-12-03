@@ -17,7 +17,7 @@ export const viewport: Viewport = { themeColor: "#0C0B0B" };
  */
 export default function WaitlistLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className={`vln-root vwl-root ${frauncesSoft.variable} ${landingMono.variable}`}>
+    <div className={`vln-root vwl-root vb-night ${frauncesSoft.variable} ${landingMono.variable}`}>
       <header className="vwl-bar">
         <Link href="/" className="vln-wordmark" aria-label="Vibe home">
           vibe<i>.</i>

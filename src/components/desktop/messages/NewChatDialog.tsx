@@ -8,6 +8,7 @@ import { initialsOf } from "@/components/mobile/messages/format";
 import { CheckIcon } from "@/components/mobile/messages/home/ClubRow";
 import { HomeSkeleton } from "@/components/mobile/messages/home/MessagesHome";
 import { palette, type Palette } from "@/components/mobile/messages/v2-tokens";
+import { vbButton } from "@/components/ui/vibe-button";
 import { describeFailure, type ToastAction } from "@/lib/feedback/failure-copy";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
@@ -64,7 +65,6 @@ const NEW_CSS = `
 .vibe-new-chip { background: rgba(var(--scrim-rgb), 0.06); }
 .vibe-new-chip:hover { background: rgba(var(--scrim-rgb), 0.1); }
 .vibe-new-row:focus-visible, .vibe-new-chip:focus-visible, .vibe-new-field:focus-visible { outline: 2px solid var(--coral); outline-offset: -2px; }
-.vibe-new-cta:focus-visible { outline: 2px solid var(--coral); outline-offset: 2px; }
 .vibe-new-field::placeholder { color: var(--vibe-new-ph); opacity: 1; }
 `;
 
@@ -295,10 +295,10 @@ export function NewChatDialog({ night, onClose, onCreated }: NewChatDialogProps)
       footer={
         <button
           type="button"
-          className="vibe-new-cta"
+          className={vbButton({ variant: "primary" })}
           disabled={!canCreate}
+          aria-busy={creating || undefined}
           onClick={() => void create()}
-          style={{ height: 36, boxSizing: "border-box", padding: "0 18px", border: "none", borderRadius: 999, background: t.coralButton.bg, color: t.coralButton.ink, fontFamily: "inherit", fontSize: 14, fontWeight: 800, cursor: canCreate ? "pointer" : "default", opacity: canCreate ? 1 : 0.45 }}
         >
           {group ? "Create group" : "Message"}
         </button>

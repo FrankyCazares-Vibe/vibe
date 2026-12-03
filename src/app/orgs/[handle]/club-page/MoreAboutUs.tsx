@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { Drawer } from "vaul";
 
 import { ReportSheet } from "@/components/safety/ReportSheet";
+import { vbButton } from "@/components/ui/vibe-button";
 
 import { usePhone } from "./use-phone";
 
@@ -52,6 +53,7 @@ export function MoreAboutUs({
             setOpen(false);
             setReportOpen(true);
           }}
+          className={vbButton({ variant: "quiet", size: "sm" })}
           style={reportRowStyle}
         >
           Report this club
@@ -67,7 +69,7 @@ export function MoreAboutUs({
         type="button"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
-        style={triggerStyle}
+        className={vbButton({ variant: "quiet", size: "sm" })}
       >
         More about us <span aria-hidden>›</span>
       </button>
@@ -81,7 +83,7 @@ export function MoreAboutUs({
         >
           <Drawer.Portal>
             <Drawer.Overlay style={overlayStyle} />
-            <Drawer.Content className="vibe-night-island" style={sheetStyle} aria-describedby={undefined}>
+            <Drawer.Content className="vibe-night-island vb-night" style={sheetStyle} aria-describedby={undefined}>
               <Drawer.Handle style={handleStyle} />
               <div style={{ maxHeight: "calc(88dvh - 18px)", overflowY: "auto", overscrollBehavior: "contain", padding: "4px 18px 20px" }}>
                 <Drawer.Title style={titleStyle}>More about us</Drawer.Title>
@@ -148,7 +150,7 @@ function CentredDialog({ onClose, children }: { onClose: () => void; children: R
 
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div className="vibe-night-island" style={{ ...overlayStyle, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }} onClick={onClose}>
+    <div className="vibe-night-island vb-night" style={{ ...overlayStyle, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }} onClick={onClose}>
       <div
         ref={dialogRef}
         role="dialog"
@@ -174,22 +176,6 @@ function CentredDialog({ onClose, children }: { onClose: () => void; children: R
     document.body,
   );
 }
-
-const triggerStyle: CSSProperties = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 4,
-  minHeight: 44,
-  padding: "0 2px",
-  background: "transparent",
-  border: "none",
-  color: "var(--charcoal)",
-  fontFamily: "var(--font-body)",
-  fontSize: 13.5,
-  fontWeight: 700,
-  cursor: "pointer",
-  WebkitTapHighlightColor: "transparent",
-};
 
 const overlayStyle: CSSProperties = {
   position: "fixed",
@@ -260,19 +246,8 @@ const closeStyle: CSSProperties = {
   cursor: "pointer",
 };
 
+/** "Report this club": a quiet action under the facts, its words lined up with theirs. */
 const reportRowStyle: CSSProperties = {
-  display: "block",
-  minHeight: 44,
   marginTop: 14,
-  padding: "0 2px",
-  background: "transparent",
-  border: "none",
-  color: "var(--ink-muted)",
-  fontFamily: "var(--font-body)",
-  fontSize: 13,
-  fontWeight: 600,
-  textDecoration: "underline",
-  textAlign: "left",
-  cursor: "pointer",
-  WebkitTapHighlightColor: "transparent",
+  marginLeft: -8,
 };

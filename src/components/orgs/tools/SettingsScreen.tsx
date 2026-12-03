@@ -36,7 +36,8 @@ import {
   clubUrl,
   savedBoardSetting,
 } from "@/components/desktop/messages/rooms-dialog-rules";
-import { busyStyle, inputStyle, lineStyle, pillStyle, quietStyle } from "@/components/orgs/club-tool-styles";
+import { busyStyle, inputStyle, lineStyle, quietStyle } from "@/components/orgs/club-tool-styles";
+import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 import { clearClubsYouRunCache, readSwitchedClub, sameHandle, setSwitchedClub } from "@/lib/orgs/club-switch";
@@ -415,13 +416,13 @@ function DeleteClub({ club, onDeleted }: { club: ToolsClub; onDeleted?: () => vo
   );
 }
 
-/** A row of the danger groups: what it does, and its red-worded pill. */
+/** A row of the danger groups: what it does, and its danger pill (Leave club, Delete club). */
 function DangerRow({ title, body, action, onClick }: { title: string; body: string; action: string; onClick: () => void }) {
   return (
     <li style={{ padding: "12px 14px", borderTop: "1px solid var(--hairline)", marginTop: -1 }}>
       <p style={{ ...lineStyle, color: "var(--charcoal)", fontWeight: 600, fontSize: 15 }}>{title}</p>
       <p style={{ ...quietStyle, marginTop: 2 }}>{body}</p>
-      <button type="button" className="vibe-press" onClick={onClick} style={{ ...pillStyle, marginTop: 10, color: "var(--error-ink)", borderColor: "var(--error-ink)" }}>
+      <button type="button" onClick={onClick} className={vbButton({ variant: "danger", size: "sm" })} style={{ marginTop: 10 }}>
         {action}
       </button>
     </li>

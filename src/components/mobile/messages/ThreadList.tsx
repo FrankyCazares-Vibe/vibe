@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 
+import { vbButton } from "@/components/ui/vibe-button";
+
 import { relativeTime, threadAvatar, threadTitle } from "./format";
 import { type Tab, type ThreadEntry } from "./types";
 
@@ -288,20 +290,7 @@ export function EmptyState({ tab }: { tab: Tab }) {
           : "Search for someone in Network and tap message to start a conversation."}
       </p>
       {tab !== "requests" ? (
-        <Link
-          href="/network"
-          style={{
-            display: "inline-block",
-            marginTop: 14,
-            padding: "9px 18px",
-            borderRadius: 999,
-            background: "var(--charcoal)",
-            color: "var(--paper)",
-            textDecoration: "none",
-            fontSize: 13,
-            fontWeight: 700,
-          }}
-        >
+        <Link href="/network" className={vbButton({ variant: "primary" })} style={{ marginTop: 14 }}>
           Find people
         </Link>
       ) : null}
