@@ -1,6 +1,6 @@
 # One set of buttons, and "Your people." (Dec 2, 2026)
 
-Branch `claude/buttons-and-network`, from main `3f3a6b68` (PR 25). Not merged, not pushed: Franky ships on his own yes.
+Branch `claude/buttons-and-network`, from main `3f3a6b68` (PR 25), brought up to date with main on Dec 3 and shipped on Franky's yes the same day.
 First draft; every choice below is Franky's to change.
 
 ## What changed
