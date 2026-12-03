@@ -366,12 +366,14 @@
 .vnet-row--compact .vnet-extra {
   margin-top: 2px;
 }
-/* A person's own cover, small, only when they set one. */
+/* A person's banner, wide like the Network page before Dec 2 (360 x 88 at
+   most): about two fifths of the list, so the name keeps the rest. Hidden
+   on narrow lists, where it would squeeze the name. */
 .vnet-cover {
   flex: none;
-  width: 72px;
-  height: 44px;
-  border-radius: 10px;
+  width: clamp(180px, 38cqi, 360px);
+  height: 88px;
+  border-radius: 14px;
   background-size: cover;
   background-position: center;
   box-shadow: inset 0 0 0 1px rgba(var(--scrim-rgb), 0.1);

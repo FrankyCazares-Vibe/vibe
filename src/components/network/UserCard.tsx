@@ -13,7 +13,7 @@ import {
   followStateAfterTap,
   personName,
 } from "@/lib/people/follow-label";
-import { resolveCoverThemeCss } from "@/lib/profile/cover-themes";
+import { DEFAULT_COVER_THEME_CSS, resolveCoverThemeCss } from "@/lib/profile/cover-themes";
 
 import "./network.css";
 
@@ -102,20 +102,20 @@ function metaLine(
 }
 
 /**
- * The person's own cover, when they set one: their photo, or the cover
+ * The person's banner, as their profile shows it: their photo, or the cover
  * theme they picked (a KEY resolved from a fixed table; painting the stored
- * value as-is once let any student point every viewer at a host they chose).
- * Nothing when they haven't: the row no longer invents a gradient for them.
+ * value as-is once let any student point every viewer at a host they chose),
+ * or else the profile's default cover. So every row carries one, wide, like
+ * the Network page before Dec 2 (Franky, Dec 3, 2026), and none is invented.
  */
 function coverStyleFor(
   banner_url: string | null | undefined,
   banner_gradient: string | null | undefined,
-): React.CSSProperties | null {
+): React.CSSProperties {
   if (banner_url && banner_url.trim().length > 0) {
     return { backgroundImage: `url(${banner_url})` };
   }
-  const themeCss = resolveCoverThemeCss(banner_gradient);
-  return themeCss ? { background: themeCss } : null;
+  return { background: resolveCoverThemeCss(banner_gradient) ?? DEFAULT_COVER_THEME_CSS };
 }
 
 /**
