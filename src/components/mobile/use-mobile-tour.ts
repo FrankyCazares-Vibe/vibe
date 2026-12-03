@@ -4,10 +4,12 @@ import { useEffect } from "react";
 
 import { campusRowById } from "@/lib/iu/campuses";
 import {
+  NEXT_TO_NETWORK,
   PHONE_CLUBS_TARGET,
   PHONE_TONIGHT_TARGET,
   phoneCampusTourSteps,
   targetHasSize,
+  tourHandoff,
   tourStartDecision,
   withVerifyTip,
   type CampusTourStep,
@@ -23,17 +25,17 @@ import { light, lightAll, lightAllUnlessRunning, lightAllUnlessTourRunning } fro
  * and if it matches this surface's leg name, fires the spotlight after a
  * short delay so React layout has time to settle.
  *
- * Legs:
- *   profile  → ProfileMobile (cover → identity → actions)
- *   campus   → CampusMobile  (the Otto tab → feed → tabs; first run, Oct 24
- *              2026, the bubbles in src/lib/tour/campus-tour-steps.ts)
- *   network  → NetworkMobile (tabs → otto tab in bottom bar)
+ * Legs, in the tour's order (Dec 3, 2026; TOUR_ORDER in
+ * src/lib/tour/campus-tour-steps.ts, the same on the computer):
+ *   campus   → CampusMobile  (the Otto tab → feed → clubs → Tonight → tabs;
+ *              the bubbles in src/lib/tour/campus-tour-steps.ts)
+ *   profile  → ProfileMobile (cover → identity → search, edit, Settings)
+ *   network  → NetworkMobile (your people; the tour ends here)
  *
- * Settings → Replay tour sets `vibe_tour_pending=profile`; the profile leg
- * hands off to campus through the same flag the desktop tour uses. The
- * campus leg is where the phone tour ENDS ("Got it", no navigation): the
- * network leg still runs when its own pending flag is set, but nothing
- * hands off to it any more (wave plan B14t).
+ * Onboarding and Settings → Replay tour both start with the campus leg
+ * (`vibe_tour_pending=campus`). Done on each leg hands on to the next
+ * through the same flag the desktop tour uses (`tourHandoff`); Skip ends
+ * the whole tour.
  *
  * The campus leg also starts on `/campus?welcome=1` (where onboarding
  * lands) when its seen key isn't set, so a fresh student gets it without
@@ -92,9 +94,9 @@ const PROFILE_STEPS: TourStep[] = [
   },
   {
     selector: "#otto-mobile-tour-actions",
-    title: "Search and edit.",
-    body: "The pencil opens edit mode for your whole profile. The magnifying glass searches people and orgs on campus.",
-    endLabel: "Next: campus →",
+    title: "Search, edit, Settings.",
+    body: "Up here you search people and clubs on campus, edit your whole profile, and open Settings.",
+    endLabel: NEXT_TO_NETWORK,
   },
 ];
 
@@ -114,11 +116,6 @@ const NETWORK_STEPS: TourStep[] = [
     selector: "#otto-mobile-tour-network-tabs",
     title: "Your people.",
     body: "Your connections, who you follow, your followers, and people you may know from your clubs.",
-  },
-  {
-    selector: "#otto-mobile-tour-network-otto",
-    title: "Otto's always around.",
-    body: "Tap the otto tab any time for what's coming up and what's new for you.",
     endLabel: "Got it",
   },
 ];
@@ -129,12 +126,6 @@ const STEPS_BY_LEG: Record<Leg, TourStep[]> = {
   network: NETWORK_STEPS,
 };
 
-// Where this leg hands off (or null = done).
-const HANDOFFS: Record<Leg, { next: Leg | null; dest: string | null }> = {
-  profile: { next: "campus", dest: "/campus" },
-  campus: { next: null, dest: null },
-  network: { next: null, dest: null },
-};
 
 // ── Script loader ──────────────────────────────────────────────────────────
 let scriptPromise: Promise<void> | null = null;
@@ -381,10 +372,10 @@ function handleDone(leg: Leg, reason: "done" | "skip") {
   } catch {
     /* non-fatal */
   }
-  // Skip = bail out of the whole multi-leg flow. Done = advance.
+  // Skip = bail out of the whole tour. Done = on to the next leg, if any.
   if (reason === "skip") return;
-  const handoff = HANDOFFS[leg];
-  if (!handoff.next || !handoff.dest) return;
+  const handoff = tourHandoff(leg);
+  if (!handoff) return;
   try {
     localStorage.setItem(PENDING_KEY, handoff.next);
   } catch {
@@ -392,6 +383,6 @@ function handleDone(leg: Leg, reason: "done" | "skip") {
   }
   // Brief delay so the bubble teardown animation finishes.
   setTimeout(() => {
-    window.location.assign(handoff.dest!);
+    window.location.assign(handoff.dest);
   }, 280);
 }

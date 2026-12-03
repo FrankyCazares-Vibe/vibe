@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { AFTER_DELETE } from "@/app/account/suspended/suspended-actions";
@@ -33,7 +34,7 @@ import {
 import { pushLogoutBody } from "@/lib/pwa/device-push";
 import { leaveDeviceClean } from "@/lib/pwa/leave-device-clean";
 import type { ThemePref } from "@/lib/theme/theme";
-import { MOBILE_BREAKPOINT_PX } from "@/lib/use-is-mobile";
+import { TOUR_PAGES } from "@/lib/tour/campus-tour-steps";
 
 type Profile = {
   id: string;
@@ -145,7 +146,7 @@ export function SettingsClient({
         currentHandle={profile.handle}
         handleChangedAt={profile.handle_changed_at}
       />
-      <CampusTourCard handle={profile.handle} />
+      <CampusTourCard />
       {/* Renders nothing unless push is available for this account (plan §8 W2). */}
       <NotificationsCard
         pushPrefs={pushPrefs}
@@ -164,27 +165,25 @@ export function SettingsClient({
   );
 }
 
-function CampusTourCard({ handle }: { handle: string | null }) {
+function CampusTourCard() {
+  const router = useRouter();
   const onReplay = () => {
-    // Clear the three "seen" gates so each leg of the tour fires again, and
-    // set a `pending` flag the static profile page reads on load. The flag
-    // is the actual trigger — `?welcome=1` is just a backup that can get
-    // stripped by intermediate redirects.
+    // Clear the three "seen" gates so each part of the tour runs again, and
+    // start it where it always starts: Campus, then the profile, then
+    // Network (TOUR_ORDER, src/lib/tour/campus-tour-steps.ts), each part
+    // handing on through the `pending` flag. The flag is the actual trigger;
+    // `?welcome=1` is a backup that a redirect can strip.
     try {
       localStorage.removeItem("vibe_profile_tour_seen_v1");
       localStorage.removeItem("vibe_campus_tour_seen_v1");
       localStorage.removeItem("vibe_network_tour_seen_v1");
-      localStorage.setItem("vibe_tour_pending", "profile");
+      localStorage.setItem("vibe_tour_pending", "campus");
     } catch {
       /* localStorage may be unavailable — tour will still try via the param */
     }
-    // Phones go straight to /profile (no handle): it's the owner view the
-    // mobile tour runs on, while /profile/<handle> is the share-link route.
-    // Desktop keeps the handle route, which carries ?welcome=1 into the
-    // static profile page.
-    const mobile = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT_PX - 1}px)`).matches;
-    const dest = handle && !mobile ? `/profile/${handle}?welcome=1` : "/profile?welcome=1";
-    window.location.assign(dest);
+    // Campus reads the flag and ?welcome=1 as it mounts, and first light
+    // holds an in-app arrival for the tour, so a client navigation starts it.
+    router.push(`${TOUR_PAGES.campus}?welcome=1`);
   };
 
   return (
@@ -199,7 +198,7 @@ function CampusTourCard({ handle }: { handle: string | null }) {
           lineHeight: 1.55,
         }}
       >
-        Walk through vibe again with Otto. Takes about a minute.
+        Walk through Campus, your profile and your people again with Otto. Takes about a minute.
       </p>
       <button type="button" onClick={onReplay} className={vbButton({ variant: "quiet" })}>
         Replay tour <span aria-hidden>→</span>

@@ -230,7 +230,7 @@ import {
   CAMPUS_TOUR_TARGETS,
   campusTourSteps,
   withVerifyTip,
-  endsOnClubs,
+  tourHandoff,
   targetHasSize,
   tourStartDecision,
   waitUntil,
@@ -692,8 +692,9 @@ export function CampusHome({
   useLayoutEffect(holdOnClientArrival, []);
 
   // Campus tour (first run, Oct 24 2026: handoffs/2026-10-23-onboarding-
-  // review/PLAN.md beats 9-12). Otto, the feed, Tonight on the right, Your
-  // clubs on the left; the last button, "Show me clubs", opens the Orgs tab.
+  // review/PLAN.md beats 9-12). Otto, the feed, Your clubs, Tonight; since
+  // Dec 3 it's the first of three parts, and its last button, "Next: your
+  // profile →", goes on to the profile (TOUR_ORDER in campus-tour-steps.ts).
   // The bubbles and the start rule live in src/lib/tour/campus-tour-steps.ts,
   // shared with the phone. Triggered by `?welcome=1` (post-onboarding) or the
   // `vibe_tour_pending=campus` flag (a club-link guest lands on the club page
@@ -787,9 +788,9 @@ export function CampusHome({
         stripWelcomeParam();
         return;
       }
-      // The tour ends where it is: seen, nothing pending, no redirect; Done
-      // on "Show me clubs" opens the Orgs tab.
-      const finish = (openClubs: boolean) => {
+      // Seen either way. Skip ends the whole tour here; Done hands on to the
+      // profile part through the pending flag (tourHandoff).
+      const finish = (done: boolean) => {
         // Whatever is still held (Skip part-way, a strip that came late) comes in.
         lightAll();
         // The flag first, on its own: if marking it seen fails (storage
@@ -801,10 +802,16 @@ export function CampusHome({
           localStorage.setItem(seenKey, "1");
         } catch {}
         stripWelcomeParam();
-        if (openClubs) setTab("orgs");
+        const handoff = done ? tourHandoff("campus") : null;
+        if (!handoff) return;
+        try {
+          localStorage.setItem("vibe_tour_pending", handoff.next);
+        } catch {}
+        // After the bubble's own exit (the phone waits the same 280 ms).
+        window.setTimeout(() => window.location.assign(handoff.dest), 280);
       };
       window.OttoTour.start(steps, {
-        onDone: () => finish(endsOnClubs(steps)),
+        onDone: () => finish(true),
         onSkip: () => finish(false),
       });
     }).catch(() => {

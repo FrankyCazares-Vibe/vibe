@@ -12951,11 +12951,14 @@ function showWelcomeBanner() {
 
 <script src="/html/_otto-tour.js"></script>
 <script>
-// ── First-visit Otto tour on the profile ──────────────────────────────────
-// Triggered by the `?welcome=1` flag the onboarding flow appends. Walks the
-// user through the four most-edited surfaces, then warps them to /campus
-// for the second half of the tour. localStorage tracks completion so a
-// refresh on a share link with ?welcome=1 doesn't re-pop the tour.
+// ── Otto's tour, its profile part ─────────────────────────────────────────
+// The second of three parts (Dec 3, 2026): Campus, then here, then Network
+// (TOUR_ORDER in src/lib/tour/campus-tour-steps.ts, which this page can't
+// import; campus-tour-steps.test.ts keeps the hand-on below in step). It
+// shows what's here and asks for nothing (no photo, bio or post ask, the
+// Oct 24 rule), and Done goes on to /network through the pending flag.
+// localStorage tracks completion so a refresh on a share link with
+// ?welcome=1 doesn't re-pop the tour.
 (function maybeStartProfileTour() {
   try {
     // Trigger comes from either the URL flag (post-onboarding) or a
@@ -12982,40 +12985,49 @@ function showWelcomeBanner() {
       return;
     }
 
+    function sized(selector) {
+      var el = document.querySelector(selector);
+      if (!el) return false;
+      var r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    }
     function go() {
       if (!window.OttoTour) { setTimeout(go, 150); return; }
       window.OttoTour.start([
         {
           selector: '#profileCover',
-          title: 'This is your <span class="accent">banner</span>.',
-          body: "Click it to change your cover. It's the first thing people see.",
+          title: 'This is <span class="accent">you</span>.',
+          body: "Your cover, photo and bio are what people see first. Click any of them to change it.",
         },
         {
-          selector: '#avatarEl',
-          title: 'Your face on Vibe.',
-          body: "Add a photo so people know it's you. It shows next to everything you post.",
+          selector: '#profileClubs',
+          title: 'Your <span class="accent">clubs</span>.',
+          body: "The clubs you're in show here, unless you hide one. The ones you only follow, only you can see.",
         },
         {
-          selector: '.bio-text',
-          title: 'A few lines about you.',
-          body: "Tell people what you're into. Click anywhere in your bio to edit.",
+          // The list of posts, or the post box while there are none yet.
+          selector: sized('#profilePostsList') ? '#profilePostsList' : '.profile-composer',
+          title: 'Your <span class="accent">posts</span>.',
+          body: "What you post shows here and in your campus feed.",
+          endLabel: 'Next: your people →',
         },
-        {
-          selector: '.profile-composer',
-          title: 'Drop your <span class="accent">first post</span>.',
-          body: "Write something, add a #hashtag or attach a photo. It shows on your profile and in your campus feed.",
-          endLabel: 'Take me to campus →',
-        },
-      ], {
+      ].filter(function (s) {
+        // A part of the page that isn't drawn (no clubs card yet) is left out,
+        // so no bubble floats over nothing.
+        return sized(s.selector);
+      }).map(function (s, i, all) {
+        // The last bubble left names the next part.
+        return i === all.length - 1 ? Object.assign({}, s, { endLabel: 'Next: your people →' }) : s;
+      }), {
         onDone: function () {
           try {
             localStorage.setItem(seenKey, '1');
-            // Hand the pending flag to the next leg so the campus tour fires
-            // even if its URL param gets stripped somewhere.
-            localStorage.setItem('vibe_tour_pending', 'campus');
+            // Hand the pending flag to the next part, so the Network tour
+            // starts even if its URL param gets stripped somewhere.
+            localStorage.setItem('vibe_tour_pending', 'network');
           } catch (e) {}
           stripWelcome();
-          window.location.href = '/campus?welcome=1';
+          window.location.href = '/network?welcome=1';
         },
         onSkip: function () {
           try {

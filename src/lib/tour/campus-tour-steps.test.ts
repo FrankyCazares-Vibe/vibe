@@ -16,14 +16,17 @@ import assert from "node:assert/strict";
 const spec = "./campus-tour-steps.ts";
 const {
   CAMPUS_TOUR_TARGETS: T,
-  SHOW_ME_CLUBS,
+  NEXT_TO_NETWORK,
+  NEXT_TO_PROFILE,
   campusTourSteps,
-  endsOnClubs,
   escapeTourText,
   feedBubble,
   phoneCampusTourSteps,
   PHONE_CLUBS_TARGET,
   PHONE_TONIGHT_TARGET,
+  TOUR_ORDER,
+  TOUR_PAGES,
+  tourHandoff,
   tourStartDecision,
   VERIFY_TIP_BODY,
   VERIFY_TIP_TITLE,
@@ -44,9 +47,8 @@ test("1400px and up: Otto, the feed, the left column's Your clubs, then Tonight 
   assert.equal(steps[1]?.title, 'This is Indianapolis, <span class="accent">live</span>.');
   assert.equal(steps[2]?.title, 'Your <span class="accent">clubs</span>.');
   assert.equal(steps[3]?.body, "School and club events at Indianapolis, tonight and this week.");
-  // It ends on the right side: Got it, and nothing opens.
-  assert.equal(steps[3]?.endLabel, "Got it");
-  assert.equal(endsOnClubs(steps), false);
+  // It ends on the right side, and its button goes on to the profile.
+  assert.equal(steps[3]?.endLabel, NEXT_TO_PROFILE);
   // Only the last bubble carries an end label.
   assert.deepEqual(steps.slice(0, -1).map((s) => s.endLabel), [undefined, undefined, undefined]);
 });
@@ -73,14 +75,13 @@ test("1100-1399px with no clubs yet: the tabs, and Orgs has every club, then Ton
   assert.equal(steps[2]?.title, 'Find your <span class="accent">clubs</span>.');
   assert.equal(steps[2]?.body, "Orgs has every club at Indianapolis. Follow one and its updates come to you.");
   assert.equal(steps[2]?.endLabel, undefined);
-  assert.equal(steps[3]?.endLabel, "Got it");
+  assert.equal(steps[3]?.endLabel, NEXT_TO_PROFILE);
 });
 
-test("900-1099px: no side columns, so no Tonight step; it ends on clubs and opens Orgs", () => {
+test("900-1099px: no side columns, so no Tonight step; it ends on clubs and goes on to the profile", () => {
   const steps = campusTourSteps(null, page(T.otto, T.feed, T.tabs));
   assert.deepEqual(steps.map((s) => s.selector), [T.otto, T.feed, T.tabs]);
-  assert.equal(steps[2]?.endLabel, SHOW_ME_CLUBS);
-  assert.equal(endsOnClubs(steps), true);
+  assert.equal(steps[2]?.endLabel, NEXT_TO_PROFILE);
   assert.equal(steps[1]?.title, 'This is your campus, <span class="accent">live</span>.');
   assert.equal(steps[2]?.body, "Orgs has every club on your campus. Follow one and its updates come to you.");
 });
@@ -89,10 +90,9 @@ test("a step with nothing to point at is dropped, never floated mid-screen", () 
   // Tonight drew nothing (both reads failed) and the orb isn't up.
   const steps = campusTourSteps("Indianapolis", page(T.feed, T.clubsPanel));
   assert.deepEqual(steps.map((s) => s.selector), [T.feed, T.clubsPanel]);
-  assert.equal(steps[1]?.endLabel, SHOW_ME_CLUBS);
-  // Nothing on the page at all: no tour, and nothing to open.
+  assert.equal(steps[1]?.endLabel, NEXT_TO_PROFILE);
+  // Nothing on the page at all: no tour.
   assert.deepEqual(campusTourSteps("Indianapolis", page()), []);
-  assert.equal(endsOnClubs([]), false);
 });
 
 test("the left column wins over the strip when both measure (only one ever shows)", () => {
@@ -122,7 +122,7 @@ test("the campus name is escaped before it reaches the bubble's HTML", () => {
   assert.equal(feedBubble("  ").title, 'This is your campus, <span class="accent">live</span>.');
 });
 
-test("phone: the Otto tab, the feed, Your clubs, the Tonight card, then the tabs, ending on Got it", () => {
+test("phone: the Otto tab, the feed, Your clubs, the Tonight card, then the tabs, ending on the way to the profile", () => {
   const lit: string[] = [];
   const all = phoneCampusTourSteps("Indianapolis", () => true, (p) => lit.push(p));
   assert.deepEqual(all.map((s) => s.selector), [
@@ -143,7 +143,7 @@ test("phone: the Otto tab, the feed, Your clubs, the Tonight card, then the tabs
   assert.equal(steps[2]?.title, 'What\'s on <span class="accent">tonight</span>.');
   assert.equal(steps[3]?.title, 'Clubs and events, <span class="accent">one swipe over</span>.');
   assert.equal(steps[3]?.body, "Feed, Events, Orgs and Map. Orgs has every club on campus.");
-  assert.equal(steps[3]?.endLabel, "Got it");
+  assert.equal(steps[3]?.endLabel, NEXT_TO_PROFILE);
 });
 
 test("phone: a hidden tab bar drops the Otto step rather than point at nothing", () => {
@@ -188,7 +188,7 @@ test("tip: someone with the check never sees it (and neither does a failed read)
   assert.equal(withVerifyTip(phone, TIP_PHONE, false), phone);
 });
 
-test("tip: without the check it goes last and takes Got it from the step before", () => {
+test("tip: without the check it goes last and takes the last button from the step before", () => {
   const steps = campusTourSteps("Indianapolis", page(T.otto, T.feed, T.tonight, T.clubsPanel, T.tabs));
   const out = withVerifyTip(steps, TIP_DESKTOP, true, page(T.otto));
   assert.equal(out.length, steps.length + 1);
@@ -200,21 +200,19 @@ test("tip: without the check it goes last and takes Got it from the step before"
   const tip = out[out.length - 1]!;
   assert.deepEqual(
     { selector: tip.selector, title: tip.title, body: tip.body, endLabel: tip.endLabel },
-    { selector: TIP_DESKTOP, title: VERIFY_TIP_TITLE, body: VERIFY_TIP_BODY, endLabel: "Got it" },
+    { selector: TIP_DESKTOP, title: VERIFY_TIP_TITLE, body: VERIFY_TIP_BODY, endLabel: NEXT_TO_PROFILE },
   );
   // The input list isn't changed.
-  assert.equal(steps[steps.length - 1]!.endLabel, "Got it");
+  assert.equal(steps[steps.length - 1]!.endLabel, NEXT_TO_PROFILE);
 });
 
-test("tip: a Show me clubs ending stays last, with the tip just before it", () => {
+test("tip: on a narrow window it goes last too, after the clubs step", () => {
   const steps = campusTourSteps(null, page(T.otto, T.feed, T.tabs));
-  assert.equal(endsOnClubs(steps), true);
   const out = withVerifyTip(steps, TIP_DESKTOP, true, page(T.otto));
-  assert.deepEqual(out.map((s) => s.selector), [T.otto, T.feed, TIP_DESKTOP, T.tabs]);
-  assert.equal(out[2]!.title, VERIFY_TIP_TITLE);
+  assert.deepEqual(out.map((s) => s.selector), [T.otto, T.feed, T.tabs, TIP_DESKTOP]);
   assert.equal(out[2]!.endLabel, undefined);
-  assert.equal(out[3]!.endLabel, SHOW_ME_CLUBS);
-  assert.equal(endsOnClubs(out), true, "Done still opens the Orgs tab");
+  assert.equal(out[3]!.title, VERIFY_TIP_TITLE);
+  assert.equal(out[3]!.endLabel, NEXT_TO_PROFILE);
 });
 
 test("tip: an empty tour stays empty", () => {
@@ -234,7 +232,7 @@ test("tip: the phone tour ends on it, after the tabs", () => {
   const out = withVerifyTip(phone, TIP_PHONE, true);
   assert.deepEqual(out.slice(-2).map((s) => [s.selector, s.endLabel]), [
     [TIP_PHONE, undefined],
-    [TIP_PHONE, "Got it"],
+    [TIP_PHONE, NEXT_TO_PROFILE],
   ]);
   assert.equal(out[out.length - 1]!.title, VERIFY_TIP_TITLE);
 });
@@ -267,4 +265,42 @@ test("tip: both devices ask for it only when this visit's read said no check", a
   assert.match(phone, /"#otto-mobile-tour-tabs",\s*facts\.needsSchoolCheck,\s*targetHasSize,/);
   // No module-level flag that an earlier read could leave on.
   assert.doesNotMatch(phone, /^let needsSchoolCheck/m);
+});
+
+// ── One tour, three pages (Dec 3, 2026) ────────────────────────────────────
+
+test("one order on both devices: Campus, the profile, then Network, and it ends there", () => {
+  assert.deepEqual([...TOUR_ORDER], ["campus", "profile", "network"]);
+  assert.deepEqual(tourHandoff("campus"), { next: "profile", dest: TOUR_PAGES.profile });
+  assert.deepEqual(tourHandoff("profile"), { next: "network", dest: TOUR_PAGES.network });
+  assert.equal(tourHandoff("network"), null);
+  assert.equal(TOUR_PAGES.profile, "/profile", "the owner's own profile on both devices, no handle needed");
+  assert.equal(NEXT_TO_PROFILE, "Next: your profile →");
+  assert.equal(NEXT_TO_NETWORK, "Next: your people →");
+});
+
+test("the hand-ons outside this file follow the same order", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const read = (path: string) => readFile(new URL(`../../../${path}`, import.meta.url), "utf8");
+  // The static profile page can't import tourHandoff: it hands on to Network by hand.
+  const profile = await read("public/html/profile.html");
+  const at = profile.indexOf("(function maybeStartProfileTour()");
+  assert.ok(at > 0, "profile.html: the profile part of the tour");
+  const part = profile.slice(at, profile.indexOf("})();", at));
+  assert.match(part, /localStorage\.setItem\('vibe_tour_pending', 'network'\)/);
+  assert.match(part, /window\.location\.href = '\/network\?welcome=1'/);
+  assert.ok(part.includes(`endLabel: '${NEXT_TO_NETWORK}'`), "its last button names Network");
+  // It shows and asks for nothing (the Oct 24 rule), as the campus part.
+  assert.doesNotMatch(part, /Add a photo|Drop your|first post|Tell people|Otto will/);
+  // The phone: its profile part's button names Network, and the hook uses tourHandoff.
+  const phone = await read("src/components/mobile/use-mobile-tour.ts");
+  assert.match(phone, /endLabel: NEXT_TO_NETWORK/);
+  assert.match(phone, /const handoff = tourHandoff\(leg\)/);
+  // The computer's campus part hands on the same way.
+  const campus = await read("src/app/campus/campus-home.tsx");
+  assert.match(campus, /tourHandoff\("campus"\)/);
+  // Settings > Replay tour starts where the tour always starts.
+  const settings = await read("src/components/settings/SettingsClient.tsx");
+  assert.match(settings, /localStorage\.setItem\("vibe_tour_pending", "campus"\)/);
+  assert.match(settings, /router\.push\(`\$\{TOUR_PAGES\.campus\}\?welcome=1`\)/);
 });

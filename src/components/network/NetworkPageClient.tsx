@@ -139,7 +139,9 @@ export function NetworkPageClient() {
     return () => window.clearTimeout(id);
   }, [query]);
 
-  // Network tour: final leg, triggered by ?welcome=1 or pending-flag handoff.
+  // Network tour: the last of its three parts (Campus, the profile, here;
+  // TOUR_ORDER in src/lib/tour/campus-tour-steps.ts), started by the profile
+  // part's hand-on (the pending flag) or ?welcome=1.
   useEffect(() => {
     if (typeof window === "undefined") return;
     // Desktop-only. Mobile network tour is wired in `useMobileTour` and
@@ -169,9 +171,11 @@ export function NetworkPageClient() {
             body: "Your connections, who you follow, your followers, and people you may know from your clubs.",
           },
           {
-            selector: "#otto-corner",
-            title: "I'm always <span class=\"accent\">right here</span>.",
-            body: "Click me any time for what's new and your messages.",
+            // The last part of the tour (Dec 3): Otto was met on Campus, so
+            // this one shows where Settings lives.
+            selector: '#vibe-left-nav a[href="/settings"]',
+            title: "Your <span class=\"accent\">settings</span>.",
+            body: "Light or Night, notifications, your school email, and this tour again, any time.",
             endLabel: "Got it",
           },
         ],

@@ -17,9 +17,14 @@
  * has no size before the tour starts (a missing target floats the bubble in
  * mid-screen), and picks where "Your clubs" is: the left column at 1400px and
  * up, the folded strip above Tonight at 1100-1399px when it has clubs in it,
- * otherwise the tabs. The tour ends on Tonight ("Got it"); where Tonight
- * isn't on screen (under 1100px) it ends on clubs, and "Show me clubs" opens
- * the Orgs tab.
+ * otherwise the tabs.
+ *
+ * One tour, three pages (Franky, Dec 3, 2026): Campus, then the profile,
+ * then Network (`TOUR_ORDER`), the same on both devices, from onboarding and
+ * from Settings > Replay tour. Each part's last button names the next one
+ * ("Next: your profile →"); Done hands on through `vibe_tour_pending` and
+ * Skip ends the whole tour. It still only shows: no part asks for a photo,
+ * a bio or a post.
  *
  * Type-only import, so node tests load it under plain type stripping.
  */
@@ -60,8 +65,10 @@ export const CAMPUS_TOUR_TARGETS = {
   tabs: "#campus-tabs",
 } as const;
 
-/** The computer tour's last button; Done then opens the Orgs tab. */
-export const SHOW_ME_CLUBS = "Show me clubs";
+/** The campus part's last button, on both devices: Done goes on to the profile. */
+export const NEXT_TO_PROFILE = "Next: your profile →";
+/** The profile part's last button: Done goes on to Network. */
+export const NEXT_TO_NETWORK = "Next: your people →";
 
 /** The left side's loading rows: while they're up, the folded strip can't have drawn yet. */
 export const CLUBS_LOADING_SELECTOR = ".tonight-feed-left .tonight-clubs-loading";
@@ -133,13 +140,19 @@ export function campusTourSteps(
       onShow: () => light("tonight"),
     },
   ];
-  const kept = steps.filter((s) => hasSize(s.selector));
-  const last = kept[kept.length - 1];
-  if (last) {
-    const onClubs = last.selector === T.tabs || last.selector === T.clubsPanel || last.selector === T.clubsFold;
-    kept[kept.length - 1] = { ...last, endLabel: onClubs ? SHOW_ME_CLUBS : "Got it" };
-  }
-  return kept;
+  return endingOn(steps.filter((s) => hasSize(s.selector)), NEXT_TO_PROFILE);
+}
+
+/** The steps with the last one's button set to `label` (the next part's name). */
+function endingOn(steps: CampusTourStep[], label: string): CampusTourStep[] {
+  if (steps.length === 0) return steps;
+  const out: CampusTourStep[] = steps.map((step) => {
+    const { endLabel: _was, ...rest } = step;
+    void _was;
+    return rest;
+  });
+  out[out.length - 1] = { ...out[out.length - 1]!, endLabel: label };
+  return out;
 }
 
 /**
@@ -157,8 +170,8 @@ export const VERIFY_TIP_BODY =
 
 /**
  * The tour with the tip added, for someone without the check: the tip goes
- * last and takes "Got it", or just before a "Show me clubs" ending, which
- * stays last. Unchanged for everyone else (`show` false: the check is there,
+ * last and takes over the last button (the next part's name). Unchanged for
+ * everyone else (`show` false: the check is there,
  * or the read that would say otherwise failed), for an empty tour, or when
  * the tip's target isn't drawn (`hasSize`), so it never floats mid-screen.
  */
@@ -170,16 +183,8 @@ export function withVerifyTip(
 ): CampusTourStep[] {
   if (show !== true || steps.length === 0 || !hasSize(selector)) return steps;
   const tip: CampusTourStep = { selector, title: VERIFY_TIP_TITLE, body: VERIFY_TIP_BODY };
-  const last = steps[steps.length - 1];
-  if (last.endLabel === SHOW_ME_CLUBS) return [...steps.slice(0, -1), tip, last];
-  const { endLabel: _done, ...rest } = last;
-  void _done;
-  return [...steps.slice(0, -1), rest, { ...tip, endLabel: "Got it" }];
-}
-
-/** True when the tour ends on clubs, so Done opens the Orgs tab. */
-export function endsOnClubs(steps: readonly CampusTourStep[]): boolean {
-  return steps.length > 0 && steps[steps.length - 1]?.endLabel === SHOW_ME_CLUBS;
+  const label = steps[steps.length - 1]?.endLabel ?? NEXT_TO_PROFILE;
+  return endingOn([...steps, tip], label);
 }
 
 /** The phone's Tonight card, inside the feed (null while loading or with nothing on). */
@@ -225,13 +230,13 @@ export function phoneCampusTourSteps(
       selector: "#otto-mobile-tour-tabs",
       title: `Clubs and events, ${accent("one swipe over")}.`,
       body: "Feed, Events, Orgs and Map. Orgs has every club on campus.",
-      endLabel: "Got it",
     },
   ];
   // Any step whose target isn't drawn is dropped, as on the computer: the
   // Tonight card when nothing is on, and the Otto tab when the tab bar is
-  // hidden (an open dialog hides it), so no bubble points at nothing.
-  return steps.filter((s) => hasSize(s.selector));
+  // hidden (an open dialog hides it), so no bubble points at nothing. The
+  // last one left names the next part.
+  return endingOn(steps.filter((s) => hasSize(s.selector)), NEXT_TO_PROFILE);
 }
 
 // ── On the page (computer) ─────────────────────────────────────────────────
@@ -271,6 +276,26 @@ export function waitUntil(check: () => boolean, ms: number, every = 100): Promis
 // ── Start rule (both devices) ──────────────────────────────────────────────
 
 export type TourLeg = "profile" | "campus" | "network";
+
+/** The tour's parts, in order (Dec 3, 2026): first run and Replay alike. */
+export const TOUR_ORDER: readonly TourLeg[] = ["campus", "profile", "network"];
+
+/** Where each part's page is: `/profile` is the owner's own profile on both devices. */
+export const TOUR_PAGES: Readonly<Record<TourLeg, string>> = {
+  campus: "/campus",
+  profile: "/profile",
+  network: "/network",
+};
+
+/**
+ * Where Done on this part goes: the next part and its page, or null after
+ * the last. The static profile page can't import this; it hands on to
+ * Network by hand (public/html/profile.html), and a test keeps the two in step.
+ */
+export function tourHandoff(leg: TourLeg): { next: TourLeg; dest: string } | null {
+  const next = TOUR_ORDER[TOUR_ORDER.indexOf(leg) + 1];
+  return next ? { next, dest: TOUR_PAGES[next] } : null;
+}
 
 export type TourStartInput = {
   leg: TourLeg;

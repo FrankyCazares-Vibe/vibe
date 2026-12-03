@@ -54,6 +54,23 @@ The orbit (`orbit-mark.tsx`) is the brand's "find your system", drawn from data:
 are the nearest ring, then who you follow, then who follows you, at most 6, 10 and 14 dots. The open tab's ring is in
 full ink. It is hidden from screen readers: the tabs say the same numbers in words.
 
+## Otto's tour: one tour, three pages (Dec 3, 2026)
+
+Franky asked where the profile and settings tours went. Since Oct 24 the first run had shown Campus only; the
+profile part ran only from Settings > Replay tour, nothing started the Network part, and Settings had none. Now:
+
+- **One order everywhere:** Campus, then the profile, then Network (`TOUR_ORDER` and `tourHandoff` in
+  `src/lib/tour/campus-tour-steps.ts`), on the computer and the phone, from onboarding and from Replay tour (which now
+  starts at Campus). Each part's last button names the next ("Next: your profile →", "Next: your people →"); Skip
+  ends the whole tour.
+- **Still no asks** (the Oct 24 rule): the computer's profile part shows you, your clubs and your posts (the post
+  box while there are none) instead of asking for a photo, a bio and a first post.
+- **Settings:** the computer's Network part ends on the Settings link in the left menu; the phone's profile part
+  names Settings with search and edit.
+- **Words:** clearer clubs line, no "Otto will…", no follow "requests" (there are none).
+- **Checked:** walked end to end in a browser as a new IU student, at 1280 (Campus 4, profile 3, Network 2) and 375
+  (Campus 5, profile 3, Network 1), and Skip at the first bubble ends it; tests pin the order on every page.
+
 ## Audit: every button variant found, and what it became
 
 About 530 call-to-action sites in 176 files moved onto the set: sign-in and club links 50, clubs, profile and
