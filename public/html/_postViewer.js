@@ -93,6 +93,8 @@
     overflow: hidden; flex-shrink: 0;
   }
   .vpv-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  /* A club's post: the club's tile, square-cornered like the feed's (Dec 7, 2026). */
+  .vpv-avatar.vpv-club { border-radius: 10px; }
   .vpv-meta { flex: 1; min-width: 0; }
   .vpv-meta .vpv-name { font-weight: 700; font-size: 14px; line-height: 1.2; }
   .vpv-meta .vpv-sub  { font-size: 12px; color: var(--ink-muted, #6C6761); margin-top: 2px; line-height: 1.2; }
@@ -871,6 +873,9 @@
     // /api/me/posts). Server fetch will replace counts shortly.
     paintHeader({
       author:    p.author || { name: p.authorName, handle: p.authorHandle, avatar_url: p.authorAvatar },
+      // A feed row's club card ({org: {name, handle, logo_url}}): a club's
+      // post speaks as the club, alone (Franky, Dec 7, 2026).
+      club:      p.org && typeof p.org.name === "string" && p.org.name ? p.org : null,
       created_at: p.created_at || p.createdAt,
       edited_at:  p.edited_at || p.editedAt || null,
     });
@@ -888,6 +893,9 @@
     const p = j.post;
     paintHeader({
       author: p.author,
+      // GET /api/posts/[id] sends the club a post speaks as; on a club's post
+      // it sends no author to anyone but the officer who wrote it.
+      club: j.speaker_club || null,
       created_at: p.created_at,
       edited_at: typeof p.edited_at === "string" ? p.edited_at : null,
     });
@@ -916,7 +924,8 @@
     // disagree about who that card is for.
     paintRemoved(j.is_owner === true ? p.removed_at : null, p.removed_reason);
     state.authorId = p.user_id || (p.author && p.author.id) || null;
-    state.authorName = (p.author && p.author.name) || "";
+    // What Share prints as "by …": the club on a club's post, never its officer.
+    state.authorName = (j.speaker_club && j.speaker_club.name) || (p.author && p.author.name) || "";
     state.type     = p.type || "post";
     state.content = p.content || "";
     state.mediaUrl = p.media_url || null;
@@ -929,7 +938,7 @@
     // this editor lets the student send can be refused for being empty.
     state.tags = Array.isArray(p.tags) ? p.tags.filter(t => typeof t === "string") : [];
     state.hasMedia = !!p.media_url && p.type === "post";
-    state.authorHandle = (p.author && p.author.handle) || "";
+    state.authorHandle = (j.speaker_club && j.speaker_club.handle) || (p.author && p.author.handle) || "";
     state.createdAt = p.created_at || null;
     state.editedAt = typeof p.edited_at === "string" ? p.edited_at : null;
     // A video URL is no <img> poster for the share card; fall back to none.
@@ -1054,9 +1063,14 @@
     }
   }
 
-  function paintHeader({ author, created_at, edited_at }) {
-    const a = author || {};
+  // A club's post draws the club, alone, for everyone, its officer included
+  // (Franky, Dec 7, 2026; postSpeaker in src/lib/posts/club-voice.ts).
+  function paintHeader({ author, club, created_at, edited_at }) {
+    const a = club
+      ? { name: club.name, handle: club.handle, avatar_url: club.logo_url }
+      : (author || {});
     const av = document.getElementById("vpvAvatar");
+    av.classList.toggle("vpv-club", !!club);
     if (a.avatar_url) {
       av.innerHTML = `<img src="${esc(a.avatar_url)}" alt="">`;
     } else {

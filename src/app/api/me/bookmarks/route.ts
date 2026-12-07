@@ -1,7 +1,11 @@
 import { NextResponse } from "next/server";
 
+import { orgAssetProxyUrl } from "@/lib/org-asset-url";
+import { loadVisibleOrgCards } from "@/lib/orgs/following";
 import { withPostMediaUrls } from "@/lib/post-media-url";
+import { withClubVoice } from "@/lib/posts/club-voice";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseServiceClient, isSupabaseServiceConfigured } from "@/lib/supabase/service";
 
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 500;
@@ -37,7 +41,7 @@ export async function GET(req: Request) {
     .select(
       "id,created_at," +
         "post:posts!bookmarks_post_id_fkey!inner(" +
-          "id,user_id,type,content,tags,media_url,media_thumbnail_url,created_at," +
+          "id,user_id,org_id,type,content,tags,media_url,media_thumbnail_url,created_at," +
           "author:users!posts_user_id_fkey!inner(id,name,handle,school,major,year,avatar_url)" +
         ")",
     )
@@ -59,9 +63,54 @@ export async function GET(req: Request) {
   type SavedPost = { id: string } & Record<string, unknown>;
   type Row = { id: string; created_at: string; post: SavedPost | null };
   const rows = (data ?? []) as unknown as Row[];
-  const posts = rows
-    .filter((r): r is Row & { post: SavedPost } => r.post != null)
-    .map((r) => ({ ...withPostMediaUrls(r.post), saved_at: r.created_at }));
+  const kept = rows.filter((r): r is Row & { post: SavedPost } => r.post != null);
+
+  // A club's post speaks as the club, alone (Franky, Dec 7, 2026;
+  // src/lib/posts/club-voice.ts): a saved one carries the club's card and no
+  // officer, unless the saver wrote it. The cards are the feed's (visible
+  // clubs only, service role). A card that can't be read still strips the
+  // officer: the tile loses the club's name for this load, never shows theirs.
+  const orgIds = Array.from(
+    new Set(kept.map((r) => r.post.org_id).filter((id): id is string => typeof id === "string")),
+  );
+  let cards: Map<string, { handle: string; name: string; logo_url: string | null; verified: boolean }> | null =
+    new Map();
+  if (orgIds.length > 0) {
+    const read = isSupabaseServiceConfigured()
+      ? await loadVisibleOrgCards(createSupabaseServiceClient(), orgIds)
+      : ({ ok: false, error: "service role not configured" } as const);
+    if (read.ok) {
+      cards = new Map(
+        Array.from(read.byId, ([id, c]) => [
+          id,
+          { handle: c.handle, name: c.name, logo_url: orgAssetProxyUrl(c.handle, c.logo_url, "logo"), verified: c.verified },
+        ]),
+      );
+    } else {
+      console.error("[me/bookmarks GET club cards]", read.error);
+      cards = null;
+    }
+  }
+
+  const posts = kept.map((r) => {
+    const orgId = typeof r.post.org_id === "string" ? r.post.org_id : null;
+    const card = orgId && cards ? (cards.get(orgId) ?? null) : null;
+    // No card for a club's post: hidden (it goes out as its author's own,
+    // as in the feed) when the read worked, unknown when it didn't.
+    // `org_id` stays here: the card (or null) says all a client needs.
+    const { org_id: _orgId, ...rest } = r.post;
+    void _orgId;
+    const { org, ...post } = withClubVoice(
+      {
+        ...rest,
+        user_id: String(r.post.user_id),
+        author: r.post.author ?? null,
+        org: orgId && cards === null ? ("unread" as const) : card,
+      },
+      user.id,
+    );
+    return { ...withPostMediaUrls(post), org: org === "unread" ? null : org, saved_at: r.created_at };
+  });
 
   return NextResponse.json({ ok: true, posts });
 }

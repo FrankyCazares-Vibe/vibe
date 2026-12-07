@@ -17,6 +17,7 @@ import {
 } from "@/lib/iu/community-scope";
 import { requireNotRestricted } from "@/lib/moderation/access";
 import { orgAssetProxyUrl } from "@/lib/org-asset-url";
+import { withClubVoice } from "@/lib/posts/club-voice";
 import {
   loadViewerFollowedOrgIds,
   loadVisibleOrgCards,
@@ -622,7 +623,11 @@ export async function GET(req: Request) {
     capped.push(entry);
     if (capped.length >= limit) break;
   }
-  const feed = capped;
+  // A club's post speaks as the club, alone (Franky, Dec 7, 2026;
+  // src/lib/posts/club-voice.ts): its officer's `author` and `user_id` go
+  // only to that officer. Last, because ranking and the cap above key on
+  // `user_id`.
+  const feed = capped.map((entry) => ({ ...entry, post: withClubVoice(entry.post, user.id) }));
 
   // Legacy `posts` field — flat list, no reposts. The legacy public/html
   // campus prototype reads this; new code should consume `feed` instead.

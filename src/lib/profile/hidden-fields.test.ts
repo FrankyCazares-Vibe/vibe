@@ -199,17 +199,21 @@ test("the résumé proxy runs the A1 gate for non-owners only, never on the owne
   assert.ok(gate < blockEnd);
 });
 
-test("the signed-out posts grid checks the restriction and leaves club posts out", () => {
+test("the posts grid checks the restriction and leaves club posts out for all but their author", () => {
   const src = read("src/app/api/users/[handle]/posts/route.ts");
   assert.ok(src.includes("getActiveRestriction(target.id)"));
-  assert.ok(src.includes('if (!user) q = q.is("org_id", null);'));
+  // Club posts stay off the grid for everyone but their own author (Dec 7,
+  // 2026: a club's post speaks as the club, alone), signed-out visitors
+  // included: `viewerIsAuthor` is false without a user.
+  assert.ok(src.includes('const viewerIsAuthor = !!user && user.id === target.id;'));
+  assert.ok(src.includes('if (!viewerIsAuthor) q = q.is("org_id", null);'));
   assert.ok(src.includes("loadPairBlock(supabase, user.id, target.id)"));
 });
 
 test("share previews: removed / hidden-club / restricted posts and restricted profiles go generic", () => {
   const post = read("src/app/posts/[id]/page.tsx");
   assert.ok(post.includes('.is("removed_at", null)'));
-  assert.ok(post.includes("org:orgs!posts_org_id_fkey(hidden_at)"));
+  assert.ok(post.includes("org:orgs!posts_org_id_fkey(hidden_at,name)"));
   assert.ok(post.includes("postPreviewIsPublic("));
   // The body's existence check keeps removed posts (the author's removal notice).
   const body = post.slice(post.indexOf("export default async function PostPage"));

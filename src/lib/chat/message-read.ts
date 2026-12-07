@@ -88,9 +88,12 @@ import {
 const MESSAGE_COLUMNS =
   "id, content, created_at, user_id, attachment_id, attachment_kind, media_url, media_kind, parent_message_id";
 
-/** A shared post as the screens draw it: the post and its author's public face. */
+/**
+ * A shared post as the screens draw it: the post and its author's public face.
+ * `org_id` is read so a club's post can drop its officer (`prepareForClient`).
+ */
 const ATTACHMENT_COLUMNS =
-  "id, type, content, media_url, media_thumbnail_url, user_id, author:users!posts_user_id_fkey(id, handle, name, avatar_url)";
+  "id, type, content, media_url, media_thumbnail_url, user_id, org_id, author:users!posts_user_id_fkey(id, handle, name, avatar_url)";
 
 const MESSAGE_JOINS =
   "users:users!messages_user_id_fkey(id, handle, name, avatar_url), " +
@@ -157,7 +160,10 @@ export type AttachmentRow = {
   content: string;
   media_url: string | null;
   media_thumbnail_url: string | null;
+  /** "" on a club's post: it speaks as the club, alone (see prepareForClient). */
   user_id: string;
+  /** The club a post was made as, or null (absent on an older read). */
+  org_id?: string | null;
   author: { id: string; handle: string; name: string; avatar_url: string | null } | null;
 };
 
@@ -293,6 +299,14 @@ export function prepareForClient(rows: MessageRow[], channelId: string): void {
     if (at) {
       at.media_url = postMediaProxyUrl(at.id, at.media_url, "media");
       at.media_thumbnail_url = postMediaProxyUrl(at.id, at.media_thumbnail_url, "thumbnail");
+      // A club's post speaks as the club, alone (Franky, Dec 7, 2026;
+      // src/lib/posts/club-voice.ts): its card in a chat carries no officer,
+      // so no "by <officer>" line and no id on the wire. The card still opens
+      // the post, which shows the club.
+      if (at.org_id) {
+        at.author = null;
+        at.user_id = "";
+      }
     }
     m.attachment = at;
     m.attachment_id = m.attachment_id ?? null;

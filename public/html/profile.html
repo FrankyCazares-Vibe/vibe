@@ -11024,6 +11024,8 @@ function savePostsToStorage() {
     removedHTML:       card.querySelector('.ppost-removed')?.outerHTML || '',
     // A moderator-removed post keeps its "no delete control" across the cache.
     removed:           card.dataset.postRemoved === '1',
+    // A club's post keeps its "no Pin" across the cache (Dec 7, 2026).
+    club:              card.dataset.postClub === '1',
     bodyHTML:          card.querySelector('.ppost-body')?.innerHTML || '',
     tagsHTML:          card.querySelector('.ppost-tags')?.innerHTML || '',
     platformStatsHTML: card.querySelector('.op-platform-stats')?.innerHTML || '',
@@ -11262,6 +11264,9 @@ function _profileMapDbRow(row) {
     // GET /api/me/posts sends removed_at (S68 officer tools, C3): a post a
     // moderator took down gets no delete control (the route 409s it anyway).
     removed: !!row.removed_at,
+    // A post made as a club (GET /api/me/posts sends org_id): it speaks as
+    // the club, alone (Franky, Dec 7, 2026), so it can't be pinned here.
+    club: !!row.org_id,
     ottoBadgeHTML: '',
     tagsHTML: '',
     platformStatsHTML: '',
@@ -11577,6 +11582,10 @@ function _savedPrefill(post) {
     media_kind:          post.media_kind || null,
     created_at:          post.created_at,
     author:              post.author || null,
+    // A club's post paints as the club from the first frame (Franky, Dec 7,
+    // 2026: a club's post shows the club, alone; /api/me/bookmarks sends no
+    // officer to anyone but that officer).
+    org:                 post.org || null,
   };
 }
 
@@ -11589,6 +11598,12 @@ function _renderPostCard(p) {
   // cache entry has no `removed` flag but still carries the notice.
   const removed = p.removed === true || !!p.removedHTML;
   if (removed) card.dataset.postRemoved = '1';
+  // A club's post speaks as the club, alone (Dec 7, 2026): pinned to your
+  // profile it would say you wrote it, and PATCH /api/me/pinned refuses it.
+  if (p.club === true) card.dataset.postClub = '1';
+  const pinBtn = p.club === true
+    ? ''
+    : `<button class="ppost-pin owner-only" onclick="pinFromProfile('${card.dataset.postId}',this)" title="Pin to profile">Pin</button>`;
   const deleteBtn = removed
     ? ''
     : `<button class="ppost-delete owner-only" onclick="deleteProfilePost(this)" title="Delete post" aria-label="Delete post">&times;</button>`;
@@ -11599,7 +11614,7 @@ function _renderPostCard(p) {
   // Body starts clamped — _measureReadMore (called below) decides whether
   // it actually overflows and reveals the Read more button.
   card.innerHTML = `
-    <button class="ppost-pin owner-only" onclick="pinFromProfile('${card.dataset.postId}',this)" title="Pin to profile">Pin</button>
+    ${pinBtn}
     ${deleteBtn}
     <div class="ppost-header-row">
       <div class="ppost-date" style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;">${_esc(p.date || 'Just now')}</div>

@@ -44,6 +44,7 @@ import {
   followFailureLine,
   followStateAfterTap,
 } from "@/lib/people/follow-label";
+import { postSpeaker } from "@/lib/posts/club-voice";
 import type { EditedPost } from "@/lib/posts/edit";
 import { DEFAULT_COVER_THEME_CSS, resolveCoverThemeCss } from "@/lib/profile/cover-themes";
 import { vibeUserHasSchoolCheck } from "@/lib/profile/badge-marks";
@@ -229,7 +230,8 @@ type RepostEntry = {
   reposted_at: string;
   post: {
     id: string;
-    user_id: string;
+    /** Null on someone else's club post: it speaks as the club, alone. */
+    user_id: string | null;
     org_id: string | null;
     type: "post";
     content: string;
@@ -3507,9 +3509,12 @@ function RepostRow({
   onOpen: (p: { id: string }) => void;
 }) {
   const p = entry.post;
-  const author = p.author;
+  // The club on a club's post, as the desktop Reposts tab draws it (Franky,
+  // Dec 7, 2026: a club's post shows the club, alone; club-voice.ts).
+  const speaker = postSpeaker(p);
   const initials =
-    (author?.name ?? author?.handle ?? "?")
+    speaker.name
+      .replace(/^@/, "")
       .trim()
       .split(/\s+/)
       .slice(0, 2)
@@ -3621,9 +3626,9 @@ function RepostRow({
             style={{
               width: 22,
               height: 22,
-              borderRadius: 999,
-              background: author?.avatar_url
-                ? `url(${author.avatar_url}) center/cover`
+              borderRadius: speaker.kind === "club" ? 6 : 999,
+              background: speaker.imageUrl
+                ? `url(${speaker.imageUrl}) center/cover`
                 : "#FFD3C2",
               display: "inline-flex",
               alignItems: "center",
@@ -3635,7 +3640,7 @@ function RepostRow({
               flexShrink: 0,
             }}
           >
-            {!author?.avatar_url ? initials : null}
+            {!speaker.imageUrl ? initials : null}
           </div>
           <span
             style={{
@@ -3650,7 +3655,7 @@ function RepostRow({
               flex: 1,
             }}
           >
-            {author?.name || (author?.handle ? `@${author.handle}` : "Member")}
+            {speaker.name}
           </span>
         </div>
         {p.content ? (

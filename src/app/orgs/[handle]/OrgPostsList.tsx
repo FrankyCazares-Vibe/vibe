@@ -67,8 +67,11 @@ export type OrgPostItem = {
   date_label: string;
   /** Every edited published post says so (founder decision). */
   edited: boolean;
-  /** The officer who hit publish; null when their account is gone. */
-  author: { id: string; handle: string; name: string } | null;
+  /**
+   * The viewer wrote it. Nothing else about the officer reaches this list: a
+   * club's post shows the club alone (Franky, Dec 7, 2026; club-voice.ts).
+   */
+  mine: boolean;
 };
 
 export function OrgPostsList({
@@ -87,11 +90,10 @@ export function OrgPostsList({
   officerMayDelete: boolean;
 }) {
   const phone = useSyncExternalStore(subscribePhone, isPhoneNow, serverSnapshot);
-  // Posts reported on this visit, and officers blocked from a report's
-  // "Block" offer. Kept as sets rather than a copy of `posts`, so a server
-  // refresh of the page (a join, say) can't bring either back.
+  // Posts reported on this visit. Kept as a set rather than a copy of
+  // `posts`, so a server refresh of the page (a join, say) can't bring one
+  // back.
   const [reported, setReported] = useState<ReadonlySet<string>>(() => new Set());
-  const [blocked, setBlocked] = useState<ReadonlySet<string>>(() => new Set());
   // One sheet for the whole list, outside the rows: dropping the reported row
   // can never unmount the sheet that reported it.
   const [reportFor, setReportFor] = useState<OrgPostItem | null>(null);
@@ -141,7 +143,7 @@ export function OrgPostsList({
     .toUpperCase();
   const visible = posts.filter(
     (p) =>
-      !reported.has(p.id) && !deleted.has(p.id) && !(p.author && blocked.has(p.author.id)),
+      !reported.has(p.id) && !deleted.has(p.id),
   );
 
   return (
@@ -184,11 +186,6 @@ export function OrgPostsList({
               </div>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontSize: 14, fontWeight: 700, color: "#fff" }}>{orgName}</div>
-                {p.author?.handle ? (
-                  <div style={{ fontSize: 11, color: "rgba(255,255,255,0.5)" }}>
-                    posted by @{p.author.handle}
-                  </div>
-                ) : null}
               </div>
               <div style={{ fontSize: 11, color: "rgba(255,255,255,0.5)" }}>
                 {p.date_label}
@@ -228,7 +225,7 @@ export function OrgPostsList({
               <div
                 style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}
               >
-                {p.author?.id !== viewerId ? (
+                {!p.mine ? (
                   <button
                     type="button"
                     onClick={() => setReportFor(p)}
@@ -237,7 +234,7 @@ export function OrgPostsList({
                     Report post
                   </button>
                 ) : null}
-                {officerMayDelete || p.author?.id === viewerId ? (
+                {officerMayDelete || p.mine ? (
                   <button
                     type="button"
                     aria-haspopup="dialog"
@@ -270,24 +267,18 @@ export function OrgPostsList({
           target={{
             type: "post",
             id: reportFor.id,
-            // A club post attributes to the officer who wrote it, so Block
-            // reaches that account, the same as on the campus feed.
-            authorId: reportFor.author?.id ?? null,
-            authorName:
-              reportFor.author?.name ||
-              (reportFor.author?.handle ? `@${reportFor.author.handle}` : null),
+            // No Block here: a club's post speaks as the club, and offering
+            // "Block @officer" would name them (club-voice.ts). The report
+            // reaches Vibe's moderators, who know who wrote it.
           }}
           onClose={() => setReportFor(null)}
-          // Their posts leave this list now. The page reads posts with the
-          // service role and no block filter, so this lasts for the visit.
-          onBlocked={(userId) => setBlocked((prev) => new Set(prev).add(userId))}
         />
       ) : null}
 
       {deleteFor ? (
         <ConfirmDialog
           message={
-            deleteFor.author?.id === viewerId
+            deleteFor.mine
               ? "Delete this post? This can't be undone."
               : `Delete this post from ${orgName}? This can't be undone.`
           }

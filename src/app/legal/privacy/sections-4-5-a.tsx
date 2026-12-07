@@ -35,8 +35,8 @@ export function Sections5aTo5d() {
           <strong>A post&apos;s share link:</strong> you must sign in to open a
           post from its link, though a post you made as yourself also shows on
           your public profile. The preview that shows when the link is shared
-          gives the author&apos;s name, up to 140 characters of the text, and
-          the photo.
+          gives the author&apos;s name (the club&apos;s name, for a post made
+          as a club), up to 140 characters of the text, and the photo.
         </li>
         <li>
           <strong>Club pages:</strong> name, description, links, philanthropy,
@@ -44,8 +44,8 @@ export function Sections5aTo5d() {
           follower counts once each reaches 5. A club that Vibe has checked
           also shows a gold seal that says &ldquo;Verified by Vibe&rdquo; (
           <Sec to="11">section 11</Sec>).
-          Also the 12 newest posts with each author&apos;s name, handle and
-          photo, even for clubs you must ask or be invited to join.
+          Also the 12 newest posts, each shown as the club&apos;s, even for
+          clubs you must ask or be invited to join.
         </li>
         <li>
           <strong>Search engines and link previews:</strong> profile and club

@@ -97,7 +97,7 @@ export function Sections4To5() {
             "Anyone on the internet, unless you hide that club or its title",
           ],
           [
-            "A club's page and its 12 newest posts, with each author's name",
+            "A club's page and its 12 newest posts, shown as the club's",
             "Anyone on the internet",
           ],
           ["Your comments and reposts", "Any signed-in account"],

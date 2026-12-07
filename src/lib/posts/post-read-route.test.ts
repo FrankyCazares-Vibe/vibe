@@ -69,6 +69,8 @@ const STUBS: Record<string, string> = {
 /** The only "@/" modules that load for real. */
 const REAL = new Set([
   "@/lib/db/missing-column",
+  "@/lib/org-asset-url",
+  "@/lib/posts/club-voice",
   "@/lib/post-media-url",
   "@/lib/posts/edit",
   "@/lib/posts/engagement-counts",
@@ -83,6 +85,12 @@ registerHooks({
       if (!REAL.has(specifier)) throw new Error(`post-read-route.test.ts: add a stand-in for ${specifier}`);
       return nextResolve(new URL(`${specifier.slice(2)}.ts`, SRC_ROOT).href, context);
     }
+    // A real module's own extensionless relative import (org-asset-url.ts's
+    // "./posts/media-ownership"): Next adds the ".ts", Node doesn't.
+    const parent = (context as { parentURL?: string } | undefined)?.parentURL;
+    if (/^\.\.?\//.test(specifier) && !/\.[a-z]+$/.test(specifier) && parent?.startsWith(SRC_ROOT.href)) {
+      return nextResolve(`${specifier}.ts`, context);
+    }
     return nextResolve(specifier, context);
   },
 });
@@ -94,6 +102,7 @@ const POST = "bbbbbbbb-0000-4000-8000-000000000001";
 const ME = "11111111-0000-4000-8000-000000000001";
 const AUTHOR = "22222222-0000-4000-8000-000000000001";
 const OTHER = "33333333-0000-4000-8000-000000000001";
+const CLUB = "cccccccc-0000-4000-8000-000000000001";
 
 type Row = Record<string, unknown>;
 
@@ -108,16 +117,20 @@ function setup(w: {
   reposts?: string[];
   likes?: string[];
   repostCount?: number;
-  /** Reads that answer with an error: "rpc", or a table's cookie-client head count. */
+  /** Reads that answer with an error: "rpc", a table's cookie-client head count, or "orgs". */
   fail?: string[];
+  /** Make the post a club's post (Dec 7, 2026: the club speaks alone). */
+  club?: boolean;
+  /** Who wrote the post; defaults to AUTHOR. */
+  authorId?: string;
 }) {
   const log: string[] = [];
   const tables: Record<string, Row[]> = {
     posts: [
       {
         id: POST,
-        user_id: AUTHOR,
-        org_id: null,
+        user_id: w.authorId ?? AUTHOR,
+        org_id: w.club ? CLUB : null,
         type: "post",
         content: "hello #gameday",
         tags: ["gameday"],
@@ -128,9 +141,10 @@ function setup(w: {
         edited_at: null,
         removed_at: null,
         removed_reason: null,
-        author: { id: AUTHOR, name: "Ava", handle: "ava" },
+        author: { id: w.authorId ?? AUTHOR, name: "Ava", handle: "ava" },
       },
     ],
+    orgs: [{ id: CLUB, handle: "canalrun", name: "Canal Run Club", logo_url: null, verified: true }],
     post_reposts: (w.reposts ?? []).map((user_id) => ({ post_id: POST, user_id })),
     post_likes: (w.likes ?? []).map((user_id) => ({ post_id: POST, user_id })),
     post_comments: [],
@@ -148,6 +162,7 @@ function setup(w: {
     b.or = () => b;
     const run = () => {
       log.push(`${who}:${table}`);
+      if (table === "orgs" && (w.fail ?? []).includes("orgs")) return { data: null, error: { message: "boom" }, count: null };
       if (who === "cookie" && head && (w.fail ?? []).includes(table)) return { data: null, error: { message: "boom" }, count: null };
       let rows = tables[table] ?? [];
       if (who === "cookie" && (table === "post_reposts" || table === "post_likes")) rows = rows.filter((r) => r.user_id === ME);
@@ -178,6 +193,9 @@ function setup(w: {
 
 type Answer = {
   ok: boolean;
+  post?: Record<string, unknown>;
+  speaker_club?: { handle: string; name: string; logo_url: string | null; verified: boolean } | null;
+  is_owner?: boolean;
   counts?: { reposts?: number; likes?: number; comments?: number; views?: number };
   viewer?: { liked?: boolean; saved?: boolean; reposted?: boolean };
 };
@@ -236,4 +254,45 @@ test("a failed comment count or own-row read leaves just that key out", async ()
   assert.equal(body.counts?.likes, 1);
   assert.equal(body.counts?.reposts, 1);
   assert.deepEqual(body.viewer, { reposted: true });
+});
+
+// A club's post speaks as the club, alone (Franky, Dec 7, 2026;
+// src/lib/posts/club-voice.ts).
+
+test("a club's post reaches someone else with the club and no officer", async () => {
+  setup({ club: true });
+  const { status, body } = await get();
+  assert.equal(status, 200);
+  assert.deepEqual(body.speaker_club, { handle: "canalrun", name: "Canal Run Club", logo_url: null, verified: true });
+  assert.equal(body.post?.author, null);
+  assert.equal(body.post?.user_id, null);
+  const wire = JSON.stringify(body);
+  assert.ok(!wire.includes(AUTHOR), "the officer's id is not on the wire");
+  assert.ok(!wire.includes('"ava"'), "nor their handle");
+  assert.equal("org_id" in (body.post ?? {}), false);
+});
+
+test("the officer who wrote it gets the club card and keeps their own id", async () => {
+  setup({ club: true, authorId: ME });
+  const { body } = await get();
+  assert.equal(body.is_owner, true);
+  assert.equal(body.speaker_club?.name, "Canal Run Club");
+  assert.equal(body.post?.user_id, ME);
+});
+
+test("a club card that can't be read still keeps the officer off the wire", async () => {
+  setup({ club: true, fail: ["orgs"] });
+  const { status, body } = await get();
+  assert.equal(status, 200, "the post still opens");
+  assert.equal(body.speaker_club, null);
+  assert.equal(body.post?.author, null);
+  assert.equal(body.post?.user_id, null);
+});
+
+test("a person's post is unchanged: its author, no club card", async () => {
+  setup({});
+  const { body } = await get();
+  assert.equal(body.speaker_club, null);
+  assert.equal(body.post?.user_id, AUTHOR);
+  assert.equal((body.post?.author as { handle?: string } | null)?.handle, "ava");
 });

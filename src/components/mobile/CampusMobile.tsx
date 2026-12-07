@@ -82,6 +82,7 @@ import {
   type OrgRelation,
 } from "@/lib/orgs/join-copy";
 import type { JoinPolicy, JoinState, OrgAudience, OrgRole } from "@/lib/orgs/join-state";
+import { blockableAuthor, postSpeaker } from "@/lib/posts/club-voice";
 import type { EditedPost } from "@/lib/posts/edit";
 import { CLUB_SEAL_LABEL } from "@/lib/profile/badge-marks";
 import {
@@ -1853,13 +1854,15 @@ function VisitingComposerNote({ text }: { text: string }) {
  *  is itself a tap-to-open button, so the click stops here and `onTap`
  *  drops the card's pending open. No handle, no link. */
 function AuthorLink({
-  handle,
+  href,
   onTap,
   decorative = false,
   style,
   children,
 }: {
-  handle: string | null;
+  /** The speaker's page: a person's profile, or a club's page on a club's
+   *  post (postSpeaker). Null draws plain text. */
+  href: string | null;
   onTap: () => void;
   /** The avatar repeats the name link, so it stays out of the tab order
    *  and the accessibility tree. */
@@ -1867,10 +1870,10 @@ function AuthorLink({
   style?: React.CSSProperties;
   children: React.ReactNode;
 }) {
-  if (!handle) return <>{children}</>;
+  if (!href) return <>{children}</>;
   return (
     <Link
-      href={`/profile/${encodeURIComponent(handle)}`}
+      href={href}
       onClick={(e) => {
         e.stopPropagation();
         onTap();
@@ -1909,8 +1912,12 @@ function FeedCard({
   /** "Mute <club>'s posts" from the card's ⋯ menu (the feed's one mute). */
   onMuteClub: ClubMuteFn;
 }) {
-  const author = post.author;
-  const initials = (author?.name ?? author?.handle ?? "?")
+  // Who the card speaks as: the club on a club's post, for everyone, the
+  // officer who wrote it included (Franky, Dec 7, 2026; club-voice.ts). The
+  // server sends no `author` on someone else's club post at all.
+  const speaker = postSpeaker(post);
+  const initials = speaker.name
+    .replace(/^@/, "")
     .trim()
     .split(/\s+/)
     .slice(0, 2)
@@ -1921,10 +1928,9 @@ function FeedCard({
   const hasMedia = !!post.media_url || !!post.media_thumbnail_url;
   const thumb = post.media_thumbnail_url || (isVideo ? null : post.media_url);
   // The photo is a CSS background, which has no alt of its own, so a screen
-  // reader gets a label built from names already on this card: the club's on
-  // a club post, the author's otherwise.
-  const mediaBy =
-    post.org?.name || author?.name || (author?.handle ? `@${author.handle}` : null);
+  // reader gets a label built from the name already on this card: the club's
+  // on a club post, the author's otherwise.
+  const mediaBy = speaker.name === "Member" ? null : speaker.name;
   const mediaLabel = `${isVideo ? "Video" : "Photo"}${mediaBy ? ` posted by ${mediaBy}` : ""}`;
 
   // Like, save, repost and the comment count live in the shared engagement
@@ -2089,7 +2095,7 @@ function FeedCard({
       />
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         <AuthorLink
-          handle={author?.handle ?? null}
+          href={speaker.href}
           onTap={cancelPendingOpen}
           decorative
           style={{ display: "flex", flexShrink: 0 }}
@@ -2098,9 +2104,10 @@ function FeedCard({
             style={{
               width: 36,
               height: 36,
-              borderRadius: 999,
-              background: author?.avatar_url
-                ? `url(${author.avatar_url}) center/cover`
+              // A club's tile is square-cornered, as on the computer's feed.
+              borderRadius: speaker.kind === "club" ? 10 : 999,
+              background: speaker.imageUrl
+                ? `url(${speaker.imageUrl}) center/cover`
                 : "#FFD3C2",
               display: "flex",
               alignItems: "center",
@@ -2113,7 +2120,7 @@ function FeedCard({
               border: "1px solid var(--glass-border-60, rgba(255,255,255,0.6))",
             }}
           >
-            {!author?.avatar_url ? initials || "?" : null}
+            {!speaker.imageUrl ? initials || "?" : null}
           </div>
         </AuthorLink>
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -2128,9 +2135,14 @@ function FeedCard({
               textOverflow: "ellipsis",
             }}
           >
-            <AuthorLink handle={author?.handle ?? null} onTap={cancelPendingOpen}>
-              {author?.name || (author?.handle ? `@${author.handle}` : "Member")}
+            <AuthorLink href={speaker.href} onTap={cancelPendingOpen}>
+              {speaker.name}
             </AuthorLink>
+            {speaker.kind === "club" ? (
+              <span style={{ marginLeft: 4, display: "inline-flex", verticalAlign: "-1px" }}>
+                <ClubSeal verified={speaker.verified} size={12} />
+              </span>
+            ) : null}
           </div>
           <div
             style={{
@@ -2141,10 +2153,9 @@ function FeedCard({
               letterSpacing: "0.02em",
             }}
           >
-            {author?.handle ? `@${author.handle} · ` : ""}
+            {speaker.handleLabel ? `${speaker.handleLabel} · ` : ""}
             {time}
             {post.edited_at ? " · Edited" : ""}
-            {post.org ? ` · ${post.org.name}` : ""}
           </div>
         </div>
         {/* 3-dot menu: Send to chats, Copy link, then Edit post and Delete post (your own) or Mute <club>'s posts on a club post and Report post (others'), with Delete post for a club officer too. See postSheetRows. */}
@@ -2504,11 +2515,11 @@ function FeedCard({
           postId={post.id}
           postTitle={post.content ?? ""}
           postPosterUrl={post.media_thumbnail_url ?? post.media_url ?? null}
-          authorId={post.author?.id ?? null}
-          authorName={
-            post.author?.name ||
-            (post.author?.handle ? `@${post.author.handle}` : null)
-          }
+          // A club's post offers no Mute or Block on its officer: that would
+          // name them (club-voice.ts). Muting the club is in this sheet.
+          authorId={blockableAuthor(post)?.id ?? null}
+          authorName={blockableAuthor(post)?.name ?? null}
+          shareByName={speaker.name === "Member" ? null : speaker.name}
           isOwner={isOwner}
           removed={!!post.removed_at}
           // The server's own answer (`viewer_can_delete`) covers the author
@@ -4010,6 +4021,7 @@ function PostActionsSheet({
   postPosterUrl,
   authorId,
   authorName,
+  shareByName,
   isOwner,
   removed = false,
   canDelete,
@@ -4029,6 +4041,8 @@ function PostActionsSheet({
   /** The author's user id, for "Block author". Absent → no block offered. */
   authorId?: string | null;
   authorName?: string | null;
+  /** "by …" on the share card: the club on a club's post, never its officer. */
+  shareByName?: string | null;
   /** The viewer wrote this post: Edit post replaces Report post. */
   isOwner: boolean;
   /** A moderator took it down (`removed_at` set): no Edit (S68 C3). The card
@@ -4328,7 +4342,7 @@ function PostActionsSheet({
           postId={postId}
           postTitle={postTitle}
           postPosterUrl={postPosterUrl ?? null}
-          authorName={authorName ?? null}
+          authorName={shareByName ?? authorName ?? null}
           onClose={() => setShareOpen(false)}
           onSent={(count) => {
             setShareOpen(false);
