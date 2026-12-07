@@ -30,6 +30,7 @@ import { Reveal } from "@/lib/motion/Reveal";
 import { SPRING_SOFT } from "@/lib/motion/springs";
 import { nativeShare } from "@/lib/native/bridge";
 import { useAppShell } from "@/lib/native/use-app-shell";
+import { postSpeaker } from "@/lib/posts/club-voice";
 import { EDITED_LABEL, type EditedPost } from "@/lib/posts/edit";
 import {
   applyServerEngagement,
@@ -105,7 +106,9 @@ type Author = {
 
 type PostDetail = {
   id: string;
-  user_id: string;
+  /** Null on someone else's club post: it speaks as the club, alone (Franky,
+   *  Dec 7, 2026), so the server sends no officer, `author` included. */
+  user_id: string | null;
   type: string;
   content: string | null;
   tags: string[] | null;
@@ -127,6 +130,21 @@ type PostDetail = {
   removed_reason?: string | null;
   author: Author | null;
 };
+
+/** The club a post speaks as, from `speaker_club` on /api/posts/[id]. */
+type SpeakerClub = { handle: string; name: string; logo_url: string | null; verified: boolean };
+
+/** Read `speaker_club` defensively: `vibeRequest` doesn't check the shape. */
+function asSpeakerClub(v: unknown): SpeakerClub | null {
+  const c = v as Partial<SpeakerClub> | null | undefined;
+  if (!c || typeof c.handle !== "string" || !c.handle) return null;
+  return {
+    handle: c.handle,
+    name: typeof c.name === "string" && c.name ? c.name : c.handle,
+    logo_url: typeof c.logo_url === "string" ? c.logo_url : null,
+    verified: c.verified === true,
+  };
+}
 
 type Comment = {
   id: string;
@@ -250,6 +268,9 @@ export function PostViewerMobile({
   const [viewerCanDelete, setViewerCanDelete] = useState(false);
   // The post's club as `/api/posts/[id]` names it (wave-2 repair, finding 11).
   const [readClub, setReadClub] = useState<FeedClub | null>(null);
+  // The club the post speaks as (`speaker_club` on /api/posts/[id]); the
+  // header draws it in place of the author, for everyone (Dec 7, 2026).
+  const [speakerClub, setSpeakerClub] = useState<SpeakerClub | null>(null);
   const club = callerClub ?? readClub;
   // What the report sheet is pointed at — the post, or one comment. One sheet
   // serves both, so the reason list and the copy can't drift between them.
@@ -369,6 +390,7 @@ export function PostViewerMobile({
         is_owner?: boolean;
         viewer_can_delete?: boolean;
         club?: unknown;
+        speaker_club?: SpeakerClub | null;
       }>(`/api/posts/${postId}`, {
         cache: "no-store",
         quiet: true,
@@ -422,6 +444,7 @@ export function PostViewerMobile({
       setIsOwner(r.data.is_owner === true);
       setViewerCanDelete(r.data.viewer_can_delete === true);
       setReadClub(feedClubOf(r.data.club as { handle?: unknown; name?: unknown } | null));
+      setSpeakerClub(asSpeakerClub(r.data.speaker_club));
       // The one place this screen can learn who is reading it.
       if (r.data.is_owner === true && r.data.post.author?.id) {
         setSelfId(r.data.post.author.id);
@@ -603,7 +626,9 @@ export function PostViewerMobile({
   };
 
   const author = post?.author ?? null;
-  const authorHandle = author?.handle ?? null;
+  // Who the header speaks as: the club on a club's post, else the author.
+  const speaker = postSpeaker({ org: speakerClub, author });
+  const showSpeaker = !!speakerClub || !!author;
   // ONE owner flag for the whole screen. The engagement bar keys on the
   // server's `is_owner`, so keying the ⋯ menu on the caller-supplied
   // `canDelete` alone would offer the author "Report post" on their own post
@@ -621,7 +646,7 @@ export function PostViewerMobile({
     author?.name || (author?.handle ? `@${author.handle}` : null);
   // The photo is a CSS background, which has no alt of its own, so a screen
   // reader gets a label built from the name in the header above it.
-  const photoLabel = authorLabel ? `Photo posted by ${authorLabel}` : "Photo";
+  const photoLabel = showSpeaker ? `Photo posted by ${speaker.name}` : "Photo";
 
   // "Block author", next to Report in the ⋯ menu. The phone viewer offered a
   // report and no way to stop seeing the person.
@@ -768,9 +793,9 @@ export function PostViewerMobile({
         >
           ×
         </button>
-        {author ? (
+        {showSpeaker ? (
           <Link
-            href={authorHandle ? `/profile/${encodeURIComponent(authorHandle)}` : "#"}
+            href={speaker.href ?? "#"}
             style={{
               display: "flex",
               alignItems: "center",
@@ -788,9 +813,10 @@ export function PostViewerMobile({
               style={{
                 width: 32,
                 height: 32,
-                borderRadius: "50%",
-                background: author.avatar_url
-                  ? `url(${author.avatar_url}) center/cover`
+                // A club's tile is square-cornered, as on the feed.
+                borderRadius: speaker.kind === "club" ? 9 : "50%",
+                background: speaker.imageUrl
+                  ? `url(${speaker.imageUrl}) center/cover`
                   : "#1C1C1E",
                 color: "#fff",
                 display: "flex",
@@ -802,7 +828,7 @@ export function PostViewerMobile({
                 flexShrink: 0,
               }}
             >
-              {!author.avatar_url ? initialsOf(author.name ?? author.handle) : null}
+              {!speaker.imageUrl ? initialsOf(speaker.name.replace(/^@/, "")) : null}
             </div>
             <div style={{ flex: 1, minWidth: 0, lineHeight: 1.2 }}>
               <div
@@ -816,7 +842,7 @@ export function PostViewerMobile({
                   whiteSpace: "nowrap",
                 }}
               >
-                {author.name ?? (author.handle ? `@${author.handle}` : "Member")}
+                {speaker.name}
               </div>
               <div
                 style={{
@@ -830,9 +856,9 @@ export function PostViewerMobile({
                   whiteSpace: "nowrap",
                 }}
               >
-                {author.handle ? `@${author.handle}` : ""}
+                {speaker.handleLabel}
                 {post?.created_at
-                  ? `${author.handle ? " · " : ""}${relTime(post.created_at)}${post.edited_at ? ` · ${EDITED_LABEL}` : ""}`
+                  ? `${speaker.handleLabel ? " · " : ""}${relTime(post.created_at)}${post.edited_at ? ` · ${EDITED_LABEL}` : ""}`
                   : ""}
               </div>
             </div>
@@ -1363,10 +1389,9 @@ export function PostViewerMobile({
               : null) ??
             null
           }
-          authorName={
-            author?.name ||
-            (author?.handle ? `@${author.handle}` : null)
-          }
+          // "by Canal Run Club" on a club's post, for everyone, its officer
+          // included (club-voice.ts); the author's name on a person's post.
+          authorName={showSpeaker && speaker.name !== "Member" ? speaker.name : null}
           // This sheet sits inside the viewer's own open drawer. Without
           // `nested`, closing it hands the page's scroll position back and
           // clears vaul's body-lock while the viewer is still full-screen —

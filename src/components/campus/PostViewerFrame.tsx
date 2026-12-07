@@ -42,7 +42,9 @@ export type PostViewerPrefill = {
   created_at?: string;
   edited_at?: string | null;
   author?: { name?: string | null; handle?: string | null; avatar_url?: string | null } | null;
-  org?: { name?: string | null } | null;
+  /** The club a post speaks as; the viewer draws it in place of the author
+   *  (Franky, Dec 7, 2026: a club's post shows the club, alone). */
+  org?: { name?: string | null; handle?: string | null; logo_url?: string | null; verified?: boolean | null } | null;
 };
 
 /** The counts the student left the popup with; null when it never loaded. */

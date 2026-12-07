@@ -79,7 +79,7 @@ export async function PATCH(req: Request) {
   // own client so it only finds posts they can see.
   const { data: post, error: postErr } = await supabase
     .from("posts")
-    .select("id,user_id")
+    .select("id,user_id,org_id")
     .eq("id", raw)
     .maybeSingle();
   if (postErr) {
@@ -91,6 +91,15 @@ export async function PATCH(req: Request) {
   }
   if (post.user_id !== user.id) {
     return NextResponse.json({ ok: false, error: "You can only pin your own posts" }, { status: 403 });
+  }
+  // A club's post speaks as the club, alone (Franky, Dec 7, 2026;
+  // src/lib/posts/club-voice.ts): pinned to its officer's profile, it would
+  // say who wrote it. It lives on the club's page.
+  if (post.org_id) {
+    return NextResponse.json(
+      { ok: false, error: "A club's post can't be pinned to your profile" },
+      { status: 403 },
+    );
   }
 
   const { error: upErr } = await createSupabaseServiceClient()

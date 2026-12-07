@@ -1009,7 +1009,11 @@ function PostsSection({
     media_url: p.media_url,
     date_label: fmtDate(p.created_at),
     edited: !!p.edited_at,
-    author: p.user ? { id: p.user.id, handle: p.user.handle, name: p.user.name } : null,
+    // A club's post speaks as the club, alone (Franky, Dec 7, 2026;
+    // src/lib/posts/club-voice.ts). These props are sent to every visitor,
+    // signed-out ones included, so the officer's id, handle and name stay
+    // here on the server; the list learns only whether the post is yours.
+    mine: !!viewerId && p.user?.id === viewerId,
   }));
   return (
     <SectionCard title="Recent posts">

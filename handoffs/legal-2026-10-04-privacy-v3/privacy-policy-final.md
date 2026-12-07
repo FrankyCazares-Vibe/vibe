@@ -1,6 +1,6 @@
 # Vibe Privacy Policy
 
-Effective December 2, 2026
+Effective December 7, 2026
 
 Vibe is a campus social app for people with an Indiana University or Purdue University email address. It is run by **CONNECTVIBE. LLC**, an Indiana limited liability company. In this policy, "we" means that company. Vibe is independent. It is not run or backed by Indiana University, Purdue University, or any campus, school or club.
 
@@ -11,7 +11,7 @@ This page says what Vibe knows about you, who can see it and how to delete it. I
 ## The short version
 
 1. **Your profile and your posts are public.** Anyone on the internet can open most of your profile and read your posts, and search engines can list them. A block does not hide them from someone who is signed out.
-2. **Club pages are public too.** They show the club's 12 newest posts and who wrote each one. Your profile also lists the clubs you are in, with any title a club gave you and the month you joined it on Vibe, unless you hide one. What you join, follow and post can show personal things about you, such as your religion, your politics or your health.
+2. **Club pages are public too.** They show the club's 12 newest posts, each shown as the club's, not as the person who made it. Your profile also lists the clubs you are in, with any title a club gave you and the month you joined it on Vibe, unless you hide one. What you join, follow and post can show personal things about you, such as your religion, your politics or your health.
 3. **Everyone in a chat sees every message in it.** A person added later can read everything sent before they joined. In a club room, treat what you write as readable by every member, even one you blocked. A club's followers, verified or not, can also read the posts its owner and officers put on its Board, unless the club turns that off. Members' replies stay with members.
 4. **Vibe can read messages, and does so only in six cases:**
    - when one is reported;
@@ -210,7 +210,7 @@ One paid feature lets a person see who looked at them. With Vibe+, they see the 
 |---|---|
 | Your profile, and posts you made as yourself | Anyone on the internet, signed in or not |
 | The clubs you are in, each with your title and the month you joined it on Vibe | Anyone on the internet, unless you hide that club or its title |
-| A club's page and its 12 newest posts, with each author's name | Anyone on the internet |
+| A club's page and its 12 newest posts, shown as the club's | Anyone on the internet |
 | Your comments and reposts | Any signed-in account |
 | The people you follow and who follows you | Any signed-in account |
 | Like, view and save totals on a post | Any signed-in account |
@@ -235,8 +235,8 @@ No account is needed to see these:
 
 - **Your profile page:** your name, handle, photos, tagline, location line, website link, interest tags, major and year, campus and, if you verified a school email, the green ring that says "School email confirmed". It also shows three counts: your followers, the people you follow, and your connections (people you follow who follow you back). Your published posts that were not made as a club show too, including which one you pinned. So do your bio, experience, skills and "Working on", unless you hid them (section 9). It also lists the clubs you are in, each with any title the club gave you and the month you joined it on Vibe, unless you hid that club, the title or your whole Clubs section. Your role in a club is not shown there. Not shown: any email address or sign-in ID, résumés, "here for" answers, the clubs you hid or your list of the clubs you follow.
 - **Photos and videos:** anyone who has the exact link can open a profile photo, a cover, a logo, or a photo or video on a post or club page. For most photos that link does not expire.
-- **A post's share link:** you must sign in to open a post from its link, though a post you made as yourself also shows on your public profile. The preview that shows when the link is shared gives the author's name, up to 140 characters of the text, and the photo.
-- **Club pages:** name, description, links, philanthropy, logo, banner, who can join, when it meets, and the member and follower counts once each reaches 5. A club that Vibe has checked also shows a gold seal that says "Verified by Vibe" (section 11). Also the 12 newest posts with each author's name, handle and photo, even for clubs you must ask or be invited to join.
+- **A post's share link:** you must sign in to open a post from its link, though a post you made as yourself also shows on your public profile. The preview that shows when the link is shared gives the author's name (the club's name, for a post made as a club), up to 140 characters of the text, and the photo.
+- **Club pages:** name, description, links, philanthropy, logo, banner, who can join, when it meets, and the member and follower counts once each reaches 5. A club that Vibe has checked also shows a gold seal that says "Verified by Vibe" (section 11). Also the 12 newest posts, each shown as the club's, even for clubs you must ask or be invited to join.
 - **Search engines and link previews:** profile and club pages can appear in search results and in link previews. We cannot pull back those copies.
 
 These need a signed-in account, or more (5b to 5g): your reposts, follower and following lists, chats, RSVP lists, event check-in lists and member lists. A club the Vibe team has hidden, or the profile of a suspended or banned account, looks like a page that does not exist.

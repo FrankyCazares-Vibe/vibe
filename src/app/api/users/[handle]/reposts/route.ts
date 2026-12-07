@@ -6,6 +6,7 @@ import { withPostMediaUrls } from "@/lib/post-media-url";
 import { loadHonestViewRows, tallyViews } from "@/lib/posts/honest-views";
 import { loadHiddenUsers } from "@/lib/safety/hidden-users";
 import { loadPairBlock } from "@/lib/safety/pair-block";
+import { withClubVoice } from "@/lib/posts/club-voice";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
   createSupabaseServiceClient,
@@ -234,13 +235,18 @@ export async function GET(req: Request, ctx: RouteContext) {
       post_id: r.post_id,
       comment: r.comment,
       reposted_at: r.created_at,
-      post: {
-        ...withPostMediaUrls(p),
-        view_count: honestViews ? (honestViews.get(p.id) ?? 0) : (p.view_count ?? 0),
-        org: org
-          ? { ...org, logo_url: orgAssetProxyUrl(org.handle, org.logo_url, "logo") }
-          : null,
-      },
+      // A club's post speaks as the club, alone (Franky, Dec 7, 2026;
+      // src/lib/posts/club-voice.ts): no officer for anyone but that officer.
+      post: withClubVoice(
+        {
+          ...withPostMediaUrls(p),
+          view_count: honestViews ? (honestViews.get(p.id) ?? 0) : (p.view_count ?? 0),
+          org: org
+            ? { ...org, logo_url: orgAssetProxyUrl(org.handle, org.logo_url, "logo") }
+            : null,
+        },
+        user.id,
+      ),
     };
   });
 

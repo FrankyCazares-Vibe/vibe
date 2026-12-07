@@ -211,6 +211,7 @@ import {
   usePostEngagement,
 } from "@/lib/posts/engagement-store";
 import { feedClubOf, muteClubRowLabel, type FeedClub, withoutClubPosts } from "@/lib/posts/feed-actions";
+import { blockableAuthor, postSpeaker } from "@/lib/posts/club-voice";
 import {
   CommentEditBox,
   deleteOwnComment,
@@ -6943,7 +6944,13 @@ type FeedOrg = {
 
 export type FeedPost = {
   id: string;
-  user_id: string;
+  /**
+   * The author's id, or null on a club's post the viewer didn't write: a
+   * club's post speaks as the club alone (Franky, Dec 7, 2026;
+   * src/lib/posts/club-voice.ts), so the officer's id and `author` reach only
+   * that officer.
+   */
+  user_id: string | null;
   org_id: string | null;
   type: "post";
   content: string;
@@ -8128,7 +8135,9 @@ function FeedRow({
       author: post.author
         ? { name: post.author.name, handle: post.author.handle, avatar_url: post.author.avatar_url }
         : null,
-      org: post.org ? { name: post.org.name } : null,
+      org: post.org
+        ? { name: post.org.name, handle: post.org.handle, logo_url: post.org.logo_url, verified: post.org.verified }
+        : null,
     });
   }, [postViewer, post]);
   const [showRepostMenu, setShowRepostMenu] = useState(false);
@@ -8755,19 +8764,6 @@ function FeedRow({
               </span>
             ) : null}
           </span>
-          {fromOrg && post.author?.handle ? (
-            <Link
-              href={`/profile/${encodeURIComponent(post.author.handle)}`}
-              style={{
-                fontFamily: "DM Sans, sans-serif",
-                fontSize: 12,
-                color: COLORS.faint,
-                textDecoration: "none",
-              }}
-            >
-              · posted by @{post.author.handle}
-            </Link>
-          ) : null}
         </div>
         {editing ? (
           <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
@@ -9036,10 +9032,8 @@ function FeedRow({
           postId={post.id}
           postTitle={post.content ?? ""}
           postPosterUrl={post.media_thumbnail_url ?? post.media_url ?? null}
-          authorName={
-            post.author?.name ||
-            (post.author?.handle ? `@${post.author.handle}` : null)
-          }
+          // "by Canal Run Club" on a club's post, never the officer.
+          authorName={postSpeaker(post).name}
           onClose={() => setShareOpen(false)}
         />
       ) : null}
@@ -9056,12 +9050,11 @@ function FeedRow({
           target={{
             type: "post",
             id: post.id,
-            // An org post still attributes to the person who wrote it, so
-            // Block reaches the right account.
-            authorId: post.author?.id ?? null,
-            authorName:
-              post.author?.name ||
-              (post.author?.handle ? `@${post.author.handle}` : null),
+            // A club's post offers no Block: that would name its officer
+            // (club-voice.ts). The report still reaches Vibe's moderators,
+            // who know who wrote it; muting the club is in the ⋯.
+            authorId: blockableAuthor(post)?.id ?? null,
+            authorName: blockableAuthor(post)?.name ?? null,
           }}
           onClose={() => setReportOpen(false)}
           onBlocked={onMutate}

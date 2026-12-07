@@ -164,7 +164,12 @@ export async function GET(req: Request, ctx: RouteContext) {
     // (org_content_visible() is false for the anon role for every club), and
     // this service-role read is the one place it has to be restated, or a
     // hidden club's posts reach a stranger through its officer's grid.
-    if (!user) q = q.is("org_id", null);
+    //
+    // Signed in, a club's post still isn't on its officer's grid for anyone
+    // but that officer: it speaks as the club, alone (Franky, Dec 7, 2026;
+    // src/lib/posts/club-voice.ts), and listing it here would say who wrote
+    // it. It lives on the club's page and in the feed.
+    if (!viewerIsAuthor) q = q.is("org_id", null);
     return q.order("created_at", { ascending: false }).limit(probeMore ? limit + 1 : limit);
   };
 

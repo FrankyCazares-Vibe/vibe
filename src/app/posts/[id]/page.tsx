@@ -65,7 +65,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       .from("posts")
       .select(
         "id,type,content,media_url,media_thumbnail_url,user_id,org_id,removed_at," +
-          "author:users!posts_user_id_fkey(name,handle),org:orgs!posts_org_id_fkey(hidden_at)",
+          "author:users!posts_user_id_fkey(name,handle),org:orgs!posts_org_id_fkey(hidden_at,name)",
       )
       .eq("id", id)
       .eq("status", "published")
@@ -76,7 +76,10 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       user_id: string;
       org_id: string | null;
       removed_at: string | null;
-      org: { hidden_at: string | null } | { hidden_at: string | null }[] | null;
+      org:
+        | { hidden_at: string | null; name?: string | null }
+        | { hidden_at: string | null; name?: string | null }[]
+        | null;
     };
     const orgObj = Array.isArray(gate.org) ? gate.org[0] : gate.org;
     const restriction = await getActiveRestriction(gate.user_id);
@@ -123,9 +126,15 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       author: authorObj ?? null,
     });
 
+    // A club's post speaks as the club, alone (Franky, Dec 7, 2026;
+    // src/lib/posts/club-voice.ts): the preview names the club, never the
+    // officer who wrote it.
+    const clubName = gate.org_id && orgObj?.name?.trim() ? orgObj.name.trim() : null;
     const authorLabel =
-      post.author?.name ||
-      (post.author?.handle ? `@${post.author.handle}` : "Vibe");
+      clubName ||
+      (gate.org_id
+        ? "A club on Vibe"
+        : post.author?.name || (post.author?.handle ? `@${post.author.handle}` : "Vibe"));
     const content = (post.content ?? "").trim();
     const titleSnippet = content
       ? content.slice(0, 60) + (content.length > 60 ? "…" : "")

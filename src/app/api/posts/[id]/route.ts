@@ -15,7 +15,9 @@ import {
 import { loadOrgRole } from "@/lib/orgs/following";
 import { orgContentAccessAsService } from "@/lib/orgs/hidden-org-access";
 import type { OrgRole } from "@/lib/orgs/join-state";
+import { orgAssetProxyUrl } from "@/lib/org-asset-url";
 import { withPostMediaUrls } from "@/lib/post-media-url";
+import { withClubVoice } from "@/lib/posts/club-voice";
 import { purgeDeletedPostMedia } from "@/lib/posts/delete-media-store";
 import { addedHandles, checkPostEdit, extractPostTags } from "@/lib/posts/edit";
 import { loadPostEngagementCounts } from "@/lib/posts/engagement-counts";
@@ -266,6 +268,45 @@ export async function GET(_req: Request, ctx: RouteContext) {
         )
       : Promise.resolve(null);
 
+  // Who the post speaks as (Franky, Dec 7, 2026; src/lib/posts/club-voice.ts):
+  // a club's post is the club, alone, for everyone, its author included. The
+  // card is the feed's `org` card (name, handle, logo, tick). A hidden club
+  // sends none, and its post goes out as its author's own to the few who may
+  // open it, as in the feed. A failed read is no card, never a 500: the post
+  // then goes out with no author either (below), so it can't fall back to
+  // naming the officer.
+  type SpeakerClub = { handle: string; name: string; logo_url: string | null; verified: boolean };
+  const speakerRead: Promise<SpeakerClub | null | "unread"> =
+    orgId && !hiddenClub && isSupabaseServiceConfigured()
+      ? Promise.resolve(
+          createSupabaseServiceClient()
+            .from("orgs")
+            .select("handle,name,logo_url,verified")
+            .eq("id", orgId)
+            .is("hidden_at", null)
+            .maybeSingle(),
+        ).then(
+          ({ data, error: cardErr }) => {
+            if (cardErr) {
+              console.error("[posts/:id GET club card]", cardErr);
+              return "unread" as const;
+            }
+            const c = data as { handle?: unknown; name?: unknown; logo_url?: unknown; verified?: unknown } | null;
+            if (!c || typeof c.handle !== "string") return null;
+            return {
+              handle: c.handle,
+              name: typeof c.name === "string" && c.name.trim() ? c.name : c.handle,
+              logo_url: orgAssetProxyUrl(c.handle, typeof c.logo_url === "string" ? c.logo_url : null, "logo"),
+              verified: c.verified === true,
+            };
+          },
+          (e: unknown) => {
+            console.error("[posts/:id GET club card]", e);
+            return "unread" as const;
+          },
+        )
+      : Promise.resolve(orgId && !hiddenClub ? ("unread" as const) : null);
+
   // Counts + viewer state in parallel — small queries, cheap to fan out.
   // Likes and reposts come from the count RPC (see the docblock): the viewer
   // is `auth.uid()` there, so this must stay the cookie client.
@@ -279,6 +320,7 @@ export async function GET(_req: Request, ctx: RouteContext) {
     saveCount,
     clubOfficer,
     club,
+    speaker,
   ] = await Promise.all([
     loadPostEngagementCounts(supabase, [id]),
     supabase
@@ -309,6 +351,7 @@ export async function GET(_req: Request, ctx: RouteContext) {
     loadSaveCount(id, authorId),
     officerCheck,
     clubRead,
+    speakerRead,
   ]);
 
   // `null` from the ledger means "we could not read it", not "nobody looked".
@@ -340,9 +383,27 @@ export async function GET(_req: Request, ctx: RouteContext) {
   const viewerSaved = ownRow("saved", viewerSaveRes);
   const viewerReposted = ownRow("reposted", viewerRepostRes);
 
+  // A club's post loses its officer for everyone but that officer. A club
+  // card that couldn't be read still strips them: the club's name is missing
+  // for this one open, the officer's is never shown in its place.
+  const speakerClub = speaker === "unread" ? null : speaker;
+  const { org: _speakerOrg, ...voicedPost } = withClubVoice(
+    {
+      ...post,
+      author: post.author ?? null,
+      // An unread card counts as a club here, so the officer still goes.
+      org: speaker === "unread" ? ("unread" as const) : speakerClub,
+    },
+    user.id,
+  );
+  void _speakerOrg;
+
   const res = NextResponse.json({
     ok: true,
-    post: withPostMediaUrls(post),
+    post: withPostMediaUrls(voicedPost),
+    // The club the post speaks as, or null for a person's post. Both viewers
+    // draw their header from it (PostViewerMobile, public/html/_postViewer.js).
+    speaker_club: speakerClub,
     is_owner: isAuthor,
     viewer_can_delete: viewerCanDeletePost({ removed, isAuthor, clubOfficer }),
     club,

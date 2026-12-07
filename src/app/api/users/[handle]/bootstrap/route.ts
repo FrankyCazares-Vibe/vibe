@@ -481,6 +481,20 @@ export async function GET(req: Request, ctx: RouteContext) {
   } catch {
     /* column may not exist yet; ignore */
   }
+  // A club's post speaks as the club, alone (Franky, Dec 7, 2026;
+  // src/lib/posts/club-voice.ts). New pins of one are refused
+  // (PATCH /api/me/pinned), but one pinned before that would still tie this
+  // person to the club's post for every visitor, so only the owner gets it
+  // back. A read that fails sends no pin, never the club's post id.
+  if (pinnedPostId && !isOwner) {
+    const { data: pinned, error: pinErr } = await service
+      .from("posts")
+      .select("org_id")
+      .eq("id", pinnedPostId)
+      .maybeSingle();
+    if (pinErr) console.error("[users/:handle/bootstrap pinned club check]", pinErr);
+    if (pinErr || (pinned && (pinned as { org_id?: unknown }).org_id)) pinnedPostId = null;
+  }
   vibeUser.pinnedPostId = pinnedPostId;
 
   // `clubs` sits beside `vibeUser`, not in it, so the vibe_user_v1 shape stays
