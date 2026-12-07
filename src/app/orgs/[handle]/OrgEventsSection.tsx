@@ -16,8 +16,10 @@ import { LinkedFlash, LinkedFocusStyle, useLinkedEvent } from "./linked-event";
  * pinned Up next card reads too (the club's view, wave 2): events from this
  * org whatever the viewer's school, `/api/events?org_id=<id>`.
  *
- * Admins / owners get a "+ Create event" button at the top that opens
- * the same CreateEventModal used on /campus, pre-scoped to this org.
+ * Admins / owners of a checked club get a "New event" button at the top
+ * that opens the same CreateEventModal used on /campus, pre-scoped to this
+ * club. An unchecked club gets no button: POST /api/events refuses it
+ * (org_unverified), so the empty line says why instead, as SetupList does.
  *
  * `rsvpAtHomeOnly` (S67 wave 4, now on the provider): the club is on a
  * campus that isn't the viewer's home, so every card renders its RSVP off
@@ -52,6 +54,8 @@ export function OrgEventsSection({
   const [createOpen, setCreateOpen] = useState(false);
 
   const canManage = viewerRole === "owner" || viewerRole === "admin";
+  // Only a checked club may hold events; the button would only meet a refusal.
+  const canPostEvent = canManage && orgVerified;
   // A failed first read can't say the linked event is gone.
   const linkedId = useLinkedEvent(
     "upcoming",
@@ -88,14 +92,14 @@ export function OrgEventsSection({
         >
           Upcoming events
         </span>
-        {canManage ? (
+        {canPostEvent ? (
           <button
             type="button"
             onClick={() => setCreateOpen(true)}
             // The line: the club page's one key is the header row's (+ Post).
             className={vbButton({ variant: "secondary", size: "sm" })}
           >
-            + Create event
+            New event
           </button>
         ) : null}
       </div>
@@ -117,9 +121,11 @@ export function OrgEventsSection({
             lineHeight: 1.55,
           }}
         >
-          {canManage
-            ? "No events scheduled yet — hit + Create event to add one."
-            : "No events scheduled yet. Check back soon."}
+          {canPostEvent
+            ? "No events scheduled yet. Tap New event to post one."
+            : canManage
+              ? "No events scheduled yet. Events open once Vibe checks your club."
+              : "No events scheduled yet. Check back soon."}
         </p>
       ) : (
         <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -146,6 +152,8 @@ export function OrgEventsSection({
                 onRemoved={remove}
                 onUpdated={(next) => update(next, "list")}
                 visiting={rsvpAtHomeOnly}
+                // The club page is Night in both looks.
+                night
               />
             </div>
           ))}

@@ -79,8 +79,8 @@ const VALID_KINDS = new Set<Kind>(["banner", "logo", "post-image", "post-video",
  * handoffs/2026-10-23-club-view-wave-3/COVERS-PLAN.md): kind "event-cover"
  * signs a jpg, png or webp of up to 10MB at `orgs/<org_id>/events/<uuid>.<ext>`,
  * the only key POST and PATCH /api/events take as `cover_key`. Only where
- * those routes would take it: a VERIFIED club (403 "Only verified orgs can
- * post events") that moderators haven't hidden (its officers: 403; a
+ * those routes would take it: a VERIFIED club (403 "Only a checked club can
+ * post events.") that moderators haven't hidden (its officers: 403; a
  * stranger already got the 404 above). Same gate, roles and limiter as the
  * other kinds.
  */
@@ -169,7 +169,7 @@ export async function POST(req: Request, { params }: Params) {
   if (kind === "event-cover") {
     if (!org.verified) {
       return NextResponse.json(
-        { ok: false, error: "Only verified orgs can post events" },
+        { ok: false, error: "Only a checked club can post events." },
         { status: 403 },
       );
     }

@@ -236,8 +236,9 @@ test("every route's allow-list type is in the table, under the same extension", 
  * backwards and always send the declared type.
  */
 const CLIENT_PUT_SITES: Record<string, string[]> = {
-  "src/app/campus/campus-home.tsx": ["sig", "sign.data"],
+  "src/app/campus/campus-home.tsx": ["sig"],
   "src/app/orgs/[handle]/admin-actions.tsx": ["signData", "signData"],
+  "src/components/events/new-event/use-event-cover.ts": ["sign.data"],
   "src/components/mobile/PostComposerMobile.tsx": ["sig.data"],
   "src/components/mobile/messages/ConversationView.tsx": ["sign.data"],
   "public/html/messages.html": ["signJson", "signJson"],

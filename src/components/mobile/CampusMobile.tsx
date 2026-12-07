@@ -509,19 +509,31 @@ export function CampusMobile() {
     pickFeedTag(t);
     setTagFromStrip(true);
   };
-  // An event chip goes to its card on the Events tab. The pane switch is a
+  // An event chip opens its event on the Events tab. The pane switch is a
   // state change, so the card is looked up on the next frame, once it's in
   // the DOM; EventCard renders `id="event-<id>"` and its own scroll margin.
   // Still loading → the tab switch alone is the fallback.
   //
   // Visiting, the chips are still the student's own RSVPs, usually at home,
   // so one the visited campus's list doesn't have takes them home first; the
-  // card is scrolled to once home's events have loaded (the effect below).
+  // event opens once home's events have loaded (the effect below).
   // Seeded from `?tab=events&event=<id>` (an Up next tile with no chat, the
-  // search bar's event rows), as desktop does: scrolled to once events load.
+  // search bar's event rows), as desktop does: opened once events load.
   const pendingEventRef = useRef<string | null>(
     searchParams.get("tab") === "events" ? searchParams.get("event") || null : null,
   );
+  // The opened event (round 5, Dec 7, 2026): its own sheet over its card,
+  // for a tap on the card, a chip, a Tonight row or a `?event=` link.
+  const [openedEventId, setOpenedEventId] = useState<string | null>(null);
+  // Scrolled to under the sheet, so closing it leaves the student at the
+  // card. A card that isn't drawn (not in the list, or hidden by the
+  // chips) opens nothing, as the scroll alone did before.
+  const openEventCard = (id: string) => {
+    const el = document.getElementById(`event-${id}`);
+    if (!el) return;
+    el.scrollIntoView({ block: "start" });
+    setOpenedEventId(id);
+  };
   const pickEvent = (id: string) => {
     if (isVisiting && !(events ?? []).some((e) => e.id === id)) {
       pendingEventRef.current = id;
@@ -530,11 +542,7 @@ export function CampusMobile() {
       return;
     }
     setTab("events");
-    requestAnimationFrame(() => {
-      document
-        .getElementById(`event-${id}`)
-        ?.scrollIntoView({ block: "start", behavior: "smooth" });
-    });
+    requestAnimationFrame(() => openEventCard(id));
   };
   // Every jump to a CLUB event's card goes through here. The Events pane
   // stays mounted with its chips, so "School" picked earlier would still be
@@ -548,11 +556,7 @@ export function CampusMobile() {
     const id = pendingEventRef.current;
     if (!id || isVisiting || events === null) return;
     pendingEventRef.current = null;
-    requestAnimationFrame(() => {
-      document
-        .getElementById(`event-${id}`)
-        ?.scrollIntoView({ block: "start", behavior: "smooth" });
-    });
+    requestAnimationFrame(() => openEventCard(id));
   }, [events, isVisiting]);
 
   // Discord-style drill-down state: tapping an org opens its channels
@@ -1246,6 +1250,8 @@ export function CampusMobile() {
               stripData.refresh();
             }}
             visitingName={visitingName}
+            openedId={openedEventId}
+            onOpenedChange={setOpenedEventId}
           />
         </section>
         <section style={paneStyle}>
@@ -2558,6 +2564,8 @@ function EventsPane({
   onRemoved,
   onUpdated,
   visitingName,
+  openedId,
+  onOpenedChange,
 }: {
   /** School and athletics events: "Coming up" mixes this week's in. */
   school: SchoolEventsState;
@@ -2574,6 +2582,10 @@ function EventsPane({
   /** The campus being looked at when it isn't home; null at home. RSVP is
    *  refused there (403 `campus_visiting`), so the cards say so up front. */
   visitingName: string | null;
+  /** The event whose sheet is open (round 5), or null. */
+  openedId: string | null;
+  /** A card's sheet opened (its id) or closed (null). */
+  onOpenedChange: (id: string | null) => void;
 }) {
   // Above the early returns (hooks always run). A five-minute clock is
   // plenty for "this week"; 0 until the page has hydrated, and then no
@@ -2596,7 +2608,7 @@ function EventsPane({
   // The club lists' own "nothing yet" line, at home or while visiting.
   const clubsBody = visitingName
     ? `When clubs at ${visitingName} post events, they'll show up here.`
-    : "When orgs or classmates create events, they'll surface here.";
+    : "When clubs post events, they'll show up here.";
   // No club events yet, and the school read (up to a few seconds on a cold
   // server cache) or the clock hasn't answered: "Nothing scheduled" now
   // could be replaced by school cards a moment later, so keep the skeleton
@@ -2637,6 +2649,8 @@ function EventsPane({
               onRemoved={onRemoved}
               onUpdated={onUpdated}
               visiting={visitingName !== null}
+              opened={openedId === entry.ev.id}
+              onOpenedChange={(o) => onOpenedChange(o ? entry.ev.id : null)}
             />
           </Reveal>
         ) : (

@@ -206,16 +206,20 @@ test("the small lines", () => {
   assert.equal(m.spokenCode("4812"), "4 8 1 2");
 });
 
-// The card's order (final audit, Oct 19): "You'll appear in the event chat."
-// is about an RSVP. Drawn right under "You're checked in" it told the student
-// that checking in put them in the event chat, which it doesn't (contract
-// D12). So the check-in slot comes after that line, read from the source.
-test("EventCard draws the check-in slot after the event-chat line, not between it and the RSVP buttons", async () => {
+// The card's order (final audit, Oct 19): the event-chat line is about an
+// RSVP. Drawn right under "You're checked in" it told the student that
+// checking in put them in the event chat, which it doesn't (contract D12).
+// Since round 5 (Dec 7, 2026) the line lives in the opened event, under its
+// Going / Interested keys, and check-in stays on the card: never together.
+test("check-in stays on the Events card, once; the event-chat line is in the opened event, not beside it", async () => {
   const { readFile } = await import("node:fs/promises");
   const src = await readFile(new URL("../../app/campus/campus-home.tsx", import.meta.url), "utf8");
-  const chatLine = src.indexOf("{EVENT_CHAT_LINE}");
-  const slot = src.indexOf("<CheckinSlot ev={ev} />");
-  assert.ok(chatLine > 0 && slot > 0, "both are on the card");
-  assert.ok(slot > chatLine, "the slot sits below the chat line");
-  assert.equal(src.indexOf("<CheckinSlot ev={ev} />", slot + 1), -1, "one slot per card");
+  const slot = src.indexOf("<CheckinSlot ev={ev} tone=\"page\" />");
+  assert.ok(slot > 0, "the slot is on the card");
+  assert.equal(src.indexOf("<CheckinSlot ev={ev}", slot + 1), -1, "one slot per card");
+  const sheet = await readFile(new URL("../../components/events/opened/OpenedEventSheet.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(sheet, /CheckinSlot/, "no check-in in the opened event");
+  const parts = await readFile(new URL("../../components/events/opened/OpenedParts.tsx", import.meta.url), "utf8");
+  assert.match(parts, /\{chatLine \? OPENED_COPY\.chatLine : null\}/, "the chat line sits under the counts");
+  assert.doesNotMatch(parts, /CheckinSlot/);
 });

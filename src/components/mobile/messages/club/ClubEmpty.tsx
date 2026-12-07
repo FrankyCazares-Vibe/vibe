@@ -12,7 +12,7 @@ import { FONT, palette, SERIF } from "../v2-tokens";
  * place when `org.member_count === 1`, `up_next` is empty and the Lounge's
  * first page is empty. `It's just you so far.` / `Three things to do before
  * people arrive.` / three 52px rows: 1 `Post a welcome on the Board`
- * (switches to the Board chip and focuses the composer), 2 `Add your first
+ * (switches to the Board chip and focuses the composer), 2 `Post your first
  * event` (→ `/campus?tab=events`), 3 `Invite your members` (→
  * `/orgs/<handle>`). The header stays the one of every club screen (11.3;
  * MK:16.10), the Up next block shows its dashed button (UpNext.tsx).
@@ -95,7 +95,7 @@ export function ClubEmpty({ orgHandle, night, onPostWelcome }: ClubEmptyProps) {
           <Link href="/campus?tab=events" style={quietRow}>
             <span aria-hidden="true" style={ring}>2</span>
             <span style={{ flexGrow: 1, minWidth: 0, alignSelf: "stretch", boxSizing: "border-box", paddingRight: 12, borderBottom: `1px solid ${t.hairline}`, display: "flex", alignItems: "center", gap: 12 }}>
-              <span style={quietLabel}>Add your first event</span>
+              <span style={quietLabel}>Post your first event</span>
               <Chevron color={t.muted} />
             </span>
           </Link>

@@ -532,7 +532,7 @@ export async function PATCH(req: Request, ctx: RouteContext) {
   if (!access.ok) return access.response;
   const { event, org } = access;
   // POST's rule: only a verified club puts an event in front of a campus.
-  if (!org.verified) return fail(403, "org_unverified", "Only verified orgs can post events");
+  if (!org.verified) return fail(403, "org_unverified", "Only a checked club can post or change events.");
 
   const nowMs = Date.now();
   if (!(Date.parse(event.ends_at) > nowMs)) {

@@ -18,6 +18,8 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { shareClubEvent } from "@/app/orgs/[handle]/club-page/share-event";
+import { eventShareWhen } from "@/app/orgs/[handle]/club-page/up-next-steps";
 import { VIBE_BLOOM_HOST, VibeBloom } from "@/components/bloom/VibeBloom";
 import { CampusAppShell } from "@/components/campus-app-shell";
 import { CampusBrowsePicker } from "@/components/campus/CampusBrowsePicker";
@@ -28,7 +30,6 @@ import { useStripData } from "@/components/campus/strip-data";
 // handoffs/2026-10-19-tonight-build/CONTRACT.md §6.1 and §6.3.
 import { EventFilterChips } from "@/components/campus/tonight/EventFilterChips";
 import { QuietBoundary } from "@/components/campus/tonight/QuietBoundary";
-import { IconCalendar, IconPin } from "@/components/campus/tonight/TonightBits";
 import { FeedSideLayout } from "@/components/campus/tonight/FeedSideLayout";
 import { SchoolEventCard } from "@/components/campus/tonight/SchoolEventCard";
 import { mergeComingUp, TONIGHT_COPY, upcomingSchool } from "@/components/campus/tonight/tonight-view";
@@ -68,15 +69,13 @@ import {
 import { CheckinSlot } from "@/components/events/checkin/CheckinSlot";
 import { HereToggle, hereRequestsOut, type ConfirmOff } from "@/components/events/checkin/HereToggle";
 import { StartCheckinAction } from "@/components/events/checkin/StartCheckinAction";
-import { LockGlyph, MembersOnlyChip } from "@/components/events/MembersOnlyChip";
-import {
-  EVENT_VISIBILITIES,
-  eventVisibility,
-  isMembersOnly,
-  MEMBERS_ONLY_COPY,
-  visibilityHint,
-  type EventVisibility,
-} from "@/components/events/members-only";
+import { EventFace } from "@/components/events/card/EventFace";
+import { isMembersOnly, type EventVisibility } from "@/components/events/members-only";
+import { OpenedEventSheet, type OpenedFace, type OpenedMenuItem } from "@/components/events/opened/OpenedEventSheet";
+import { goingWords, menuKinds, menuWords } from "@/components/events/opened/opened-words";
+import { RsvpPill } from "@/components/events/opened/RsvpPill";
+import { NewEventSheet } from "@/components/events/new-event/NewEventSheet";
+import type { EligibleOrg, NewEventSheetProps } from "@/components/events/new-event/types";
 import { ClubSeal } from "@/components/marks/ClubSeal";
 import { SchoolCheck } from "@/components/marks/SchoolCheck";
 import { useClubMute, type ClubMuteFn } from "@/components/mobile/PostViewerMobile";
@@ -95,7 +94,7 @@ import {
   RemovedContentCard,
   ReportSheet,
 } from "@/components/safety/ReportSheet";
-import { MouseSpotlight } from "@/components/ui/mouse-spotlight";
+import { useNightTheme } from "@/components/mobile/messages/theme";
 import { vbButton } from "@/components/ui/vibe-button";
 import { BOARD_POSTER_ROLES } from "@/lib/chat/room-rules";
 import {
@@ -124,17 +123,16 @@ import {
   splitAttendees,
 } from "@/lib/events/event-checkin";
 import {
-  EVENT_ICON_DEFAULT,
-  EVENT_ICON_KEYS,
   EVENT_ICON_VIEWBOX,
   EVENT_ICONS,
   eventIconOf,
   eventIconShape,
   type EventIconKey,
 } from "@/lib/events/event-icons";
+import { countsLine, dateTile, relativeDay, timeRange } from "@/lib/events/new-event-form";
 import { sendAfterUncheckedClubAsk, withUncheckedClubAck } from "@/lib/events/unchecked-club";
 import { captionSegments } from "@/lib/feed/caption-segments";
-import { copyText, type VibeFailure, type VibeResult, vibeRequest } from "@/lib/feedback/request";
+import { copyText, type VibeResult, vibeRequest } from "@/lib/feedback/request";
 import { toast, type ToastInput } from "@/lib/feedback/toast";
 import {
   allowedCampusId,
@@ -661,11 +659,11 @@ export function CampusHome({
   }, []);
 
   // An RSVP'd event chip on the rolling strip: switch to Events and hand
-  // the id down so EventsTabBody can scroll to and flash that card. There
-  // is no event page, so the card IS the destination. Seeded once from
-  // `?event=` (the search bar's event rows link there) like ?tag=; the
-  // Events tab reports back through onHighlightDone and the id is cleared,
-  // so a later visit to Events never re-flashes a stale card.
+  // the id down so EventsTabBody opens that event (round 5, Dec 7, 2026:
+  // its own sheet over its card). Seeded once from `?event=` (the search
+  // bar's event rows link there) like ?tag=; the Events tab reports back
+  // through onHighlightDone and the id is cleared, so a later visit to
+  // Events never re-opens a stale one.
   const [pendingEventId, setPendingEventId] = useState<string | null>(
     () => searchParams.get("event") || null,
   );
@@ -6832,7 +6830,7 @@ function TabBody({
   feedTagFilter: string | null;
   onClearTagFilter: () => void;
   onPickTag: (tag: string) => void;
-  /** A strip event chip: switch to Events and flash that card. */
+  /** A strip event chip: switch to Events and open that event. */
   onPickEvent: (eventId: string) => void;
   highlightEventId: string | null;
   onHighlightDone: () => void;
@@ -10330,7 +10328,7 @@ function EventsTabBody({
   onHighlightDone,
 }: {
   /** An event the student just tapped on the feed's rolling strip (or a
-   *  /campus?tab=events&event=<id> link): scrolled to and flashed once. */
+   *  /campus?tab=events&event=<id> link): opened once (round 5). */
   highlightEventId?: string | null;
   /** Fired once the highlight has been handled, found or not, so the
    *  parent forgets the id and a later visit doesn't replay it. */
@@ -10401,7 +10399,7 @@ function EventsTabBody({
   }, [eventsUrl]);
 
   // Events and your orgs load separately, so a failed orgs call (it only
-  // decides whether "+ Create event" shows) can't blank the events list.
+  // decides whether "New event" shows) can't blank the events list.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -10446,47 +10444,38 @@ function EventsTabBody({
   // on their home campus, not the one on screen: the composer trap again (R5).
   const canCreate = eligibleOrgs.length > 0 && !view.isVisiting;
 
-  // The strip named one card: once the list is in, scroll to `#event-<id>`
-  // and flash a coral ring, the way the feed handles ?post=. The card is
-  // dark glass, so a ring reads where a background tint would not. Reports
-  // back whether or not the event is in this list (it may have scrolled
-  // past the 50-event window), so the id is never left to replay.
-  // Tonight's club rows call the same flash directly (they sit right above
-  // the grid). Only one ring at a time: a second pick inside the 2.2 s puts
-  // the first card back first, so its own ring can never be left stuck on.
-  const flashRef = useRef<{ el: HTMLElement; prev: string; timer: number } | null>(null);
-  const flashEvent = useCallback((id: string) => {
-    const el = document.getElementById(`event-${id}`);
-    if (!el) return;
-    const last = flashRef.current;
-    if (last) {
-      window.clearTimeout(last.timer);
-      last.el.style.boxShadow = last.prev;
-    }
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    const prev = el.style.boxShadow;
-    el.style.boxShadow = "0 0 0 3px rgba(255,92,53,0.6)";
-    const timer = window.setTimeout(() => {
-      el.style.boxShadow = prev;
-      flashRef.current = null;
-    }, 2200);
-    flashRef.current = { el, prev, timer };
-  }, []);
+  // The opened event (round 5, Dec 7, 2026): a tap on a card, a Tonight club
+  // row, the strip's event chip or a /campus?tab=events&event=<id> link
+  // opens that event's sheet. Kept here so a link can open it; one at a time.
+  const [openedId, setOpenedId] = useState<string | null>(null);
+  // Opens the event when it's in this list, scrolled to under the sheet so
+  // closing it leaves the student at its card. Not in the list (past the
+  // 50-event window, a hidden club's): nothing, as before.
+  const openEvent = useCallback(
+    (id: string) => {
+      const el = document.getElementById(`event-${id}`);
+      if (!el || !(events ?? []).some((e) => e.id === id)) return;
+      el.scrollIntoView({ block: "center" });
+      setOpenedId(id);
+    },
+    [events],
+  );
   useEffect(() => {
     // Wait for everything that lands above or around the card, not just the
     // club list: the school read brings the chips, Tonight's real height (in
     // place of its skeleton) and school cards sorted in ahead of this one, and
-    // weekNow is 0 until the page is live (no school cards yet). Flashing
-    // earlier would centre the card and then push it off screen. A failed
+    // weekNow is 0 until the page is live (no school cards yet). Opening
+    // earlier would centre the card and then push it off screen. Reports
+    // back found or not, so the id is never left to replay. A failed
     // school read still lands as "ready", so this can't wait forever.
     if (!highlightEventId || events === null || school.status === "loading" || weekNow === 0) return;
     // requestAnimationFrame so layout has settled before we measure.
     const raf = window.requestAnimationFrame(() => {
-      flashEvent(highlightEventId);
+      openEvent(highlightEventId);
       onHighlightDone?.();
     });
     return () => window.cancelAnimationFrame(raf);
-  }, [events, school.status, weekNow, highlightEventId, onHighlightDone, flashEvent]);
+  }, [events, school.status, weekNow, highlightEventId, onHighlightDone, openEvent]);
 
   return (
     <section
@@ -10514,7 +10503,7 @@ function EventsTabBody({
             className={vbButton({ variant: "primary" })}
             style={{ flexShrink: 0 }}
           >
-            + Create event
+            New event
           </button>
         ) : null}
       </div>
@@ -10530,7 +10519,7 @@ function EventsTabBody({
         // school rows still show instead of a skeleton that never resolves.
         clubs={events ?? (loadErr ? NO_TONIGHT_CLUBS : null)}
         filter={shownFilter}
-        onPickClubEvent={flashEvent}
+        onPickClubEvent={openEvent}
       /></QuietBoundary>
 
       {events === null && loadErr ? (
@@ -10563,11 +10552,11 @@ function EventsTabBody({
       ) : entries.length === 0 && shownFilter === "clubs" ? (
         <DarkGlassCard>
           <div style={{ fontFamily: "DM Sans, sans-serif", fontSize: 14, color: COLORS.glassMuted, lineHeight: 1.6, textAlign: "center", padding: "12px 8px" }}>
-            <div style={{ fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 16, color: "#fff", marginBottom: view.isVisiting ? 0 : 6 }}>
+            <div style={{ fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 16, color: "#fff", marginBottom: canCreate ? 6 : 0 }}>
               {TONIGHT_COPY.noClubsComing}
             </div>
-            {/* No "+ Create event" while visiting (canCreate), so no hint to it. */}
-            {view.isVisiting ? null : <>Be the first to post one — hit &ldquo;+ Create event&rdquo; above.</>}
+            {/* The hint only where the button is (canCreate: an officer of a checked club, not visiting). */}
+            {canCreate ? <>Be the first to post one: &ldquo;New event&rdquo; is above.</> : null}
           </div>
         </DarkGlassCard>
       ) : entries.length === 0 && view.isVisiting ? (
@@ -10579,10 +10568,10 @@ function EventsTabBody({
       ) : entries.length === 0 ? (
         <DarkGlassCard>
           <div style={{ fontFamily: "DM Sans, sans-serif", fontSize: 14, color: COLORS.glassMuted, lineHeight: 1.6, textAlign: "center", padding: "12px 8px" }}>
-            <div style={{ fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 16, color: "#fff", marginBottom: 6 }}>
+            <div style={{ fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 16, color: "#fff", marginBottom: canCreate ? 6 : 0 }}>
               No upcoming events on campus
             </div>
-            Be the first to post one — hit &ldquo;+ Create event&rdquo; above.
+            {canCreate ? <>Be the first to post one: &ldquo;New event&rdquo; is above.</> : null}
           </div>
         </DarkGlassCard>
       ) : (
@@ -10608,6 +10597,8 @@ function EventsTabBody({
                   onMutate={refresh}
                   onRemoved={dropEvent}
                   onUpdated={swapEvent}
+                  opened={openedId === entry.ev.id}
+                  onOpenedChange={(o) => setOpenedId(o ? entry.ev.id : null)}
                 />
               </Reveal>
             ) : (
@@ -10804,6 +10795,9 @@ export function EventCard({
   onRemoved,
   onUpdated,
   visiting,
+  night: nightProp,
+  opened: openedProp,
+  onOpenedChange,
 }: {
   ev: CampusEvent;
   onMutate: () => void;
@@ -10821,8 +10815,15 @@ export function EventCard({
    *  RSVP, which stays live to take it off. Omitted → the campus page's own view decides
    *  (never visiting on the phone or the org page unless they pass it). */
   visiting?: boolean;
+  /** Draw the card in Night whatever the look (the club page, Night in both
+   *  looks). Omitted → the phone's look (useNightTheme). */
+  night?: boolean;
+  /** The opened event (round 5) is up. Omitted → the card keeps it itself;
+   *  the Events lists pass it so a `?event=<id>` link can open one. */
+  opened?: boolean;
+  /** The opened event opened or closed (a tap on the card, its X, Back). */
+  onOpenedChange?: (opened: boolean) => void;
 }) {
-  const accent = colorForOrg(ev.org?.id ?? ev.creator_id);
   const [status, setStatus] = useState<"going" | "maybe" | null>(ev.viewer_status);
   const [going, setGoing] = useState(ev.going_count);
   const [interested, setInterested] = useState(ev.interested_count);
@@ -10902,22 +10903,146 @@ export function EventCard({
     }
   };
 
-  // Spotlight tint follows the org accent (the same value driving the
-  // left-stripe color), with higher alpha so the per-event tint reads
-  // clearly against the dark glass surface.
-  const spotlightColor = hexToRgba(accent, 0.34);
-  // Event cover photos (Oct 23, 2026): across the top of the card, or
-  // nothing (a failed load hides it and the card reads as before).
+  // Round 5 (Dec 7, 2026, board R5_4): the card is the event's face, the
+  // same one the New event sheet draws, so what an officer typed is what
+  // members see. It follows the look (the club page passes `night`, being
+  // Night in both looks). A tap on it, not on its buttons, opens the event.
+  const themeNight = useNightTheme();
+  const night = nightProp ?? themeNight;
+  const [openOwn, setOpenOwn] = useState(false);
+  const opened = openedProp ?? openOwn;
+  const setOpened = useCallback(
+    (next: boolean) => {
+      if (openedProp === undefined) setOpenOwn(next);
+      onOpenedChange?.(next);
+    },
+    [openedProp, onOpenedChange],
+  );
+  // `ended` is read again at the click, so Cancel / Delete matches the moment.
+  const ended = useEventEnded(ev.ends_at);
+  const [action, setAction] = useState<EventCardAction | null>(null);
+  // Back on the card once a layer is done, for a keyboard: the title is its button.
+  const focusCard = useCallback(() => {
+    window.setTimeout(() => {
+      document
+        .getElementById(`event-${ev.id}`)
+        ?.querySelector<HTMLButtonElement>("[data-face-title] button")
+        ?.focus({ preventScroll: true });
+    }, 0);
+  }, [ev.id]);
+  // 0 until hydrated, so the server's paint and the first client paint agree:
+  // no "In 3 days" yet, and the month left off (as for most events) until
+  // the clock says the day is two weeks or more away. Campus time, like
+  // Tonight and the New event sheet, so "Thu 14" is the same day everywhere.
+  const now = useCampusNow(60_000);
+  // Event cover photos (Oct 23, 2026): across the top, or nothing (a failed
+  // load hides it and the card reads as before).
   const cover = useEventCoverSrc(ev.cover_url);
+  const startMs = Date.parse(ev.starts_at);
+  const endMs = Date.parse(ev.ends_at);
+  const timed = Number.isFinite(startMs);
+  const face: OpenedFace = {
+    club: ev.org
+      ? { id: ev.org.id, name: ev.org.name, logo_url: ev.org.logo_url, verified: ev.org.verified }
+      : null,
+    // A legacy event with no club still says who made it, as the old card did.
+    clubSlot:
+      !ev.org && ev.creator?.handle ? (
+        <span style={{ fontSize: 14.5, fontWeight: 700 }}>@{ev.creator.handle}</span>
+      ) : undefined,
+    rightLabel: timed && now ? relativeDay(startMs, now) : null,
+    tile: timed ? dateTile(startMs, now || startMs) : null,
+    title: ev.title,
+    rows: {
+      time: { text: timed ? timeRange(startMs, endMs) : null },
+      place: { text: ev.location || null },
+      details: { text: ev.description || null },
+    },
+    cover: cover.src ? { src: cover.src, onError: cover.onError } : null,
+    // Members only (Oct 22, 2026): only the club's members can see this card
+    // at all, so the chip tells them it isn't public.
+    membersOnly: isMembersOnly(ev),
+  };
+  // Officers see the exact count (it's their event); everyone else from 5 up.
+  const exact = ev.viewer_can_manage;
+  const goingLine = goingWords(going, exact);
+  // Away from home a new answer is off and says why; the student's own
+  // answer stays live, and a tap takes their name off (C5).
+  const blockedFor = (kind: "going" | "maybe") =>
+    rsvpAtHomeOnly && status !== kind ? VISITING_COPY.rsvpTitle : undefined;
+  const removeHintFor = (kind: "going" | "maybe") =>
+    rsvpAtHomeOnly && status === kind ? RSVP_REMOVE_HINT : undefined;
+  const open = () => setOpened(true);
+  const closeOpened = () => {
+    setOpened(false);
+    focusCard();
+  };
+  const org = ev.org;
+  const menu: OpenedMenuItem[] = menuKinds({
+    viewer_can_manage: ev.viewer_can_manage,
+    is_creator: ev.is_creator,
+    org_id: ev.org_id,
+    ended,
+  }).map((kind) => ({
+    kind,
+    label: menuWords(kind, ended),
+    danger: kind === "remove",
+    onPress: () => {
+      setOpened(false);
+      // The next layer opens once this sheet has gone: two vaul sheets
+      // swapping in one commit break vaul's shared body lock.
+      const next: EventCardAction =
+        kind === "remove" ? { kind, ended: eventHasEnded(ev.ends_at) } : { kind };
+      window.setTimeout(() => setAction(next), 0);
+    },
+  }));
+
+  const footer = (
+    <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", padding: "10px 0" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 36 }}>
+        <span style={{ flexGrow: 1, minWidth: 0, fontSize: 13.5, lineHeight: "18px", color: "var(--ink-2)" }}>
+          {goingLine ? (
+            <>
+              <b style={{ fontWeight: 700, color: "var(--charcoal)" }}>{goingLine.split(" ")[0]}</b> going
+            </>
+          ) : null}
+        </span>
+        {rsvpAtHomeOnly ? (
+          <span style={{ flexShrink: 0, fontFamily: "Fraunces, serif", fontStyle: "italic", fontSize: 12.5, color: "var(--ink-muted)", whiteSpace: "nowrap" }}>
+            {VISITING_COPY.rsvpNote}
+          </span>
+        ) : null}
+        <RsvpPill
+          kind="going"
+          on={status === "going"}
+          night={night}
+          size="card"
+          busy={busy}
+          blockedTitle={blockedFor("going")}
+          removeHint={removeHintFor("going")}
+          onPress={() => void setRsvp(status === "going" ? null : "going")}
+        />
+      </div>
+      {/* Event check-in (contract 4.1) stays on the card: the student's slot
+          (draws nothing outside the check-in window) and, for the event's
+          officers, Start / Show check-in, the door screen. Its own taps and
+          its code sheet's (portalled, but React bubbles through the portal)
+          never open the event. */}
+      <div
+        onClick={(e) => e.stopPropagation()}
+        style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}
+      >
+        <CheckinSlot ev={ev} tone="page" />
+        {ev.viewer_can_manage ? <StartCheckinAction ev={ev} tone="page" /> : null}
+      </div>
+    </div>
+  );
 
   return (
-    // The anchor the rolling strip and the phone scroll to (contract C2).
-    // MouseSpotlight takes no id, so the card wraps itself; the wrapper
-    // carries the flash ring and clears the sticky campus header.
+    // The anchor the Events lists scroll to before opening the event
+    // (contract C2); it clears the sticky campus header.
     <div
       id={`event-${ev.id}`}
-      // Dark glass in both looks, wherever it's drawn: its buttons read Night.
-      className="vb-night"
       style={{
         // Desktop /campus (the only place that provides the view): the top
         // bar scrolls away with the page, so 32px of air is enough. Phone
@@ -10926,354 +11051,73 @@ export function EventCard({
         scrollMarginTop: view.provided
           ? 32
           : "calc(env(safe-area-inset-top, 0px) + 140px)",
-        borderRadius: 18,
-        transition: "box-shadow 600ms ease",
+        borderRadius: 16,
       }}
     >
-    <MouseSpotlight
-      size={240}
-      color={spotlightColor}
-      style={{
-        ...DARK_GLASS_SURFACE,
-        borderRadius: 18,
-        borderLeft: `3px solid ${accent}`,
-      }}
-    >
-      {/* The cover (Oct 23, 2026): 16:9 across the top. Its own top corners
-          follow the card's inside edge (18 less the 3px stripe and the 1px
-          border), since on a phone the card doesn't clip. Decoration: the
-          title is right under it. */}
-      {cover.src ? (
-        // eslint-disable-next-line @next/next/no-img-element -- the event's own picture route answers with a redirect
-        <img
-          src={cover.src}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          onError={cover.onError}
-          style={{
-            display: "block",
-            width: "100%",
-            aspectRatio: "16 / 9",
-            objectFit: "cover",
-            borderTopLeftRadius: "15px 17px",
-            borderTopRightRadius: 17,
-            background: hexToRgba(accent, 0.22),
+      <EventFace
+        night={night}
+        {...face}
+        detailsLines={3}
+        footer={footer}
+        ariaLabel={ev.title}
+        onTitlePress={open}
+        onClick={open}
+      />
+      {/* Beside the face, not in it: the sheet's taps bubble (through its
+          portal) to its React parents, and the face opens on a tap. */}
+      {opened ? (
+        <OpenedEventSheet
+          face={face}
+          rsvp={{
+            status,
+            busy,
+            blocked: { going: blockedFor("going"), maybe: blockedFor("maybe") },
+            removeHint: { going: removeHintFor("going"), maybe: removeHintFor("maybe") },
+            awayNote: rsvpAtHomeOnly ? VISITING_COPY.rsvpNote : null,
+            onRsvp: (next) => void setRsvp(next),
           }}
+          counts={countsLine(going, interested, exact)}
+          // Club chat v1: only the club's members join its event chat, and
+          // not where the buttons are off (away with no RSVP to take back).
+          chatLine={!!ev.org_id && inEventClub === true && (!rsvpAtHomeOnly || !!status)}
+          calendarHref={`/api/events/${ev.id}/ics`}
+          onShare={
+            org
+              ? () =>
+                  void shareClubEvent({
+                    handle: org.handle,
+                    eventId: ev.id,
+                    title: ev.title,
+                    when: eventShareWhen(ev.starts_at),
+                    place: ev.location ?? "",
+                  })
+              : null
+          }
+          clubHref={org ? `/orgs/${org.handle}` : null}
+          menu={menu}
+          onClose={closeOpened}
         />
       ) : null}
-      <div style={{ padding: 20 }}>
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "flex-start",
-          gap: 10,
-          marginBottom: 8,
+      <EventActionLayer
+        ev={ev}
+        action={action}
+        rsvpCount={rsvpNoticeCount(going, interested, status)}
+        onDone={() => {
+          setAction(null);
+          focusCard();
         }}
-      >
-        {/* Event icons (Oct 23, 2026, B4): the officer's pick, or the
-            calendar, on the club's accent tint. The icon even with a cover:
-            the photo is already across the top. */}
-        <EventIconTile ev={ev} showCover={false} />
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div
-            style={{
-              fontFamily: "Fraunces, serif",
-              fontWeight: 800,
-              fontSize: 17,
-              color: "#fff",
-              lineHeight: 1.25,
-            }}
-          >
-            {ev.title}
-          </div>
-          {ev.org ? (
-            <Link
-              href={`/orgs/${ev.org.handle}`}
-              style={{
-                display: "inline-flex",
-                alignItems: "center",
-                gap: 5,
-                marginTop: 4,
-                fontFamily: "DM Sans, sans-serif",
-                fontSize: 11,
-                fontWeight: 600,
-                color: COLORS.glassMuted,
-                textDecoration: "none",
-              }}
-            >
-              by {ev.org.name}
-              <ClubSeal verified={ev.org.verified} size={11} tone="night" />
-            </Link>
-          ) : ev.creator?.handle ? (
-            <div
-              style={{
-                marginTop: 4,
-                fontFamily: "DM Sans, sans-serif",
-                fontSize: 11,
-                color: COLORS.glassMuted,
-              }}
-            >
-              by @{ev.creator.handle}
-            </div>
-          ) : null}
-          {/* Members only (Oct 22, 2026): only the club's members can see
-              this card at all, so the chip tells them it isn't public. */}
-          {isMembersOnly(ev) ? (
-            <div style={{ marginTop: 6 }}>
-              <MembersOnlyChip tone="glass" />
-            </div>
-          ) : null}
-        </div>
-        <span
-          style={{
-            fontSize: 11,
-            fontWeight: 700,
-            padding: "3px 8px",
-            borderRadius: 999,
-            background: "rgba(255,255,255,0.10)",
-            color: "#fff",
-            fontFamily: "DM Sans, sans-serif",
-            whiteSpace: "nowrap",
-          }}
-        >
-          {going} going
-        </span>
-      </div>
-      <div
-        style={{
-          fontFamily: "DM Sans, sans-serif",
-          fontSize: 13,
-          color: COLORS.glassMuted,
-          lineHeight: 1.7,
-          marginBottom: 12,
+        onRemoved={onRemoved}
+        onUpdated={(next) => {
+          if (next && onUpdated) onUpdated(next);
+          else onMutate();
         }}
-      >
-        {/* Line icons, not emoji (Oct 19, 2026): the same calendar and pin as
-            the school cards beside these in "Coming up", in the card's grey. */}
-        <span style={{ display: "flex", alignItems: "center", gap: 7 }}>
-          <IconCalendar size={13} />
-          {formatEventTime(ev.starts_at, ev.ends_at)}
-        </span>
-        {ev.location ? (
-          <span style={{ display: "flex", alignItems: "center", gap: 7 }}>
-            <IconPin size={13} />
-            {ev.location}
-          </span>
-        ) : null}
-      </div>
-      {ev.description ? (
-        <div
-          style={{
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 12.5,
-            color: "rgba(255,255,255,0.78)",
-            lineHeight: 1.55,
-            marginBottom: 12,
-            display: "-webkit-box",
-            WebkitLineClamp: 3,
-            WebkitBoxOrient: "vertical" as const,
-            overflow: "hidden",
-          }}
-        >
-          {ev.description}
-        </div>
-      ) : null}
-      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-        <RsvpButton
-          label="Going"
-          active={status === "going"}
-          onClick={() => setRsvp(status === "going" ? null : "going")}
-          disabled={busy}
-          blockedTitle={rsvpAtHomeOnly && status !== "going" ? VISITING_COPY.rsvpTitle : undefined}
-          removeHint={rsvpAtHomeOnly && status === "going" ? RSVP_REMOVE_HINT : undefined}
-        />
-        <RsvpButton
-          label={`Interested${interested > 0 ? ` · ${interested}` : ""}`}
-          active={status === "maybe"}
-          onClick={() => setRsvp(status === "maybe" ? null : "maybe")}
-          disabled={busy}
-          blockedTitle={rsvpAtHomeOnly && status !== "maybe" ? VISITING_COPY.rsvpTitle : undefined}
-          removeHint={rsvpAtHomeOnly && status === "maybe" ? RSVP_REMOVE_HINT : undefined}
-        />
-        {rsvpAtHomeOnly ? (
-          <span
-            style={{
-              flexShrink: 0,
-              fontFamily: "Fraunces, serif",
-              fontStyle: "italic",
-              fontSize: 12.5,
-              color: COLORS.glassMuted,
-              whiteSpace: "nowrap",
-            }}
-          >
-            {VISITING_COPY.rsvpNote}
-          </span>
-        ) : null}
-      </div>
-      {/* A club's event, for its members only, and not where the buttons
-          are off (away from home with no RSVP to take back). */}
-      {ev.org_id && inEventClub === true && (!rsvpAtHomeOnly || status) ? (
-        <div
-          style={{
-            marginTop: 8,
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 12,
-            lineHeight: 1.4,
-            color: COLORS.glassMuted,
-          }}
-        >
-          {EVENT_CHAT_LINE}
-        </div>
-      ) : null}
-      {/* Event check-in for the student (contract 4.1): its own slot, never
-          the action row below, which hides from a creator who neither
-          RSVP'd nor manages. Draws nothing outside the check-in window.
-          BELOW the chat line, not between it and Going / Interested: that
-          line is about an RSVP, and right under "You're checked in" it read
-          as if checking in put the student in the event chat, which it
-          doesn't (contract D12). */}
-      <CheckinSlot ev={ev} />
-      {(status || ev.viewer_can_manage || !ev.is_creator) ? (
-        <div
-          style={{
-            display: "flex",
-            gap: 6,
-            marginTop: 8,
-            flexWrap: "wrap",
-          }}
-        >
-          {status ? (
-            <a
-              href={`/api/events/${ev.id}/ics`}
-              download
-              className={rowLineClass}
-              onClick={(e) => e.stopPropagation()}
-            >
-              <CalendarIcon /> Add to calendar
-            </a>
-          ) : null}
-          {ev.viewer_can_manage ? (
-            <ManageAttendeesAction
-              eventId={ev.id}
-              eventTitle={ev.title}
-            />
-          ) : null}
-          {/* Start / Show check-in (contract 4.1). On `viewer_can_manage`
-              alone, so an org-less event's creator runs check-in too. */}
-          {ev.viewer_can_manage ? <StartCheckinAction ev={ev} /> : null}
-          {/* Edit / Cancel (or Delete, once it has ended) for a CURRENT
-              owner / admin of the club (S68 officer tools, C5). Club events
-              only: DELETE and PATCH /api/events/[id] answer 404 for a legacy
-              event with no club, whose creator `viewer_can_manage` still
-              names. */}
-          {ev.viewer_can_manage && ev.org_id ? (
-            <EventOfficerActions
-              ev={ev}
-              rsvpCount={rsvpNoticeCount(going, interested, status)}
-              onRemoved={onRemoved}
-              onUpdated={(next) => {
-                if (next && onUpdated) onUpdated(next);
-                else onMutate();
-              }}
-            />
-          ) : null}
-          {/* Never on an event you made: the route refuses its creator
-              ("You can't report something of your own"), and every other
-              surface keeps Report off your own things rather than letting
-              the route say no. A club officer who didn't create it still
-              gets it: they can take the event down themselves now (Cancel
-              beside it), but Report is how a bad one reaches Vibe's
-              moderators, whoever else runs the club. */}
-          {!ev.is_creator ? <EventReportAction eventId={ev.id} /> : null}
-        </div>
-      ) : null}
-      </div>
-    </MouseSpotlight>
+      />
     </div>
   );
 }
 
-/** The live RSVP button's hint away from home (see RsvpButton `removeHint`). */
+/** The live Going pill's hint away from home (see RsvpPill `removeHint`). */
 const RSVP_REMOVE_HINT = "Tap to take your name off";
-
-/** Under Going / Interested on a club's event (club chat v1): an RSVP puts
- *  the student in the event's chat, where the people in it see their name. */
-const EVENT_CHAT_LINE = "You'll appear in the event chat.";
-
-function CalendarIcon() {
-  return (
-    <svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden>
-      <rect x="2" y="3" width="12" height="11" rx="1.5" stroke="currentColor" strokeWidth="1.3" />
-      <path d="M2 6h12M5 1.5v3M11 1.5v3" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
-    </svg>
-  );
-}
-
-/**
- * "Report event" on an event card. ReportSheet already takes `event`; before
- * this no button sent one, and App Review / Play review look for Report on
- * every piece of content other students make. An event has no person behind it
- * to block, so the sheet offers none (`NO_BLOCK` in ReportSheet).
- *
- * EventCard renders on the desktop Events tab, the phone Events pane and club
- * pages, and doesn't know which one it's in. This asks the viewport itself —
- * the same `useIsMobile` split CampusSwitch makes — so a phone gets the bottom
- * sheet and a desktop the centered dialog. It lives in its own component so
- * only a card that shows the button subscribes to the viewport.
- */
-function EventReportAction({ eventId }: { eventId: string }) {
-  const [open, setOpen] = useState(false);
-  const isMobile = useIsMobile();
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={rowLineClass}
-        style={{ marginLeft: "auto" }}
-      >
-        Report event
-      </button>
-      {open ? (
-        <ReportSheet
-          variant={isMobile ? "sheet" : "modal"}
-          target={{ type: "event", id: eventId, noun: "event" }}
-          onClose={() => setOpen(false)}
-        />
-      ) : null}
-    </>
-  );
-}
-
-function ManageAttendeesAction({
-  eventId,
-  eventTitle,
-}: {
-  eventId: string;
-  eventTitle: string;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className={rowLineClass}
-      >
-        Manage attendees
-      </button>
-      {open ? (
-        <AttendeesModal
-          eventId={eventId}
-          eventTitle={eventTitle}
-          onClose={() => setOpen(false)}
-        />
-      ) : null}
-    </>
-  );
-}
 
 /**
  * How many people a cancel would notify, from the card's own live counts:
@@ -11344,67 +11188,67 @@ function eventRemovedToast(
   return { message: ended ? "Event deleted" : "Event cancelled", tone: "info" };
 }
 
+/** What the opened event's "···" asked for, opened once its sheet has gone. */
+type EventCardAction =
+  | { kind: "edit" }
+  | { kind: "who" }
+  | { kind: "report" }
+  /** `ended` as read at the click, so the confirm matches the moment. */
+  | { kind: "remove"; ended: boolean };
+
 /**
- * "Edit event" and "Cancel event" on an upcoming club event, "Delete event"
- * once it has ended (S68 officer tools, C5). Rendered by EventCard for a
- * CURRENT owner / admin (`viewer_can_manage`) of the event's club, on the
- * desktop Events tab, the phone Events pane and the club page alike.
- *
- * Real buttons in the card's action row, beside "Manage attendees", rather
- * than a ⋯ menu: the card's surface clips anything that hangs out of it, and
- * two buttons need no arrow-key menu to reach. The confirm and the edit
- * dialog are portalled to <body> for the same reason (the card's tilt layer
- * would otherwise trap a fixed overlay inside it). Escape closes either one
- * and focus goes back to the button that opened it.
+ * The layers the opened event's "···" opens (round 5, Dec 7, 2026): Edit
+ * (the New event sheet in edit mode), Who's going (the attendee list),
+ * Cancel / Delete (S68 officer tools, C5: the same confirm words) and Report.
+ * EventCard renders it beside the face; each layer is portalled to <body>.
  *
  * Cancel and Delete are one call, DELETE /api/events/[id]: "Cancel = gone",
  * and the route itself decides whether notices go out (only before the end).
+ * Report: a phone gets the bottom sheet and a computer the centred dialog
+ * (the same `useIsMobile` split CampusSwitch makes). An event has no person
+ * behind it to block, so the sheet offers none (`NO_BLOCK` in ReportSheet).
  */
-function EventOfficerActions({
+function EventActionLayer({
   ev,
+  action,
   rsvpCount,
+  onDone,
   onRemoved,
   onUpdated,
 }: {
   ev: CampusEvent;
+  action: EventCardAction | null;
   /** People a cancel would notify (rsvpNoticeCount); null when unknown. */
   rsvpCount: number | null;
+  /** The layer closed (done or not): the card takes focus back. */
+  onDone: () => void;
   onRemoved: (id: string) => void;
   /** The event PATCH answered with, or null to refetch. */
   onUpdated: (next: CampusEvent | null) => void;
 }) {
-  const ended = useEventEnded(ev.ends_at);
-  // `ended` is read again at the click, so the confirm matches the moment.
-  const [confirm, setConfirm] = useState<{ ended: boolean } | null>(null);
+  const isMobile = useIsMobile();
   const [removing, setRemoving] = useState(false);
-  const [editOpen, setEditOpen] = useState(false);
-  const editRef = useRef<HTMLButtonElement | null>(null);
-  const removeRef = useRef<HTMLButtonElement | null>(null);
-
-  const closeConfirm = useCallback(() => {
-    setConfirm(null);
-    removeRef.current?.focus();
-  }, []);
-
   // Synchronous twin of `removing`: a second click before the re-render
   // would otherwise send a second DELETE (whose 404 toasts "no longer
   // available" over the success).
   const removingRef = useRef(false);
+  // Cancel (upcoming) or Delete (ended), as read at the click; null with no confirm up.
+  const removeEnded = action?.kind === "remove" ? action.ended : null;
 
   const remove = useCallback(async () => {
-    if (!confirm || removingRef.current) return;
+    if (removeEnded === null || removingRef.current) return;
     removingRef.current = true;
     setRemoving(true);
     const r = await vibeRequest<{ notified?: unknown; notify_failed?: unknown }>(
       `/api/events/${encodeURIComponent(ev.id)}`,
       {
         method: "DELETE",
-        failure: confirm.ended ? "Couldn't delete this event." : "Couldn't cancel this event.",
+        failure: removeEnded ? "Couldn't delete this event." : "Couldn't cancel this event.",
       },
     );
     removingRef.current = false;
     setRemoving(false);
-    setConfirm(null);
+    onDone();
     if (!r.ok) {
       // vibeRequest has toasted why (the route's own sentence where it has
       // one, e.g. 403 `org_hidden`: "You can't change this club's events
@@ -11412,67 +11256,53 @@ function EventOfficerActions({
       // (another officer got there first), so only then does it leave this
       // list; every other refusal keeps the card.
       if (r.status === 404 && r.code === "not_found") onRemoved(ev.id);
-      else removeRef.current?.focus();
       return;
     }
-    toast(eventRemovedToast(confirm.ended, r.data));
+    toast(eventRemovedToast(removeEnded, r.data));
     onRemoved(ev.id);
     // The officer's own RSVP'd event may be on the sidebar calendar.
     emitCalendarChanged();
-  }, [confirm, ev.id, onRemoved]);
+  }, [removeEnded, ev.id, onDone, onRemoved]);
 
+  if (!action) return null;
+  if (action.kind === "remove") {
+    return (
+      <ConfirmDialog
+        message={eventRemoveConfirmText(ev.title, action.ended, rsvpCount)}
+        confirmLabel={action.ended ? "Delete event" : "Cancel event"}
+        busyLabel={action.ended ? "Deleting…" : "Cancelling…"}
+        cancelLabel="Keep it"
+        busy={removing}
+        onConfirm={() => void remove()}
+        onCancel={onDone}
+      />
+    );
+  }
+  if (action.kind === "edit") {
+    return (
+      <CreateEventModal
+        editing={ev}
+        eligibleOrgs={[]}
+        onClose={onDone}
+        onSaved={(next) => {
+          onDone();
+          toast({ message: "Event updated", tone: "info" });
+          onUpdated(next);
+          // A moved time moves the sidebar calendar's copy too.
+          emitCalendarChanged();
+        }}
+      />
+    );
+  }
+  if (action.kind === "who") {
+    return <AttendeesModal eventId={ev.id} eventTitle={ev.title} onClose={onDone} />;
+  }
   return (
-    <>
-      {!ended ? (
-        <button
-          ref={editRef}
-          type="button"
-          onClick={() => setEditOpen(true)}
-          aria-haspopup="dialog"
-          className={rowLineClass}
-        >
-          Edit event
-        </button>
-      ) : null}
-      <button
-        ref={removeRef}
-        type="button"
-        onClick={() => setConfirm({ ended: eventHasEnded(ev.ends_at) })}
-        aria-haspopup="dialog"
-        className={rowDangerClass}
-      >
-        {ended ? "Delete event" : "Cancel event"}
-      </button>
-      {confirm ? (
-        <ConfirmDialog
-          message={eventRemoveConfirmText(ev.title, confirm.ended, rsvpCount)}
-          confirmLabel={confirm.ended ? "Delete event" : "Cancel event"}
-          busyLabel={confirm.ended ? "Deleting…" : "Cancelling…"}
-          cancelLabel="Keep it"
-          busy={removing}
-          onConfirm={() => void remove()}
-          onCancel={closeConfirm}
-        />
-      ) : null}
-      {editOpen ? (
-        <CreateEventModal
-          editing={ev}
-          eligibleOrgs={[]}
-          onClose={() => {
-            setEditOpen(false);
-            editRef.current?.focus();
-          }}
-          onSaved={(next) => {
-            setEditOpen(false);
-            toast({ message: "Event updated", tone: "info" });
-            onUpdated(next);
-            // A moved time moves the sidebar calendar's copy too.
-            emitCalendarChanged();
-            editRef.current?.focus();
-          }}
-        />
-      ) : null}
-    </>
+    <ReportSheet
+      variant={isMobile ? "sheet" : "modal"}
+      target={{ type: "event", id: ev.id, noun: "event" }}
+      onClose={onDone}
+    />
   );
 }
 
@@ -12287,1041 +12117,19 @@ function AttendeeList({
   );
 }
 
-function RsvpButton({
-  label,
-  active,
-  onClick,
-  disabled,
-  blockedTitle,
-  removeHint,
-}: {
-  label: string;
-  active: boolean;
-  onClick: () => void;
-  disabled?: boolean;
-  /** Set while RSVP can't happen here (visiting, C5): the button is off,
-   *  dimmed, and says why on hover. Omitted → the button as it always was. */
-  blockedTitle?: string;
-  /** Away from home, on the button holding the student's own RSVP: it stays
-   *  live, and a tap only takes their name off. Says so on hover and to a
-   *  screen reader so it never reads as a new RSVP. */
-  removeHint?: string;
-}) {
-  const blocked = blockedTitle !== undefined;
-  const away = blocked || removeHint !== undefined;
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled || blocked}
-      // While the RSVP is out: busy, not off (busy beats disabled in the set).
-      aria-busy={(disabled && !blocked) || undefined}
-      title={blockedTitle ?? removeHint}
-      aria-label={
-        blocked ? `${label}. ${blockedTitle}` : removeHint ? `${label}. ${removeHint}` : undefined
-      }
-      // The app's set (Dec 2, 2026): the student's own answer is the card's
-      // key, the other the line. The card is dark (vb-night on EventCard).
-      className={vbButton({ variant: active ? "primary" : "secondary", size: "sm" })}
-      style={{
-        // Away, the two buttons size to their words so the italic note fits
-        // beside them on a wide card and wraps under them on a narrow one.
-        flex: away ? "1 1 auto" : 1,
-      }}
-    >
-      {label}
-    </button>
-  );
-}
+export type { EligibleOrg };
 
-function formatEventTime(startIso: string, endIso: string): string {
-  try {
-    const start = new Date(startIso);
-    const end = new Date(endIso);
-    const sameDay = start.toDateString() === end.toDateString();
-    const dateStr = start.toLocaleDateString([], {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    });
-    const startTime = start.toLocaleTimeString([], {
-      hour: "numeric",
-      minute: start.getMinutes() ? "2-digit" : undefined,
-    });
-    const endTime = end.toLocaleTimeString([], {
-      hour: "numeric",
-      minute: end.getMinutes() ? "2-digit" : undefined,
-    });
-    if (sameDay) return `${dateStr} · ${startTime} – ${endTime}`;
-    const endDate = end.toLocaleDateString([], {
-      weekday: "short",
-      month: "short",
-      day: "numeric",
-    });
-    return `${dateStr} ${startTime} → ${endDate} ${endTime}`;
-  } catch {
-    return startIso;
-  }
-}
-
-export type EligibleOrg = { id: string; name: string; handle: string; verified: boolean; role: string };
-
-type CreateEventModalProps = {
-  eligibleOrgs: EligibleOrg[];
-  onClose: () => void;
-} & (
-  | { editing?: undefined; onCreated: () => void; onSaved?: undefined }
-  | {
-      /** EDIT MODE (S68 officer tools, C2/C5): prefilled from this event and
-       *  saved with PATCH /api/events/[id], sending only what changed. The
-       *  club can't change, so `eligibleOrgs` is unused. */
-      editing: CampusEvent;
-      /** The saved event as one GET /api/events item, or null when it saved
-       *  but couldn't be read back (the caller refetches). */
-      onSaved: (next: CampusEvent | null) => void;
-      onCreated?: undefined;
-    }
-);
-
-/** The inputs a refusal can point at; "times" is both date pickers, "cover"
- *  the cover photo (refused as another club's, or one moderators took down). */
-type EventFormField = "title" | "description" | "location" | "times" | "cover";
+type CreateEventModalProps = NewEventSheetProps;
 
 /**
- * The line and the input for a refused create or edit. The events routes'
- * 400s carry their own sentence ("End time must be after start"), which
- * describeFailure only keeps for a few routes, so it is read here; anything
- * else is describeFailure's line. `field` comes from the word filter's
- * `field` and from the code for the length and time checks.
+ * New event / Edit event (round 5, "New event, one card", Dec 7, 2026): the
+ * sheet lives in src/components/events/new-event/. This wrapper keeps the
+ * name and props the six doors import (Campus → Events on a computer, an
+ * event card's Edit, the club page's "+", the club's Events section, setup,
+ * Up next).
  */
-function eventFormFailure(r: VibeFailure): { message: string; field: EventFormField | null } {
-  const field: EventFormField | null =
-    r.code === "content_blocked"
-      ? r.field === "title" || r.field === "description" || r.field === "location"
-        ? r.field
-        : null
-      : r.code === "invalid_times"
-        ? "times"
-        : r.code === "title_required" || r.code === "title_too_long"
-          ? "title"
-          : r.code === "description_too_long"
-            ? "description"
-            : r.code === "location_too_long"
-              ? "location"
-              : r.code === "invalid_cover" || r.code === "picture_removed"
-                ? "cover"
-                : null;
-  // A cover moderators took down is a 422 (Oct 23, 2026), which describeFailure
-  // would say as "Couldn't save… Try again.": trying again changes nothing,
-  // so its own sentence ("…Choose a different one.") is kept too.
-  const serverLine =
-    (r.status === 400 && r.code !== "invalid_json") || (r.status === 422 && r.code === "picture_removed")
-      ? r.error?.trim()
-      : "";
-  const message = serverLine
-    ? /[.!?]$/.test(serverLine)
-      ? serverLine
-      : `${serverLine}.`
-    : r.message;
-  return { message, field };
-}
-
 export function CreateEventModal(props: CreateEventModalProps) {
-  const { eligibleOrgs, onClose, editing } = props;
-  // Edit mode starts from the event; the pickers show it in local time.
-  const [initial] = useState(() => ({
-    title: editing?.title ?? "",
-    description: editing?.description ?? "",
-    location: editing?.location ?? "",
-    startsAt: editing ? toLocalDateTimeInputValue(new Date(editing.starts_at)) : defaultStartIsoLocal(),
-    endsAt: editing ? toLocalDateTimeInputValue(new Date(editing.ends_at)) : defaultEndIsoLocal(),
-    // Members only (Oct 22, 2026): an edit keeps the event's own choice; a
-    // new event starts at Everyone, the column's default.
-    visibility: eventVisibility(editing),
-    // Event icons (Oct 23, 2026, B4): an edit keeps the event's own icon; a
-    // new event starts with none (the calendar).
-    icon: eventIconOf(editing?.icon),
-  }));
-  const [title, setTitle] = useState(initial.title);
-  const [description, setDescription] = useState(initial.description);
-  const [location, setLocation] = useState(initial.location);
-  const [startsAt, setStartsAt] = useState(initial.startsAt);
-  const [endsAt, setEndsAt] = useState(initial.endsAt);
-  const [orgId, setOrgId] = useState<string>(editing?.org_id ?? eligibleOrgs[0]?.id ?? "");
-  const [visibility, setVisibility] = useState<EventVisibility>(initial.visibility);
-  const [icon, setIcon] = useState<EventIconKey | null>(initial.icon);
-  // Cover photo (Oct 23, 2026, COVERS-PLAN.md). `coverKey` is what a save
-  // sends: `undefined` keeps an edited event's stored photo (never re-sent),
-  // null is none, a string is a new upload's key under the club's
-  // orgs/<id>/events/ folder. The key never comes back from the server; an
-  // edit starts from the picture route the event carries.
-  const [coverKey, setCoverKey] = useState<string | null | undefined>(editing ? undefined : null);
-  // A new upload's local preview (a blob: URL), and the one of the photo
-  // uploading now, shown dimmed until it lands. Every blob: URL made here is
-  // revoked when it's replaced, dropped, or the form closes.
-  const [coverLocal, setCoverLocal] = useState<string | null>(null);
-  const [coverDraft, setCoverDraft] = useState<string | null>(null);
-  const coverBlobs = useRef(new Set<string>());
-  // The photo picked and waiting in the cropper; null when it's closed.
-  const [pendingCover, setPendingCover] = useState<File | null>(null);
-  const [coverUploading, setCoverUploading] = useState(false);
-  const [coverErr, setCoverErr] = useState<string | null>(null);
-  // Bumped by every upload and by Remove, so a slow upload that lands after
-  // a newer choice is dropped instead of overwriting it.
-  const coverSeq = useRef(0);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [badField, setBadField] = useState<EventFormField | null>(null);
-  const errorId = useId();
-  // The club the hint names: the event's own on an edit, else the picked one.
-  const clubName = editing ? editing.org?.name : eligibleOrgs.find((o) => o.id === orgId)?.name;
-  // The club the cover uploads to: the event's own on an edit, else the
-  // picked one. None (an old event with no club) → no cover field.
-  const coverHandle = editing ? editing.org?.handle : eligibleOrgs.find((o) => o.id === orgId)?.handle;
-  const coverPreview = coverUploading
-    ? coverDraft
-    : typeof coverKey === "string"
-      ? coverLocal
-      : coverKey === undefined
-        ? eventCoverUrl(editing?.cover_url)
-        : null;
-
-  useEffect(() => {
-    const blobs = coverBlobs.current;
-    return () => {
-      for (const url of blobs) URL.revokeObjectURL(url);
-      blobs.clear();
-    };
-  }, []);
-
-  const dropBlob = (url: string | null) => {
-    if (!url || !coverBlobs.current.delete(url)) return;
-    URL.revokeObjectURL(url);
-  };
-
-  // The cropped photo: sign a PUT for this club's events folder, send the
-  // bytes straight to storage with the exact type the link was signed for,
-  // and keep the key for the save (UploadAssetModal's two steps; the event
-  // save is the third). The form's own button waits while this runs.
-  const uploadCover = async (blob: Blob) => {
-    setPendingCover(null);
-    if (!coverHandle) return;
-    const seq = ++coverSeq.current;
-    const file = new File([blob], "event-cover.jpg", { type: blob.type || "image/jpeg" });
-    const draft = URL.createObjectURL(file);
-    coverBlobs.current.add(draft);
-    setCoverDraft(draft);
-    setCoverErr(null);
-    if (badField === "cover") setBadField(null);
-    setCoverUploading(true);
-    const failed = (line: string) => {
-      dropBlob(draft);
-      if (seq !== coverSeq.current) return;
-      setCoverDraft(null);
-      setCoverUploading(false);
-      setCoverErr(line);
-    };
-    const sign = await vibeRequest<{ uploadUrl?: string; objectKey?: string; contentType?: string }>(
-      `/api/orgs/${encodeURIComponent(coverHandle)}/upload-url`,
-      {
-        method: "POST",
-        json: { kind: "event-cover", contentType: file.type, sizeBytes: file.size },
-        quiet: true,
-        failure: "Couldn't upload the photo.",
-      },
-    );
-    if (!sign.ok) {
-      // The route's 400s say what's wrong ("File too large (max 10MB)").
-      const line = sign.status === 400 && sign.error?.trim() ? sign.error.trim() : sign.message;
-      failed(/[.!?]$/.test(line) ? line : `${line}.`);
-      // Signed out, Terms, a restriction: the toast carries the way out.
-      if (sign.action && seq === coverSeq.current) {
-        toast({ message: sign.message, tone: "error", action: sign.action });
-      }
-      return;
-    }
-    const objectKey = sign.data.objectKey;
-    if (typeof sign.data.uploadUrl !== "string" || typeof objectKey !== "string") {
-      failed("Couldn't upload the photo.");
-      return;
-    }
-    let put: Response | null = null;
-    try {
-      put = await fetch(sign.data.uploadUrl, {
-        method: "PUT",
-        headers: { "content-type": sign.data.contentType ?? file.type },
-        body: file,
-      });
-    } catch (e) {
-      console.error("[events] cover upload", e);
-    }
-    if (!put?.ok) {
-      failed("Couldn't upload the photo. Try again.");
-      return;
-    }
-    if (seq !== coverSeq.current) {
-      dropBlob(draft);
-      return;
-    }
-    // The draft becomes the preview; the one it replaces goes.
-    dropBlob(coverLocal);
-    setCoverLocal(draft);
-    setCoverDraft(null);
-    setCoverKey(objectKey);
-    setCoverUploading(false);
-  };
-
-  // Remove: none on a new event; on an edit, null takes the stored one off
-  // (an upload nobody saved just goes unused). Also how a cover made for one
-  // club is dropped when the picker moves to another (its key is that
-  // club's folder, which the save would refuse).
-  const removeCover = () => {
-    coverSeq.current += 1;
-    dropBlob(coverDraft);
-    dropBlob(coverLocal);
-    setCoverDraft(null);
-    setCoverLocal(null);
-    setCoverUploading(false);
-    setCoverErr(null);
-    if (badField === "cover") setBadField(null);
-    setCoverKey(null);
-  };
-
-  // What an edit would send: only the fields that changed. A picker compares
-  // as the string it shows, so an untouched start (which may be in the past
-  // for an event under way) is never re-sent and re-checked.
-  // `icon` may be null: that takes an event's icon off.
-  const changes: Record<string, string | null> = {};
-  if (title.trim() !== initial.title.trim()) changes.title = title.trim();
-  if (description.trim() !== initial.description.trim()) changes.description = description.trim();
-  if (location.trim() !== initial.location.trim()) changes.location = location.trim();
-  const startMs = Date.parse(startsAt);
-  const endMs = Date.parse(endsAt);
-  if (startsAt !== initial.startsAt && Number.isFinite(startMs)) {
-    changes.starts_at = new Date(startMs).toISOString();
-  }
-  if (endsAt !== initial.endsAt && Number.isFinite(endMs)) {
-    changes.ends_at = new Date(endMs).toISOString();
-  }
-  if (visibility !== initial.visibility) changes.visibility = visibility;
-  if (icon !== initial.icon) changes.icon = icon;
-  // The cover only when it changed: a new key, or null to take a stored one
-  // off (an edit that adds a photo and removes it again sends nothing).
-  if (coverKey !== undefined && (coverKey !== null || !!editing?.cover_url)) changes.cover_key = coverKey;
-  const dirty = !editing || Object.keys(changes).length > 0;
-  // An upload in flight holds the save: its key isn't known yet.
-  const canSubmit = !busy && !coverUploading && !!title.trim() && !!startsAt && !!endsAt && !!orgId && dirty;
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      // The cropper sits over the form with no Escape of its own: Escape
-      // closes it, not the form behind (and the half-filled event with it).
-      if (pendingCover) setPendingCover(null);
-      else if (!busy) onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [busy, onClose, pendingCover]);
-
-  const submit = async () => {
-    if (!canSubmit) return;
-    setError(null);
-    setBadField(null);
-    if (!orgId) {
-      setError("Pick which verified org this event is for.");
-      return;
-    }
-    if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
-      setError("Pick valid start and end times.");
-      setBadField("times");
-      return;
-    }
-    setBusy(true);
-    const r = editing
-      ? await vibeRequest<{ event?: CampusEvent | null }>(
-          `/api/events/${encodeURIComponent(editing.id)}`,
-          { method: "PATCH", json: changes, quiet: true, failure: "Couldn't save your changes." },
-        )
-      : await vibeRequest<{ event?: unknown }>("/api/events", {
-          method: "POST",
-          json: {
-            title: title.trim(),
-            description: description.trim(),
-            location: location.trim(),
-            starts_at: new Date(startMs).toISOString(),
-            ends_at: new Date(endMs).toISOString(),
-            org_id: orgId,
-            visibility,
-            icon,
-            // Only with a photo: none is the column's default.
-            ...(typeof coverKey === "string" ? { cover_key: coverKey } : {}),
-          },
-          quiet: true,
-          failure: "Couldn't create the event.",
-        });
-    setBusy(false);
-    if (!r.ok) {
-      const { message, field } = eventFormFailure(r);
-      setError(message);
-      setBadField(field);
-      // Signed out, Terms, a restriction: the fix is a page, so the toast
-      // carries the button the inline line can't.
-      if (r.action) toast({ message: r.message, tone: "error", action: r.action });
-      return;
-    }
-    if (props.editing) {
-      const next = r.data.event;
-      props.onSaved(next && typeof next === "object" ? (next as CampusEvent) : null);
-    } else {
-      props.onCreated();
-    }
-  };
-
-  // The browser has no document on the server; the modal only ever opens
-  // after a click, so this never hides a first render.
-  if (typeof document === "undefined") return null;
-
-  const fieldStyle = (f: EventFormField): React.CSSProperties =>
-    badField === f ? { ...eventModalInput, border: "1px solid #FF8A7A" } : eventModalInput;
-  const fieldA11y = (f: EventFormField) =>
-    badField === f ? { "aria-invalid": true as const, "aria-describedby": errorId } : {};
-
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={editing ? "Edit event" : "Create event"}
-      onClick={busy ? undefined : onClose}
-      // A portal still bubbles React events to the card that opened it; its
-      // MouseSpotlight would tilt under the dialog.
-      onPointerMove={(e) => e.stopPropagation()}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 1000,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 20,
-      }}
-    >
-      {/* Motion pass (Oct 18): tint fades in, the panel (the frosted surface
-          itself) fades and settles from 0.97. Enter only. */}
-      <ModalScrim tint="rgba(8,6,12,0.55)" />
-      <motion.div
-        onClick={(e) => e.stopPropagation()}
-        {...MODAL_PANEL_ENTER_FADE}
-        style={{
-          ...eventModalSurface,
-          // Positioned so it paints over the scrim layers once it settles.
-          position: "relative",
-          // A phone with the keyboard up is shorter than the form: scroll
-          // inside the panel rather than off the screen.
-          maxHeight: "calc(100dvh - 40px)",
-          overflowY: "auto",
-        }}
-      >
-        <div
-          style={{
-            fontFamily: "Fraunces, serif",
-            fontWeight: 800,
-            fontSize: 20,
-            color: "#fff",
-          }}
-        >
-          {editing ? "Edit event" : "Create event"}
-        </div>
-        <div
-          style={{
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 12,
-            color: "rgba(255,255,255,0.55)",
-            marginTop: -6,
-            marginBottom: 4,
-          }}
-        >
-          {editing
-            ? `For ${editing.org?.name ?? "your club"}. Changes show for everyone right away.`
-            : "Posted on behalf of a verified org. Attendees will see your org name."}
-        </div>
-        <input
-          autoFocus
-          value={title}
-          onChange={(e) => {
-            setTitle(e.target.value.slice(0, 120));
-            if (badField === "title") setBadField(null);
-          }}
-          placeholder="Event title"
-          aria-label="Event title"
-          style={fieldStyle("title")}
-          {...fieldA11y("title")}
-        />
-        {/* Event icons (Oct 23, 2026, B4): right under the title it goes
-            with. Optional: the calendar is the "none" choice. */}
-        <EventIconField value={icon} onChange={setIcon} disabled={busy} />
-        {/* Cover photo (Oct 23, 2026): under the icon, optional. Needs a
-            club, since it's stored in the club's folder. */}
-        {coverHandle ? (
-          <EventCoverField
-            preview={coverPreview}
-            uploading={coverUploading}
-            error={coverErr}
-            disabled={busy}
-            invalid={badField === "cover"}
-            errorId={errorId}
-            onPick={(f) => {
-              setCoverErr(null);
-              setPendingCover(f);
-            }}
-            onRemove={removeCover}
-          />
-        ) : null}
-        <textarea
-          value={description}
-          onChange={(e) => {
-            setDescription(e.target.value.slice(0, 2000));
-            if (badField === "description") setBadField(null);
-          }}
-          placeholder="What's this about? (optional)"
-          aria-label="Description"
-          rows={3}
-          style={{ ...fieldStyle("description"), resize: "vertical", minHeight: 70 }}
-          {...fieldA11y("description")}
-        />
-        <input
-          value={location}
-          onChange={(e) => {
-            setLocation(e.target.value.slice(0, 200));
-            if (badField === "location") setBadField(null);
-          }}
-          placeholder="Location (e.g. Memorial Stadium, Zoom)"
-          aria-label="Location"
-          style={fieldStyle("location")}
-          {...fieldA11y("location")}
-        />
-        {/* `auto-fit, minmax(220px, 1fr)` lets the two date pickers sit
-            side-by-side when the modal is wide enough, and collapse to
-            a single column at narrow viewports so the calendar icons
-            never get squeezed past the field edge. `min-width: 0` on
-            each input lets the grid track actually shrink — without it
-            the native datetime-local refuses to go below its
-            content-width and overflows. */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-            gap: 10,
-          }}
-        >
-          <label style={eventModalLabel}>
-            Starts
-            <input
-              type="datetime-local"
-              value={startsAt}
-              onChange={(e) => {
-                setStartsAt(e.target.value);
-                if (badField === "times") setBadField(null);
-              }}
-              style={{ ...fieldStyle("times"), minWidth: 0 }}
-              {...fieldA11y("times")}
-            />
-          </label>
-          <label style={eventModalLabel}>
-            Ends
-            <input
-              type="datetime-local"
-              value={endsAt}
-              onChange={(e) => {
-                setEndsAt(e.target.value);
-                if (badField === "times") setBadField(null);
-              }}
-              style={{ ...fieldStyle("times"), minWidth: 0 }}
-              {...fieldA11y("times")}
-            />
-          </label>
-        </div>
-        {/* The club can't change on an edit (the route answers 400
-            `org_cannot_change`), so edit mode names it in the line above
-            instead of offering a picker. */}
-        {!editing ? (
-          <label style={eventModalLabel}>
-            Posting on behalf of
-            <select
-              value={orgId}
-              onChange={(e) => {
-                // A new cover lives in the club's own folder: moving to
-                // another club drops it, and the field says so.
-                if (e.target.value !== orgId && typeof coverKey === "string") {
-                  removeCover();
-                  setCoverErr("The cover photo was for the other club. Add it again for this one.");
-                }
-                setOrgId(e.target.value);
-              }}
-              // Not mid-upload: the photo is going to the club picked now.
-              disabled={coverUploading}
-              style={eventModalInput}
-            >
-              {eligibleOrgs.map((o) => (
-                <option key={o.id} value={o.id} style={{ color: "var(--charcoal)" }}>
-                  {o.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-        {/* After the club, because its line names the club (Oct 22, 2026).
-            Not on an old event with no club: "members" needs a club. */}
-        {!editing || editing.org_id ? (
-          <EventVisibilityField
-            value={visibility}
-            onChange={setVisibility}
-            disabled={busy}
-            hint={visibilityHint(clubName, !!editing && initial.visibility === "everyone" && visibility === "members")}
-          />
-        ) : null}
-        {error ? (
-          <div
-            id={errorId}
-            role="alert"
-            style={{
-              fontFamily: "DM Sans, sans-serif",
-              fontSize: 12,
-              color: "#FFB1A8",
-              background: "rgba(196,43,28,0.18)",
-              padding: "6px 10px",
-              borderRadius: 8,
-            }}
-          >
-            {error}
-          </div>
-        ) : null}
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 4 }}>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={busy}
-            className={modalCancelClass}
-          >
-            {/* Not "Cancel" on an edit: beside an event that has a "Cancel
-                event" button, it would read as that. */}
-            {editing ? "Close" : "Cancel"}
-          </button>
-          <button
-            type="button"
-            onClick={submit}
-            disabled={!canSubmit}
-            aria-busy={busy || undefined}
-            className={modalSubmitClass}
-          >
-            {editing
-              ? busy
-                ? "Saving…"
-                : "Save changes"
-              : busy
-                ? "Creating…"
-                : "Create event"}
-          </button>
-        </div>
-        {/* Inside the panel, so a tap in the cropper (a portal) bubbles to
-            the panel's stopPropagation, never to the scrim that closes the
-            form. 16:9 like the card's cover, 1600 px wide at most. */}
-        {pendingCover ? (
-          <ImageCropperModal
-            src={pendingCover}
-            aspect={16 / 9}
-            shape="rect"
-            outputMaxSize={1600}
-            title="Adjust cover photo"
-            onCancel={() => setPendingCover(null)}
-            onConfirm={(blob) => void uploadCover(blob)}
-            onError={(message) => {
-              setPendingCover(null);
-              setCoverErr(message);
-            }}
-          />
-        ) : null}
-      </motion.div>
-    </div>,
-    document.body,
-  );
-}
-
-/** The icon field's choices: the calendar ("none", null) first, then the twelve. */
-const EVENT_ICON_CHOICES: ReadonlyArray<EventIconKey | null> = [null, ...EVENT_ICON_KEYS];
-
-/**
- * "Icon" (Oct 23, 2026, club view wave 3, B4): the create/edit form's
- * optional pick of one of event-icons.ts's twelve icons, the calendar
- * first as the "none" choice (what every event shows without one). A grid
- * that wraps (five a row on a phone, nine on a computer), so every choice
- * is in sight; each is at least 52 × 56 px, the icon with its name under.
- *
- * EventVisibilityField's radio group contract: one tab stop, the arrows and
- * Home / End move the choice and the focus (wrapping at the ends). Drawn in
- * the modal's dark glass with modalSegmentStyle, like the choice below it.
- */
-function EventIconField({
-  value,
-  onChange,
-  disabled,
-}: {
-  value: EventIconKey | null;
-  onChange: (next: EventIconKey | null) => void;
-  disabled: boolean;
-}) {
-  const labelId = useId();
-  const buttonsRef = useRef(new Map<EventIconKey | null, HTMLButtonElement | null>());
-
-  const pick = (next: EventIconKey | null) => {
-    onChange(next);
-    buttonsRef.current.get(next)?.focus();
-  };
-
-  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (disabled) return;
-    const at = EVENT_ICON_CHOICES.indexOf(value);
-    const last = EVENT_ICON_CHOICES.length - 1;
-    let to: number;
-    if (e.key === "ArrowRight" || e.key === "ArrowDown") to = at >= last ? 0 : at + 1;
-    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") to = at <= 0 ? last : at - 1;
-    else if (e.key === "Home") to = 0;
-    else if (e.key === "End") to = last;
-    else return;
-    e.preventDefault();
-    pick(EVENT_ICON_CHOICES[to]);
-  };
-
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <span id={labelId} style={eventModalLabel}>
-        Icon
-      </span>
-      <div
-        role="radiogroup"
-        aria-labelledby={labelId}
-        onKeyDown={onKeyDown}
-        style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(52px, 1fr))", gap: 6 }}
-      >
-        {EVENT_ICON_CHOICES.map((key) => {
-          const on = value === key;
-          const name = key ? EVENT_ICONS[key].name : EVENT_ICON_DEFAULT.name;
-          return (
-            <button
-              key={key ?? "none"}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              aria-label={name}
-              disabled={disabled}
-              tabIndex={on ? 0 : -1}
-              className="vibe-press"
-              ref={(el) => {
-                buttonsRef.current.set(key, el);
-              }}
-              onClick={() => onChange(key)}
-              style={{
-                ...modalSegmentStyle(on),
-                minWidth: 0,
-                minHeight: 56,
-                padding: "7px 2px 6px",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 5,
-                color: on ? "#fff" : "rgba(255,255,255,0.78)",
-                cursor: disabled ? "default" : "pointer",
-              }}
-            >
-              <EventIconGlyph icon={key} size={20} />
-              <span
-                aria-hidden="true"
-                style={{
-                  maxWidth: "100%",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                  whiteSpace: "nowrap",
-                  fontFamily: "DM Sans, sans-serif",
-                  fontSize: 10.5,
-                  fontWeight: on ? 700 : 600,
-                  lineHeight: 1.1,
-                }}
-              >
-                {name}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-/**
- * "Cover photo" (Oct 23, 2026, COVERS-PLAN.md): the create/edit form's
- * optional picture, under the icon. Empty, one wide button; with a photo,
- * the 16:9 preview (what the event card shows across its top) with Change /
- * Remove under it. While a photo uploads the preview is dimmed and says
- * "Uploading…", and the form's own button waits; Remove stays live, so a
- * stalled upload can be dropped. CreateEventModal owns the
- * crop and the upload; this picks, shows and says. Every button is 44px
- * tall, drawn in the modal's dark glass like the fields around it.
- */
-function EventCoverField({
-  preview,
-  uploading,
-  error,
-  disabled,
-  invalid,
-  errorId,
-  onPick,
-  onRemove,
-}: {
-  /** What to show: a stored cover's picture route or a new upload's blob: URL. */
-  preview: string | null;
-  uploading: boolean;
-  /** The field's own line (an upload or a crop that failed). */
-  error: string | null;
-  disabled: boolean;
-  /** The save was refused over the cover; the form's line (errorId) says why. */
-  invalid: boolean;
-  errorId: string;
-  onPick: (file: File) => void;
-  onRemove: () => void;
-}) {
-  const labelId = useId();
-  const ownErrorId = useId();
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  // A stored cover that won't load (taken down, storage down) keeps its box
-  // with a line instead, so Remove stays in reach.
-  const [failed, setFailed] = useState<string | null>(null);
-  const shown = preview && preview !== failed ? preview : null;
-  const off = disabled || uploading;
-  const describedBy = [invalid ? errorId : null, error ? ownErrorId : null].filter(Boolean).join(" ") || undefined;
-
-  return (
-    <div role="group" aria-labelledby={labelId} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <span id={labelId} style={eventModalLabel}>
-        Cover photo
-      </span>
-      <input
-        ref={inputRef}
-        type="file"
-        accept="image/jpeg,image/png,image/webp,image/gif"
-        tabIndex={-1}
-        aria-hidden
-        style={{ display: "none" }}
-        onChange={(e) => {
-          const f = e.target.files?.[0] ?? null;
-          // Cleared, so picking the same photo again still fires.
-          e.target.value = "";
-          if (f) onPick(f);
-        }}
-      />
-      {preview ? (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={SPRING_SOFT}
-          style={{
-            position: "relative",
-            aspectRatio: "16 / 9",
-            borderRadius: 12,
-            overflow: "hidden",
-            border: invalid ? "1px solid #FF8A7A" : "1px solid rgba(255,255,255,0.16)",
-            background: "rgba(255,255,255,0.06)",
-            display: "grid",
-            placeItems: "center",
-          }}
-        >
-          {shown ? (
-            // eslint-disable-next-line @next/next/no-img-element -- a blob: preview or the event's own picture route
-            <img
-              src={shown}
-              alt="Cover photo"
-              onError={() => setFailed(shown)}
-              style={{
-                position: "absolute",
-                inset: 0,
-                width: "100%",
-                height: "100%",
-                objectFit: "cover",
-                opacity: uploading ? 0.5 : 1,
-              }}
-            />
-          ) : (
-            <span style={{ fontFamily: "DM Sans, sans-serif", fontSize: 12, color: "rgba(255,255,255,0.55)" }}>
-              Couldn’t show this photo.
-            </span>
-          )}
-          {uploading ? (
-            <span
-              style={{
-                position: "relative",
-                padding: "6px 12px",
-                borderRadius: 999,
-                background: "rgba(8,6,12,0.66)",
-                color: "#fff",
-                fontFamily: "DM Sans, sans-serif",
-                fontSize: 12,
-                fontWeight: 700,
-              }}
-            >
-              Uploading…
-            </span>
-          ) : null}
-        </motion.div>
-      ) : null}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          disabled={off}
-          aria-busy={uploading || undefined}
-          aria-describedby={describedBy}
-          className={modalCancelClass}
-          style={preview ? undefined : { flex: 1 }}
-        >
-          {preview ? "Change" : "Add a cover photo"}
-        </button>
-        {preview ? (
-          // Live while a photo uploads (Oct 23, 2026 review): an upload that
-          // stalls would otherwise hold Save with no way out but closing
-          // the form. Its late answer is dropped (coverSeq).
-          <button type="button" onClick={onRemove} disabled={disabled} className={modalDangerClass}>
-            Remove
-          </button>
-        ) : null}
-      </div>
-      {/* Said once the upload starts, for a screen reader (the dimmed preview is the sighted cue). */}
-      <span role="status" style={coverSrOnly}>
-        {uploading ? "Uploading the cover photo" : ""}
-      </span>
-      {error ? (
-        <div
-          id={ownErrorId}
-          role="alert"
-          style={{ fontFamily: "DM Sans, sans-serif", fontSize: 12, color: "#FFB1A8" }}
-        >
-          {error}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-const coverSrOnly: React.CSSProperties = {
-  position: "absolute",
-  width: 1,
-  height: 1,
-  overflow: "hidden",
-  clip: "rect(0 0 0 0)",
-  whiteSpace: "nowrap",
-};
-
-/**
- * "Who can see it: Everyone / Members only" (Oct 22, 2026, PLAN-2.md): the
- * create/edit form's two-option choice, with one quiet line under it that
- * says what Members only means for this club. Fraternities keep some events
- * private; the database keeps a members-only event from followers and
- * signed-out visitors (batch E1), this only sets it.
- *
- * Not a `<label>` (as ChoiceField explains: clicking a label would pick the
- * first option), and it keeps the radio group's keyboard contract: one tab
- * stop, the arrows and Home / End move the choice and the focus. Each option
- * is 44px tall. Drawn in the modal's own dark glass, like its other fields.
- */
-function EventVisibilityField({
-  value,
-  onChange,
-  disabled,
-  hint,
-}: {
-  value: EventVisibility;
-  onChange: (next: EventVisibility) => void;
-  disabled: boolean;
-  hint: string;
-}) {
-  const labelId = useId();
-  const hintId = useId();
-  const buttonsRef = useRef(new Map<EventVisibility, HTMLButtonElement | null>());
-
-  const pick = (next: EventVisibility) => {
-    onChange(next);
-    buttonsRef.current.get(next)?.focus();
-  };
-
-  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
-    if (disabled) return;
-    const at = EVENT_VISIBILITIES.indexOf(value);
-    const last = EVENT_VISIBILITIES.length - 1;
-    let to: number;
-    if (e.key === "ArrowRight" || e.key === "ArrowDown") to = at >= last ? 0 : at + 1;
-    else if (e.key === "ArrowLeft" || e.key === "ArrowUp") to = at <= 0 ? last : at - 1;
-    else if (e.key === "Home") to = 0;
-    else if (e.key === "End") to = last;
-    else return;
-    e.preventDefault();
-    pick(EVENT_VISIBILITIES[to]);
-  };
-
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <span id={labelId} style={eventModalLabel}>
-        {MEMBERS_ONLY_COPY.question}
-      </span>
-      <div
-        role="radiogroup"
-        aria-labelledby={labelId}
-        aria-describedby={hintId}
-        onKeyDown={onKeyDown}
-        style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}
-      >
-        {EVENT_VISIBILITIES.map((v) => {
-          const on = value === v;
-          return (
-            <button
-              key={v}
-              type="button"
-              role="radio"
-              aria-checked={on}
-              disabled={disabled}
-              tabIndex={on ? 0 : -1}
-              className="vibe-press"
-              ref={(el) => {
-                buttonsRef.current.set(v, el);
-              }}
-              onClick={() => onChange(v)}
-              style={{
-                ...modalSegmentStyle(on),
-                minHeight: 44,
-                padding: "0 12px",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                gap: 6,
-                textAlign: "center",
-                fontFamily: "DM Sans, sans-serif",
-                fontSize: 13,
-                fontWeight: 700,
-                cursor: disabled ? "default" : "pointer",
-              }}
-            >
-              {v === "members" ? <LockGlyph size={12} /> : null}
-              {v === "members" ? MEMBERS_ONLY_COPY.members : MEMBERS_ONLY_COPY.everyone}
-            </button>
-          );
-        })}
-      </div>
-      <span
-        id={hintId}
-        style={{ fontFamily: "DM Sans, sans-serif", fontSize: 12, lineHeight: 1.4, color: "rgba(255,255,255,0.55)" }}
-      >
-        {hint}
-      </span>
-    </div>
-  );
+  return <NewEventSheet {...props} />;
 }
 
 // Dark-glass surface that matches the Events scene (midnight backdrop) so
@@ -13350,56 +12158,6 @@ const eventModalSurface: React.CSSProperties = {
   flexDirection: "column",
   gap: 12,
 };
-
-const eventModalInput: React.CSSProperties = {
-  border: "1px solid rgba(255,255,255,0.16)",
-  borderRadius: 10,
-  padding: "9px 12px",
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 14,
-  outline: "none",
-  color: "#fff",
-  background: "rgba(255,255,255,0.06)",
-  width: "100%",
-  boxSizing: "border-box",
-  colorScheme: "dark",
-};
-
-const eventModalLabel: React.CSSProperties = {
-  display: "flex",
-  flexDirection: "column",
-  gap: 4,
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 11,
-  fontWeight: 600,
-  color: "rgba(255,255,255,0.55)",
-  textTransform: "uppercase",
-  letterSpacing: 0.4,
-};
-
-function defaultStartIsoLocal(): string {
-  // Default: tomorrow at 6pm local. Returns a value the
-  // <input type="datetime-local"> control accepts.
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  d.setHours(18, 0, 0, 0);
-  return toLocalDateTimeInputValue(d);
-}
-
-function defaultEndIsoLocal(): string {
-  const d = new Date();
-  d.setDate(d.getDate() + 1);
-  d.setHours(20, 0, 0, 0);
-  return toLocalDateTimeInputValue(d);
-}
-
-function toLocalDateTimeInputValue(d: Date): string {
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return (
-    `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}` +
-    `T${pad(d.getHours())}:${pad(d.getMinutes())}`
-  );
-}
 
 type DiscoverOrg = {
   id: string;

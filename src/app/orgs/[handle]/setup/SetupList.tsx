@@ -24,7 +24,7 @@ type EventModalProps = ComponentProps<typeof import("@/app/campus/campus-home").
 
 /**
  * The event form lives in campus-home (13k lines): fetched on the first
- * "Add", never with this page. If the file can't arrive (no signal, a new
+ * "New event", never with this page. If the file can't arrive (no signal, a new
  * build), the tap says so instead of breaking the page.
  */
 const CreateEventModal = dynamic<EventModalProps>(
@@ -48,11 +48,11 @@ const COPY: Record<SetupStepId, { label: string; sub: string; action: string | n
   about: { label: "One line about the club", sub: "What you do, in a sentence", action: null },
   who_can_join: { label: "Who can join", sub: "Open, ask first, or invite only", action: "Choose" },
   officers: { label: "Add your officers", sub: "Officers post on the Board, make events and run check-in", action: "Add" },
-  first_event: { label: "Post your first event", sub: "It goes to Events and Tonight", action: "Add" },
+  first_event: { label: "Post your first event", sub: "It goes to Events and Tonight", action: "New event" },
   members_link: { label: "Share the members’ link", sub: "Your members get in and join", action: "Share" },
 };
 
-/** A step's own button ("Add", "Choose", "Share"): an in-row line pill, never the key. */
+/** A step's own button ("Add", "Choose", "New event", "Share"): an in-row line pill, never the key. */
 const stepButtonClass = vbButton({ variant: "secondary", size: "sm" });
 const stepButtonStyle = { flexShrink: 0 } as const;
 
