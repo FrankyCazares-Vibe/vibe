@@ -503,6 +503,7 @@ const DRAWS_MARKS = [
   "src/app/orgs/[handle]/club-page/ClubHeader.tsx",
   "src/app/orgs/[handle]/club-page/AboutDetails.tsx",
   "src/app/c/club-link-parts.tsx",
+  "src/components/events/card/EventFace.tsx",
 ];
 
 test("every ring is fed school_verified (or the profile's own flag), never open_access", () => {

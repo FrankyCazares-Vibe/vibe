@@ -109,7 +109,7 @@ function offsetAt(ms: number): number {
  * Midnight is never inside a skipped or repeated hour on campus (the clocks
  * change at 2 AM), so midnight always has exactly one answer.
  */
-function wallToMs(year: number, month: number, day: number, hour: number, minute: number): number {
+export function wallToMs(year: number, month: number, day: number, hour: number, minute: number): number {
   const guess = Date.UTC(year, month - 1, day, hour, minute, 0);
   const first = guess - offsetAt(guess);
   const second = guess - offsetAt(first);

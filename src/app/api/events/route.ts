@@ -485,11 +485,13 @@ async function listEvents(req: Request): Promise<Response> {
 }
 
 /**
- * Create an event on behalf of a verified org the viewer owns or admins.
+ * Post an event for a checked (verified) club the viewer owns or is an
+ * officer (admin) of. The refusal sentences are shown to officers as they are,
+ * so they use the app's words: "club", "checked", "post".
  *
- * A HIDDEN ORG CANNOT POST EVENTS (spec §3.4), not even for its own officers:
- * the org is out of every list, so a new event would be invisible the moment
- * it was created. Same 404 as an org id that matches nothing.
+ * A HIDDEN CLUB CANNOT POST EVENTS (spec §3.4), not even for its own officers:
+ * the club is out of every list, so a new event would be invisible the moment
+ * it was posted. Same 404 as a club id that matches nothing.
  */
 export async function POST(req: Request) {
   const supabase = await createSupabaseServerClient();
@@ -515,7 +517,7 @@ export async function POST(req: Request) {
   // handoffs/wave-plan-moderation/plan.md ("creating chats/events … require a
   // verified school email"), not a word-filter side effect: an officer whose
   // `users.school_verified` is false — signed up on a personal address, or a
-  // row written before the flag existed — clicks Create event and gets a 403
+  // row written before the flag existed — taps Post event and gets a 403
   // `school_email_required` where they got a 200 yesterday. The composer
   // (src/app/campus/campus-home.tsx:9117) still throws `data.error` raw, so
   // until it runs `describeFailure` that 403 is a dead end with no "Verify"
@@ -589,11 +591,11 @@ export async function POST(req: Request) {
   }
   const fields = checked.value;
 
-  // Events must be posted on behalf of a verified org. Verified status
+  // Events are posted by a checked (verified) club. Verified status
   // is platform-admin-controlled (see /admin) so this gates spam without
   // demanding an approval queue per event.
   if (!rawOrgId || !isUuid(rawOrgId)) {
-    return fail(400, "org_required", "Events must be posted on behalf of a verified org");
+    return fail(400, "org_required", "Pick a club for this event.");
   }
   // Service-role load, like every other org read: `orgs_select` would hide a
   // private org from a member whose row this route is about to check anyway,
@@ -617,14 +619,14 @@ export async function POST(req: Request) {
     return fail(500, "request_failed", "Request failed");
   }
   if (!org || org.hidden_at) {
-    return fail(404, "not_found", "Org not found");
+    return fail(404, "not_found", "That club isn't available.");
   }
   if (!org.verified) {
-    return fail(403, "org_unverified", "Only verified orgs can post events");
+    return fail(403, "org_unverified", "Only a checked club can post events.");
   }
   const role = membership?.role ?? null;
   if (role !== "owner" && role !== "admin") {
-    return fail(403, "org_role_required", "You can't post events on behalf of that org");
+    return fail(403, "org_role_required", "You can't post events for that club.");
   }
   // Lower-cased as the database prints a uuid (Oct 23, 2026): the takedown
   // log's `meta.org_id` is compared as text (removed-picture-store.ts).

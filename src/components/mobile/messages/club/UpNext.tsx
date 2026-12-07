@@ -39,7 +39,7 @@ import { isHot, rsvpWord, upNextAriaLabel, upNextLine } from "./helpers";
  *
  * The block is left out when `up_next` is empty and the viewer is a member;
  * the officer's brand new club (`officerEmpty`) shows the dashed
- * `Add your first event` button (→ `/campus?tab=events`) and the line
+ * `Post your first event` button (→ `/campus?tab=events`) and the line
  * `Every event gets its own chat for the people going.` (11.9.3).
  */
 export type UpNextProps = {
@@ -78,7 +78,7 @@ export function UpNext({ clubName, events, night, now, officerEmpty, onOpenEvent
         {heading}
         <Link href="/campus?tab=events" className={vbButton({ variant: "secondary", block: true })}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
-          Add your first event
+          Post your first event
         </Link>
         <p style={{ margin: 0, fontSize: 12.5, fontWeight: 500, lineHeight: 1.35, color: t.secondary }}>Every event gets its own chat for the people going.</p>
       </section>

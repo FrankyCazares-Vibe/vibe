@@ -79,7 +79,6 @@ test("the chip: quiet (never coral), words from the copy, a hidden lock", () => 
 
 test("every surface E2 owns draws the chip for a members-only event", () => {
   const surfaces = [
-    "app/campus/campus-home.tsx",
     "components/campus/tonight/TonightCard.tsx",
     "components/mobile/messages/club/EventAbout.tsx",
     "components/mobile/messages/cards/EventCardView.tsx",
@@ -90,20 +89,29 @@ test("every surface E2 owns draws the chip for a members-only event", () => {
     assert.match(src, /<MembersOnlyChip\b/, `${path} draws the chip`);
     assert.match(src, /isMembersOnly\(/, `${path} decides with isMembersOnly`);
   }
+  // The Events card and the opened event (round 5, Dec 7, 2026) draw the
+  // event face, which draws the chip; the card decides with isMembersOnly
+  // and hands the same face to the opened event.
+  assert.match(read("components/events/card/EventFace.tsx"), /\{membersOnly \? \([\s\S]{0,200}<MembersOnlyChip\b/);
+  const card = read("app/campus/campus-home.tsx");
+  assert.match(card, /membersOnly: isMembersOnly\(ev\),/);
+  assert.match(card, /<OpenedEventSheet\s+face=\{face\}/);
 });
 
-test("the create/edit form sends visibility: always on create, only when changed on an edit", () => {
-  const src = read("app/campus/campus-home.tsx");
-  const start = src.indexOf("export function CreateEventModal(");
-  const end = src.indexOf("// Dark-glass surface that matches the Events scene");
-  assert.ok(start > 0 && end > start, "CreateEventModal and the field after it are found");
-  const modal = src.slice(start, end);
-  assert.match(modal, /visibility: eventVisibility\(editing\)/, "an edit starts from the event's own value");
-  assert.match(modal, /if \(visibility !== initial\.visibility\) changes\.visibility = visibility;/);
-  assert.match(modal, /org_id: orgId,\s*visibility,/, "the POST body carries it");
-  assert.match(modal, /<EventVisibilityField\b/);
-  assert.match(modal, /role="radiogroup"/);
-  assert.match(modal, /minHeight: 44/, "44px targets");
+test("the New event sheet sends visibility: always on create, only when changed on an edit", () => {
+  // The sheet (round 5, Dec 7, 2026) replaced campus-home's form; CreateEventModal is a wrapper over it.
+  const sheet = read("components/events/new-event/NewEventSheet.tsx");
+  assert.match(sheet, /visibility: eventVisibility\(editing\)/, "an edit starts from the event's own value");
+  assert.match(sheet, /org_id: orgId,\s*visibility,/, "the POST body carries it");
+  assert.match(sheet, /editChanges\(/, "an edit sends only what changed");
+  const rules = read("lib/events/new-event-form.ts");
+  assert.match(rules, /if \(draft\.visibility !== initial\.visibility\) out\.visibility = draft\.visibility;/);
+  // The choice is the Members only switch behind More, with the club's line under it.
+  const more = read("components/events/new-event/More.tsx");
+  assert.match(more, /<Switch\b/);
+  assert.match(more, /visibilityHint\(clubName, flipping\)/);
+  assert.match(read("components/mobile/messages/compose/CardSheet.tsx"), /role="switch"[\s\S]{0,200}aria-checked=\{on\}/);
+  assert.match(read("app/campus/campus-home.tsx"), /export function CreateEventModal\(props: CreateEventModalProps\) \{\s*return <NewEventSheet \{\.\.\.props\} \/>;/);
 });
 
 test("the share sheet keeps a refused row from being picked or sent", () => {

@@ -49,7 +49,8 @@ function focusIsLost(): boolean {
   return !el || el === document.body || !el.isConnected;
 }
 
-export function CheckinSlot({ ev }: { ev: CheckinCardEvent }) {
+export function CheckinSlot({ ev, tone = "glass" }: { ev: CheckinCardEvent; tone?: CheckinTone }) {
+  const look = CHECKIN_LOOK[tone];
   const { state, phase, set } = useCheckinState(ev);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -110,7 +111,7 @@ export function CheckinSlot({ ev }: { ev: CheckinCardEvent }) {
   const showRow = state.checked_in || state.open;
   return (
     <div>
-      {countLine ? <div style={countStyle}>{countLine}</div> : null}
+      {countLine ? <div style={{ ...countStyle, color: look.count }}>{countLine}</div> : null}
       {showRow ? (
         <div style={rowStyle}>
           {state.checked_in ? (
@@ -130,7 +131,7 @@ export function CheckinSlot({ ev }: { ev: CheckinCardEvent }) {
             ref={statusRef}
             role="status"
             tabIndex={-1}
-            style={state.checked_in ? checkedInTextStyle : visuallyHiddenStyle}
+            style={state.checked_in ? { ...checkedInTextStyle, color: look.ink } : visuallyHiddenStyle}
           >
             {state.checked_in ? CHECKIN_COPY.checkedIn : ""}
           </span>
@@ -140,7 +141,7 @@ export function CheckinSlot({ ev }: { ev: CheckinCardEvent }) {
                 key="remove"
                 ref={removeRef}
                 type="button"
-                className={DANGER}
+                className={look.danger}
                 disabled={removing}
                 aria-busy={removing || undefined}
                 onClick={() => {
@@ -161,7 +162,7 @@ export function CheckinSlot({ ev }: { ev: CheckinCardEvent }) {
               key="checkin"
               ref={checkInRef}
               type="button"
-              className={KEY}
+              className={look.key}
               onClick={() => setSheetOpen(true)}
             >
               {CHECKIN_COPY.checkIn}
@@ -169,13 +170,13 @@ export function CheckinSlot({ ev }: { ev: CheckinCardEvent }) {
           )}
           {state.checked_in && confirming ? (
             <div style={confirmStyle} role="group" aria-labelledby={confirmTextId}>
-              <span id={confirmTextId} style={confirmTextStyle}>
+              <span id={confirmTextId} style={{ ...confirmTextStyle, color: look.confirm }}>
                 {CHECKIN_COPY.removeConfirm}
               </span>
               <span style={{ display: "inline-flex", gap: 6 }}>
                 <button
                   type="button"
-                  className={DANGER}
+                  className={look.danger}
                   disabled={removing}
                   aria-busy={removing || undefined}
                   onClick={() => void remove()}
@@ -185,7 +186,7 @@ export function CheckinSlot({ ev }: { ev: CheckinCardEvent }) {
                 <button
                   ref={keepRef}
                   type="button"
-                  className={LINE}
+                  className={look.line}
                   disabled={removing}
                   onClick={() => {
                     setConfirming(false);
@@ -275,6 +276,25 @@ const checkedInTextStyle: React.CSSProperties = {
 const KEY = vbButton({ variant: "primary", size: "sm", className: "vb-night" });
 const DANGER = vbButton({ variant: "danger", size: "sm", className: "vb-night" });
 const LINE = vbButton({ variant: "secondary", size: "sm", className: "vb-night" });
+
+/**
+ * "glass": the card's own dark values above (the old always-dark card, and
+ * any caller that passes nothing). "page" (round 5, Dec 7, 2026): the Events
+ * card now follows the look, so its words are theme tokens and its buttons
+ * the page's own set (Night inside a `.vibe-night-island`).
+ */
+export type CheckinTone = "glass" | "page";
+const CHECKIN_LOOK: Record<CheckinTone, { count: string; ink: string; confirm: string; key: string; danger: string; line: string }> = {
+  glass: { count: "rgba(255,255,255,0.6)", ink: "#fff", confirm: "rgba(255,255,255,0.75)", key: KEY, danger: DANGER, line: LINE },
+  page: {
+    count: "var(--ink-muted)",
+    ink: "var(--charcoal)",
+    confirm: "var(--ink-2)",
+    key: vbButton({ variant: "primary", size: "sm" }),
+    danger: vbButton({ variant: "danger", size: "sm" }),
+    line: vbButton({ variant: "secondary", size: "sm" }),
+  },
+};
 
 const confirmStyle: React.CSSProperties = {
   flexBasis: "100%",

@@ -77,6 +77,8 @@ function UpNextEventCard({ next }: { next: CampusEvent }) {
         onRemoved={remove}
         onUpdated={(n) => update(n, "upnext")}
         visiting={rsvpAtHomeOnly}
+        // The club page is Night in both looks.
+        night
       />
     </section>
   );

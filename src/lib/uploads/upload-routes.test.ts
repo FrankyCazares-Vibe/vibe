@@ -310,7 +310,7 @@ test("an event cover is a still picture of up to 10MB: no gif, no video, nothing
 
 test("an event cover needs an officer of a verified club moderators haven't hidden", async () => {
   const refusals: [Parameters<typeof install>[0], number, string][] = [
-    [{ club: { verified: false } }, 403, "Only verified orgs can post events"],
+    [{ club: { verified: false } }, 403, "Only a checked club can post events."],
     [{ club: { hidden_at: "2026-10-01T00:00:00Z" } }, 403, "You can't change this club's events right now."],
     [{ club: { hidden_at: "2026-10-01T00:00:00Z" }, role: null }, 404, "Not found"],
     [{ role: "member" }, 403, "Admin only"],

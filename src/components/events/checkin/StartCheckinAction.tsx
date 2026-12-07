@@ -28,7 +28,8 @@ import {
 import { vibeRequest } from "@/lib/feedback/request";
 import { vbButton } from "@/components/ui/vibe-button";
 
-export function StartCheckinAction({ ev }: { ev: CheckinCardEvent }) {
+export function StartCheckinAction({ ev, tone = "glass" }: { ev: CheckinCardEvent; tone?: "glass" | "page" }) {
+  const pill = tone === "page" ? PAGE_PILL : PILL;
   // 0 until hydrated: the phase is null then, and nothing is drawn.
   const now = useCampusNow(60_000);
   const [busy, setBusy] = useState(false);
@@ -51,7 +52,7 @@ export function StartCheckinAction({ ev }: { ev: CheckinCardEvent }) {
 
   if (ev.checkin_open) {
     return (
-      <a href={doorPagePath(ev.id)} className={PILL}>
+      <a href={doorPagePath(ev.id)} className={pill}>
         {CHECKIN_COPY.showCheckin}
       </a>
     );
@@ -80,7 +81,7 @@ export function StartCheckinAction({ ev }: { ev: CheckinCardEvent }) {
   return (
     <button
       type="button"
-      className={PILL}
+      className={pill}
       // aria-disabled, not disabled: a disabled button drops keyboard focus.
       aria-disabled={busy || undefined}
       aria-busy={busy || undefined}
@@ -93,3 +94,5 @@ export function StartCheckinAction({ ev }: { ev: CheckinCardEvent }) {
 
 /** In the card's action row beside Manage attendees: the line, at the in-row size. */
 const PILL = vbButton({ variant: "secondary", size: "sm", className: "vb-night" });
+/** The same line on a card that follows the look (round 5, Dec 7, 2026): the page's own set. */
+const PAGE_PILL = vbButton({ variant: "secondary", size: "sm" });
