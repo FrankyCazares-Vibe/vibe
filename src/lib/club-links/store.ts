@@ -257,17 +257,38 @@ export async function getOrCreateMembersLink(
  * A new code for a club's members' link (the old one leaked, or went
  * somewhere it shouldn't): the old link stops working at once; the end date,
  * the 150 and the count of who joined stay with the club, and it is on.
+ * Except a link that has already ended (Franky, Dec 7, 2026: an ended link
+ * was a dead end, with no way to get a working one): its new code gets a
+ * fresh MEMBERS_LINK_TTL_DAYS, as if made today, so the words "It ends 3
+ * weeks after you made it" hold for the new link. A live link keeps its end
+ * date, so New link can't be used to keep a leaked link going.
  * Sign-ups through the old code that haven't answered "Join <club>?" are no
  * longer asked (answerOldCodePlaces), so only sign-ups through the new code
  * are. False when there is no link, or either step failed (a retry makes
  * another new code and finishes the job).
  */
 export async function renewMembersLinkCode(service: SupabaseClient, orgId: string): Promise<boolean> {
+  const { data: current, error: readErr } = await service
+    .from("club_links")
+    .select("expires_at")
+    .eq("kind", "members")
+    .eq("org_id", orgId)
+    .maybeSingle();
+  if (readErr) {
+    console.error("[club-links] renew members link (read)", readErr.message);
+    return false;
+  }
+  if (!current) return false;
+  const endMs = Date.parse(String((current as { expires_at?: unknown }).expires_at ?? ""));
+  const ended = !Number.isFinite(endMs) || endMs <= Date.now();
   for (let attempt = 0; attempt < 3; attempt++) {
     const code = generateClubLinkCode();
+    const now = new Date();
+    const patch: Record<string, unknown> = { code, code_hash: hashClubLinkCode(code), off_at: null, updated_at: now.toISOString() };
+    if (ended) patch.expires_at = new Date(now.getTime() + MEMBERS_LINK_TTL_DAYS * DAY_MS).toISOString();
     const { data, error } = await service
       .from("club_links")
-      .update({ code, code_hash: hashClubLinkCode(code), off_at: null, updated_at: new Date().toISOString() })
+      .update(patch)
       .eq("kind", "members")
       .eq("org_id", orgId)
       .select("id");

@@ -359,5 +359,5 @@ test("New link answers false when it couldn't finish, or there is no link, so th
   assert.equal(await quietly(() => renewMembersLinkCode(failed.service, "o1")), false);
   const none = fakeService({ links: [], places: [] });
   assert.equal(await renewMembersLinkCode(none.service, "o1"), false);
-  assert.deepEqual(none.writes, ["club_links.update"], "with no link, no place is touched");
+  assert.deepEqual(none.writes, [], "with no link, nothing is written (it reads first; Dec 7, 2026)");
 });

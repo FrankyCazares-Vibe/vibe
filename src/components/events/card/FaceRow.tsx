@@ -85,7 +85,10 @@ const BUTTON_RESET: CSSProperties = {
   WebkitTapHighlightColor: "transparent",
 };
 
-const WORDS: CSSProperties = { flexGrow: 1, minWidth: 0, overflowWrap: "anywhere" };
+/** Each editor's first line, so its icon sits beside that line (see FaceRow). */
+const EDITOR_FIRST_LINE: Record<FaceRowKind, number> = { time: 30, place: 30, details: 21 };
+
+const WORDS: CSSProperties ={ flexGrow: 1, minWidth: 0, overflowWrap: "anywhere" };
 
 export function FaceRow({
   kind,
@@ -108,8 +111,12 @@ export function FaceRow({
 
   if (row.editor) {
     return (
-      <div data-face-row={kind} style={{ ...ROW_TEXT, minHeight: 30, color: inks.ink, ...style }}>
-        <span style={{ display: "flex", color: inks.secondary }}>
+      // Top-aligned, the icon centred on the editor's FIRST line: centring it
+      // on the whole block dropped it below "show up" once the details box
+      // grew (Franky, Dec 7, 2026). The heights are the editors' first lines:
+      // the place input is 30px tall, a details line is 21px.
+      <div data-face-row={kind} style={{ ...ROW_TEXT, alignItems: "flex-start", minHeight: 30, color: inks.ink, ...style }}>
+        <span style={{ display: "flex", alignItems: "center", height: EDITOR_FIRST_LINE[kind], color: inks.secondary }}>
           <FaceRowIcon kind={kind} />
         </span>
         <div style={WORDS}>{row.editor}</div>
