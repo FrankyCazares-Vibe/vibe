@@ -39,6 +39,10 @@ export type ClubYouRun = {
   title: string | null;
   /** Pending join requests; null when that read failed. */
   requests: number | null;
+  /** The club is checked (`orgs.verified`): only a checked club may hold events. Missing reads as false. */
+  verified: boolean;
+  /** The club's Board (`channels`, kind 'board'); null when it has none or that read failed. */
+  board_id: string | null;
 };
 
 // ── Shapes (pure) ───────────────────────────────────────────────────────────
@@ -46,6 +50,8 @@ export type ClubYouRun = {
 /** Lenient on purpose (older clubs predate today's rule), strict enough for a URL path. */
 const HANDLE_SHAPE = /^[a-z0-9][a-z0-9_.-]{0,63}$/;
 const NAME_MAX = 120;
+/** A Board id goes into `/messages?channel=`: a uuid, nothing else. */
+const BOARD_ID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function obj(raw: unknown): Record<string, unknown> | null {
   return raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
@@ -90,7 +96,10 @@ export function parseClubYouRun(raw: unknown): ClubYouRun | null {
   const title = typeof o.title === "string" && o.title.trim() ? o.title.trim() : null;
   const n = o.requests;
   const requests = typeof n === "number" && Number.isInteger(n) && n >= 0 ? n : null;
-  return { org_id: o.org_id, ...club, role: o.role, title, requests };
+  // Older answers (a page loaded before this field) lack both: no events, no Board row.
+  const verified = o.verified === true;
+  const board_id = typeof o.board_id === "string" && BOARD_ID_SHAPE.test(o.board_id) ? o.board_id : null;
+  return { org_id: o.org_id, ...club, role: o.role, title, requests, verified, board_id };
 }
 
 /** The route's body → its clubs; null when it isn't that shape. */

@@ -607,12 +607,15 @@ export function NewPostModal({
   clubName,
   onClose,
   initialContent,
+  onPosted,
 }: {
   orgHandle: string;
   /** The club's name, for "Posting as <Club>." under the key. */
   clubName: string | null;
   onClose: () => void;
   initialContent?: string;
+  /** After the route says it posted, before `onClose` (Campus refetches its feed). */
+  onPosted?: () => void;
 }) {
   const router = useRouter();
   const [content, setContent] = useState(initialContent ?? "");
@@ -712,6 +715,7 @@ export function NewPostModal({
       }
 
       router.refresh();
+      onPosted?.();
       onClose();
     } catch (e) {
       // vibeRequest never throws, so this is the photo's PUT or something
