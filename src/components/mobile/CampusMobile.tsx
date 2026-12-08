@@ -18,12 +18,19 @@ import {
 } from "@/app/campus/campus-home";
 import { VIBE_BLOOM_HOST, VibeBloom } from "@/components/bloom/VibeBloom";
 import { CampusBrowsePicker } from "@/components/campus/CampusBrowsePicker";
+import { AllEventsView } from "@/components/campus/events/AllEventsView";
+import {
+  EVENTS_TAB_IDS,
+  EVENTS_VIEW_PANEL_ID,
+  EventsViewSwitch,
+} from "@/components/campus/events/EventsViewSwitch";
+import { ForYouView } from "@/components/campus/events/ForYouView";
+import { useClubRelations } from "@/components/campus/events/use-club-relations";
+import { useEventsTab, type EventsTab } from "@/components/campus/events/use-events-tab";
 import { RollingStrip } from "@/components/campus/RollingStrip";
 import { nextTagFilter } from "@/components/campus/rolling-strip-view";
 import { useStripData } from "@/components/campus/strip-data";
-import { EventFilterChips } from "@/components/campus/tonight/EventFilterChips";
-import { SchoolEventCard } from "@/components/campus/tonight/SchoolEventCard";
-import { mergeComingUp, TONIGHT_COPY, upcomingSchool } from "@/components/campus/tonight/tonight-view";
+import { TONIGHT_COPY } from "@/components/campus/tonight/tonight-view";
 import { QuietBoundary } from "@/components/campus/tonight/QuietBoundary";
 import { TonightCard } from "@/components/campus/tonight/TonightCard";
 import { TonightSection } from "@/components/campus/tonight/TonightSection";
@@ -337,7 +344,10 @@ export function CampusMobile() {
     [setViewing],
   );
   const feedUrl = withCampus("/api/feed?limit=50", viewingId, homeId);
-  const eventsUrl = withCampus("/api/events?limit=50", viewingId, homeId);
+  // Up to the route's MAX_LIMIT (Dec 8 2026, events direction E, call C4):
+  // with 50, a busy campus would drop a student's own clubs' events past the
+  // 50 soonest out of "For you".
+  const eventsUrl = withCampus("/api/events?limit=200", viewingId, homeId);
   // School and athletics events (Oct 19 2026, CONTRACT.md §6.2): one read for
   // the Feed's Tonight card, its sheet and the Events tab. It follows the
   // campus on screen like the reads above; off Indianapolis, or with the
@@ -347,8 +357,11 @@ export function CampusMobile() {
   // "Your clubs" on the Feed (Oct 24 2026): the desktop panel's reads (the
   // student's own clubs, also while visiting), for the band above Tonight.
   const yourClubs = useYourClubs();
-  // The Events tab's All / School / Clubs chips (shown only while school is on).
-  const [eventsFilter, setEventsFilter] = useState<TonightFilter>("all");
+  const clubRelations = useClubRelations();
+  // The Events tab's clock (lifted from the old EventsPane, Dec 8 2026) so
+  // `pickEvent` can reach the tab's state: five minutes is plenty for days,
+  // and it's 0 until the page has hydrated, so nothing is decided before.
+  const eventsNow = useCampusNow(300_000);
   const [tonightOpen, setTonightOpen] = useState(false);
   const discoverUrl = withCampus("/api/orgs?filter=discover", viewingId, homeId);
   // The banner slot shows one card at a time (wave 3′b): the push ask waits
@@ -388,6 +401,17 @@ export function CampusMobile() {
   // game with it. A failure is "no club events" instead, so only the club
   // rows go; Retry clears the error, and Tonight waits again on its own.
   const tonightClubs = events ?? (eventsErr ? NO_CLUB_EVENTS : null);
+  // The Events tab (direction E, Dec 8 2026): "For you | All events", the
+  // day strip and the All / School / From clubs chips, one brain shared with
+  // desktop. It starts again by itself when the campus on screen changes
+  // (`resetKey`), in the same render as the campus reset below.
+  const evTab = useEventsTab({
+    events,
+    school,
+    relations: clubRelations,
+    now: eventsNow,
+    resetKey: eventsUrl,
+  });
   const [orgErrs, setOrgErrs] = useState<OrgErrs>(NO_ORG_ERRS);
   // What a row's control reported, painted until the next full reload answers.
   const [orgLocal, setOrgLocal] = useState<Record<string, OrgLocal>>({});
@@ -593,23 +617,53 @@ export function CampusMobile() {
       setTab("events");
       return;
     }
+    // The tab hasn't settled (events, school, the clock or the clubs read
+    // still out): there is no day to put the event on yet, and the default
+    // view isn't locked. Parked; the effect below opens it once ready, and
+    // its reveal then wins over the default.
+    if (!evTab.ready) {
+      pendingEventRef.current = id;
+      setTab("events");
+      return;
+    }
     setTab("events");
-    requestAnimationFrame(() => openEventCard(id));
+    // Makes the event's row exist: For you when it's a pick there, else All
+    // events on its day (the "School" chip goes back to All). Two frames
+    // later the row is drawn, and its sheet opens over it.
+    evTab.reveal(id);
+    requestAnimationFrame(() => requestAnimationFrame(() => openEventCard(id)));
   };
-  // Every jump to a CLUB event's card goes through here. The Events pane
-  // stays mounted with its chips, so "School" picked earlier would still be
-  // hiding every club card and the jump would find nothing to scroll to:
-  // the filter goes back to All first, in the same commit as the tab switch.
-  const pickClubEvent = (id: string) => {
-    if (eventsFilter === "school") setEventsFilter("all");
-    pickEvent(id);
-  };
+  // Every jump to a CLUB event's row goes through here (the strip's chips,
+  // Tonight's rows, the Tonight sheet). The Events pane stays mounted with
+  // its chips, so "School" picked earlier would still be hiding every club
+  // row and the jump would find nothing to scroll to: `reveal` puts the
+  // filter back to All, in the same commit as the tab switch.
+  const pickClubEvent = (id: string) => pickEvent(id);
+  const { ready: eventsReady, reveal: revealEvent } = evTab;
   useEffect(() => {
     const id = pendingEventRef.current;
-    if (!id || isVisiting || events === null) return;
-    pendingEventRef.current = null;
-    requestAnimationFrame(() => openEventCard(id));
-  }, [events, isVisiting]);
+    if (!id || !eventsReady) return;
+    // While visiting, only an event on the campus on screen opens here (one
+    // tapped before the tab settled); one that took the student home waits
+    // for home's list.
+    if (isVisiting && !(events ?? []).some((e) => e.id === id)) return;
+    // `revealEvent` is identity-stable, so its own re-render doesn't re-run
+    // this effect and cancel the frames below. The id stays parked until
+    // the open runs, so a re-run that did cancel them tries again.
+    revealEvent(id);
+    let inner = 0;
+    const outer = requestAnimationFrame(() => {
+      inner = requestAnimationFrame(() => {
+        if (pendingEventRef.current !== id) return;
+        pendingEventRef.current = null;
+        openEventCard(id);
+      });
+    });
+    return () => {
+      cancelAnimationFrame(outer);
+      cancelAnimationFrame(inner);
+    };
+  }, [eventsReady, isVisiting, events, revealEvent]);
 
   // Discord-style drill-down state: tapping an org opens its channels
   // drawer, tapping a channel inside that drawer opens the conversation.
@@ -1274,49 +1328,55 @@ export function CampusMobile() {
           />
         </section>
         <section style={paneStyle}>
-          {/* The chips filter Tonight and Coming up; with school off there
-              is nothing to filter, so they hide and the filter reads "all". */}
-          {school.on ? <EventFilterChips value={eventsFilter} onChange={setEventsFilter} /> : null}
-          {/* Tonight, then its own "Coming up" heading over the list below. */}
-          <QuietBoundary name="tonight-section"><TonightSection
-            layout="phone"
-            school={school}
-            clubs={tonightClubs}
-            filter={school.on ? eventsFilter : "all"}
-            onPickClubEvent={pickClubEvent}
-          /></QuietBoundary>
+          {/* Direction E (Dec 8 2026): "For you | All events · N" over one
+              view at a time, so a club event's `#event-<id>` row is drawn
+              once. EventsPane holds the load failure and the skeleton. */}
           <EventsPane
+            tab={evTab}
             school={school}
-            filter={eventsFilter}
             events={events}
             loadErr={eventsErr}
             onRetry={() => {
               setEventsErr(null);
               void refetchEvents("first");
             }}
-            onMutate={() => {
-              void refetchEvents("refresh");
-              // An RSVP is exactly what the strip's event chips show.
-              stripData.refresh();
-            }}
-            onRemoved={(id) => {
-              // A list read already in flight predates the delete: drop it,
-              // or it would put the event back.
-              eventsSeqRef.current += 1;
-              setEvents((prev) => (prev ? prev.filter((e) => e.id !== id) : prev));
-              // The strip's chips are RSVP'd events, this one maybe among them.
-              stripData.refresh();
-            }}
-            onUpdated={(next) => {
-              eventsSeqRef.current += 1;
-              setEvents((prev) =>
-                prev ? prev.map((e) => (e.id === next.id ? next : e)) : prev,
-              );
-              stripData.refresh();
-            }}
+            onPickClubEvent={pickClubEvent}
+            onFindClubs={() => setTab("orgs")}
+            renderClub={(ev, variant, reason, time) => (
+              <EventCard
+                ev={ev}
+                variant={variant}
+                reason={reason}
+                slotTime={time}
+                onMutate={() => {
+                  void refetchEvents("refresh");
+                  // An RSVP is exactly what the strip's event chips show.
+                  stripData.refresh();
+                }}
+                onRemoved={(id) => {
+                  // A list read already in flight predates the delete: drop it,
+                  // or it would put the event back.
+                  eventsSeqRef.current += 1;
+                  setEvents((prev) => (prev ? prev.filter((e) => e.id !== id) : prev));
+                  // The strip's chips are RSVP'd events, this one maybe among them.
+                  stripData.refresh();
+                }}
+                onUpdated={(next) => {
+                  eventsSeqRef.current += 1;
+                  setEvents((prev) =>
+                    prev ? prev.map((e) => (e.id === next.id ? next : e)) : prev,
+                  );
+                  stripData.refresh();
+                }}
+                // Visiting: the row's RSVP is off, titled "RSVP works on your
+                // home campus", with "RSVP works at home" beside it (shared
+                // with desktop; the org page passes the same flag).
+                visiting={visitingName !== null}
+                opened={openedEventId === ev.id}
+                onOpenedChange={(o) => setOpenedEventId(o ? ev.id : null)}
+              />
+            )}
             visitingName={visitingName}
-            openedId={openedEventId}
-            onOpenedChange={setOpenedEventId}
           />
         </section>
         <section style={paneStyle}>
@@ -1490,7 +1550,9 @@ export function CampusMobile() {
           setTonightOpen(false);
           requestAnimationFrame(() =>
             requestAnimationFrame(() => {
-              setEventsFilter("all");
+              // All events with the All chip, on the opening day (an empty
+              // today moves on to the next day with events, as on load).
+              evTab.openAll();
               setTab("events");
             }),
           );
@@ -2657,114 +2719,146 @@ function FeedCard({
 
 // ---------- Events pane ----------
 
+/** A club event's row in either view: CampusMobile's EventCard, "pick" or "slot". */
+type RenderPhoneClub = (
+  ev: CampusEvent,
+  variant: "pick" | "slot",
+  reason: string | null,
+  time?: string,
+) => React.ReactNode;
+
+/**
+ * The Events tab (direction E, Dec 8 2026; PLAN.md §5a): the "For you |
+ * All events · N" switch over one view at a time. Every decision lives in
+ * `useEventsTab` (shared with desktop); this draws it.
+ *
+ * - A failed first read of club events: LoadFailed + Retry, and Tonight's
+ *   school rows still show under it (club rows go). No switch.
+ * - Not ready (events, school, the clock or the clubs read still out): the
+ *   skeleton, so the default view is decided once and never flips on load.
+ */
 function EventsPane({
+  tab,
   school,
-  filter,
   events,
   loadErr,
   onRetry,
-  onMutate,
-  onRemoved,
-  onUpdated,
+  onPickClubEvent,
+  onFindClubs,
+  renderClub,
   visitingName,
-  openedId,
-  onOpenedChange,
 }: {
-  /** School and athletics events: "Coming up" mixes this week's in. */
+  tab: EventsTab;
+  /** School and athletics events: Tonight and All events mix them in. */
   school: SchoolEventsState;
-  /** The All / School / Clubs chips; read as "all" while school is off. */
-  filter: TonightFilter;
   events: CampusEvent[] | null;
   loadErr: LoadFailure | null;
   onRetry: () => void;
-  onMutate: () => void;
-  /** An officer cancelled or deleted an event (S68): drop it now. */
-  onRemoved: (id: string) => void;
-  /** An officer saved an edit: swap in the event PATCH answered with. */
-  onUpdated: (next: CampusEvent) => void;
-  /** The campus being looked at when it isn't home; null at home. RSVP is
-   *  refused there (403 `campus_visiting`), so the cards say so up front. */
+  /** Tonight's club rows hand off to the event's own row (never a second Going). */
+  onPickClubEvent: (id: string) => void;
+  /** For you's no-picks card: the Orgs tab. */
+  onFindClubs: () => void;
+  renderClub: RenderPhoneClub;
+  /** The campus being looked at when it isn't home; null at home. */
   visitingName: string | null;
-  /** The event whose sheet is open (round 5), or null. */
-  openedId: string | null;
-  /** A card's sheet opened (its id) or closed (null). */
-  onOpenedChange: (id: string | null) => void;
 }) {
-  // Above the early returns (hooks always run). A five-minute clock is
-  // plenty for "this week"; 0 until the page has hydrated, and then no
-  // school cards yet, so the server and first client render agree.
-  const weekNow = useCampusNow(300_000);
-  const shown: TonightFilter = school.on ? filter : "all";
-  const entries = useMemo(
-    () =>
-      mergeComingUp({
-        clubs: events ?? [],
-        school: school.on && weekNow ? upcomingSchool(school.events, weekNow) : [],
-        sources: school.sources,
-        filter: shown,
-      }),
-    [events, school.on, school.events, school.sources, weekNow, shown],
-  );
-  if (events === null) {
-    return loadErr ? <LoadFailed failure={loadErr} onRetry={onRetry} /> : <PaneSkeleton />;
+  if (events === null && loadErr) {
+    return (
+      <>
+        <LoadFailed failure={loadErr} onRetry={onRetry} />
+        <QuietBoundary name="tonight-section"><TonightSection
+          variant="compact"
+          layout="phone"
+          school={school}
+          clubs={NO_CLUB_EVENTS}
+          filter="all"
+          onPickClubEvent={onPickClubEvent}
+        /></QuietBoundary>
+      </>
+    );
   }
+  if (!tab.ready || tab.view === null) return <PaneSkeleton />;
+  const view = tab.view;
+  // A switch starts the new view at its top (the switch sits at the top of
+  // the pane, so the page's top).
+  const switchTo = (next: "for-you" | "all") => {
+    tab.setView(next);
+    if (window.scrollY > 0) window.scrollTo({ top: 0 });
+  };
+  return (
+    <>
+      <EventsViewSwitch
+        layout="phone"
+        value={view}
+        onChange={switchTo}
+        allCount={tab.allCount}
+        lastShort={tab.model.lastShort}
+      />
+      <div id={EVENTS_VIEW_PANEL_ID} role="tabpanel" aria-labelledby={EVENTS_TAB_IDS[view]}>
+        {view === "for-you" ? (
+          <ForYouView
+            layout="phone"
+            picks={tab.picks}
+            picksKnown={tab.picksKnown}
+            tonight={
+              <QuietBoundary name="tonight-section"><TonightSection
+                variant="compact"
+                layout="phone"
+                school={school}
+                clubs={events}
+                filter="all"
+                onPickClubEvent={onPickClubEvent}
+              /></QuietBoundary>
+            }
+            allCount={tab.allCount}
+            onSeeAll={() => {
+              switchTo("all");
+              // The link unmounts with For you: hand focus to the All events
+              // tab (the tabbable one once the view is "all").
+              requestAnimationFrame(() => {
+                document
+                  .getElementById(EVENTS_TAB_IDS.all)
+                  ?.focus({ preventScroll: true });
+              });
+            }}
+            onFindClubs={onFindClubs}
+            renderClub={renderClub}
+          />
+        ) : (
+          <AllEventsView
+            layout="phone"
+            model={tab.model}
+            selected={tab.day}
+            onSelect={tab.setDay}
+            moved={tab.moved}
+            filter={tab.filter}
+            onFilter={tab.setFilter}
+            showChips={school.on}
+            renderClub={renderClub}
+            emptyNode={eventsEmptyNode(tab.filter, visitingName)}
+          />
+        )}
+      </div>
+    </>
+  );
+}
+
+/** All events with nothing in it, under each chip; the copy is the old pane's. */
+function eventsEmptyNode(filter: TonightFilter, visitingName: string | null): React.ReactNode {
   // The club lists' own "nothing yet" line, at home or while visiting.
   const clubsBody = visitingName
     ? `When clubs at ${visitingName} post events, they'll show up here.`
     : "When clubs post events, they'll show up here.";
-  // No club events yet, and the school read (up to a few seconds on a cold
-  // server cache) or the clock hasn't answered: "Nothing scheduled" now
-  // could be replaced by school cards a moment later, so keep the skeleton
-  // until both have. Most campuses start with no club events at all.
-  if (entries.length === 0 && (school.status === "loading" || (school.on && weekNow === 0))) {
-    return <PaneSkeleton />;
+  if (filter === "school") {
+    return <EmptyTab title={TONIGHT_COPY.noSchoolWeek} body={TONIGHT_COPY.noSchoolWeekBody} />;
   }
-  if (entries.length === 0) {
-    if (shown === "school") {
-      return (
-        <EmptyTab
-          title={TONIGHT_COPY.noSchoolWeek}
-          body={TONIGHT_COPY.noSchoolWeekBody}
-        />
-      );
-    }
-    if (shown === "clubs") {
-      return <EmptyTab title={TONIGHT_COPY.noClubsComing} body={clubsBody} />;
-    }
-    return visitingName ? (
-      <EmptyTab title={VISITING_COPY.emptyEvents} body={clubsBody} />
-    ) : (
-      <EmptyTab title="Nothing scheduled" body={clubsBody} />
-    );
+  if (filter === "clubs") {
+    return <EmptyTab title={TONIGHT_COPY.noClubsComing} body={clubsBody} />;
   }
-  return (
-    <>
-      {entries.map((entry, i) =>
-        entry.kind === "club" ? (
-          // Visiting: the card renders its RSVP off, titled "RSVP works on
-          // your home campus", with the italic "RSVP works at home" beside it
-          // (the desktop card, shared; the org page passes the same flag).
-          // Rises in like a feed card (motion pass); its dialogs are portalled.
-          <Reveal key={entry.key} delayIndex={i} still={i >= REVEAL_SCREENFUL}>
-            <EventCard
-              ev={entry.ev}
-              onMutate={onMutate}
-              onRemoved={onRemoved}
-              onUpdated={onUpdated}
-              visiting={visitingName !== null}
-              opened={openedId === entry.ev.id}
-              onOpenedChange={(o) => onOpenedChange(o ? entry.ev.id : null)}
-            />
-          </Reveal>
-        ) : (
-          // A school event: its calendar's card, with no Going, Interested
-          // or Report (Vibe keeps no RSVPs for them in v1).
-          <Reveal key={entry.key} delayIndex={i} still={i >= REVEAL_SCREENFUL}>
-            <SchoolEventCard ev={entry.ev} source={entry.source} />
-          </Reveal>
-        ),
-      )}
-    </>
+  return visitingName ? (
+    <EmptyTab title={VISITING_COPY.emptyEvents} body={clubsBody} />
+  ) : (
+    <EmptyTab title="Nothing scheduled" body={clubsBody} />
   );
 }
 

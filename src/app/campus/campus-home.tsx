@@ -26,21 +26,29 @@ import { CampusBrowsePicker } from "@/components/campus/CampusBrowsePicker";
 import { RollingStrip } from "@/components/campus/RollingStrip";
 import { useStripData } from "@/components/campus/strip-data";
 // "What's the vibe tonight?" (Oct 19 2026): the Feed's side panels and the
-// Events tab's Tonight block, chips and school cards. Contract:
+// Events tab's Tonight block. Contract:
 // handoffs/2026-10-19-tonight-build/CONTRACT.md §6.1 and §6.3.
-import { EventFilterChips } from "@/components/campus/tonight/EventFilterChips";
 import { QuietBoundary } from "@/components/campus/tonight/QuietBoundary";
 import { FeedSideLayout } from "@/components/campus/tonight/FeedSideLayout";
-import { SchoolEventCard } from "@/components/campus/tonight/SchoolEventCard";
-import { mergeComingUp, TONIGHT_COPY, upcomingSchool } from "@/components/campus/tonight/tonight-view";
+import { TONIGHT_COPY } from "@/components/campus/tonight/tonight-view";
 import { TonightSection } from "@/components/campus/tonight/TonightSection";
-import type { TonightFilter } from "@/components/campus/tonight/types";
 import { useCampusNow } from "@/components/campus/tonight/use-campus-now";
 import { useSchoolEvents } from "@/components/campus/tonight/use-school-events";
 import { ClubMark } from "@/components/campus/tonight/TonightBits";
 // The Events tab's compact club rows (Dec 8 2026, direction E): drawn by
 // EventCard's "pick" and "slot" variants.
 import { EventRowFace } from "@/components/campus/events/EventRowFace";
+// The Events tab itself (direction E): "For you" | "All events", one state
+// hook shared with the phone. Plan: handoffs/2026-12-08-events-for-you/PLAN.md §5b.
+import { AllEventsView, type RenderClub } from "@/components/campus/events/AllEventsView";
+import {
+  EVENTS_TAB_IDS,
+  EVENTS_VIEW_PANEL_ID,
+  EventsViewSwitch,
+} from "@/components/campus/events/EventsViewSwitch";
+import { ForYouView } from "@/components/campus/events/ForYouView";
+import { useClubRelations } from "@/components/campus/events/use-club-relations";
+import { useEventsTab } from "@/components/campus/events/use-events-tab";
 import {
   isOpenCampus,
   useViewingCampus,
@@ -6864,7 +6872,11 @@ function TabBody({
     );
   if (tab === "events")
     return (
-      <EventsTabBody highlightEventId={highlightEventId} onHighlightDone={onHighlightDone} />
+      <EventsTabBody
+        highlightEventId={highlightEventId}
+        onHighlightDone={onHighlightDone}
+        onOpenTab={onOpenTab}
+      />
     );
   if (tab === "orgs") return <OrgsTabBody onCreateOrg={onCreateOrg} />;
   if (tab === "map") return <MapTabBody />;
@@ -10359,6 +10371,7 @@ const NO_TONIGHT_CLUBS: CampusEvent[] = [];
 function EventsTabBody({
   highlightEventId = null,
   onHighlightDone,
+  onOpenTab,
 }: {
   /** An event the student just tapped on the feed's rolling strip (or a
    *  /campus?tab=events&event=<id> link): opened once (round 5). */
@@ -10366,38 +10379,33 @@ function EventsTabBody({
   /** Fired once the highlight has been handled, found or not, so the
    *  parent forgets the id and a later visit doesn't replay it. */
   onHighlightDone?: () => void;
+  /** For you's "Find clubs" opens the Orgs tab. */
+  onOpenTab?: (tab: "events" | "orgs") => void;
 } = {}) {
   const { label: campusLabel } = useViewerCampus();
   const view = useCampusView();
-  // Bare at home; `?campus=<id>` while visiting (C5).
-  const eventsUrl = view.url("/api/events?limit=50");
+  // Bare at home; `?campus=<id>` while visiting (C5). 200 is the route's cap
+  // (Dec 8 2026, C4): with 50, a busy campus would silently drop a "Your
+  // clubs" pick that sits after the 50 soonest.
+  const eventsUrl = view.url("/api/events?limit=200");
   // School calendars (Oct 19 2026, CONTRACT §6.3): the same campus rule as
   // events. Off Indianapolis, or with the switch off, `school.on` is false
-  // and every school part below (chips, rows, cards) stays hidden.
+  // and every school part below (chips, rows, counts) stays hidden.
   const school = useSchoolEvents(view.url("/api/school-events"));
-  const [filter, setFilter] = useState<TonightFilter>("all");
-  // "Coming up" holds school events of the next 7 campus days. A 5-minute
-  // tick is plenty for that window; Tonight keeps its own minute clock.
+  // The lists' clock. A 5-minute tick is plenty for days; Tonight keeps its
+  // own minute clock. 0 until the page is live in the browser, so nothing is
+  // decided (no view, no day) on the server's paint or at hydration.
   const weekNow = useCampusNow(300_000);
-  // With no school part there's nothing to filter: everything shows.
-  const shownFilter: TonightFilter = school.on ? filter : "all";
   const [events, setEvents] = useState<CampusEvent[] | null>(null);
   // First-load failure only; a failed refresh keeps the events on screen.
   const [loadErr, setLoadErr] = useState<LoadFailure | null>(null);
-  // Club cards (every event /api/events sends, tonight's included: the card
-  // stays the RSVP place) and the school events after tonight, one grid,
-  // by start. weekNow is 0 until the page is live in the browser, so the
-  // server's first paint and hydration hold club cards only.
-  const entries = useMemo(
-    () =>
-      mergeComingUp({
-        clubs: events ?? [],
-        school: school.on && weekNow ? upcomingSchool(school.events, weekNow) : [],
-        sources: school.sources,
-        filter: shownFilter,
-      }),
-    [events, school.on, school.events, school.sources, weekNow, shownFilter],
-  );
+  // "For you" | "All events" (direction E, Dec 8 2026): the view, the day,
+  // the filter and every count come from the one hook the phone uses too.
+  // The view and the opening day are locked on the first ready render (C9),
+  // so the tab never flips on load. A campus switch remounts this body (the
+  // TabBody key), which starts the hook again, so the reset key is constant.
+  const relations = useClubRelations();
+  const evTab = useEventsTab({ events, school, relations, now: weekNow, resetKey: "desktop" });
   const [loadKey, setLoadKey] = useState(0);
   const [showCreate, setShowCreate] = useState(false);
   const [eligibleOrgs, setEligibleOrgs] = useState<EligibleOrg[]>([]);
@@ -10481,9 +10489,9 @@ function EventsTabBody({
   // row, the strip's event chip or a /campus?tab=events&event=<id> link
   // opens that event's sheet. Kept here so a link can open it; one at a time.
   const [openedId, setOpenedId] = useState<string | null>(null);
-  // Opens the event when it's in this list, scrolled to under the sheet so
-  // closing it leaves the student at its card. Not in the list (past the
-  // 50-event window, a hidden club's): nothing, as before.
+  // Opens the event when its row is on screen, scrolled to under the sheet
+  // so closing it leaves the student at its row. Not in the list (past the
+  // 200-event window, a hidden club's): nothing, as before.
   const openEvent = useCallback(
     (id: string) => {
       const el = document.getElementById(`event-${id}`);
@@ -10493,22 +10501,91 @@ function EventsTabBody({
     },
     [events],
   );
+  // `reveal` makes the event's `#event-<id>` row exist (For you keeps it
+  // when it's a pick there; otherwise All events on its day, the School
+  // filter lifted). Two frames let that view commit and lay out first.
+  const { reveal } = evTab;
+  const pickClubEvent = useCallback(
+    (id: string) => {
+      reveal(id);
+      window.requestAnimationFrame(() => window.requestAnimationFrame(() => openEvent(id)));
+    },
+    [reveal, openEvent],
+  );
+  // The last highlight handled to the end, so a re-run (React dev's double
+  // effect, or `openEvent` changing when a refresh lands) can't open it twice
+  // or report it twice. Set only when the frames ran, never when cancelled.
+  const handledRef = useRef<string | null>(null);
   useEffect(() => {
-    // Wait for everything that lands above or around the card, not just the
-    // club list: the school read brings the chips, Tonight's real height (in
-    // place of its skeleton) and school cards sorted in ahead of this one, and
-    // weekNow is 0 until the page is live (no school cards yet). Opening
-    // earlier would centre the card and then push it off screen. Reports
-    // back found or not, so the id is never left to replay. A failed
-    // school read still lands as "ready", so this can't wait forever.
-    if (!highlightEventId || events === null || school.status === "loading" || weekNow === 0) return;
-    // requestAnimationFrame so layout has settled before we measure.
-    const raf = window.requestAnimationFrame(() => {
-      openEvent(highlightEventId);
-      onHighlightDone?.();
+    // Wait for everything the rows depend on: the club list, the school read
+    // (its rows sort in around this one), the clock (0 until the page is
+    // live) and the clubs read, i.e. the hook's `ready`, the moment the view
+    // and the day are locked. Opening earlier would centre the row and then
+    // push it off screen. A failed school or clubs read still lands as
+    // settled, so this can't wait forever.
+    if (!highlightEventId) {
+      // The parent forgot the id: the same event may be asked for again.
+      handledRef.current = null;
+      return;
+    }
+    if (!evTab.ready || handledRef.current === highlightEventId) return;
+    const id = highlightEventId;
+    // Synchronous, and `reveal` is identity-stable: its own re-render
+    // changes none of this effect's deps, so the frames below survive it.
+    const found = reveal(id);
+    let raf2 = 0;
+    const raf1 = window.requestAnimationFrame(() => {
+      raf2 = window.requestAnimationFrame(() => {
+        handledRef.current = id;
+        if (found) openEvent(id);
+        // Found or not, exactly once, so the id is never left to replay.
+        onHighlightDone?.();
+      });
     });
-    return () => window.cancelAnimationFrame(raf);
-  }, [events, school.status, weekNow, highlightEventId, onHighlightDone, openEvent]);
+    return () => {
+      window.cancelAnimationFrame(raf1);
+      window.cancelAnimationFrame(raf2);
+    };
+  }, [evTab.ready, highlightEventId, onHighlightDone, openEvent, reveal]);
+
+  // A club row, drawn by EventCard (it owns RSVP, the sheet, the officer
+  // menu and the `#event-<id>` anchor): "pick" in For you, "slot" in All
+  // events. Only one view is mounted at a time, so the anchor is never twice.
+  const renderClub = useCallback<RenderClub>(
+    (ev, variant, reason, time) => (
+      <EventCard
+        ev={ev}
+        variant={variant}
+        reason={reason}
+        slotTime={time}
+        onMutate={refresh}
+        onRemoved={dropEvent}
+        onUpdated={swapEvent}
+        opened={openedId === ev.id}
+        onOpenedChange={(o) => setOpenedId(o ? ev.id : null)}
+      />
+    ),
+    [refresh, dropEvent, swapEvent, openedId],
+  );
+
+  // The top of the tab (the switch), for the end button's jump.
+  const switchRef = useRef<HTMLDivElement | null>(null);
+  const { setView } = evTab;
+  const seeAll = useCallback(() => {
+    setView("all");
+    // The end button sits at the bottom of For you: bring the switch and the
+    // strip back on screen. "nearest" moves nothing when the switch is
+    // already in view, whichever element is the page's scroller.
+    // The pressed button unmounts with For you, so move focus to the All
+    // events tab (now the roving tabIndex=0 one); otherwise a keyboard user
+    // drops to <body> and the next Tab starts from the top of the page.
+    window.requestAnimationFrame(() => {
+      const box = switchRef.current;
+      if (!box) return;
+      box.querySelector<HTMLElement>(`#${EVENTS_TAB_IDS.all}`)?.focus({ preventScroll: true });
+      box.scrollIntoView({ block: "nearest" });
+    });
+  }, [setView]);
 
   return (
     <section
@@ -10541,106 +10618,90 @@ function EventsTabBody({
         ) : null}
       </div>
 
-      {/* One filter for Tonight and "Coming up" (D2). Only with the school
-          part on: without it a "School" chip could only ever come up empty. */}
-      {school.on ? <EventFilterChips value={filter} onChange={setFilter} /> : null}
-      <QuietBoundary name="tonight-section"><TonightSection
-        layout="desktop"
-        school={school}
-        // A failed club read leaves `events` null for good (the error card
-        // below says so); Tonight takes that as "no club events" so its
-        // school rows still show instead of a skeleton that never resolves.
-        clubs={events ?? (loadErr ? NO_TONIGHT_CLUBS : null)}
-        filter={shownFilter}
-        onPickClubEvent={openEvent}
-      /></QuietBoundary>
-
       {events === null && loadErr ? (
-        <DarkGlassCard>
-          <LoadFailed
-            tone="dark"
-            failure={loadErr}
-            onRetry={() => {
-              setLoadErr(null);
-              setLoadKey((k) => k + 1);
-            }}
-          />
-        </DarkGlassCard>
-      ) : events === null ? (
+        <>
+          <DarkGlassCard>
+            <LoadFailed
+              tone="dark"
+              failure={loadErr}
+              onRetry={() => {
+                setLoadErr(null);
+                setLoadKey((k) => k + 1);
+              }}
+            />
+          </DarkGlassCard>
+          {/* A failed club read leaves `events` null for good (the card above
+              says so); Tonight takes that as "no club events" so its school
+              rows still show. No switch: there's nothing to switch between. */}
+          <QuietBoundary name="tonight-section"><TonightSection
+            variant="compact"
+            layout="desktop"
+            school={school}
+            clubs={NO_TONIGHT_CLUBS}
+            filter="all"
+            onPickClubEvent={openEvent}
+          /></QuietBoundary>
+        </>
+      ) : !evTab.ready || evTab.view === null ? (
+        // The club list, the school read, the clock and the clubs read all
+        // settle before anything is drawn, so the view never flips (C9).
         <div style={{ color: COLORS.glassMuted, fontFamily: "DM Sans, sans-serif", fontSize: 14, padding: "20px 0" }}>
           Loading events…
         </div>
-      ) : entries.length === 0 && shownFilter === "school" ? (
-        // The chip's own card comes first, also while visiting: "No events
-        // here yet." would be false when the campus has events of the other
-        // kind (the phone's EventsPane checks in the same order).
-        <DarkGlassCard>
-          <div style={{ fontFamily: "DM Sans, sans-serif", fontSize: 14, color: COLORS.glassMuted, lineHeight: 1.6, textAlign: "center", padding: "12px 8px" }}>
-            <div style={{ fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 16, color: "#fff", marginBottom: 6 }}>
-              {TONIGHT_COPY.noSchoolWeek}
-            </div>
-            {TONIGHT_COPY.noSchoolWeekBody}
-          </div>
-        </DarkGlassCard>
-      ) : entries.length === 0 && shownFilter === "clubs" ? (
-        <DarkGlassCard>
-          <div style={{ fontFamily: "DM Sans, sans-serif", fontSize: 14, color: COLORS.glassMuted, lineHeight: 1.6, textAlign: "center", padding: "12px 8px" }}>
-            <div style={{ fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 16, color: "#fff", marginBottom: canCreate ? 6 : 0 }}>
-              {TONIGHT_COPY.noClubsComing}
-            </div>
-            {/* The hint only where the button is (canCreate: an officer of a checked club, not visiting). */}
-            {canCreate ? <>Be the first to post one: &ldquo;New event&rdquo; is above.</> : null}
-          </div>
-        </DarkGlassCard>
-      ) : entries.length === 0 && view.isVisiting ? (
-        <DarkGlassCard>
-          <div style={{ fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 16, color: "#fff", textAlign: "center", padding: "12px 8px" }}>
-            {VISITING_COPY.emptyEvents}
-          </div>
-        </DarkGlassCard>
-      ) : entries.length === 0 ? (
-        <DarkGlassCard>
-          <div style={{ fontFamily: "DM Sans, sans-serif", fontSize: 14, color: COLORS.glassMuted, lineHeight: 1.6, textAlign: "center", padding: "12px 8px" }}>
-            <div style={{ fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 16, color: "#fff", marginBottom: canCreate ? 6 : 0 }}>
-              No upcoming events on campus
-            </div>
-            {canCreate ? <>Be the first to post one: &ldquo;New event&rdquo; is above.</> : null}
-          </div>
-        </DarkGlassCard>
       ) : (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
-            gap: 14,
-          }}
-        >
-          {/* Each card rises in once as it mounts (motion pass, Oct 18). The
-              card's dialogs are portalled, so the brief rise can't box them in.
-              While it fades, the card's frost can't read the page behind it
-              (a fading parent cuts that off); the scene there is soft washes,
-              so the frost settling in at the end doesn't read as a jump. */}
-          {/* School cards (Oct 19) share the grid in start order; they carry
-              no RSVP, no Report and no `event-<id>` anchor (SchoolEventCard). */}
-          {entries.map((entry, i) =>
-            entry.kind === "club" ? (
-              <Reveal key={entry.key} delayIndex={i}>
-                <EventCard
-                  ev={entry.ev}
-                  onMutate={refresh}
-                  onRemoved={dropEvent}
-                  onUpdated={swapEvent}
-                  opened={openedId === entry.ev.id}
-                  onOpenedChange={(o) => setOpenedId(o ? entry.ev.id : null)}
-                />
-              </Reveal>
+        <>
+          <div ref={switchRef}>
+            <EventsViewSwitch
+              layout="desktop"
+              value={evTab.view}
+              onChange={evTab.setView}
+              allCount={evTab.allCount}
+              lastShort={evTab.model.lastShort}
+            />
+          </div>
+          <div
+            id={EVENTS_VIEW_PANEL_ID}
+            role="tabpanel"
+            aria-labelledby={EVENTS_TAB_IDS[evTab.view]}
+          >
+            {evTab.view === "for-you" ? (
+              <ForYouView
+                layout="desktop"
+                picks={evTab.picks}
+                picksKnown={evTab.picksKnown}
+                tonight={
+                  <QuietBoundary name="tonight-section"><TonightSection
+                    variant="compact"
+                    layout="desktop"
+                    school={school}
+                    clubs={events}
+                    filter="all"
+                    onPickClubEvent={pickClubEvent}
+                  /></QuietBoundary>
+                }
+                allCount={evTab.allCount}
+                onSeeAll={seeAll}
+                onFindClubs={() => onOpenTab?.("orgs")}
+                renderClub={renderClub}
+              />
             ) : (
-              <Reveal key={entry.key} delayIndex={i}>
-                <SchoolEventCard ev={entry.ev} source={entry.source} />
-              </Reveal>
-            ),
-          )}
-        </div>
+              <AllEventsView
+                layout="desktop"
+                model={evTab.model}
+                selected={evTab.day}
+                onSelect={evTab.setDay}
+                moved={evTab.moved}
+                filter={evTab.filter}
+                onFilter={evTab.setFilter}
+                showChips={school.on}
+                renderClub={renderClub}
+                emptyNode={
+                  <EventsEmptyCard filter={evTab.filter} visiting={view.isVisiting} canCreate={canCreate} />
+                }
+              />
+            )}
+          </div>
+        </>
       )}
 
       {showCreate && canCreate ? (
@@ -10654,6 +10715,69 @@ function EventsTabBody({
         />
       ) : null}
     </section>
+  );
+}
+
+/**
+ * All events with nothing at all to show (`model.total === 0`): the desktop
+ * Events tab's four empty cards, in their old order. The chip's own card
+ * comes first, also while visiting: "No events here yet." would be false
+ * when the campus has events of the other kind (the phone checks in the
+ * same order). The filter chips stay above this (AllEventsView).
+ */
+function EventsEmptyCard({
+  filter,
+  visiting,
+  canCreate,
+}: {
+  filter: "all" | "school" | "clubs";
+  visiting: boolean;
+  /** An officer of a checked club, not visiting: the hint points at "New event". */
+  canCreate: boolean;
+}) {
+  if (filter === "school") {
+    return (
+      <DarkGlassCard>
+        <div style={{ fontFamily: "DM Sans, sans-serif", fontSize: 14, color: COLORS.glassMuted, lineHeight: 1.6, textAlign: "center", padding: "12px 8px" }}>
+          <div style={{ fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 16, color: "#fff", marginBottom: 6 }}>
+            {TONIGHT_COPY.noSchoolWeek}
+          </div>
+          {TONIGHT_COPY.noSchoolWeekBody}
+        </div>
+      </DarkGlassCard>
+    );
+  }
+  if (filter === "clubs") {
+    return (
+      <DarkGlassCard>
+        <div style={{ fontFamily: "DM Sans, sans-serif", fontSize: 14, color: COLORS.glassMuted, lineHeight: 1.6, textAlign: "center", padding: "12px 8px" }}>
+          <div style={{ fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 16, color: "#fff", marginBottom: canCreate ? 6 : 0 }}>
+            {TONIGHT_COPY.noClubsComing}
+          </div>
+          {/* The hint only where the button is (canCreate: an officer of a checked club, not visiting). */}
+          {canCreate ? <>Be the first to post one: &ldquo;New event&rdquo; is above.</> : null}
+        </div>
+      </DarkGlassCard>
+    );
+  }
+  if (visiting) {
+    return (
+      <DarkGlassCard>
+        <div style={{ fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 16, color: "#fff", textAlign: "center", padding: "12px 8px" }}>
+          {VISITING_COPY.emptyEvents}
+        </div>
+      </DarkGlassCard>
+    );
+  }
+  return (
+    <DarkGlassCard>
+      <div style={{ fontFamily: "DM Sans, sans-serif", fontSize: 14, color: COLORS.glassMuted, lineHeight: 1.6, textAlign: "center", padding: "12px 8px" }}>
+        <div style={{ fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 16, color: "#fff", marginBottom: canCreate ? 6 : 0 }}>
+          No upcoming events on campus
+        </div>
+        {canCreate ? <>Be the first to post one: &ldquo;New event&rdquo; is above.</> : null}
+      </div>
+    </DarkGlassCard>
   );
 }
 
