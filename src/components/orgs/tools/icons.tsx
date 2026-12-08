@@ -83,3 +83,11 @@ export const SlidersIcon = () => (
     <circle cx="18" cy="18" r="2" />
   </Icon>
 );
+
+/** The Club log: a page of lines. */
+export const LogIcon = () => (
+  <Icon>
+    <path d="M7 3h8l4 4v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
+    <path d="M9 11h6M9 15h6M9 7h3" />
+  </Icon>
+);

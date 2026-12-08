@@ -61,6 +61,9 @@ async function mark(ctx: RouteContext): Promise<Response> {
   if (isNotManager(data)) return notManagerResponse(viewer.client, ids.id);
   const refused = markWordResponse(data);
   if (refused) return refused;
+  // Club log (Dec 7): the database writes one row of 1 per new mark
+  // (trigger club_log_checkin_marked; "already" inserts nothing), and the log
+  // folds an officer's run into "marked N people as here".
   const body: MarkResponse = { ok: true, user_id: ids.userId, checked_in: true };
   return NextResponse.json(body);
 }

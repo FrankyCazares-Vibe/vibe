@@ -16,6 +16,7 @@ import {
   type EventOrgCard,
 } from "@/lib/events/event-item";
 import { checkEventFields, readEventFields } from "@/lib/events/validate";
+import { recordClubLog } from "@/lib/club-log/record";
 import { contentBlockedResponse, requireCanPublish } from "@/lib/moderation/access";
 import { isUuid } from "@/lib/pgrest";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
@@ -668,6 +669,18 @@ export async function POST(req: Request) {
   // The row as it was saved, except the cover's storage key, which never
   // leaves the server (Oct 23, 2026): its address takes the key's place, last.
   const { cover_key: coverKey, ...saved } = row as Omit<EventRow, "creator">;
+
+  // Club log (Dec 7): "posted an event". The title is kept as a snapshot
+  // (club content, so the line still reads if the event is erased).
+  // Best-effort, never throws.
+  await recordClubLog(service, {
+    orgId,
+    actorId: user.id,
+    kind: "event_posted",
+    subjectId: saved.id,
+    detail: { title: saved.title ?? fields.title },
+  });
+
   return NextResponse.json({
     ok: true,
     event: { ...saved, cover_url: eventCoverProxyUrl(saved.id, coverKey) },

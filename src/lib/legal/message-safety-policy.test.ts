@@ -112,7 +112,7 @@ const SECTIONS: ReadonlyArray<{ name: string; md: [string, string]; page: [strin
     md: ["\n## 8. ", "\n## 9. "],
     page: ["sections-6-8.tsx", "<SectionH2 n={8} />", "<DeleteOneThing />"],
     says: [
-      "Five things are deleted on a schedule today",
+      "Six things are deleted on a schedule today",
       "a declined message request, 30 days after the decline",
       "The person asked accepts, replies or starts a direct chat with the sender, or the chat or either account is deleted. A decline is kept 30 days",
     ],

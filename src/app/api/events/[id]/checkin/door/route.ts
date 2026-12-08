@@ -77,6 +77,9 @@ async function startCheckin(req: Request, ctx: RouteContext): Promise<Response> 
   if (isNotManager(data)) return notManagerResponse(viewer.client, id);
   const refused = openWordResponse(data);
   if (refused) return refused;
+  // Club log (Dec 7): "started check-in" is written by the database itself
+  // when a session opens (trigger club_log_checkin_started); "already_open"
+  // inserts nothing, so a second device writes no line.
   return doorResponse(viewer.client, id, getSiteOriginForRequest(req));
 }
 

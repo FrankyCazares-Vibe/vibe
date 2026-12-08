@@ -7,6 +7,7 @@ import {
   refreshEventCardTexts,
   rewriteEventCardTexts,
 } from "@/lib/chat/cards/refresh-event-cards";
+import { recordClubLog } from "@/lib/club-log/record";
 import { cancelSendsNotices } from "@/lib/events/cancel-notice";
 import { isEventCoverKey } from "@/lib/events/event-cover-url";
 import { parseCheckinStateRows } from "@/lib/events/event-checkin";
@@ -222,6 +223,11 @@ export async function DELETE(_req: Request, ctx: RouteContext) {
     return fail(500, "request_failed", FAILED);
   }
   if (!gone || gone.length !== 1) return fail(404, "not_found", GONE);
+
+  // Club log (Dec 7): "cancelled an event" / "deleted a past event" is
+  // written by the database itself (trigger club_log_event_deleted, with the
+  // title as a snapshot), so a delete made straight through the API is listed
+  // too. This route writes no line.
 
   // Only after the confirmed delete: the old screens say "Event cancelled",
   // not the old day and time. The result is only logged.
@@ -585,6 +591,36 @@ export async function PATCH(req: Request, ctx: RouteContext) {
   // it follows an edit of either (S71 F03). Awaited, never throws, result
   // only logged: the answer below is the same whatever happens here.
   const saved = updated as EventRecord;
+
+  // Club log (Dec 7): "changed an event's time or place", with was / now,
+  // only when the start, the end or the place really changed (a title,
+  // description, cover or Members only edit writes no line). Best-effort.
+  const sameInstant = (a: string | null, b: string | null) =>
+    (a ? Date.parse(a) : null) === (b ? Date.parse(b) : null);
+  const placeOf = (v: string | null | undefined) => (typeof v === "string" && v.trim() ? v.trim() : null);
+  const timeMoved = !sameInstant(event.starts_at, saved.starts_at) || !sameInstant(event.ends_at, saved.ends_at);
+  const placeMoved = placeOf(event.location) !== placeOf(saved.location);
+  if (timeMoved || placeMoved) {
+    await recordClubLog(service, {
+      orgId: event.org_id,
+      actorId: user.id,
+      kind: "event_changed",
+      subjectId: event.id,
+      detail: {
+        title: saved.title,
+        ...(timeMoved
+          ? {
+              time: {
+                was: { starts_at: event.starts_at, ends_at: event.ends_at },
+                now: { starts_at: saved.starts_at, ends_at: saved.ends_at },
+              },
+            }
+          : {}),
+        ...(placeMoved ? { place: { was: placeOf(event.location), now: placeOf(saved.location) } } : {}),
+      },
+    });
+  }
+
   if (saved.title !== event.title || Date.parse(saved.starts_at) !== Date.parse(event.starts_at)) {
     const refreshed = await refreshEventCardTexts(service, event.id, {
       kind: "update",

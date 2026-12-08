@@ -236,7 +236,7 @@ test("the daily job deletes each username hold once its 90 days end, as sections
   );
   assert.ok(sql().includes("grant delete on table public.username_holds to service_role;"));
 
-  const SCHEDULE = "Five things are deleted on a schedule today";
+  const SCHEDULE = "Six things are deleted on a schedule today";
   const ON_SCHEDULE = "and a hold on an old @username, once its 90 days end";
   const IN_SECTION_9 = "Each username is deleted from the list once its 90 days end";
   const STALE = ["until someone takes that username", "cleared only when someone takes", "only when someone"];

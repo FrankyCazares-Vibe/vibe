@@ -66,6 +66,11 @@ const STUBS: Record<string, string> = {
       "  return new Response(JSON.stringify(code ? { ok: false, code, error: message } : { ok: false, error: message }),\n" +
       "    { status: 429, headers: { 'content-type': 'application/json', 'retry-after': String(Math.max(1, result.retryAfterSec)) } }); }",
   ),
+  // The Club log writer (Dec 7): what the door and mark routes record lands
+  // in the log as `clubLog:<kind>` and in `clubLog` whole, for the tests below.
+  "@/lib/club-log/record": dataModule(
+    "export async function recordClubLog(service, entry) { const w = globalThis.__ci; w.log.push('clubLog:' + entry.kind); w.clubLog.push(entry); return true; }",
+  ),
   "@/lib/moderation/access": dataModule(
     "export async function requireNotRestricted(id) { const w = globalThis.__ci; w.log.push('requireNotRestricted:' + (id === w.user?.id ? 'me' : 'other'));\n" +
       "  return w.gate ? Response.json({ ok: false, error: 'Your account is restricted', code: w.gate }, { status: 403 }) : null; }\n" +
@@ -123,6 +128,8 @@ type World = {
   limits: { key: string; opts: unknown }[];
   rpcCalls: RpcCall[];
   queries: Query[];
+  /** Every Club log entry the routes recorded, in order. */
+  clubLog: Record<string, unknown>[];
   user: { id: string } | null;
   rl: { allowed: boolean; retryAfterSec: number; reason: "limited" | "unavailable" | null };
   /** The restriction gate's refusal code, or null to let through. */
@@ -193,6 +200,7 @@ function setup(over: Partial<World> = {}): World {
     limits: [],
     rpcCalls: [],
     queries: [],
+    clubLog: [],
     user: { id: ME },
     rl: { allowed: true, retryAfterSec: 0, reason: null },
     gate: null,
@@ -617,6 +625,10 @@ const DOOR_CLOSED = {
   next_token: null,
 };
 const doorReq = (method: string, base = LOCAL) => new Request(`${base}/api/events/${EVENT}/checkin/door`, { method });
+/** A club's event as the service-role read sees it, for the Club log lines. */
+const CLUB_EVENT_TITLE = "Thursday night run";
+const CLUB_EVENT_TABLE = (q: Query) =>
+  q.table === "events" ? { data: { ...VISIBLE_EVENT, org_id: CLUB, title: CLUB_EVENT_TITLE } } : { data: null };
 const doorWorld = (json: unknown, over: Partial<World> = {}) =>
   setup({ ...over, rpc: { event_checkin_door: () => ({ data: json }), ...over.rpc } });
 
@@ -705,10 +717,13 @@ test("door: each status maps per contract 3.3; a broken answer is 500; every GET
 
 test("door POST: orgOfficer, then the restriction gate, then open, then the door read", async () => {
   for (const word of ["open", "already_open"]) {
-    const w = doorWorld(DOOR_OPEN, { rpc: { event_checkin_open: () => ({ data: word }) } });
+    const w = doorWorld(DOOR_OPEN, { rpc: { event_checkin_open: () => ({ data: word }) }, table: CLUB_EVENT_TABLE });
     const r = await read(await door.POST(doorReq("POST"), ctx()));
     assert.equal(r.status, 200, r.text);
     assert.equal((r.body.door as { open: boolean }).open, true);
+    // Club log (Dec 7): "started check-in" is written by the database when
+    // the session row goes in (trigger club_log_checkin_started), so the
+    // route reads nothing more and writes no line.
     assert.deepEqual(w.log, [
       "getUser",
       `limit:budget-orgOfficer:${ME}`,
@@ -718,6 +733,19 @@ test("door POST: orgOfficer, then the restriction gate, then open, then the door
     ]);
     assert.deepEqual(w.limits[0]?.opts, { limit: 300, windowSec: 600 });
     assert.deepEqual(w.rpcCalls[0]?.args, { p_event_id: EVENT });
+    assert.deepEqual(w.clubLog, []);
+  }
+});
+
+test("door POST: a personal event (no club) and a failed event read write no Club log line and keep the answer", async () => {
+  for (const table of [
+    (q: Query) => (q.table === "events" ? { data: { ...VISIBLE_EVENT, org_id: null, title: "Mine" } } : { data: null }),
+    (q: Query) => (q.table === "events" && q.who === "service" ? { error: BOOM } : { data: null }),
+  ]) {
+    const w = doorWorld(DOOR_OPEN, { rpc: { event_checkin_open: () => ({ data: "open" }) }, table });
+    const r = await read(await door.POST(doorReq("POST"), ctx()));
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual(w.clubLog, []);
   }
 });
 
@@ -845,12 +873,15 @@ test("marks: both ids are checked first, the event's before the person's", async
 
 test("marks PUT: orgOfficer, the restriction gate, then event_checkin_mark; marked and already are checked_in", async () => {
   for (const word of ["marked", "already"]) {
-    const w = setup({ rpc: { event_checkin_mark: () => ({ data: word }) } });
+    const w = setup({ rpc: { event_checkin_mark: () => ({ data: word }) }, table: CLUB_EVENT_TABLE });
     const r = await read(await marks.PUT(markReq("PUT"), markCtx()));
     assert.equal(r.status, 200, r.text);
     assert.deepEqual(r.body, { ok: true, user_id: OTHER, checked_in: true });
+    // Club log (Dec 7): the database writes the row of 1 for a new mark
+    // (trigger club_log_checkin_marked); the route writes no line.
     assert.deepEqual(w.log, ["getUser", `limit:budget-orgOfficer:${ME}`, "requireNotRestricted:me", "rpc:cookie:event_checkin_mark"]);
     assert.deepEqual(w.rpcCalls[0]?.args, { p_event_id: EVENT, p_user_id: OTHER });
+    assert.deepEqual(w.clubLog, []);
   }
   const w = setup({ gate: "account_restricted" });
   assert.equal((await marks.PUT(markReq("PUT"), markCtx())).status, 403);

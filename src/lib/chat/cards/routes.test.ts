@@ -116,7 +116,7 @@ type PollCard = import("../types").PollCard;
 type Call = [string, ...unknown[]];
 type Answer = { data?: unknown; error?: { code?: string; message?: string } | null };
 type Query = { table: string; calls: Call[] };
-const METHODS = ["select", "eq", "in", "is", "or", "order", "limit", "neq"] as const;
+const METHODS = ["select", "eq", "in", "is", "or", "order", "limit", "neq", "insert", "abortSignal"] as const;
 
 function fakeClient(answer: (q: Query) => Answer, queries: Query[]) {
   const chain = (q: Query) => {
@@ -232,6 +232,8 @@ function setup(s: Setup) {
       ? undefined
       : fakeClient((q) => {
           if (q.table === "events") return s.eventError ? { data: null, error: s.eventError } : { data: s.event === undefined ? LIVE_EVENT : s.event };
+          // The Club log (Dec 7, 2026): recorded, always written.
+          if (q.table === "club_log") return { data: null, error: null };
           if (q.table.startsWith("rpc:")) return s.rpcError ? { data: null, error: s.rpcError } : { data: "rpcData" in s ? s.rpcData : NEW_ID };
           throw new Error(`unexpected service read of ${q.table}`);
         }, queries);
@@ -530,6 +532,27 @@ test("POST 13: the read-back on the viewer's client with { viewerId, access }, t
   const first = setup({ readBack: [message] });
   assert.deepEqual(await post(POLL), { status: 201, body: { ok: true, message } });
   assert.deepEqual(names(first.state.log), ["chatV2For", "rateLimit", "requireCanPublish", "ensureMember", "roomOf", "readChatMessage"]);
+});
+
+test("POST club log: a card on the Board writes one board_posted line (service, the new message id, no words); elsewhere or refused, none", async () => {
+  const message = { id: NEW_ID, kind: "poll", content: "Pizza or tacos?" };
+  const board = setup({ roomOf: { room: BOARD, failed: false }, readBack: [message] });
+  assert.deepEqual(await post(POLL), { status: 201, body: { ok: true, message } });
+  const lines = board.queries.filter((q) => q.table === "club_log");
+  assert.equal(lines.length, 1);
+  const [method, row] = lines[0].calls[0] as [string, Record<string, unknown>];
+  assert.equal(method, "insert");
+  assert.deepEqual(
+    [row.org_id, row.actor_id, row.kind, row.subject_id, row.detail],
+    [ORG, ME, "board_posted", NEW_ID, {}],
+  );
+  assert.ok(!JSON.stringify(row).includes("Pizza"), "the card's words never go in the log");
+  const lounge = setup({ readBack: [message] });
+  await post(POLL);
+  assert.equal(lounge.queries.filter((q) => q.table === "club_log").length, 0, "a lounge card is not a Board post");
+  const refusedOne = setup({ roomOf: { room: BOARD, failed: false }, rpcError: { code: "P0C21", message: "cannot post" } });
+  await post(POLL);
+  assert.equal(refusedOne.queries.filter((q) => q.table === "club_log").length, 0);
 });
 
 // ── PUT, 4.3: gates 1-8 ─────────────────────────────────────────────────────

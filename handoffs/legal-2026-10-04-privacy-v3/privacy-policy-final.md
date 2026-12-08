@@ -11,7 +11,7 @@ This page says what Vibe knows about you, who can see it and how to delete it. I
 ## The short version
 
 1. **Your profile and your posts are public.** Anyone on the internet can open most of your profile and read your posts, and search engines can list them. A block does not hide them from someone who is signed out.
-2. **Club pages are public too.** They show the club's 12 newest posts, each shown as the club's, not as the person who made it. Your profile also lists the clubs you are in, with any title a club gave you and the month you joined it on Vibe, unless you hide one. What you join, follow and post can show personal things about you, such as your religion, your politics or your health.
+2. **Club pages are public too.** They show the club's 12 newest posts, each shown as the club's, not as the person who made it. The club's owner and officers can see which of them made it, in the Club log (section 5f). Your profile also lists the clubs you are in, with any title a club gave you and the month you joined it on Vibe, unless you hide one. What you join, follow and post can show personal things about you, such as your religion, your politics or your health.
 3. **Everyone in a chat sees every message in it.** A person added later can read everything sent before they joined. In a club room, treat what you write as readable by every member, even one you blocked. A club's followers, verified or not, can also read the posts its owner and officers put on its Board, unless the club turns that off. Members' replies stay with members.
 4. **Vibe can read messages, and does so only in six cases:**
    - when one is reported;
@@ -110,6 +110,7 @@ Your profile holds:
 - Posts, drafts, comments, likes, reposts and saves.
 - Who you follow and who follows you.
 - Clubs: memberships and roles, the title a club's owner or an officer gave you, clubs you follow, requests to join with your message, and invites. Asking to join a club also follows it. If a club's owner or an officer takes you out of the club, adds you to a room, gives you a title or removes you as a follower, we store who did it and when.
+- The Club log: what a club's owner and officers do with the club, and which of them did it (section 5f). It never records what members or followers read, open, tap or RSVP to.
 - Club events and whether each is marked "Members only", the cover photo and the icon its club picked for it, your RSVPs (Going or Interested) and personal calendar entries.
 - Event check-ins: the club events you checked in at. You check in yourself, with the 4-digit code or the QR code on the club's check-in screen, or the club's owner or an officer marks you as here. Our database does not store the time you checked in or which way you did it, but Vercel's visit logs can show both (section 6).
 - Messages and everything in them.
@@ -221,6 +222,7 @@ One paid feature lets a person see who looked at them. With Vibe+, they see the 
 | Your messages | Everyone in that chat, including people added later |
 | The posts on a club's Board | The club's members. Also its followers, verified or not, unless the club turned that off. Followers do not see the replies (section 5e) |
 | A club's member list | The club's members. For a club that anyone can join, any signed-in account also sees on the Map the members who show that club on their profile |
+| A club's Club log: what its owner and officers did with the club, and which of them did it | The club's current owner and officers |
 | A club's follower list, who RSVP'd to its events and who checked in at them | The club's owner and officers. The people in an event's chat also see who is in it, and the first few who marked Going (up to 8) |
 | Club events, with Going and Interested totals | Any signed-in account, except an event its club marks "Members only", which only the club's members see |
 | How many people checked in at an event | Any signed-in account that can see the event, once at least 5 have checked in. The club's owner and officers see the exact number. So does anyone who can see the check-in screen at the door |
@@ -282,7 +284,7 @@ Vibe has direct chats, group chats and club rooms.
 
 | Room | Who can read it, and who can post |
 |---|---|
-| Board | Every member reads. The club's owner and officers post, and each post is shown as the club's, not as the person who wrote it, to everyone but its writer. Any member can reply under a post, as themselves. Its followers, verified or not, read the posts too, not the replies. Not if the club turned that off, removed them as a follower or from the club, or its owner or an officer blocked them |
+| Board | Every member reads. The club's owner and officers post, and each post is shown as the club's, not as the person who wrote it, to everyone but its writer. The club's owner and officers can see who wrote it, in the Club log. Any member can reply under a post, as themselves. Its followers, verified or not, read the posts too, not the replies. Not if the club turned that off, removed them as a follower or from the club, or its owner or an officer blocked them |
 | Lounge | Every member reads and posts |
 | Officers | The club's owner, its officers and people they add. Everyone in it can post |
 | Extra rooms | The club's owner and officers create them and choose who can open each one: every member, or only people they pick. They also choose who can post: everyone who can open it, only the owner and officers, or the owner, officers and people they pick |
@@ -310,8 +312,23 @@ A club is run by its owner and its officers. Only the owner makes a member an of
   - the people added to a room, with the date each was added.
 
   They can give a member a title, which shows on that member's profile unless the member hides the club or the title. They can stop followers reading the Board. They can remove a follower without that person being told: that person can follow again, but cannot read the Board until they join. They can mark a person who marked Going or Interested as here, take one person's check-in off, and clear all of an event's check-ins. And they can delete any post made as the club.
-- **The club's owner and officers** also see pending requests to join, with your message. If the club took you out before, the request carries a "Removed before" mark. They see how many people joined the club through its members' link, never who (section 11). They can remove a club room message. It is then hidden from everyone but its author, not deleted, and we record who removed it.
+- **The club's owner and officers** also see pending requests to join, with your message. If the club took you out before, the request carries a "Removed before" mark. They see how many people joined the club through its members' link, never who (section 11). They can remove a club room message. It is then hidden from everyone but its author, not deleted, and we record who removed it. On the Board, the Club log shows the club's owner and officers who removed it.
 - Nobody who runs a club is shown email addresses, reports or who muted the club's posts. If they try to remove a message that has an open report, the app tells them one is open.
+
+**The Club log.** Each club has one. Posts, events and Board posts show the club, not the officer who made them. The Club log is where the club's owner and officers see which of them did what with the club. It lists:
+
+- posting to the club's page, and editing or deleting those posts;
+- posting an event, changing its time or place, cancelling it, starting check-in and marking people as here;
+- posting to the Board and removing a message there;
+- letting people into the club, making someone an officer, giving or changing a title, and removing a member or a follower;
+- changing the club's name, picture, words or who can join.
+
+Each line shows the officer who did it and when. Only the club's current owner and officers can see it. Someone who stops being an officer can no longer see it. Nobody can edit a line or delete one early: our database refuses it. The cofounder with direct access (section 1) could still reach it.
+
+- **What it never holds.** It never records what members or followers read, open, tap or RSVP to.
+- **Words.** It does not keep the words of a post or a Board message. It shows them from the post or message itself while that is still there. When a post is deleted, its words are gone from the log too, and the line only says that a post was deleted. A line about an event keeps the event's name and, for a change, its old and new time or place, so the line still reads after the event is cancelled or deleted. A line about a title keeps the title.
+- **People.** For letting people in and marking people as here, a line shows how many. The person an officer made an officer, gave a title or removed is shown by name. If that person deletes their account, the line says "someone". If an officer deletes their account, their lines stay and read "A former officer".
+- **How long.** Each line is deleted a year after it was written, or sooner if the club is deleted.
 
 ### 5g. What can only I see?
 
@@ -404,7 +421,7 @@ These companies use providers of their own. Supabase and Resend, for example, ru
 
 The two words again: **deleted** means gone from Vibe's systems. **Removed** means hidden by the Vibe team or by a club, and still stored.
 
-Vibe does not delete things just because they are old. They stay until you, a club or we delete them. Five things are deleted on a schedule today: waitlist entries and any place on a club's link that was never tied to an account (section 11), the abuse counts, within three days (section 3d), a declined message request, 30 days after the decline (section 5e), and a hold on an old @username, once its 90 days end (section 9). The page-open tally and the use totals (section 3d) are not deleted either, and deleting an account does not take anything out of them. They hold day and week totals, with no account in them.
+Vibe does not delete things just because they are old. They stay until you, a club or we delete them. Six things are deleted on a schedule today: waitlist entries and any place on a club's link that was never tied to an account (section 11), the abuse counts, within three days (section 3d), a declined message request, 30 days after the decline (section 5e), a line in a club's Club log, a year after it was written (section 5f), and a hold on an old @username, once its 90 days end (section 9). The page-open tally and the use totals (section 3d) are not deleted either, and deleting an account does not take anything out of them. They hold day and week totals, with no account in them.
 
 | What | Kept until |
 |---|---|
@@ -420,6 +437,7 @@ Vibe does not delete things just because they are old. They stay until you, a cl
 | A title a club gave you | An owner or officer changes or removes it, you leave or are taken out of the club, or the club or your account is deleted |
 | A mute on a club's posts | You unmute it, or the club or your account is deleted |
 | A club removing you as a follower | You join the club, or the club or your account is deleted |
+| A line in a club's Club log | A year after it was written, or the club is deleted. Deleting your account does not delete your lines: they read "A former officer" |
 
 **Deleting one thing.**
 
@@ -506,7 +524,7 @@ If step 1 or 2 fails, the account is not deleted and you can try again. If step 
   A photo already kept as evidence stays, even if the report was dismissed.
 - **The files that deleting your account misses** (section 8).
 - **Messages you pinned.** A message someone else wrote stays pinned. The record of who pinned it is emptied.
-- **Club records of things you did as a club owner or officer,** such as titles you gave and followers you removed, with your name taken off. A club you owned stays, with no owner.
+- **Club records of things you did as a club owner or officer,** such as titles you gave and followers you removed, with your name taken off. Your lines in a club's Club log stay until their year is up, and read "A former officer" (section 5f). A club you owned stays, with no owner.
 - **Our email log,** without the scrambled code or your account ID. It keeps the reference number Resend gave each message.
 - **The sign-in log.** The sign-in system's log of sign-in activity (section 3d) sits in our database at Supabase. It can hold your email address and IP address. It is not tied to your account, and nothing in Vibe clears it today.
 - **Abuse counts,** until they are cleared.

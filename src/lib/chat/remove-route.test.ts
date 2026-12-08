@@ -105,7 +105,7 @@ function fakeClient(answer: (q: Query) => Answer, queries: Query[], who: Query["
             .then(resolve, reject);
         },
       };
-      for (const method of ["select", "eq", "is", "limit", "maybeSingle", "delete", "update", "upsert"]) {
+      for (const method of ["select", "eq", "is", "limit", "maybeSingle", "delete", "update", "upsert", "insert", "abortSignal"]) {
         builder[method] = (...args: unknown[]) => {
           q.calls.push([method, ...args]);
           return builder;
@@ -200,6 +200,8 @@ function setup(s: Setup) {
             if (s.removalsThrows) throw new Error("socket hang up");
             return { data: null, error: s.removalsError ?? null };
           }
+          // The Club log (Dec 7, 2026): recorded, always written.
+          if (q.table === "club_log") return { data: null, error: null };
           if (q.table === "reports") {
             reportReads += 1;
             const mode = s.reports ?? "none";
@@ -664,4 +666,36 @@ test("11: the order of the gates is unchanged by the new write (no extra gate be
   const { state } = setup({ cookieRow: OTHERS_ROW });
   await call();
   assert.deepEqual(names(state.log), ["ensureMember", "rateLimit", "requireNotRestricted", "roomOf", "clubRole", "clubRole"]);
+});
+
+// ── The Club log (Dec 7, 2026) ───────────────────────────────────────────────
+
+const clubLogInserts = (queries: Query[]) => queries.filter((q) => q.table === "club_log");
+
+test("club log: an officer removing a message on the Board writes one board_removed line (service, the message id, no words)", async () => {
+  const board = { ...ROOM, kind: "board", name: "Board" };
+  const { queries } = setup({ cookieRow: OTHERS_ROW, roomOf: { room: board, failed: false } });
+  assert.deepEqual(await call(), { status: 200, body: { ok: true, removed: true } });
+  const lines = clubLogInserts(queries);
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].who, "service");
+  const [method, row] = lines[0].calls[0] as [string, Record<string, unknown>];
+  assert.equal(method, "insert");
+  assert.deepEqual(
+    [row.org_id, row.actor_id, row.kind, row.subject_id, row.target_user_id, row.detail],
+    [ORG, ME, "board_removed", MESSAGE, null, {}],
+  );
+});
+
+test("club log: a removal in another club room, one removed a moment ago, or a refusal writes no line", async () => {
+  const lounge = setup({ cookieRow: OTHERS_ROW });
+  await call();
+  assert.equal(clubLogInserts(lounge.queries).length, 0, "a lounge is not the club's voice");
+  const board = { ...ROOM, kind: "board", name: "Board" };
+  const already = setup({ cookieRow: OTHERS_ROW, roomOf: { room: board, failed: false }, updateRows: [] });
+  await call();
+  assert.equal(clubLogInserts(already.queries).length, 0, "0 rows marked: someone else's removal");
+  const outranked = setup({ cookieRow: OTHERS_ROW, roomOf: { room: board, failed: false }, roles: { [ME]: "admin", [AUTHOR]: "owner" } });
+  await call();
+  assert.equal(clubLogInserts(outranked.queries).length, 0);
 });

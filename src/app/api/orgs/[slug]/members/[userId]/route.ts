@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { recordClubLog } from "@/lib/club-log/record";
 import { limitFor } from "@/lib/limits/budgets";
 import { contentBlockedResponse, requireNotRestricted } from "@/lib/moderation/access";
 import { checkChangedText } from "@/lib/moderation/text-filter";
@@ -183,7 +184,19 @@ async function patchTitle(guard: StaffGuard, actorId: string, userId: string, ra
       ? NextResponse.json(MEMBER_NOT_FOUND, { status: 404 })
       : NextResponse.json(ROLE_CHANGED, { status: 409 });
   }
-  return NextResponse.json({ ok: true, title: storedClubTitle(row.title) });
+  const newTitle = storedClubTitle(row.title);
+  // The Club log (Dec 7, 2026): only a title that really changed. The new
+  // title is the club's own words for its member (null = taken off).
+  if (newTitle !== storedClubTitle(target.title)) {
+    await recordClubLog(guard.service, {
+      orgId: guard.org.id as string,
+      actorId,
+      kind: "title_changed",
+      targetUserId: userId,
+      detail: { title: newTitle },
+    });
+  }
+  return NextResponse.json({ ok: true, title: newTitle });
 }
 
 /**
@@ -302,6 +315,16 @@ export async function PATCH(req: Request, { params }: Params) {
       ? NextResponse.json(MEMBER_NOT_FOUND, { status: 404 })
       : NextResponse.json(ROLE_CHANGED, { status: 409 });
   }
+  // The Club log (Dec 7, 2026): a member made an officer. Taking an officer
+  // back to member is not a listed line. Best-effort, never throws.
+  if (role === "admin" && target.role === "member") {
+    await recordClubLog(guard.service, {
+      orgId: guard.org.id as string,
+      actorId: user.id,
+      kind: "officer_made",
+      targetUserId: userId,
+    });
+  }
   return NextResponse.json({ ok: true });
 }
 
@@ -416,5 +439,12 @@ export async function DELETE(_req: Request, { params }: Params) {
       ? NextResponse.json(MEMBER_NOT_FOUND, { status: 404 })
       : NextResponse.json(ROLE_CHANGED, { status: 409 });
   }
+  // The Club log (Dec 7, 2026): an officer removed a member. Best-effort.
+  await recordClubLog(guard.service, {
+    orgId: guard.org.id as string,
+    actorId: user.id,
+    kind: "member_removed",
+    targetUserId: userId,
+  });
   return NextResponse.json({ ok: true });
 }

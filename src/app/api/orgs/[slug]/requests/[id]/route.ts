@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { recordClubLog } from "@/lib/club-log/record";
 import { isSchoolSystem } from "@/lib/iu/campuses";
 import { requireNotRestricted } from "@/lib/moderation/access";
 import { officerGate } from "@/lib/orgs/hidden-gate";
@@ -311,6 +312,17 @@ export async function POST(req: Request, { params }: Params) {
         { ok: false, error: "Failed to add member", code: "admit_failed" },
         { status: 500 },
       );
+    }
+    // The Club log (Dec 7, 2026): an officer let one person in. One row of 1
+    // per approval; the reader folds an officer's run into one line with a
+    // count. Not when they were already a member. Best-effort, never throws.
+    if (!admitted.already) {
+      await recordClubLog(service, {
+        orgId: org.id as string,
+        actorId: user.id,
+        kind: "people_let_in",
+        count: 1,
+      });
     }
   }
 
