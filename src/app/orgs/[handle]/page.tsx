@@ -530,6 +530,7 @@ export default async function OrgProfilePage({ params }: Params) {
         orgId={org.id}
         orgHandle={org.handle}
         orgName={org.name}
+        logoUrl={org.logo_url}
         verified={org.verified}
         viewerRole={officerRole}
         boardId={boardFacts.boardId}

@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
 import { AttendeesModal, CreateEventModal, type CampusEvent, useEventCoverSrc } from "@/app/campus/campus-home";
+import { NewClubPostSheet } from "@/components/posts/new-club-post/NewClubPostSheet";
 import { vbButton } from "@/components/ui/vibe-button";
 import { emitCalendarChanged } from "@/lib/calendar/calendar-sync";
 import { useHideTabBar } from "@/lib/chat/use-hide-tabbar";
@@ -10,7 +11,6 @@ import { CHECKIN_COPY, doorPagePath, type DoorResponse } from "@/lib/events/even
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 
-import { NewPostModal } from "../admin-actions";
 import { useClubEvents } from "./ClubEventsProvider";
 import { shareClubEvent } from "./share-event";
 import {
@@ -38,10 +38,10 @@ type Opened = "edit" | "attendees" | "thanks";
  * The buttons reuse what the page already has: Edit is the event form in
  * edit mode (as the event card opens it), Who came is the officers'
  * attendee list, Start check-in is StartCheckinAction's start (POST the
- * door route, then the door page), Post a thank-you is the club's post form
- * opened on a starter text the officer edits. Its post refreshes the page,
- * the page's newest post moves past the event's end, and the card moves on
- * to the next event by itself. `onChanged` re-reads the page's lists after
+ * door route, then the door page), Post a thank-you is the New post sheet
+ * (NewClubPostSheet) opened on a starter text the officer edits. Its post
+ * refreshes the page, the page's newest post moves past the event's end,
+ * and the card moves on to the next event by itself. `onChanged` re-reads the page's lists after
  * the attendee list closes (a mark changes "N came"). `onHold` says when a
  * dialog opens (true) and closes (false), so UpNext keeps the card on this
  * event meanwhile: a new pick would remount it and throw the dialog away
@@ -252,12 +252,18 @@ export function UpNextSteps({
         />
       ) : null}
       {opened === "thanks" ? (
-        <NewPostModal
-          orgHandle={handle}
-          clubName={ev.org?.name ?? null}
-          initialContent={thankYouStarter(ev, pick.nextUp, nowMs)}
-          onClose={close}
-        />
+        <>
+          <HideTabBar />
+          <NewClubPostSheet
+            club={
+              ev.org
+                ? { id: ev.org.id, name: ev.org.name, handle, logo_url: ev.org.logo_url, verified: ev.org.verified }
+                : { id: ev.org_id ?? handle, name: "", handle, verified: false }
+            }
+            initialText={thankYouStarter(ev, pick.nextUp, nowMs)}
+            onClose={close}
+          />
+        </>
       ) : null}
     </article>
   );

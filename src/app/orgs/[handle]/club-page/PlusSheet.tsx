@@ -5,7 +5,8 @@
  * A vaul sheet on a phone (≤ 720px, the page's breakpoint), a small centred
  * dialog on a computer, titled "Post to <club>." with three rows:
  *
- * - Post to the page: today's NewPostModal (the officer bar's "New post").
+ * - Post to the page: the New post sheet (NewClubPostSheet, Dec 7, 2026:
+ *   the New event sheet's frame and card, "one sheet").
  * - New event: the campus CreateEventModal, scoped to this club the way
  *   OrgEventsSection scopes it. Only a checked club may hold events (the
  *   events route refuses the rest), so for an unchecked club the row is off
@@ -26,8 +27,9 @@
  * Night island, so `followAppTheme` drops the forced Night and the sheet
  * reads the app's own theme (Night or Light). `onPosted` and
  * `onEventCreated` let Campus read its feed or events again; the club page
- * passes neither and nothing changes there. The post dialog itself
- * (ModalShell) stays Night either way.
+ * passes neither and nothing changes there. The New post and New event
+ * sheets don't read `followAppTheme`: both follow the app's theme from
+ * every door, so they always match each other.
  */
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -44,10 +46,9 @@ import {
 import { createPortal } from "react-dom";
 import { Drawer } from "vaul";
 
+import { NewClubPostSheet } from "@/components/posts/new-club-post/NewClubPostSheet";
 import { useHideTabBar } from "@/lib/chat/use-hide-tabbar";
 import { toast } from "@/lib/feedback/toast";
-
-import { NewPostModal } from "../admin-actions";
 
 /** Fired on `window` after a new event, `{ detail: { orgId } }`; the page's event list refetches (C9). */
 const CLUB_EVENTS_CHANGED = "vibe:club-events-changed";
@@ -88,6 +89,8 @@ export type PlusClub = {
   orgId: string;
   orgHandle: string;
   orgName: string;
+  /** The club's logo (through orgAssetProxyUrl); missing draws the initial on the post card. */
+  logoUrl?: string | null;
   verified: boolean;
   viewerRole: "owner" | "admin";
   boardId: string | null;
@@ -120,7 +123,17 @@ export function PlusSheet({
   );
 
   if (step === "post") {
-    return <NewPostModal orgHandle={club.orgHandle} clubName={club.orgName} onClose={onClose} onPosted={onPosted} />;
+    return (
+      <>
+        {/* Held while the phone's sheet steps aside for the photo cropper. */}
+        <HideTabBar />
+        <NewClubPostSheet
+          club={{ id: club.orgId, name: club.orgName, handle: club.orgHandle, logo_url: club.logoUrl ?? null, verified: club.verified }}
+          onClose={onClose}
+          onPosted={onPosted}
+        />
+      </>
+    );
   }
 
   if (step === "event") {
