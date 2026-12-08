@@ -14,6 +14,8 @@
  *   "You follow Climbing Club") and the going line, then Going at the right.
  * - "slot" (All events, one day): a 64px time column, a 40px thumb, the text,
  *   then Going. The time is in its column, so the meta line is the place.
+ *   An officer's check-in gets its own cell under the text and Going, so
+ *   the pill isn't squeezed into the narrow text column on a 375px phone.
  *
  * The title is a button inside a `[data-face-title]` element, as on the
  * event face, so EventCard's `focusCard` puts focus back on it when the
@@ -92,13 +94,14 @@ export function EventRowFace(props: EventRowFaceProps): ReactElement {
             <MembersOnlyChip size="row" style={{ marginTop: 4 }} />
           </div>
         ) : null}
-        {checkin}
+        {slot ? null : checkin}
       </div>
       {/* Its own taps never open the event: a tap on the pill's 44px hit
           area (the CSS's ::after) or the wrapper around it stops here. */}
       <div className="ev-row-rsvp" onClick={(e) => e.stopPropagation()}>
         {rsvp}
       </div>
+      {slot && checkin ? <div className="ev-row-checkin">{checkin}</div> : null}
     </article>
   );
 }

@@ -171,9 +171,19 @@ export function AllEventsView({
   const chips = showChips ? <EventFilterChips value={filter} onChange={onFilter} /> : null;
 
   if (model.total === 0) {
+    // The same slots as the main return below (strip, then the head with the
+    // heading before the chips), with nulls where the strip and the heading
+    // sit. So when the count crosses 0 React keeps the chips mounted, and
+    // the chip that had keyboard or screen-reader focus keeps it.
     return (
       <div className={rootClass}>
-        {chips ? <div className="ev-day-head">{chips}</div> : null}
+        {null}
+        {chips ? (
+          <div className="ev-day-head">
+            {null}
+            {chips}
+          </div>
+        ) : null}
         {emptyNode}
       </div>
     );

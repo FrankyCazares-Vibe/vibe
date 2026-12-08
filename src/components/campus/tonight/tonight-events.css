@@ -632,13 +632,15 @@
 .tonight-ev--compact .tonight-ev-title {
   line-height: 24px;
 }
-/* Desktop's full block is a framed paper card; compact sits on the page. */
+/* Desktop's full block is a framed paper card; compact sits on the page,
+   720px at most so it lines up with For you's list column (events-tab.css). */
 .tonight-ev--desktop.tonight-ev--compact {
   background: none;
   border: 0;
   box-shadow: none;
   border-radius: 0;
   padding: 0;
+  max-width: 720px;
 }
 .tonight-ev--compact .tonight-ev-rows {
   margin-top: 0;

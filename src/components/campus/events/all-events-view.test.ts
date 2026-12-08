@@ -422,3 +422,32 @@ test("18. a fold prints the place only when every occurrence shares it", () => {
   assert.equal(same.place, "Campus Center");
   assert.ok(same.spoken.endsWith("Opens its calendar page in a new tab."), "an https link says it opens a new tab");
 });
+
+test("19. a Tue-Wed-Thu fair (one id from the feed) lands on each of its three chips", async () => {
+  // LiveWhale gives every day of a multi-day event one id. Through the real
+  // merge (Dec 8, 2026: one row per id AND start), each day keeps its copy,
+  // with its own id, so Wed and Thu aren't empty.
+  const { mergeSchoolEvents } = await import("@/lib/school-events/sources");
+  const fair = (offset: number, over: Partial<SchoolEvent> = {}) =>
+    schoolEvent("777", campus(18, 0, offset), campus(21, 0, offset), { title: "Career Fair", ...over });
+  const plain = [fair(TUE), fair(TUE + 1), fair(TUE + 2)];
+  // The same Wednesday listed again in a second calendar still counts once.
+  const again = [fair(TUE + 1, { source: "iu-student-affairs", featured: true })];
+  const school = mergeSchoolEvents([plain, again], NOW);
+  assert.equal(school.length, 3);
+  assert.equal(new Set(school.map((e) => e.id)).size, 3, "each day has its own id");
+  const model = build([], school);
+  for (const offset of [TUE, TUE + 1, TUE + 2]) {
+    assert.equal(chip(model, dayKey(offset)).count, 1, `the fair on day +${offset}`);
+    const rows = model.rows[dayKey(offset)];
+    assert.equal(rows.length, 1);
+    assert.equal(rows[0].ev.title, "Career Fair");
+    assert.equal(rows[0].kind === "school" ? rows[0].times[0] : "", "6:00 PM");
+  }
+  assert.equal(chip(model, dayKey(TUE - 1)).count, 0);
+  assert.equal(chip(model, dayKey(TUE + 3)).count, 0);
+  assert.equal(model.total, 3);
+  // Every row key across the strip is unique (React keys).
+  const keys = model.days.flatMap((d) => keysOf(model.rows[d.key]));
+  assert.equal(new Set(keys).size, keys.length);
+});

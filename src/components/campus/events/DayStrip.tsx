@@ -67,7 +67,7 @@ export function DayStrip({
             }}
             type="button"
             aria-pressed={on}
-            aria-label={EVENTS_COPY.stripDaySpoken(day.long, day.count)}
+            aria-label={EVENTS_COPY.stripDaySpoken(day.short, day.long, day.count)}
             data-empty={day.count === 0 ? "true" : undefined}
             className="ev-strip-chip vibe-press"
             onClick={() => {

@@ -410,6 +410,15 @@ h3.ev-row-title {
   inset: -4px;
 }
 
+/* A slot row's check-in (an officer's "Show check-in") gets its own line
+   under the text and Going, spanning both, so the pill keeps its padding
+   on a 375px phone. The phone and the computer slots both have 4 columns. */
+.ev-row--slot > .ev-row-checkin {
+  grid-column: 3 / -1;
+  min-width: 0;
+  margin-top: 6px;
+}
+
 /* ── School rows in All events (SchoolDayRow) ──────────────────────────── */
 
 .ev-school {

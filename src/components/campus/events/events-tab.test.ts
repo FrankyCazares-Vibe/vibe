@@ -227,11 +227,18 @@ test("strip: one pressed chip, faces read 'Today · n on', spoken labels say the
   assert.equal(count(out, "<button"), model.days.length);
   assert.equal(count(out, 'type="button"'), model.days.length);
   assert.equal(count(out, 'aria-pressed="true"'), 1, "exactly one chip is pressed");
-  assert.match(out, new RegExp(`aria-pressed="true" aria-label="${attr(EVENTS_COPY.stripDaySpoken(tue.long, 1))}"`));
-  // Every chip's face and label come from the model's own count.
+  assert.match(out, new RegExp(`aria-pressed="true" aria-label="${attr(EVENTS_COPY.stripDaySpoken(tue.short, tue.long, 1))}"`));
+  // Every chip's face and label come from the model's own count, and every
+  // spoken label starts with the chip's visible face (WCAG 2.5.3, label in name).
   for (const day of model.days) {
-    assert.ok(out.includes(`aria-label="${attr(EVENTS_COPY.stripDaySpoken(day.long, day.count))}"`), `label for ${day.key}`);
+    const spoken = EVENTS_COPY.stripDaySpoken(day.short, day.long, day.count);
+    assert.ok(out.includes(`aria-label="${attr(spoken)}"`), `label for ${day.key}`);
+    assert.ok(spoken.startsWith(EVENTS_COPY.stripDay(day.short, day.count)), `"${spoken}" starts with its face`);
   }
+  // The long date rides after the face; today never says "Today" twice; Later is just its face.
+  assert.equal(EVENTS_COPY.stripDaySpoken("Wed 9", "Wednesday, Dec 9", 12), "Wed 9 · 12 on, Wednesday, Dec 9");
+  assert.equal(EVENTS_COPY.stripDaySpoken("Today", "Today, Tuesday, Dec 8", 4), "Today · 4 on, Tuesday, Dec 8");
+  assert.equal(EVENTS_COPY.stripDaySpoken("Later", "Later", 3), "Later · 3 on");
   assert.ok(textOf(out).startsWith("Today · 0 on Sun 8 · 0 on"), textOf(out));
   assert.ok(textOf(out).includes("Tue 10 · 1 on"));
   // An empty day is muted, never disabled: still a button you can tap.
@@ -452,6 +459,23 @@ test("row: the club's name sits over the title; members-only shows its chip only
   assert.doesNotMatch(slot, /ev-row-why/);
 });
 
+test("row: an officer's check-in gets its own cell on a slot row, and stays in the text on a pick", () => {
+  const checkin = createElement("button", { type: "button", "data-checkin": "" }, "Show check-in");
+  // The slot: after the RSVP cell, a direct child of the row (the CSS spans it
+  // under the text and RSVP columns, so the pill isn't squeezed at 375px).
+  const slot = rowFace({ variant: "slot", time: "8:00 PM", reason: null, checkin });
+  assert.equal(count(slot, "data-checkin"), 1);
+  assert.match(slot, /class="ev-row-rsvp"><button type="button" data-rsvp="">Going<\/button><\/div><div class="ev-row-checkin"><button type="button" data-checkin="">/);
+  // The pick: inside the text column, under the lines, before the RSVP cell.
+  const pick = rowFace({ checkin });
+  assert.equal(count(pick, "data-checkin"), 1);
+  assert.doesNotMatch(pick, /ev-row-checkin/);
+  assert.ok(pick.indexOf("data-checkin") > pick.indexOf("ev-row-text"), "inside the text");
+  assert.ok(pick.indexOf("data-checkin") < pick.indexOf("ev-row-rsvp"), "before the RSVP cell");
+  // No check-in, no empty cell.
+  assert.doesNotMatch(rowFace({ variant: "slot", time: "8:00 PM", reason: null }), /ev-row-checkin/);
+});
+
 // ── The CSS guard (events-tab.css) ────────────────────────────────────────
 
 /** The stylesheet with its comments out, so a word in a comment never trips a rule. */
@@ -481,6 +505,14 @@ test("CSS: the switch's tabs and the strip's chips are 44px tap targets; the str
   assert.match(ruleBody(".ev-switch-tab"), /min-height:\s*44px;/);
   assert.match(ruleBody(".ev-strip-chip"), /min-height:\s*44px;/);
   assert.match(ruleBody(".ev-strip"), /max-height:\s*52px;/);
+});
+
+test("CSS: a slot row's check-in spans the text and RSVP columns (phone and computer share the 4-column slot)", () => {
+  const body = ruleBody(".ev-row--slot > .ev-row-checkin");
+  assert.match(body, /grid-column:\s*3 \/ -1;/);
+  assert.match(body, /min-width:\s*0;/);
+  assert.match(ruleBody(".ev-row--slot"), /grid-template-columns:\s*64px 40px minmax\(0, 1fr\) auto;/);
+  assert.match(ruleBody(".ev--desktop .ev-row--slot"), /grid-template-columns:\s*64px 52px minmax\(0, 1fr\) auto;/);
 });
 
 test("CSS: every class the plan names (§4d) has a rule", () => {

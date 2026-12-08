@@ -11,12 +11,16 @@
  * `interested_count` are read only to print "12 going" (from 5 up, the
  * counts-are-public floor), never to order anything. A test pins that.
  *
- * PURE: type imports plus campus-time, so node:test loads it as is.
+ * PURE: type imports plus campus-time and the school day rule (copies.ts),
+ * so node:test loads it as is.
  * Contract: handoffs/2026-10-19-tonight-build/CONTRACT.md §5.2, copy §5.7.
  */
 import type { CampusEvent } from "@/app/campus/campus-home";
 import type { SchoolEvent, SchoolSource } from "@/lib/school-events/types";
 
+// Relative, not "@/": the tests load this file with plain Node. copies.ts
+// has only a type import, so the feed table never reaches the screens.
+import { oneCopyPerEvent } from "../../../lib/school-events/copies";
 import {
   addCampusDays,
   campusClock,
@@ -275,8 +279,12 @@ export function buildTonight(input: {
   const { now, sources } = input;
   const filter = input.filter ?? "all";
   const day = campusDay(now);
-  // The filter goes first, so a hidden kind can't lead or count.
-  const schoolAll = filter === "clubs" ? [] : schoolSpans(input.school);
+  // The filter goes first, so a hidden kind can't lead or count. Each school
+  // event once (Dec 8, 2026): the merge keeps every day of a multi-day event
+  // for All events, but here a Wed-Thu-Fri fair would fill all three "Next
+  // up" slots, and a late show that runs two nights would lead and be listed
+  // again. The day that is on now or comes next stays.
+  const schoolAll = filter === "clubs" ? [] : schoolSpans(oneCopyPerEvent(input.school, now));
   const clubAll = filter === "school" ? [] : clubSpans(input.clubs);
   const tonight = (s: Span) => isTonight(s.start, s.end, now, day);
   const schoolTonight = schoolAll.filter(tonight);

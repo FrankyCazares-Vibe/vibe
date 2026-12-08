@@ -138,6 +138,8 @@ test("the event card's totals follow the saved event, so a flip's dropped RSVPs 
   const end = src.indexOf("const setRsvp = async", start);
   assert.ok(start > 0 && end > start, "EventCard's state block is found");
   const card = src.slice(start, end);
-  assert.match(card, /if \(served\.going !== ev\.going_count \|\| served\.interested !== ev\.interested_count\)/);
+  // The check also watches viewer_status now (Dec 8, 2026), so it spans lines.
+  assert.match(card, /served\.going !== ev\.going_count \|\|\s*served\.interested !== ev\.interested_count/);
   assert.match(card, /setGoing\(ev\.going_count\);\s*setInterested\(ev\.interested_count\);/);
+  assert.match(card, /setStatus\(ev\.viewer_status\);/);
 });

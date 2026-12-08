@@ -45,8 +45,19 @@ export const EVENTS_COPY = {
   laterChip: "Later",
   /** The chip's face: "Tue 8 · 12 on", "Today · 0 on", "Later · 3 on". */
   stripDay: (short: string, n: number): string => `${short} · ${n} on`,
-  /** The chip's spoken label: "Tuesday, Dec 8, 12 on". */
-  stripDaySpoken: (long: string, n: number): string => `${long}, ${n} on`,
+  /**
+   * The chip's spoken label. It starts with the chip's face, so the name a
+   * voice-control user reads off the screen works (WCAG 2.5.3), then adds
+   * the long date when it says more: "Tue 8 · 12 on, Tuesday, Dec 8",
+   * "Today · 4 on, Tuesday, Dec 8" (the long day's own "Today, " is not
+   * said twice), "Later · 3 on" (long and short are the same word).
+   */
+  stripDaySpoken: (short: string, long: string, n: number): string => {
+    const face = `${short} · ${n} on`;
+    if (long === short) return face;
+    const more = long.startsWith(`${short}, `) ? long.slice(short.length + 2) : long;
+    return `${face}, ${more}`;
+  },
 
   /**
    * A folded school repeat: "3 times Tue". The caller passes "today" only

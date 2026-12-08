@@ -6,8 +6,13 @@
  * The list is fixed here, never taken from a request: the route can't be
  * talked into fetching some other address. The order is the credit order.
  */
+import { DAY_COPY_MARK, preferCopy } from "./copies";
 import { clipText as clip, parseIcs, type IcsEvent } from "./ics";
 import type { SchoolEvent, SchoolSource } from "./types";
+
+// The day rule lives in copies.ts so the screens can load it without the
+// feed table; re-exported here for the server side and the tests.
+export { oneCopyPerEvent, schoolEventBaseId } from "./copies";
 
 /**
  * How one athletics feed writes its games (Oct 19, 2026: one set per campus,
@@ -535,7 +540,7 @@ export function normalizeLiveWhale(events: IcsEvent[], feed: SchoolFeed): School
     // same evening showed twice (Bloomington's groups 76 and 341 share 80
     // events; Indy's 24 and 342 do the same). The number in the event's link
     // stays the same in every group, and on every day of a multi-day event
-    // (mergeSchoolEvents keeps the right day). A link without one falls back
+    // (mergeSchoolEvents keeps every day, each with its own id). A link without one falls back
     // to the title and start, which still matches the other group's copy.
     const number = linkNumber(ev.url);
     const id = number ? `iu:${number}` : `iu:${title}@${iso(ev.start)}`;
@@ -591,45 +596,37 @@ function compare(a: string, b: string): number {
 }
 
 /**
- * Two rows with one id: which one to keep. The same start is the same
- * occurrence listed twice (one event in both IU groups): the Featured copy
- * wins, else the first. Different starts are one event on several days
- * (LiveWhale writes a row per day, all with the same id): the day that is on
- * now or comes next wins, and once every day is over, the last one. So day 2
- * of a three-evening fair shows on day 2, not day 1's finished copy.
- */
-function preferCopy(had: SchoolEvent, ev: SchoolEvent, now: number): SchoolEvent {
-  const hadStart = Date.parse(had.starts_at);
-  const evStart = Date.parse(ev.starts_at);
-  if (hadStart === evStart) return ev.featured && !had.featured ? ev : had;
-  const hadOver = Date.parse(had.ends_at) <= now;
-  const evOver = Date.parse(ev.ends_at) <= now;
-  if (hadOver !== evOver) return hadOver ? ev : had;
-  if (hadOver) return evStart > hadStart ? ev : had;
-  return evStart < hadStart ? ev : had;
-}
-
-/**
  * Every calendar's rows as one list: started from 4 days ago up to 8 days
  * ahead (ended ones included: the week tiles show "Final"), one row per id
- * (preferCopy: the Featured copy keeps the school's own pick; of a multi-day
- * event, today's day), soonest first, then by title and id so the order never
- * wobbles, at most 200. The window comes first, so a multi-day event whose
- * first day is long past still shows its later days.
+ * AND start (preferCopy: the Featured copy keeps the school's own pick),
+ * soonest first, then by title and id so the order never wobbles, at most
+ * 200. The window comes first, so a multi-day event whose first day is long
+ * past still shows its later days.
+ *
+ * Why every day, not one (Dec 8, 2026): All events draws 8 days, and a
+ * Tue-Wed-Thu fair kept only as Tuesday's copy was missing from Wednesday
+ * and Thursday. Each day of an event with more than one start gets its own
+ * id (DAY_COPY_MARK + start), so React keys and the "school:<id>" row keys
+ * stay unique. A list that wants each event once (Tonight, "Next up this
+ * week") passes the rows through oneCopyPerEvent (copies.ts).
  */
 export function mergeSchoolEvents(lists: SchoolEvent[][], now: number): SchoolEvent[] {
   const from = now - WINDOW_BACK_MS;
   const to = now + WINDOW_AHEAD_MS;
-  const byId = new Map<string, SchoolEvent>();
+  const byCopy = new Map<string, SchoolEvent>();
   for (const list of lists) {
     for (const ev of list) {
       const t = Date.parse(ev.starts_at);
       if (!(t >= from && t < to)) continue;
-      const had = byId.get(ev.id);
-      byId.set(ev.id, had ? preferCopy(had, ev, now) : ev);
+      const key = `${ev.id}\u0000${t}`;
+      const had = byCopy.get(key);
+      byCopy.set(key, had ? preferCopy(had, ev, now) : ev);
     }
   }
-  return [...byId.values()]
+  const days = new Map<string, number>();
+  for (const ev of byCopy.values()) days.set(ev.id, (days.get(ev.id) ?? 0) + 1);
+  return [...byCopy.values()]
+    .map((ev) => ((days.get(ev.id) ?? 0) > 1 ? { ...ev, id: `${ev.id}${DAY_COPY_MARK}${ev.starts_at}` } : ev))
     .sort(
       (a, b) =>
         Date.parse(a.starts_at) - Date.parse(b.starts_at) || compare(a.title, b.title) || compare(a.id, b.id),

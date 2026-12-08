@@ -383,6 +383,37 @@ test("nextUp: only when nothing is on, both kinds, the next 7 campus days, at mo
   assert.deepEqual(v.credits, [], "nothing from school on screen");
 });
 
+/** One day of a multi-day school event, as mergeSchoolEvents writes it: the base id, "#", the start. */
+function dayCopy(id: string, start: number, end: number): SchoolEvent {
+  const ev = schoolEvent(id, start, end, { title: "Winter Fair" });
+  return { ...ev, id: `${ev.id}#${ev.starts_at}` };
+}
+
+test("nextUp: a multi-day school event takes one slot, the day that comes next", () => {
+  // Mon-Tue-Wed 6 PM fair, read Saturday 4 PM (nothing on tonight).
+  const days = [2, 3, 4].map((d) => dayCopy("fair", campus(18, 0, d), campus(20, 0, d)));
+  const thu = schoolEvent("s-thu", campus(18, 0, 5), campus(19, 0, 5));
+  const v = build([...days, thu], []);
+  assert.equal(v.lead, null);
+  assert.deepEqual(
+    v.nextUp.map((i) => i.key),
+    [`school:${days[0].id}`, "school:iu:s-thu"],
+    "the fair once (Monday's copy), so the next event gets the next slot",
+  );
+});
+
+test("tonight: a late show that runs two nights is listed once, as the night that's on", () => {
+  // 10 PM to 1 AM on Friday and on Saturday, read at 12:30 AM Saturday.
+  const at = campus(0, 30);
+  const fri = dayCopy("late", campus(22, 0, -1), campus(1));
+  const sat = dayCopy("late", campus(22), campus(1, 0, 1));
+  const v = build([fri, sat], [], "all", at);
+  assert.equal(v.lead?.key, `school:${fri.id}`, "Friday's copy is on now");
+  assert.equal(v.lead?.reason, "live");
+  assert.deepEqual(v.school, [], "Saturday's copy isn't listed again");
+  assert.equal(v.more, 0);
+});
+
 test("credits: once each, in the fixed source order", () => {
   const featured = schoolEvent("f1", campus(20), campus(21), { source: "iu-featured", featured: true, host: "IU Indianapolis" });
   const sa = schoolEvent("s1", campus(18), campus(19));

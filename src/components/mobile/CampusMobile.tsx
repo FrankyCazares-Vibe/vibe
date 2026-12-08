@@ -36,6 +36,7 @@ import { TonightCard } from "@/components/campus/tonight/TonightCard";
 import { TonightSection } from "@/components/campus/tonight/TonightSection";
 import { TonightSheet } from "@/components/campus/tonight/TonightSheet";
 import type { SchoolEventsState, TonightFilter } from "@/components/campus/tonight/types";
+import { campusDay } from "@/components/campus/tonight/campus-time";
 import { useCampusNow } from "@/components/campus/tonight/use-campus-now";
 import { useSchoolEvents } from "@/components/campus/tonight/use-school-events";
 import { useYourClubs } from "@/components/campus/tonight/use-your-clubs";
@@ -353,15 +354,27 @@ export function CampusMobile() {
   // campus on screen like the reads above; off Indianapolis, or with the
   // switch off, it answers school_on false and every school part hides.
   const schoolUrl = withCampus("/api/school-events", viewingId, homeId);
-  const school = useSchoolEvents(schoolUrl);
-  // "Your clubs" on the Feed (Oct 24 2026): the desktop panel's reads (the
-  // student's own clubs, also while visiting), for the band above Tonight.
-  const yourClubs = useYourClubs();
-  const clubRelations = useClubRelations();
   // The Events tab's clock (lifted from the old EventsPane, Dec 8 2026) so
   // `pickEvent` can reach the tab's state: five minutes is plenty for days,
   // and it's 0 until the page has hydrated, so nothing is decided before.
   const eventsNow = useCampusNow(300_000);
+  // The campus day rides along so a tab left open past midnight reads the
+  // school list again for the new day ("" until the clock is live).
+  const school = useSchoolEvents(schoolUrl, eventsNow ? campusDay(eventsNow).key : "");
+  // "Your clubs" on the Feed (Oct 24 2026): the desktop panel's reads (the
+  // student's own clubs, also while visiting), for the band above Tonight.
+  const yourClubs = useYourClubs();
+  // Counts each time the Events tab comes on screen. The pager keeps this
+  // page mounted, so without it a club followed on the Orgs tab wouldn't
+  // reach "For you" until a reload. Set during render, only on a change of
+  // tab, so it can't loop.
+  const [eventsShown, setEventsShown] = useState(0);
+  const [lastTab, setLastTab] = useState<Tab>(tab);
+  if (tab !== lastTab) {
+    setLastTab(tab);
+    if (tab === "events") setEventsShown((n) => n + 1);
+  }
+  const clubRelations = useClubRelations(eventsShown);
   const [tonightOpen, setTonightOpen] = useState(false);
   const discoverUrl = withCampus("/api/orgs?filter=discover", viewingId, homeId);
   // The banner slot shows one card at a time (wave 3′b): the push ask waits

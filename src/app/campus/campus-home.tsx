@@ -32,6 +32,7 @@ import { QuietBoundary } from "@/components/campus/tonight/QuietBoundary";
 import { FeedSideLayout } from "@/components/campus/tonight/FeedSideLayout";
 import { TONIGHT_COPY } from "@/components/campus/tonight/tonight-view";
 import { TonightSection } from "@/components/campus/tonight/TonightSection";
+import { campusDay } from "@/components/campus/tonight/campus-time";
 import { useCampusNow } from "@/components/campus/tonight/use-campus-now";
 import { useSchoolEvents } from "@/components/campus/tonight/use-school-events";
 import { ClubMark } from "@/components/campus/tonight/TonightBits";
@@ -10391,11 +10392,16 @@ function EventsTabBody({
   // School calendars (Oct 19 2026, CONTRACT §6.3): the same campus rule as
   // events. Off Indianapolis, or with the switch off, `school.on` is false
   // and every school part below (chips, rows, counts) stays hidden.
-  const school = useSchoolEvents(view.url("/api/school-events"));
   // The lists' clock. A 5-minute tick is plenty for days; Tonight keeps its
   // own minute clock. 0 until the page is live in the browser, so nothing is
   // decided (no view, no day) on the server's paint or at hydration.
   const weekNow = useCampusNow(300_000);
+  // The campus day rides along so a tab left open past midnight reads the
+  // school list again for the new day ("" until the clock is live).
+  const school = useSchoolEvents(
+    view.url("/api/school-events"),
+    weekNow ? campusDay(weekNow).key : "",
+  );
   const [events, setEvents] = useState<CampusEvent[] | null>(null);
   // First-load failure only; a failed refresh keeps the events on screen.
   const [loadErr, setLoadErr] = useState<LoadFailure | null>(null);
@@ -11001,13 +11007,27 @@ export function EventCard({
   // event. The totals follow the server's new numbers instead of the ones
   // this card started with, or "12 going" (and Cancel's "tell 12 people")
   // would outlive the flip. Adjusted while rendering, React's "a prop
-  // changed" pattern, and only when the server's numbers move, so an
+  // changed" pattern, and only when the server's answer moves, so an
   // optimistic tap stands until its own refetch lands.
-  const [served, setServed] = useState({ going: ev.going_count, interested: ev.interested_count });
-  if (served.going !== ev.going_count || served.interested !== ev.interested_count) {
-    setServed({ going: ev.going_count, interested: ev.interested_count });
+  // The student's own Going / Interested follows the same way (Dec 8 2026):
+  // a view or day switch on the Events tab draws rows anew, and a row drawn
+  // from a list that hadn't caught up yet kept that old answer even after
+  // the list's refresh landed. The optimistic tap still stands, since the
+  // server's answer doesn't move until that refresh.
+  const [served, setServed] = useState({
+    going: ev.going_count,
+    interested: ev.interested_count,
+    status: ev.viewer_status,
+  });
+  if (
+    served.going !== ev.going_count ||
+    served.interested !== ev.interested_count ||
+    served.status !== ev.viewer_status
+  ) {
+    setServed({ going: ev.going_count, interested: ev.interested_count, status: ev.viewer_status });
     setGoing(ev.going_count);
     setInterested(ev.interested_count);
+    setStatus(ev.viewer_status);
   }
   const [busy, setBusy] = useState(false);
   // The route answered 403 `campus_visiting` (the page guessed "home"
