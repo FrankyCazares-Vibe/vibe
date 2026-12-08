@@ -10,12 +10,20 @@
  * "Other day" and "Other time" are the phone's own pickers (a date input and
  * a select laid invisibly over the pill), so they are as plain as the board
  * asks and work with every screen reader and keyboard.
+ *
+ * Done, on its own row at the foot, says the picker can be left (Dec 7:
+ * officers didn't see the way back to the rest of the card). Escape does the
+ * same, but NewEventBody handles it around the card and the picker together:
+ * focus is often still on the date tile that opened the picker, outside it.
+ * Done sits 16px under the Ends line's "+" so a quick run of taps on "+"
+ * never lands on it.
  */
 import type { CSSProperties, KeyboardEvent, ReactNode } from "react";
 
 import { IconCalendar, IconClock } from "@/components/campus/tonight/TonightBits";
 import { MinusIcon, PlusIcon } from "@/components/mobile/messages/compose/CardSheet";
 import { palette } from "@/components/mobile/messages/v2-tokens";
+import { vbButton } from "@/components/ui/vibe-button";
 import {
   canLengthen,
   canShorten,
@@ -97,6 +105,7 @@ export function WhenPicker({
   onDay,
   onStart,
   onStep,
+  onDone,
 }: {
   id: string;
   night: boolean;
@@ -107,6 +116,8 @@ export function WhenPicker({
   onDay: (dayKey: string) => void;
   onStart: (min: number) => void;
   onStep: (dir: 1 | -1) => void;
+  /** Done or Escape: the picker closes (the sheet stays). */
+  onDone: () => void;
 }) {
   const t = palette(night);
   const days = dayChips(nowMs);
@@ -139,7 +150,13 @@ export function WhenPicker({
   const firstOpenStart = starts.findIndex((s) => !s.disabled);
 
   return (
-    <div id={id} role="group" aria-label="Day and time" aria-describedby={invalid} style={{ flexShrink: 0, marginTop: 14, paddingTop: 8, borderTop: `1px solid ${t.hairline}` }}>
+    <div
+      id={id}
+      role="group"
+      aria-label="Day and time"
+      aria-describedby={invalid}
+      style={{ flexShrink: 0, marginTop: 14, paddingTop: 8, borderTop: `1px solid ${t.hairline}` }}
+    >
       <SectionHead
         label="Day"
         other={
@@ -247,6 +264,11 @@ export function WhenPicker({
           </StepButton>
         </div>
       ) : null}
+      <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 16 }}>
+        <button type="button" onClick={onDone} className={vbButton({ variant: "secondary", size: "sm" })}>
+          Done
+        </button>
+      </div>
     </div>
   );
 }

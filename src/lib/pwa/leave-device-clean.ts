@@ -68,6 +68,12 @@ const ACCOUNT_KEYS = [
   // the flag starts the campus tour even where it was seen before, so left
   // here it would greet the next person to sign in on this browser.
   "vibe_tour_pending",
+  // Up next on a club page (Dec 7 2026, club-page/up-next-memory.ts): the
+  // events this person folded away and the ones an officer pressed Finish on.
+  // Left here, the next person on this browser would find Up next already
+  // folded or silently skipping events. Typed, not imported (see the top).
+  "vibe.upnext-hidden.v1",
+  "vibe.upnext-done.v1",
 ] as const;
 
 /**

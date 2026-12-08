@@ -19,10 +19,11 @@
   --tonight-pill-line: rgba(28,28,30,0.16);
   --tonight-pill-bg: rgba(255,255,255,0.7);
   --tonight-row-hover: rgba(127,120,112,0.12);
-  --tonight-chip-on-bg: rgba(255,92,53,0.14);
-  --tonight-chip-on-line: rgba(200,64,30,0.55);
-  --tonight-chip-on-ink: #1C1C1E;
-  --tonight-chip-off-line: rgba(20,20,22,0.12);
+  /* The picked filter chip's look lives in tonight-events.css: it reads the
+     shared button ink (vibe-button.css), so only the unpicked line is here. */
+  /* The When picker's unpicked line (rgba(var(--scrim-rgb),0.16)), so the
+     two sets of ink chips match and the unpicked ones keep an edge. */
+  --tonight-chip-off-line: rgba(var(--scrim-rgb),0.16);
   /* The outlined "School event" tag of the phone and Events boards (no fill,
      so its line is a touch stronger than the filled pill's). */
   --tonight-tag-line: rgba(28,28,30,0.20);
@@ -36,10 +37,7 @@
   --tonight-pill-line: rgba(255,255,255,0.16);
   --tonight-pill-bg: rgba(255,255,255,0.05);
   --tonight-row-hover: rgba(127,120,112,0.12);
-  --tonight-chip-on-bg: linear-gradient(180deg, rgba(255,92,53,0.50) 0%, rgba(255,92,53,0.22) 100%), #161515;
-  --tonight-chip-on-line: rgba(255,180,150,0.55);
-  --tonight-chip-on-ink: #FFFFFF;
-  --tonight-chip-off-line: rgba(255,255,255,0.14);
+  --tonight-chip-off-line: rgba(var(--scrim-rgb),0.16);
   --tonight-tag-line: rgba(246,241,234,0.24);
 }
 

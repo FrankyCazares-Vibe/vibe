@@ -188,6 +188,32 @@ test("a member never sees an empty row; the month shows only when it's passed", 
   assert.doesNotMatch(close, />Jan</);
 });
 
+test("while the sheet's picker is open, the empty Add rows are still offered (Dec 7)", () => {
+  // The face as the sheet draws it mid-pick: a day and time set, nothing else yet.
+  const html = draw({
+    night: false,
+    club: CLUB,
+    tile: { weekday: "Thu", day: 14, month: null },
+    onTile: noop,
+    tileExpanded: true,
+    tileControls: "when-picker",
+    title: createElement("textarea", { "aria-label": "Title" }),
+    rows: {
+      time: { text: "7 to 8 PM", placeholder: "Add a time", onPress: noop, expanded: true, controls: "when-picker" },
+      place: { text: null, placeholder: "Add a place", onPress: noop },
+      details: { text: null, placeholder: "Add details", onPress: noop },
+    },
+  });
+  const b = buttons(html);
+  assert.deepEqual(
+    b.map((x) => /aria-label="([^"]+)"/.exec(x.attrs)?.[1] ?? x.text),
+    ["Thursday 14. Change the day and time", "Time: 7 to 8 PM. Change it", "Add a place", "Add details"],
+  );
+  // The tile spans the title, the time and the place, so the rows line up beside it.
+  assert.match(html, /grid-row:1 \/ span 3/);
+  assert.match(html, /aria-expanded="true" aria-controls="when-picker"/);
+});
+
 test("filled rows and the tile become named buttons in the sheet", () => {
   const html = draw({
     night: true,

@@ -15,6 +15,11 @@
  *
  * Every way out (the X, the scrim, a drag, Escape) calls `onRequestClose`:
  * the sheet decides whether to close, ask first, or stay (a write is out).
+ * One exception: an Escape pressed inside something marked
+ * `data-keeps-escape` (the card and the When picker while a day is being
+ * picked, NewEventBody) is that thing's own. The computer's dialog never
+ * hears it (NewEventBody stops it); the phone's drawer hears it first (a
+ * capture listener on the document), so it is held back here.
  * Back is the sheet's own (`useLayerHistory` there), so the dialog here
  * doesn't take a second history entry.
  *
@@ -100,6 +105,9 @@ export function NewEventFrame({
           }}
           aria-modal="true"
           aria-describedby={undefined}
+          onEscapeKeyDown={(e) => {
+            if (e.target instanceof Element && e.target.closest("[data-keeps-escape]")) e.preventDefault();
+          }}
           onCloseAutoFocus={(e) => {
             e.preventDefault();
             onReturnFocus?.();

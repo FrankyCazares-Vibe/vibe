@@ -1,14 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type Ref } from "react";
 
 import { EventCard, type CampusEvent } from "@/app/campus/campus-home";
 import { useCampusNow } from "@/components/campus/tonight/use-campus-now";
 import { CHECKIN_ERRORS } from "@/lib/events/event-checkin";
 import { vibeRequest } from "@/lib/feedback/request";
+import { toast } from "@/lib/feedback/toast";
+import { vbButton } from "@/components/ui/vibe-button";
 
 import { useClubEvents } from "./ClubEventsProvider";
-import { pickUpNext, type UpNextPick } from "./up-next-steps";
+import { DONE_KEY, HIDDEN_KEY, markedIds, readMarksRaw, setMark, subscribeMarks, type MarkKey } from "./up-next-memory";
+import { pickUpNext, upNextFoldedLine, type UpNextPick } from "./up-next-steps";
 import { UpNextSteps } from "./UpNextSteps";
 
 /**
@@ -29,6 +32,14 @@ import { UpNextSteps } from "./UpNextSteps";
  * is up-next-steps.ts's pick from this list and the officers' past read;
  * `latestPostAt` (the club's newest post) tells it a thank-you went up.
  * Members and visitors keep the event card above, unchanged.
+ *
+ * HIDE AND FINISH (Franky, Dec 7, 2026: "annoying seeing the up next thing
+ * all the time without being able to hide it or finish it"). Anyone who
+ * sees Up next can fold it to one line with Hide, per event: when Up next
+ * moves to another event it opens again, since that is news. Officers also
+ * get Finish on the steps card once the event has started, which skips
+ * that event so the card moves on. Both are notes in this browser
+ * (up-next-memory.ts), no database.
  */
 export function UpNext({
   officerHint,
@@ -63,11 +74,11 @@ export function UpNext({
 }
 
 /** The members' and visitors' Up next: the campus event card. */
-function UpNextEventCard({ next }: { next: CampusEvent }) {
+function UpNextEventCard({ next, sectionRef }: { next: CampusEvent; sectionRef?: Ref<HTMLElement> }) {
   const { refresh, remove, update, rev, rsvpAtHomeOnly } = useClubEvents();
+  const now = useCampusNow(60_000);
   return (
-    <section aria-label="Up next" style={{ marginTop: 18 }}>
-      <UpNextEyebrow />
+    <UpNextSection ev={next} nowMs={now} sectionRef={sectionRef}>
       <EventCard
         // Keyed on the Events tab's changes (`rev.upnext`), so an RSVP made
         // there redraws this copy from the fresh list.
@@ -80,31 +91,106 @@ function UpNextEventCard({ next }: { next: CampusEvent }) {
         // The club page is Night in both looks.
         night
       />
+    </UpNextSection>
+  );
+}
+
+/** The ids in one of this browser's Up next notes; empty on the server and while hydrating. */
+function useMarkedIds(key: MarkKey): Set<string> {
+  const raw = useSyncExternalStore(
+    subscribeMarks,
+    () => readMarksRaw(key),
+    () => null,
+  );
+  return useMemo(() => markedIds(raw), [raw]);
+}
+
+/**
+ * Up next's frame: the "UP NEXT" eyebrow with Hide at its right, over the
+ * card. Hidden, the row becomes one quiet line ("Up next · Blitz Night · Thu
+ * 7 PM") and the button says Show. The card stays mounted under `hidden`,
+ * so the toggle keeps focus and aria-controls always points at something.
+ * It waits for the clock before it folds (0 on the server and while
+ * hydrating), so the server's HTML and the first render agree.
+ */
+function UpNextSection({
+  ev,
+  nowMs,
+  sectionRef,
+  children,
+}: {
+  ev: { id: string; title: string; starts_at: string };
+  nowMs: number;
+  sectionRef?: Ref<HTMLElement>;
+  children: ReactNode;
+}) {
+  const hiddenIds = useMarkedIds(HIDDEN_KEY);
+  const folded = nowMs > 0 && hiddenIds.has(ev.id);
+  const bodyId = useId();
+  return (
+    // tabIndex -1: Finish hands focus here when the card it was on goes away.
+    <section ref={sectionRef} tabIndex={-1} aria-label="Up next" style={{ marginTop: 18, outline: "none" }}>
+      <div style={{ ...eyebrowRowStyle, marginBottom: folded ? 0 : 8 }}>
+        {folded ? (
+          <span style={foldedLineStyle}>{upNextFoldedLine(ev, nowMs)}</span>
+        ) : (
+          <span style={eyebrowStyle}>Up next</span>
+        )}
+        <button
+          type="button"
+          className={vbButton({ variant: "quiet", size: "sm" })}
+          // The visible word first, so voice control still finds it (WCAG 2.5.3).
+          aria-label={folded ? "Show Up next" : "Hide Up next"}
+          aria-expanded={!folded}
+          aria-controls={bodyId}
+          onClick={() => setMark(HIDDEN_KEY, ev.id, !folded)}
+          // Pulled out by its own padding, so the row stays an eyebrow's
+          // height and the word lines up with the card's right edge.
+          style={{ margin: "-9px -8px -9px 0", flexShrink: 0 }}
+        >
+          {folded ? "Show" : "Hide"}
+        </button>
+      </div>
+      <div id={bodyId} hidden={folded}>
+        {children}
+      </div>
     </section>
   );
 }
 
-function UpNextEyebrow() {
-  return (
-    <div
-      style={{
-        marginBottom: 8,
-        fontSize: 10.5,
-        fontWeight: 700,
-        letterSpacing: "0.16em",
-        textTransform: "uppercase",
-        color: "var(--ink-muted)",
-      }}
-    >
-      Up next
-    </div>
-  );
-}
+const eyebrowRowStyle: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  justifyContent: "space-between",
+  gap: 10,
+  minHeight: 18,
+};
 
-function NoEventHint({ canPostEvents }: { canPostEvents: boolean }) {
+const eyebrowStyle: CSSProperties = {
+  fontSize: 10.5,
+  fontWeight: 700,
+  letterSpacing: "0.16em",
+  textTransform: "uppercase",
+  color: "var(--ink-muted)",
+};
+
+const foldedLineStyle: CSSProperties = {
+  minWidth: 0,
+  fontSize: 13,
+  lineHeight: 1.4,
+  color: "var(--ink-muted)",
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+};
+
+function NoEventHint({ canPostEvents, landingRef }: { canPostEvents: boolean; landingRef?: Ref<HTMLElement> }) {
   return (
     <p
+      ref={landingRef as Ref<HTMLParagraphElement> | undefined}
+      tabIndex={-1}
       style={{
+        outline: "none",
         margin: "18px 0 0",
         padding: "12px 14px",
         borderRadius: 14,
@@ -152,6 +238,36 @@ function OfficerUpNext({
   // carries it). With neither, there is no past read: nothing has ended.
   const clubId = orgId ?? events.find((e) => e.org_id)?.org_id ?? null;
   const { past, reread } = usePastEvents(clubId, events);
+  // Events an officer finished in this browser: the pick skips them.
+  const finished = useMarkedIds(DONE_KEY);
+  // Finish takes away the card its button was on; focus lands on Up next
+  // (or the hint) instead of falling to the page's top.
+  const landingRef = useRef<HTMLElement | null>(null);
+  const focusAfterFinish = useRef(false);
+  useEffect(() => {
+    if (!focusAfterFinish.current) return;
+    focusAfterFinish.current = false;
+    landingRef.current?.focus({ preventScroll: true });
+  });
+
+  const finish = useCallback((eventId: string) => {
+    setMark(DONE_KEY, eventId, true);
+    // No dialog is open when Finish is pressed; let go of any pick all the same.
+    setHeld(null);
+    focusAfterFinish.current = true;
+    toast({
+      // "Finished", the button's own word: the badge and the picker already say "Done".
+      message: "Finished. Up next moves on.",
+      button: {
+        label: "Undo",
+        onPress: () => {
+          // The toast's button is about to go: focus comes back to Up next with the card.
+          focusAfterFinish.current = true;
+          setMark(DONE_KEY, eventId, false);
+        },
+      },
+    });
+  }, []);
 
   const changed = useCallback(() => {
     reread();
@@ -169,15 +285,18 @@ function OfficerUpNext({
   }, [changed]);
 
   if (now === 0 || past === null) return null;
-  const pick = held ?? pickUpNext({ upcoming: events, past, nowMs: now, latestPostAt });
-  if (!pick) return <NoEventHint canPostEvents={canPostEvents} />;
+  const pick = held ?? pickUpNext({ upcoming: events, past, nowMs: now, latestPostAt, finished });
+  if (!pick) return <NoEventHint canPostEvents={canPostEvents} landingRef={landingRef} />;
   const handle = orgHandle ?? pick.event.org?.handle ?? null;
   // Every club event names its club; without one the card has no link to
   // share or page to post on, so the plain card stands in.
-  if (!handle) return events[0] ? <UpNextEventCard next={events[0]} /> : null;
+  // It still skips what was finished, and still gives Finish's focus a place to land.
+  if (!handle) {
+    const plain = events.find((e) => !finished.has(e.id));
+    return plain ? <UpNextEventCard next={plain} sectionRef={landingRef} /> : null;
+  }
   return (
-    <section aria-label="Up next" style={{ marginTop: 18 }}>
-      <UpNextEyebrow />
+    <UpNextSection ev={pick.event} nowMs={now} sectionRef={landingRef}>
       {/* Keyed on the event: another event's card starts with no dialog open. */}
       <UpNextSteps
         key={pick.event.id}
@@ -186,8 +305,9 @@ function OfficerUpNext({
         handle={handle}
         onChanged={changed}
         onHold={(on) => setHeld(on ? pick : null)}
+        onFinish={() => finish(pick.event.id)}
       />
-    </section>
+    </UpNextSection>
   );
 }
 

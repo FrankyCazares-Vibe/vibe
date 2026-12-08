@@ -64,3 +64,12 @@ test("the policy no longer says these notes outlive sign-out", () => {
   const page = repoFile("src/app/legal/privacy/sections-6-8.tsx").replace(/\s+/g, " ");
   for (const text of [md, page]) assert.equal(/club titles you have already seen/.test(text), false);
 });
+
+test("Up next's hidden and finished notes are cleared at sign-out (shared browser)", () => {
+  const memory = "src/app/orgs/[handle]/club-page/up-next-memory.ts";
+  const hidden = keyNamed(memory, "HIDDEN_KEY");
+  const done = keyNamed(memory, "DONE_KEY");
+  assert.equal(hidden, "vibe.upnext-hidden.v1");
+  assert.equal(done, "vibe.upnext-done.v1");
+  for (const key of [hidden, done]) assert.ok(accountKeys.includes(key), `${key} stays after sign-out`);
+});
