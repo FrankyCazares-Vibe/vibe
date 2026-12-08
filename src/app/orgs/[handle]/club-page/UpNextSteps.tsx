@@ -16,6 +16,7 @@ import { shareClubEvent } from "./share-event";
 import {
   ACTION_LABELS,
   STEP_SPOKEN,
+  canFinish,
   eventShareWhen,
   thankYouStarter,
   upNextView,
@@ -45,6 +46,11 @@ type Opened = "edit" | "attendees" | "thanks";
  * dialog opens (true) and closes (false), so UpNext keeps the card on this
  * event meanwhile: a new pick would remount it and throw the dialog away
  * (review, Oct 23, 2026).
+ *
+ * FINISH (Dec 7, 2026). Once the event has started (Check-in after the
+ * start, and Thank-you), a quiet Finish at the row's end lets the officer
+ * be done with it: `onFinish` notes it in this browser and the card moves
+ * on to the next event. Before the start there is nothing to finish.
  */
 export function UpNextSteps({
   pick,
@@ -52,12 +58,14 @@ export function UpNextSteps({
   handle,
   onChanged,
   onHold,
+  onFinish,
 }: {
   pick: UpNextPick<CampusEvent>;
   nowMs: number;
   handle: string;
   onChanged: () => void;
   onHold: (held: boolean) => void;
+  onFinish?: () => void;
 }) {
   const { refresh, update } = useClubEvents();
   const ev = pick.event;
@@ -66,6 +74,7 @@ export function UpNextSteps({
   // nothing (none, or it failed to load).
   const cover = useEventCoverSrc(ev.cover_url);
   const titleId = useId();
+  const finishNoteId = useId();
   const [opened, setOpened] = useState<Opened | null>(null);
   // The button that opened a dialog, to hand focus back on close.
   const openerRef = useRef<HTMLElement | null>(null);
@@ -188,6 +197,27 @@ export function UpNextSteps({
       <div style={actionsStyle}>
         {button(view.primary, true)}
         {view.secondary ? button(view.secondary, false) : null}
+        {onFinish && canFinish(pick.step, ev, nowMs) ? (
+          <>
+            <button
+              type="button"
+              className={vbButton({ variant: "quiet", size: "sm" })}
+              // At the row's end, apart from the next thing to do; on a narrow
+              // phone it wraps to its own line, still at the right.
+              style={{ marginLeft: "auto" }}
+              // The visible word first, for voice control; then which event,
+              // and what it does (only a note in this browser, nothing posts).
+              aria-label={`Finish ${view.title}`}
+              aria-describedby={finishNoteId}
+              onClick={onFinish}
+            >
+              Finish
+            </button>
+            <span id={finishNoteId} style={visuallyHidden}>
+              Up next moves on to your next event. Only on this device.
+            </span>
+          </>
+        ) : null}
       </div>
 
       {opened === "edit" ? (

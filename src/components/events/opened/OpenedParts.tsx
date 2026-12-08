@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from "react";
 
 import { FONT, palette, SERIF } from "@/components/mobile/messages/v2-tokens";
+import { vbButton } from "@/components/ui/vibe-button";
 
 import { OPENED_COPY, type OpenedMenuKind } from "./opened-words";
 import { RsvpPill } from "./RsvpPill";
@@ -43,6 +44,8 @@ export const QUIET_BUTTON: CSSProperties = {
   textDecoration: "none",
   display: "inline-flex",
   alignItems: "center",
+  justifyContent: "center",
+  whiteSpace: "nowrap",
   cursor: "pointer",
   WebkitTapHighlightColor: "transparent",
 };
@@ -120,6 +123,35 @@ export function FactsLine({ night, counts, chatLine }: { night: boolean; counts:
   );
 }
 
+/**
+ * The quiet row's columns (Franky, Dec 7: "center the add to calendar,
+ * share, and the club stuff, it looks off"). One column per word, as wide as
+ * the word, with equal space before, between and after them
+ * (justify-content: space-evenly), so the row sits centred whichever words
+ * are there (no Share, no club). Not equal-width columns: at 375px each
+ * would be ~114px and "Add to calendar" is ~126px, so it would spill past
+ * the hairline and leave a gap twice as wide on one side of Share as the
+ * other. The computer's "···" gets a 44px slot at the end and an empty
+ * 44px slot mirrors it at the start, so the words stay centred under the
+ * dialog rather than shifting left to make room for it.
+ *
+ * minmax(0, max-content), not auto: with the phone's text made larger
+ * (130% and up) the three words no longer fit on one line, and an auto
+ * column can't go below its word, so the row would run past the sheet's
+ * edge. These columns can, and the longest word wraps onto two centred
+ * lines instead. At normal sizes they lay out exactly as auto would.
+ */
+export function quietColumns(words: number, more: boolean): string {
+  const each = Array.from({ length: Math.max(1, words) }, () => "minmax(0, max-content)").join(" ");
+  return more ? `44px ${each} 44px` : each;
+}
+
+/**
+ * The words' size: 16px from a 372px-wide phone up, a touch smaller below so
+ * the row keeps room around "Add to calendar" on the narrowest phones.
+ */
+const QUIET_WORD_SIZE = "min(16px, 4.3vw)";
+
 export function QuietRow({
   night,
   calendarHref,
@@ -135,18 +167,37 @@ export function QuietRow({
   more?: ReactNode;
 }) {
   const t = palette(night);
+  // The app's quiet button (underline on hover and press, the ink focus
+  // ring), with this row's tighter sides and smaller size on narrow phones.
+  // `wrap`: a word may take two lines when the text is enlarged (see quietColumns).
+  const quiet = vbButton({ variant: "quiet", wrap: true });
+  const word: CSSProperties = { fontSize: QUIET_WORD_SIZE, paddingLeft: 4, paddingRight: 4 };
+  const words = 1 + (onShare ? 1 : 0) + (clubHref ? 1 : 0);
   return (
-    <div style={{ flexShrink: 0, marginTop: 10, paddingTop: 2, borderTop: `1px solid ${t.hairline}`, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, color: t.ink }}>
-      <a href={calendarHref} download style={QUIET_BUTTON}>
+    <div
+      style={{
+        flexShrink: 0,
+        marginTop: 10,
+        paddingTop: 2,
+        borderTop: `1px solid ${t.hairline}`,
+        display: "grid",
+        gridTemplateColumns: quietColumns(words, Boolean(more)),
+        justifyContent: "space-evenly",
+        alignItems: "stretch",
+        color: t.ink,
+      }}
+    >
+      {more ? <span aria-hidden="true" /> : null}
+      <a href={calendarHref} download className={quiet} style={word}>
         {OPENED_COPY.calendar}
       </a>
       {onShare ? (
-        <button type="button" onClick={onShare} style={QUIET_BUTTON}>
+        <button type="button" onClick={onShare} className={quiet} style={word}>
           {OPENED_COPY.share}
         </button>
       ) : null}
       {clubHref ? (
-        <Link href={clubHref} style={QUIET_BUTTON}>
+        <Link href={clubHref} className={quiet} style={word}>
           {OPENED_COPY.club}
         </Link>
       ) : null}

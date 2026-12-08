@@ -44,6 +44,8 @@ function withExtension(base: URL): string | null {
 registerHooks({
   resolve(specifier, context, nextResolve) {
     const parent = (context as { parentURL?: string }).parentURL;
+    // next's subpaths have no "exports" map: Node wants the file's own name.
+    if (specifier === "next/link") return nextResolve("next/link.js", context);
     if (specifier.startsWith("@/")) {
       const url = withExtension(new URL(specifier.slice(2), SRC_ROOT));
       if (url) return { url, shortCircuit: true };
@@ -165,4 +167,35 @@ test("the Events card opens the event, and a \"···\" pick waits for the sheet
   // Officers exact, others from 5 up; the sheet's counts the same way.
   assert.match(src, /goingWords\(going, exact\)/);
   assert.match(src, /countsLine\(going, interested, exact\)/);
+});
+
+test("the quiet row sits centred: equal space around each word (Dec 7: \"center the add to calendar, share, and the club\")", async () => {
+  // A specifier in a variable, as RsvpPill's above.
+  const partsPath = "./OpenedParts.tsx";
+  const { QuietRow, quietColumns, QUIET_BUTTON } = (await import(partsPath)) as typeof import("./OpenedParts");
+  const col = "minmax(0, max-content)";
+  assert.equal(quietColumns(3, false), `${col} ${col} ${col}`);
+  assert.equal(quietColumns(2, false), `${col} ${col}`);
+  // The computer's "···" sits in a 44px slot mirrored by an empty one, so the words stay centred.
+  assert.equal(quietColumns(3, true), `44px ${col} ${col} ${col} 44px`);
+  // The "···" keeps its one line; the words may wrap when the phone's text is enlarged.
+  assert.equal(QUIET_BUTTON.justifyContent, "center");
+  assert.equal(QUIET_BUTTON.whiteSpace, "nowrap");
+
+  const row = (props: Partial<Parameters<typeof QuietRow>[0]>) =>
+    renderToStaticMarkup(createElement(QuietRow, { night: true, calendarHref: "/x.ics", onShare: () => {}, clubHref: "/clubs/x", ...props }));
+  const cols = (n: number) => Array.from({ length: n }, () => "minmax\\(0, max-content\\)").join(" ");
+  const all = row({});
+  assert.match(all, new RegExp(`display:grid;grid-template-columns:${cols(3)};justify-content:space-evenly;align-items:stretch`));
+  assert.doesNotMatch(all, /space-between/, "no more words hugging the edges");
+  // Each word is the app's quiet button (centred, 44px tall, underline on hover, ink focus ring), wrapping if it must.
+  assert.equal((all.match(/class="vb-btn vb-btn--quiet vb-btn--wrap"/g) ?? []).length, 3, "every word is the shared quiet button, and may wrap rather than run past the sheet");
+  assert.match(all, /border-top:1px solid var\(--hairline\)/, "the hairline above stays");
+  // No Share (or no club): the words left still sit centred.
+  assert.match(row({ onShare: null }), new RegExp(`grid-template-columns:${cols(2)};justify-content:space-evenly`));
+  assert.match(row({ onShare: null, clubHref: null }), new RegExp(`grid-template-columns:${cols(1)};justify-content:space-evenly`));
+  // With the computer's "···": the empty mirror slot comes first.
+  const withMore = row({ more: createElement("button", { type: "button" }, "···") });
+  assert.match(withMore, new RegExp(`grid-template-columns:44px ${cols(3)} 44px;justify-content:space-evenly`));
+  assert.match(withMore, /<span aria-hidden="true"><\/span><a /);
 });

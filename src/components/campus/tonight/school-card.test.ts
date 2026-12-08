@@ -187,3 +187,56 @@ test("every read says `cards=any`, so the server may send calendars an older pag
     "/api/school-events?campus=iu-bloomington&cards=any&now=2026-10-23T17%3A00%3A00.000Z",
   );
 });
+
+// ── The Events tab's buttons (Dec 7, 2026: "the buttons that look AI") ─────
+
+const { EventFilterChips } = await import("./EventFilterChips");
+const css = (name: string) => readFileSync(new URL(`./${name}`, import.meta.url), "utf8");
+/** The body of the first rule whose selector is exactly `selector`. */
+function rule(file: string, selector: string): string {
+  const at = file.indexOf(`${selector} {`);
+  assert.notEqual(at, -1, `no rule for ${selector}`);
+  return file.slice(at, file.indexOf("}", at));
+}
+const COLOURFUL = /gradient|coral|255,\s*92,\s*53|#ff5c35|#ff8a66|box-shadow/i;
+
+test("the filter chips: the app's ink chip when picked, a hairline when not, still toggles", () => {
+  const html = renderToString(createElement(EventFilterChips, { value: "school", onChange: () => {} }));
+  assert.equal(html.match(/aria-pressed="true"/g)?.length, 1);
+  assert.equal(html.match(/aria-pressed="false"/g)?.length, 2);
+  assert.match(html, /class="tonight-chip vibe-press vibe-toggle"/);
+  const events = css("tonight-events.css");
+  const on = rule(events, '.tonight-chip[aria-pressed="true"]');
+  assert.doesNotMatch(on, COLOURFUL);
+  assert.match(on, /background-color: rgb\(var\(--btn-ink-rgb\)\)/);
+  assert.match(on, /color: rgb\(var\(--btn-page-rgb\)\)/);
+  const off = rule(events, ".tonight-chip");
+  assert.doesNotMatch(off, COLOURFUL);
+  assert.match(off, /border: 1px solid var\(--tonight-chip-off-line\)/);
+  assert.match(off, /height: 32px/);
+  assert.doesNotMatch(rule(events, ".tonight-chip:focus-visible"), COLOURFUL);
+  // The old coral "on" tokens are gone from both looks.
+  assert.doesNotMatch(css("tonight.css"), /--tonight-chip-on-/);
+});
+
+test("the school card's calendar link: quiet ink, a new tab, the arrow and its words", () => {
+  const html = renderToString(createElement(SchoolEventCard, { ev: ev({ source: "iub-athletics" }), source: IUB_ATHLETICS }));
+  assert.match(html, /class="tonight-school-card vb-night"/);
+  const link = html.match(/<a [^>]*aria-label="See IU vs Purdue on the calendar, opens in a new tab"[^>]*>[\s\S]*?<\/a>/)?.[0];
+  assert.ok(link, "the calendar link is drawn");
+  assert.match(link, /target="_blank"/);
+  assert.match(link, /rel="noopener noreferrer"/);
+  assert.match(link, /See it on the calendar/);
+  assert.match(link, /<svg/);
+  // One rule for the card's links and the Tonight block's Tickets and Watch, so the tab draws its links one way.
+  const events = css("tonight-events.css");
+  const card = rule(events, ".tonight-school-card a,\n.tonight-ev-links a");
+  assert.doesNotMatch(card, COLOURFUL);
+  assert.match(card, /color: rgb\(var\(--btn-ink-rgb\)\)/);
+  assert.doesNotMatch(rule(events, ".tonight-school-card a:focus-visible,\n.tonight-ev-links a:focus-visible"), COLOURFUL);
+  // .tonight-link:hover would otherwise thin the underline and lift it on a mouse hover.
+  const hover = rule(events, ".tonight-school-card a:hover,\n.tonight-ev-links a:hover");
+  assert.match(hover, /text-decoration-thickness: 2px;\s*text-underline-offset: 0\.3em;/);
+  // The crimson edge stays (its reorganisation comes later).
+  assert.match(html, /border-left:3px solid #990000/);
+});

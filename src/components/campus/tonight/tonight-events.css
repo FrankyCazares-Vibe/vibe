@@ -28,20 +28,35 @@
   font-weight: 700;
   line-height: 1;
   cursor: pointer;
-  background: var(--paper);
+  -webkit-tap-highlight-color: transparent;
+  background-color: transparent;
   border: 1px solid var(--tonight-chip-off-line);
-  color: var(--ink-2);
+  color: rgb(var(--btn-ink-rgb));
 }
 
-/* `background`, not background-color: the Night "on" fill is a gradient. */
+/* The picked chip is the app's ink chip, the same as the New event When
+   picker's (Dec 7, 2026: the old coral gradient read as AI-made). It reads
+   the shared button ink (vibe-button.css, loaded app-wide): cream with dark
+   words on Night, charcoal with cream words on Light. No gradient, no coral,
+   no glow. background-color, so .vibe-toggle's fill fade can run. */
 .tonight-chip[aria-pressed="true"] {
-  background: var(--tonight-chip-on-bg);
-  border-color: var(--tonight-chip-on-line);
-  color: var(--tonight-chip-on-ink);
+  background-color: rgb(var(--btn-ink-rgb));
+  border-color: rgb(var(--btn-ink-rgb));
+  color: rgb(var(--btn-page-rgb));
 }
 
+/* The words and the edge fade with the fill (globals.css fades only the
+   fill): on Light the words would turn cream over a still-clear chip for a
+   moment and nearly vanish. */
+@media (prefers-reduced-motion: no-preference) {
+  .tonight-chip.vibe-press.vibe-toggle {
+    transition: transform 320ms var(--vibe-spring-snappy), background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  }
+}
+
+/* The ink ring, like the shared buttons'. */
 .tonight-chip:focus-visible {
-  outline: 2px solid var(--coral);
+  outline: 2px solid rgb(var(--btn-ink-rgb));
   outline-offset: 2px;
 }
 
@@ -496,11 +511,43 @@
 .tonight-school-card .tonight-vs {
   color: rgba(255, 255, 255, 0.6);
 }
-.tonight-school-card a {
-  color: #ff8a66;
+/* The card's way out ("See it on the calendar ↗", Tickets, Watch) is a quiet
+   ink link, not coral (Dec 7, 2026), and so are Tickets and Watch on the
+   Tonight block's top event (.tonight-ev-links), so one tab draws its links
+   one way. The school card is dark in both looks, so it carries .vb-night and
+   the shared button ink reads Night's cream; the top event sits on the page
+   and takes the page's ink. A faint underline at rest says it's a link; it
+   fills in when you reach for it, like the shared quiet button. */
+.tonight-school-card a,
+.tonight-ev-links a {
+  color: rgb(var(--btn-ink-rgb));
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+  text-decoration-color: rgba(var(--btn-ink-rgb), 0.28);
+  transition: text-decoration-color 200ms ease;
 }
-.tonight-school-card a:focus-visible {
-  outline: 2px solid var(--coral);
+/* Restated on hover: .tonight-link:hover (tonight.css) is the stronger rule
+   and its `text-decoration` shorthand would thin the line and lift it. */
+.tonight-school-card a:hover,
+.tonight-ev-links a:hover {
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+.tonight-school-card a:active,
+.tonight-ev-links a:active {
+  text-decoration-color: currentColor;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tonight-school-card a:hover,
+  .tonight-ev-links a:hover {
+    text-decoration-color: currentColor;
+  }
+}
+.tonight-school-card a:focus-visible,
+.tonight-ev-links a:focus-visible {
+  outline: 2px solid rgb(var(--btn-ink-rgb));
   outline-offset: 2px;
 }
 .tonight-sc-title {

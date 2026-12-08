@@ -90,3 +90,47 @@ test("Night and Light come from the tokens: no dark colour is written into the s
     assert.doesNotMatch(code, /rgba\(\s*(0|8|12|20|22),\s*\d+,\s*\d+/, f);
   }
 });
+
+test("while the day is being picked, the empty place and details rows stay on the card and lead back", () => {
+  const body = read("NewEventBody.tsx");
+  // No row goes quiet just because the picker is open (only the time row, which the picker itself is).
+  assert.doesNotMatch(body, /open && !p\.location\.trim\(\) \? undefined/);
+  assert.doesNotMatch(body, /open && !p\.description\.trim\(\) \? undefined/);
+  assert.match(body, /placeholder: "Add a place", onPress: openPlace \}/);
+  assert.match(body, /placeholder: "Add details", onPress: openDetails \}/);
+  // A tap on one leaves the picker for that row's editor.
+  assert.match(body, /const openPlace = \(\) => \{\s*p\.setPickerOpen\(false\);\s*p\.setPlaceOpen\(true\);\s*\};/);
+  assert.match(body, /const openDetails = \(\) => \{\s*p\.setPickerOpen\(false\);\s*p\.setDetailsOpen\(true\);\s*\};/);
+  // The tile and the time row still open and close the picker.
+  assert.match(body, /onTile=\{togglePicker\}/);
+  assert.match(body, /time: \{ text: timeText, placeholder: "Add a time", onPress: open && !timeText \? undefined : togglePicker/);
+});
+
+test("the picker has a Done at its foot that closes it and puts focus back on the date tile", () => {
+  const picker = read("WhenPicker.tsx");
+  // The line button, small, on its own right-aligned row after the Ends line.
+  assert.match(picker, /justifyContent: "flex-end"[^\n]*\n\s*<button type="button" onClick=\{onDone\} className=\{vbButton\(\{ variant: "secondary", size: "sm" \}\)\}>\s*Done\s*<\/button>/);
+  assert.ok(picker.indexOf(">\n          Done") > picker.indexOf("End 30 minutes later"), "Done sits under the Ends line");
+  // Clear of the "+" above it, so a run of taps on "+" never closes the picker.
+  assert.match(picker, /justifyContent: "flex-end", marginTop: 16 \}/);
+  const body = read("NewEventBody.tsx");
+  assert.match(body, /onDone=\{donePicking\}/);
+  assert.match(body, /const donePicking = \(\) => \{[\s\S]*?getAttribute\("aria-controls"\) === pickerId\);\s*p\.setPickerOpen\(false\);\s*tileButton\?\.focus\(\{ preventScroll: true \}\);/);
+});
+
+test("Escape while picking closes the picker, never the sheet, even with focus still on the date tile", () => {
+  const body = read("NewEventBody.tsx");
+  // One wrapper holds the card (where the tile that opened the picker is) and the picker,
+  // marked and listening only while the picker is open.
+  assert.match(body, /<div style=\{\{ display: "contents" \}\} data-keeps-escape=\{open \? "" : undefined\} onKeyDown=\{open \? keepEscape : undefined\}>\s*<EventFace/);
+  const wrapped = body.slice(body.indexOf("data-keeps-escape={open"), body.indexOf("{failure && failure.field === null"));
+  assert.ok(wrapped.includes("<WhenPicker"), "the picker sits inside the Escape wrapper");
+  // On a computer the key is stopped before DesktopDialog's own onKeyDown closes the sheet.
+  assert.match(body, /const keepEscape = \(e: KeyboardEvent<HTMLDivElement>\) => \{\s*if \(e\.key !== "Escape" \|\| e\.nativeEvent\.isComposing\) return;\s*e\.stopPropagation\(\);\s*e\.preventDefault\(\);\s*donePicking\(\);/);
+  // The picker no longer keeps its own copy (it would stop the key before the wrapper).
+  const picker = read("WhenPicker.tsx");
+  assert.doesNotMatch(picker, /data-keeps-escape/);
+  // On a phone Radix hears Escape first (a capture listener), so the drawer holds it for the picker.
+  const frame = read("NewEventFrame.tsx");
+  assert.match(frame, /onEscapeKeyDown=\{\(e\) => \{\s*if \(e\.target instanceof Element && e\.target\.closest\("\[data-keeps-escape\]"\)\) e\.preventDefault\(\);/);
+});

@@ -124,7 +124,9 @@ function SchoolEventCardBody({ ev, source }: SchoolEventCardProps) {
 
   return (
     <MouseSpotlight size={240} color={accent.glow} style={{ ...CARD_STYLE, borderLeft: `3px solid ${accent.edge}` }}>
-    <article aria-labelledby={titleId} className="tonight-school-card" style={{ padding: 20 }}>
+    {/* vb-night: the card is dark glass in both looks, so the shared ink
+        (vibe-button.css) its links read is Night's cream. */}
+    <article aria-labelledby={titleId} className="tonight-school-card vb-night" style={{ padding: 20 }}>
       <h4 id={titleId} className="tonight-sc-title">
         <MatchupTitle ev={ev} />
       </h4>

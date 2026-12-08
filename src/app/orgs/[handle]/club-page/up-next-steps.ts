@@ -111,21 +111,28 @@ function compareOpen(a: StepEvent, b: StepEvent, nowMs: number): number {
  * page didn't say, and with no way to tell a thank-you was posted, step 2
  * is left out rather than asked for every time. Null before hydration
  * (`nowMs` 0).
+ *
+ * `finished` (Dec 7, 2026): the events an officer pressed Finish on in this
+ * browser (up-next-memory.ts). They are never picked, at any step, so the
+ * card moves on to the next event or to the "No event coming up" hint.
+ * Left out, nothing is skipped.
  */
 export function pickUpNext<E extends StepEvent>({
   upcoming,
   past,
   nowMs,
   latestPostAt,
+  finished,
 }: {
   upcoming: readonly E[];
   past: readonly E[];
   nowMs: number;
   latestPostAt: string | null | undefined;
+  finished?: ReadonlySet<string>;
 }): UpNextPick<E> | null {
   if (!Number.isFinite(nowMs) || nowMs <= 0) return null;
   const all = mergeEventLists(upcoming, past).filter(
-    (e) => Number.isFinite(ms(e.starts_at)) && Number.isFinite(ms(e.ends_at)),
+    (e) => Number.isFinite(ms(e.starts_at)) && Number.isFinite(ms(e.ends_at)) && !finished?.has(e.id),
   );
   const notStarted = all.filter((e) => ms(e.starts_at) > nowMs).sort(byStart);
   const nextAfter = (e: E) => notStarted.find((n) => n.id !== e.id && !isMembersOnly(n)) ?? null;
@@ -150,6 +157,21 @@ export function pickUpNext<E extends StepEvent>({
   const coming = all.filter((e) => checkinPhase(e.starts_at, e.ends_at, nowMs) === "before").sort(byStart);
   if (coming[0]) return { event: coming[0], step: "going", nextUp: nextAfter(coming[0]) };
   return null;
+}
+
+/**
+ * Whether the card offers Finish (Dec 7, 2026): once the event has ended
+ * (Franky: "finish it when an event has passed"). Not while it runs: Finish
+ * sits beside the door code then, and one stray tap would move Up next on
+ * while people are still arriving. Check-in stays open an hour after the
+ * end, so that hour offers it; Thank-you always does. Before the end, Hide
+ * is the way to fold the card.
+ */
+export function canFinish(step: UpNextStep, ev: Pick<StepEvent, "ends_at">, nowMs: number): boolean {
+  if (step === "thanks") return true;
+  if (step !== "checkin") return false;
+  const end = ms(ev.ends_at);
+  return Number.isFinite(end) && end <= nowMs;
 }
 
 // ── Steps ───────────────────────────────────────────────────────────────────
@@ -203,6 +225,20 @@ export function upNextWhenLine(ev: Pick<StepEvent, "starts_at" | "location">, no
   const label = campusDay(start).label;
   const day = Math.abs(campusDaysFrom(nowMs, start)) <= 6 ? label.split(",")[0] : label;
   return [day, shortClock(start), (ev.location ?? "").trim()].filter(Boolean).join(" · ");
+}
+
+/**
+ * Up next folded away (Dec 7, 2026), one quiet line: "Up next · Blitz Night ·
+ * Thu 7 PM". A day more than six away carries its date ("Tue, Nov 3, 7 PM").
+ */
+export function upNextFoldedLine(ev: Pick<StepEvent, "title" | "starts_at">, nowMs: number): string {
+  const start = ms(ev.starts_at);
+  let when = "";
+  if (Number.isFinite(start)) {
+    const label = campusDay(start).label;
+    when = Math.abs(campusDaysFrom(nowMs, start)) <= 6 ? `${label.split(",")[0]} ${shortClock(start)}` : `${label}, ${shortClock(start)}`;
+  }
+  return ["Up next", (ev.title ?? "").trim(), when].filter(Boolean).join(" · ");
 }
 
 /** The badge on the right: "In 3 days", "Tomorrow", "Tonight", "Check-in open", "Done". */

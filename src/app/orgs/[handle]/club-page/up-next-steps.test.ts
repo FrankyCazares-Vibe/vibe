@@ -45,6 +45,7 @@ registerHooks({
 const steps = await import("./up-next-steps");
 const {
   THANKS_WINDOW_MS,
+  canFinish,
   clubEventPath,
   eventShareText,
   eventShareWhen,
@@ -52,6 +53,7 @@ const {
   stepStates,
   thankYouStarter,
   upNextBadge,
+  upNextFoldedLine,
   upNextLine,
   upNextView,
   upNextWhenLine,
@@ -273,4 +275,71 @@ test("the shared event: the club's link to it and one line of words", () => {
     "Blitz Night · Thu, Oct 29, 7 PM · The Lantern Room",
   );
   assert.equal(eventShareText({ title: "Blitz Night", when: "", place: " " }), "Blitz Night");
+});
+
+// ── Finish and Hide (Dec 7, 2026) ───────────────────────────────────────────
+
+test("a finished event is skipped in Thank-you: the card moves on to the next event", () => {
+  const finished = new Set(["blitz"]);
+  const pick = pickUpNext({ upcoming: [rapid], past: [blitz], nowMs: FRIDAY_NOON, latestPostAt: null, finished });
+  assert.equal(pick?.event.id, "rapid");
+  assert.equal(pick?.step, "going");
+  // Nothing else coming: the "No event coming up" hint.
+  assert.equal(pickUpNext({ upcoming: [], past: [blitz], nowMs: FRIDAY_NOON, latestPostAt: null, finished }), null);
+});
+
+test("a finished event is skipped while its check-in window is still open", () => {
+  const finished = new Set(["blitz"]);
+  // During the event, and in the hour after its end.
+  for (const nowMs of [at("2026-10-29T23:30:00Z"), THURSDAY_NINE_THIRTY]) {
+    const pick = pickUpNext({ upcoming: [blitz, rapid], past: [], nowMs, latestPostAt: null, finished });
+    assert.equal(pick?.event.id, "rapid");
+    assert.equal(pick?.step, "going");
+  }
+});
+
+test("finishing the newest ended event leaves an older owed one, then the next upcoming", () => {
+  const older = ev({ id: "older", starts_at: "2026-10-28T23:00:00Z", ends_at: "2026-10-29T01:00:00Z" });
+  const base = { upcoming: [rapid], past: [blitz, older], nowMs: FRIDAY_NOON, latestPostAt: null };
+  assert.equal(pickUpNext({ ...base, finished: new Set(["blitz"]) })?.event.id, "older");
+  const both = pickUpNext({ ...base, finished: new Set(["blitz", "older"]) });
+  assert.equal(both?.event.id, "rapid");
+  assert.equal(both?.step, "going");
+});
+
+test("a finished event is never shown, and never named as the next one", () => {
+  const pick = pickUpNext({ upcoming: [blitz, rapid], past: [], nowMs: MONDAY_NOON, latestPostAt: null, finished: new Set(["rapid"]) });
+  assert.equal(pick?.event.id, "blitz");
+  assert.equal(pick?.nextUp, null);
+});
+
+test("no finished set, or an empty one, is today's pick", () => {
+  for (const nowMs of [MONDAY_NOON, THURSDAY_SIX, THURSDAY_NINE_THIRTY, FRIDAY_NOON]) {
+    const base = { upcoming: [rapid], past: [blitz], nowMs, latestPostAt: null };
+    const today = pickUpNext(base);
+    assert.deepEqual(pickUpNext({ ...base, finished: undefined }), today);
+    assert.deepEqual(pickUpNext({ ...base, finished: new Set() }), today);
+    assert.deepEqual(pickUpNext({ ...base, finished: new Set(["someone-else"]) }), today);
+  }
+});
+
+test("Finish is offered once the event has ended, never while it runs", () => {
+  assert.equal(canFinish("going", blitz, MONDAY_NOON), false);
+  // Check-in's window opens an hour early, and the door code is in use during the event: not yet.
+  assert.equal(canFinish("checkin", blitz, THURSDAY_SIX), false);
+  assert.equal(canFinish("checkin", blitz, at(blitz.starts_at)), false);
+  assert.equal(canFinish("checkin", blitz, at("2026-10-30T00:00:00Z")), false);
+  // Check-in stays open an hour after the end: that hour offers it.
+  assert.equal(canFinish("checkin", blitz, at(blitz.ends_at)), true);
+  assert.equal(canFinish("checkin", blitz, THURSDAY_NINE_THIRTY), true);
+  assert.equal(canFinish("thanks", blitz, FRIDAY_NOON), true);
+  assert.equal(canFinish("checkin", ev({ id: "bad", ends_at: "soon" }), FRIDAY_NOON), false);
+});
+
+test("Up next folded away: one quiet line with the title and when", () => {
+  assert.equal(upNextFoldedLine(blitz, MONDAY_NOON), "Up next · Blitz Night · Thu 7 PM");
+  assert.equal(upNextFoldedLine({ title: "Late", starts_at: "2026-10-29T23:30:00Z" }, MONDAY_NOON), "Up next · Late · Thu 7:30 PM");
+  // More than six days away, the date comes along.
+  assert.equal(upNextFoldedLine(rapid, at("2026-10-20T16:00:00Z")), "Up next · Rapid Night · Tue, Nov 3, 7 PM");
+  assert.equal(upNextFoldedLine({ title: "  ", starts_at: "soon" }, MONDAY_NOON), "Up next");
 });

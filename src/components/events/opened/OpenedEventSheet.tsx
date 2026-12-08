@@ -72,7 +72,7 @@ export function OpenedEventSheet(props: OpenedEventSheetProps) {
       aria-expanded={menuOpen}
       aria-controls={menuOpen ? menuId : undefined}
       onClick={() => setMenuOpen((o) => !o)}
-      style={phone ? CIRCLE_BUTTON : { ...QUIET_BUTTON, minWidth: 44, justifyContent: "center" }}
+      style={phone ? CIRCLE_BUTTON : { ...QUIET_BUTTON, minWidth: 44 }}
     >
       <DotsGlyph />
     </button>

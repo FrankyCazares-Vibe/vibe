@@ -4,10 +4,12 @@
  * What the New event sheet draws (NewEventSheet owns the state): the card
  * as members will see it, with the title typed on it and the quiet rows;
  * the day and time under it; "Post one again"; More; the key and one line.
- * While the picker is open the card shows only what's set (R5_3), and a
- * tap on the card closes the picker again.
+ * While the picker is open the card keeps the empty place and details rows
+ * (Dec 7: an officer picking a day should still see the way back to the
+ * rest), a tap on one of them closes the picker and opens that row, and a
+ * tap anywhere else on the card, Done or Escape closes the picker too.
  */
-import { useId, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 
 import { EventFace, FACE_TITLE_STYLE } from "@/components/events/card/EventFace";
 import { ImageCropperModal } from "@/components/ImageCropperModal";
@@ -133,6 +135,28 @@ export function NewEventBody(p: NewEventBodyProps) {
   const tile = when.dayKey ? dateTile(campusInstant(when.dayKey, when.startMin ?? 12 * 60), p.nowMs) : null;
   const open = p.pickerOpen;
   const togglePicker = () => p.setPickerOpen(!open);
+  // Done and Escape: the picker closes and focus lands back on the date tile
+  // (it stays a button either way), not on the page under the sheet.
+  const donePicking = () => {
+    const tileButton = Array.from(document.querySelectorAll<HTMLElement>("[data-face-tile]")).find((el) => el.getAttribute("aria-controls") === pickerId);
+    p.setPickerOpen(false);
+    tileButton?.focus({ preventScroll: true });
+  };
+  const keepEscape = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== "Escape" || e.nativeEvent.isComposing) return;
+    e.stopPropagation();
+    e.preventDefault();
+    donePicking();
+  };
+  // An empty row stays on the card while the picker is open: a tap leaves the picker for that row.
+  const openPlace = () => {
+    p.setPickerOpen(false);
+    p.setPlaceOpen(true);
+  };
+  const openDetails = () => {
+    p.setPickerOpen(false);
+    p.setDetailsOpen(true);
+  };
 
   // R5_1's caret: a painted bar at the start of the empty title, so the card
   // reads as a place to type on a phone too (where nothing autofocuses).
@@ -209,79 +233,86 @@ export function NewEventBody(p: NewEventBodyProps) {
   ) : (
     <>
       <style>{`.vb-ne-field::placeholder{color:${t.muted};opacity:1}`}</style>
-      <EventFace
-        night={p.night}
-        club={p.club}
-        clubSlot={p.orgs.length >= 2 ? <ClubPicker orgs={p.orgs} value={p.orgId} disabled={p.busy || !!p.cover?.uploading} onChange={p.onOrg} /> : undefined}
-        tile={tile}
-        onTile={togglePicker}
-        tileExpanded={open}
-        tileControls={pickerId}
-        title={titleField}
-        rows={{
-          time: { text: timeText, placeholder: "Add a time", onPress: open && !timeText ? undefined : togglePicker, expanded: open, controls: pickerId },
-          place: p.placeOpen
-            ? { text: null, editor: placeEditor }
-            : { text: p.location.trim() || null, placeholder: "Add a place", onPress: open && !p.location.trim() ? undefined : () => p.setPlaceOpen(true) },
-          details: p.detailsOpen
-            ? { text: null, editor: detailsEditor }
-            : { text: p.description.trim() || null, placeholder: "Add details", onPress: open && !p.description.trim() ? undefined : () => p.setDetailsOpen(true) },
-        }}
-        cover={p.cover?.preview ? { src: p.cover.preview } : null}
-        membersOnly={p.visibility === "members"}
-        ariaLabel="The event, as members will see it"
-        onClick={open ? () => p.setPickerOpen(false) : undefined}
-        // The sheet is var(--paper): in Night the card is lifted a step, as the board draws it.
-        style={{ flexShrink: 0, marginTop: 14, ...(p.night ? { background: "rgba(var(--scrim-rgb),0.04)", border: `1px solid ${t.fieldBorder}` } : null) }}
-      />
-      {cardFailure ? <FieldError id={errId} night={p.night}>{failure?.message}</FieldError> : null}
-      {open ? (
-        <>
-          <WhenPicker
-            id={pickerId}
-            night={p.night}
-            nowMs={p.nowMs}
-            when={when}
-            invalid={bad("times") ? errId : undefined}
-            // A start the new day can't take (already past, past the Events window, or skipped by the
-            // clocks) is let go, so the key never offers a time the server refuses or Events won't list.
-            onDay={(dayKey) => {
-              // The day already picked: nothing moves (an event under way keeps its stored start).
-              if (dayKey === when.dayKey) return;
-              const moved = setDay(when, dayKey);
-              const s = moved.startMin;
-              const drop = s !== null && (startIsPast(dayKey, s, p.nowMs) || startTooFar(dayKey, s, p.nowMs) || !wallTimeExists(dayKey, s));
-              p.onWhen(drop ? { ...moved, startMin: null } : moved);
-            }}
-            onStart={(min) => p.onWhen(setStart(when, min))}
-            onStep={(dir) => p.onWhen(stepEnd(when, dir))}
-          />
-          {bad("times") ? <FieldError id={errId} night={p.night}>{failure?.message}</FieldError> : null}
-        </>
-      ) : (
-        <>
-          <PostOneAgain rows={p.againRows} night={p.night} onPick={p.onAgain} />
-          {p.cover || p.canBeMembersOnly ? (
-            <MoreToggle open={p.moreOpen} controls={moreId} night={p.night} onToggle={() => p.setMoreOpen(!p.moreOpen)} />
-          ) : null}
-          {p.moreOpen ? (
-            <MorePanel
-              id={moreId}
+      {/* Escape while picking closes the picker, wherever focus is: often still the date
+          tile that opened it, which sits on the card, outside the picker. The marker tells the
+          phone drawer (NewEventFrame) to leave the key alone; stopping it here keeps it from
+          the computer dialog. `display: contents` so the sheet's column lays out as before. */}
+      <div style={{ display: "contents" }} data-keeps-escape={open ? "" : undefined} onKeyDown={open ? keepEscape : undefined}>
+        <EventFace
+          night={p.night}
+          club={p.club}
+          clubSlot={p.orgs.length >= 2 ? <ClubPicker orgs={p.orgs} value={p.orgId} disabled={p.busy || !!p.cover?.uploading} onChange={p.onOrg} /> : undefined}
+          tile={tile}
+          onTile={togglePicker}
+          tileExpanded={open}
+          tileControls={pickerId}
+          title={titleField}
+          rows={{
+            time: { text: timeText, placeholder: "Add a time", onPress: open && !timeText ? undefined : togglePicker, expanded: open, controls: pickerId },
+            place: p.placeOpen
+              ? { text: null, editor: placeEditor }
+              : { text: p.location.trim() || null, placeholder: "Add a place", onPress: openPlace },
+            details: p.detailsOpen
+              ? { text: null, editor: detailsEditor }
+              : { text: p.description.trim() || null, placeholder: "Add details", onPress: openDetails },
+          }}
+          cover={p.cover?.preview ? { src: p.cover.preview } : null}
+          membersOnly={p.visibility === "members"}
+          ariaLabel="The event, as members will see it"
+          onClick={open ? () => p.setPickerOpen(false) : undefined}
+          // The sheet is var(--paper): in Night the card is lifted a step, as the board draws it.
+          style={{ flexShrink: 0, marginTop: 14, ...(p.night ? { background: "rgba(var(--scrim-rgb),0.04)", border: `1px solid ${t.fieldBorder}` } : null) }}
+        />
+        {cardFailure ? <FieldError id={errId} night={p.night}>{failure?.message}</FieldError> : null}
+        {open ? (
+          <>
+            <WhenPicker
+              id={pickerId}
               night={p.night}
-              cover={p.cover}
-              coverInvalid={bad("cover")}
-              errorId={errId}
-              busy={p.busy}
-              membersOnly={p.visibility === "members"}
-              canBeMembersOnly={p.canBeMembersOnly}
-              clubName={p.club?.name ?? null}
-              flipping={p.flipping}
-              onMembersOnly={(on) => p.onVisibility(on ? "members" : "everyone")}
+              nowMs={p.nowMs}
+              when={when}
+              invalid={bad("times") ? errId : undefined}
+              // A start the new day can't take (already past, past the Events window, or skipped by the
+              // clocks) is let go, so the key never offers a time the server refuses or Events won't list.
+              onDay={(dayKey) => {
+                // The day already picked: nothing moves (an event under way keeps its stored start).
+                if (dayKey === when.dayKey) return;
+                const moved = setDay(when, dayKey);
+                const s = moved.startMin;
+                const drop = s !== null && (startIsPast(dayKey, s, p.nowMs) || startTooFar(dayKey, s, p.nowMs) || !wallTimeExists(dayKey, s));
+                p.onWhen(drop ? { ...moved, startMin: null } : moved);
+              }}
+              onStart={(min) => p.onWhen(setStart(when, min))}
+              onStep={(dir) => p.onWhen(stepEnd(when, dir))}
+              onDone={donePicking}
             />
-          ) : null}
-          {bad("cover") ? <FieldError id={errId} night={p.night}>{failure?.message}</FieldError> : null}
-        </>
-      )}
+            {bad("times") ? <FieldError id={errId} night={p.night}>{failure?.message}</FieldError> : null}
+          </>
+        ) : (
+          <>
+            <PostOneAgain rows={p.againRows} night={p.night} onPick={p.onAgain} />
+            {p.cover || p.canBeMembersOnly ? (
+              <MoreToggle open={p.moreOpen} controls={moreId} night={p.night} onToggle={() => p.setMoreOpen(!p.moreOpen)} />
+            ) : null}
+            {p.moreOpen ? (
+              <MorePanel
+                id={moreId}
+                night={p.night}
+                cover={p.cover}
+                coverInvalid={bad("cover")}
+                errorId={errId}
+                busy={p.busy}
+                membersOnly={p.visibility === "members"}
+                canBeMembersOnly={p.canBeMembersOnly}
+                clubName={p.club?.name ?? null}
+                flipping={p.flipping}
+                onMembersOnly={(on) => p.onVisibility(on ? "members" : "everyone")}
+              />
+            ) : null}
+            {bad("cover") ? <FieldError id={errId} night={p.night}>{failure?.message}</FieldError> : null}
+          </>
+        )}
+      </div>
       {failure && failure.field === null ? <FieldError night={p.night}>{failure.message}</FieldError> : null}
     </>
   );
