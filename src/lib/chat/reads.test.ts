@@ -70,6 +70,8 @@ function row(over: Partial<PreviewRow>): PreviewRow {
 test("toPreview: the five fields; author_name is \"\" without a readable users row; kind falls back to text", () => {
   assert.deepEqual(toPreview(row({ id: "a", content: "Poll: lunch?", kind: "poll" })), { id: "a", text: "Poll: lunch?", author_name: "Ann", created_at: T1, kind: "poll" });
   assert.equal(toPreview(row({ users: null })).author_name, "");
+  // A Board's preview names nobody: the club speaks (Dec 7, 2026).
+  assert.equal(toPreview(row({}), true).author_name, "");
   assert.equal(toPreview(row({ kind: undefined })).kind, "text");
   assert.equal(toPreview(row({ content: null })).text, "");
   assert.equal(messageKindOf("event_card"), "event_card");

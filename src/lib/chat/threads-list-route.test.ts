@@ -223,6 +223,7 @@ test("threads, per room: two calls on the viewer's client, 5 rows of EACH channe
   assert.equal(requests[0].unread, true);
   const board = threads.find((e) => e.id === BOARD);
   assert.equal(board?.last_message?.content, "Formal on Friday", "a reply under a Board post is never its preview");
+  assert.equal(board?.last_message?.user_id, "", "a Board post speaks as the club: no officer's id (Dec 7, 2026)");
   assert.equal(threads.find((e) => e.id === DM_BUSY)?.last_message?.content, "busy 11");
 });
 
@@ -333,4 +334,57 @@ test("threads, a database without deleted_at: the wide read is made again withou
   assert.ok(calls.every((c) => (c[1] as { p_top_level_only: boolean }).p_top_level_only === true), "never mistaken for a missing thread_root_id");
   const byId = new Map(res.body.threads.map((e) => [e.id, e]));
   assert.equal(byId.get(DM_NOTE)?.unread, true, "no notes on such a database: today's rule");
+});
+
+// ── A blocked officer's Board post still previews (contract 8.3; Dec 7, 2026) ─
+
+const FORMER = "55555555-5555-4555-8555-555555555555";
+/** The viewer blocked OFFICER (a current admin) and FORMER (no longer an officer). */
+function blockedWorld(officerRows: Answer) {
+  const { table } = install({ rows: blockRows(), rpc: (calls) => table.perRoom(calls) });
+  const officerReads: Call[][] = [];
+  const { client } = fakeClient((t, calls) => {
+    const select = String(arg(calls, "select") ?? "");
+    if (t === "blocks") return { data: [{ blocker_id: VIEWER, blocked_id: OFFICER }, { blocker_id: VIEWER, blocked_id: FORMER }] };
+    if (t === "org_members" && select === "org_id, user_id") { officerReads.push(calls); return officerRows; }
+    if (t === "channel_members") {
+      if (select.includes("users:users!")) return { data: [peer(BOARD, OFFICER)] };
+      if (select.includes("hidden_at")) return { data: [] };
+      return { data: [member(BOARD, "org_channel", T(1), { name: "Board", org_id: ORG, kind: "board" })] };
+    }
+    if (t === "orgs") return { data: [{ id: ORG, handle: "salsa", name: "Salsa", logo_url: null, banner_url: null, verified: true }] };
+    if (t === "org_members") return { data: [{ org_id: ORG, role: "member" }] };
+    if (t === "rpc:chat_latest_per_channel") return table.perRoom(calls);
+    return { data: [] };
+  }, VIEWER);
+  (globalThis as Record<string, unknown>).__vibeThreadsCookie = client;
+  return { officerReads };
+}
+const blockRows = (): Msg[] => [
+  msg(BOARD, "older post", T(3), FORMER),
+  msg(BOARD, "Formal on Friday", T(5), OFFICER),
+];
+
+test("threads, a Board: a blocked current officer's post still previews (as the club), so skipping it never names them", async () => {
+  const { officerReads } = blockedWorld({ data: [{ org_id: ORG, user_id: OFFICER }] });
+  const res = await get();
+  assert.equal(res.status, 200);
+  const board = res.body.threads.find((e) => e.id === BOARD);
+  assert.equal(board?.last_message?.content, "Formal on Friday", "the Board shows it, so the list does");
+  assert.equal(board?.last_message?.user_id, "");
+  assert.equal(officerReads.length, 1);
+  assert.deepEqual(arg(officerReads[0], "in", "role"), ["owner", "admin"]);
+  assert.deepEqual(arg(officerReads[0], "in", "user_id"), [OFFICER, FORMER]);
+});
+
+test("threads, a Board: a blocked person who is not an officer stays skipped; a failed role read keeps today's rule", async (t) => {
+  const errors = quiet(t);
+  blockedWorld({ data: [] });
+  const none = (await get()).body.threads.find((e) => e.id === BOARD);
+  assert.equal(none?.last_message, null, "both authors blocked, neither an officer: no preview");
+
+  blockedWorld({ error: { code: "XX000", message: "boom" } });
+  const failed = (await get()).body.threads.find((e) => e.id === BOARD);
+  assert.equal(failed?.last_message, null);
+  assert.ok(errors.mock.calls.some((c) => c.arguments[0] === "[threads.GET board officers]"));
 });

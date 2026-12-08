@@ -254,6 +254,7 @@ export function UpNextSteps({
       {opened === "thanks" ? (
         <NewPostModal
           orgHandle={handle}
+          clubName={ev.org?.name ?? null}
           initialContent={thankYouStarter(ev, pick.nextUp, nowMs)}
           onClose={close}
         />

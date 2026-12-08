@@ -334,7 +334,7 @@ test("inbox: the happy path, field by field (7.1.2-7.1.9)", async () => {
   assert.equal(salsa.viewer_role, "member");
   assert.deepEqual(salsa.board, {
     room_id: B1,
-    latest: { id: "m-b1-new", text: "Officer news", author_name: "Blocked Officer", created_at: T(9), kind: "text" },
+    latest: { id: "m-b1-new", text: "Officer news", author_name: "", created_at: T(9), kind: "text" }, // the Board speaks as the club (Dec 7, 2026)
     unread: true,
   });
   assert.deepEqual(salsa.lounge, { room_id: L1, latest: { id: "m-l1", text: "hey", author_name: "", created_at: T(6), kind: "event_card" }, unread_count: 99 });
@@ -546,7 +546,7 @@ test("inbox, per room: one call per read on the cookie client, k rows of EACH ro
     { club: "Chess", board: "b2-11", lounge: "l2-live", last: T(21, 11) },
   ], "the quiet Board, the quiet Lounge (not its reply, not my removed row) and the quiet event room all count");
   const salsa = (res.body.clubs as InboxClub[])[0];
-  assert.deepEqual(salsa.board.latest, { id: "b1-only", text: "b1-only", author_name: "Ann", created_at: T(5), kind: "text" }, "the embed's name on the function's rows");
+  assert.deepEqual(salsa.board.latest, { id: "b1-only", text: "b1-only", author_name: "", created_at: T(5), kind: "text" }, "the function's rows; a Board names nobody (Dec 7, 2026)");
 });
 
 test("inbox, no migration C: the function is missing, today's shared windows answer (and starve the quiet rooms, the bug C fixes)", async () => {

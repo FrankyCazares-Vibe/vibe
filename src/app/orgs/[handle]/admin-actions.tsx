@@ -585,13 +585,32 @@ export function UploadAssetModal({
 // + image only. Exported for the club page's + sheet (wave 2, PlusSheet.tsx).
 // `initialContent` (Oct 23, 2026, wave 3 B1): the officers' Up next opens it
 // with a thank-you starter the officer edits; it only prefills the caption.
+//
+// The club speaks alone (Franky, Dec 7, 2026; src/lib/posts/club-voice.ts):
+// a club's post shows the club, never the officer. So the key says "Post"
+// like every other place a post is written, and the line under it says who
+// is speaking, in the New event sheet's words. It never promises that
+// officers can see who posted: there is no Club log yet.
+
+/** What the dialog says when posting fails (the phone composer's words). */
+const CLUB_POST_FAILED = "Couldn't post that.";
+const CLUB_PHOTO_FAILED = "Your photo didn't upload.";
+
+/** The line under the key: who the post speaks as. */
+function clubPostSpeakerLine(clubName: string | null | undefined): string {
+  const name = clubName?.trim();
+  return name ? `Posting as ${name}. Your name isn't on it.` : "Posting as the club. Your name isn't on it.";
+}
 
 export function NewPostModal({
   orgHandle,
+  clubName,
   onClose,
   initialContent,
 }: {
   orgHandle: string;
+  /** The club's name, for "Posting as <Club>." under the key. */
+  clubName: string | null;
   onClose: () => void;
   initialContent?: string;
 }) {
@@ -641,55 +660,64 @@ export function NewPostModal({
     try {
       let mediaUrl: string | null = null;
       if (file) {
-        // 1) Sign a put URL.
-        const signRes = await fetch(`/api/orgs/${orgHandle}/upload-url`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            kind: "post-image",
-            contentType: file.type,
-            sizeBytes: file.size,
-          }),
-        });
-        const signData = await signRes.json();
-        if (!signData?.ok) {
-          setErr(signData?.error || "Could not start upload");
+        // 1) Sign a put URL. vibeRequest words a refusal itself (signed
+        //    out, Terms, going too fast); the dialog shows it inline.
+        const sign = await vibeRequest<{ uploadUrl?: string; objectKey?: string; contentType?: string }>(
+          `/api/orgs/${orgHandle}/upload-url`,
+          {
+            method: "POST",
+            json: { kind: "post-image", contentType: file.type, sizeBytes: file.size },
+            quiet: true,
+            failure: CLUB_PHOTO_FAILED,
+          },
+        );
+        if (!sign.ok) {
+          setErr(sign.message);
+          return;
+        }
+        if (!sign.data.uploadUrl || !sign.data.objectKey) {
+          setErr(`${CLUB_PHOTO_FAILED} Try again.`);
           return;
         }
         // 2) PUT the file, with the exact Content-Type the link was signed
-        //    for (the route's `contentType`, else the one declared).
-        const putRes = await fetch(signData.uploadUrl, {
+        //    for (the route's `contentType`, else the one declared). Storage,
+        //    not a Vibe route, so its failure gets a fixed line.
+        const putRes = await fetch(sign.data.uploadUrl, {
           method: "PUT",
-          headers: { "content-type": signData.contentType ?? file.type },
+          headers: { "content-type": sign.data.contentType ?? file.type },
           body: file,
         });
         if (!putRes.ok) {
-          setErr("Upload failed");
+          setErr(`${CLUB_PHOTO_FAILED} Check your connection and try again.`);
           return;
         }
-        mediaUrl = signData.objectKey as string;
+        mediaUrl = sign.data.objectKey;
       }
 
-      // 3) Create the post.
-      const postRes = await fetch(`/api/orgs/${orgHandle}/posts`, {
+      // 3) Make the post. Closed only when the route says it posted: a 2xx
+      //    with any other body (a page some network put in the way) is not.
+      const post = await vibeRequest<{ ok?: boolean }>(`/api/orgs/${orgHandle}/posts`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          content: content.trim(),
-          media_url: mediaUrl,
-        }),
+        json: { content: content.trim(), media_url: mediaUrl },
+        quiet: true,
+        failure: CLUB_POST_FAILED,
       });
-      const postData = await postRes.json();
-      if (!postData?.ok) {
-        setErr(postData?.error || "Failed to publish");
+      if (!post.ok) {
+        setErr(post.message);
+        return;
+      }
+      if (post.data.ok !== true) {
+        setErr(`${CLUB_POST_FAILED} Try again.`);
         return;
       }
 
       router.refresh();
       onClose();
     } catch (e) {
+      // vibeRequest never throws, so this is the photo's PUT or something
+      // of our own. Its text is for a developer, not the officer.
       console.error("[orgs admin] new post", e);
-      setErr("Network error");
+      setErr(`${CLUB_POST_FAILED} Check your connection and try again.`);
     } finally {
       setBusy(false);
     }
@@ -744,9 +772,14 @@ export function NewPostModal({
           aria-busy={busy}
           className={vbButton({ variant: "primary" })}
         >
-          {busy ? "Publishing…" : "Publish"}
+          {busy ? "Posting…" : "Post"}
         </button>
       </ModalFooter>
+      {/* Under the keys, which sit right: right too, balanced so a long club
+          name wraps evenly. The dialog is a Night island: the token reads dark. */}
+      <p style={{ margin: "8px 0 0", fontSize: 12.5, lineHeight: "17px", textAlign: "right", textWrap: "balance", color: "var(--ink-muted)" }}>
+        {clubPostSpeakerLine(clubName)}
+      </p>
       {pendingImage ? (
         <ImageCropperModal
           src={pendingImage}

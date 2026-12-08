@@ -39,7 +39,7 @@ test("sheetRoomLine: <club> · the Lounge / the Board / <event title> / <room>",
 
 test("shareCta", () => {
   assert.equal(s.shareCta("lounge", "Lounge"), "Share to the Lounge");
-  assert.equal(s.shareCta("board", "Board"), "Share to the Board");
+  assert.equal(s.shareCta("board", "Board"), "Post to the Board");
   assert.equal(s.shareCta("event", "Fall Formal"), "Share to the event chat");
   assert.equal(s.shareCta("room", "Rides"), "Share to Rides");
   assert.equal(s.shareCta("officers", "Officers"), "Share to Officers");

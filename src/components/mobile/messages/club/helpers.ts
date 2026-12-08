@@ -424,9 +424,14 @@ export function emptyLine(kind: RoomKind, clubName: string): string {
   return `Say hi to ${clubName}.`;
 }
 
-/** `Latest from the Board, unread. <Author>: <text>. Open the Board` (the unread clause only when true). */
-export function boardStripLabel(author: string, text: string, unread: boolean): string {
-  return `Latest from the Board${unread ? ", unread" : ""}. ${author}: ${text}. Open the Board`;
+/**
+ * `Latest from the Board, unread. <text>. Open the Board` (the unread clause
+ * only when true). No author: a Board post speaks as the club, alone
+ * (Franky, Dec 7, 2026; src/lib/chat/board-voice.ts), and the strip sits
+ * under the club's own name.
+ */
+export function boardStripLabel(text: string, unread: boolean): string {
+  return `Latest from the Board${unread ? ", unread" : ""}. ${text}. Open the Board`;
 }
 
 /** A room whose rows are all stubs, or none, is empty (8.3). */

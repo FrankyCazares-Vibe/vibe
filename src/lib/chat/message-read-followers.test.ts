@@ -6,7 +6,8 @@
  *     posts by current owners and admins only (repair of finding 1), shown
  *     as the club's (no author, no id, no role), counts only on cards and
  *     reactions, no reply counts, `?root=` refused 403 `members_only`;
- *   - a member's page is unchanged; unreadable roles are 503;
+ *   - a member's page keeps names where people speak (a Board post is the
+ *     club's for members too since Dec 7, 2026); unreadable roles are 503;
  *   - `followerInRoom`, `readThreadRoom`, `describeRoom`, `filterRoomReaders`
  *     (members only) and `clubRoleAnswer`.
  *
@@ -227,7 +228,7 @@ test("a follower's Board page: standing follower, counts only on the sign-up, re
   assert.ok(roleIds.includes(VIEWER));
 });
 
-test("a follower's ?root= is 403 members_only; a member's page is unchanged (names, cookie reactions, reply counts)", async () => {
+test("a follower's ?root= is 403 members_only; a member's page keeps voters' names, cookie reactions and reply counts", async () => {
   installService(serviceAnswers);
   const root = await readChatMessages(cookieClient(PAGE).client as unknown as Client, CHANNEL, { root: POST.id, limit: 50 }, known());
   assert.deepEqual(root, { ok: false, status: 403, body: { ok: false, error: "Members only.", code: "members_only" } });
@@ -240,8 +241,10 @@ test("a follower's ?root= is 403 members_only; a member's page is unchanged (nam
     const read = await readChatMessages(cookie.client as unknown as Client, CHANNEL, { limit: 50 }, known());
     assert.ok(read.ok);
     assert.equal(read.viewerStanding, "member");
-    assert.equal(read.messages.find((m) => m.id === POST.id)!.users?.id, OFFICER, "a member sees the author");
-    assert.equal(read.messages.find((m) => m.id === POST.id)!.author_role, "owner");
+    // Since Dec 7, 2026 a Board post speaks as the club for members too (board-voice.ts).
+    assert.equal(read.messages.find((m) => m.id === POST.id)!.users, null, "the club speaks, not the officer");
+    assert.equal(read.messages.find((m) => m.id === POST.id)!.user_id, "");
+    assert.equal(read.messages.find((m) => m.id === POST.id)!.author_role, null);
     assert.equal(read.messages.find((m) => m.id === POST.id)!.reply_count, 4);
     assert.equal((read.messages.find((m) => m.id === POLL.id)!.card as PollCard).options[0].voters.length, 2, "a member sees who signed up");
     assert.ok(cookie.log.some((l) => l.table === "message_reactions"));

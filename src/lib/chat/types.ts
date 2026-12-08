@@ -393,7 +393,9 @@ export type ChatMessage = {
   /**
    * The author; null when their row is not readable. Null for a follower
    * too, with `user_id` "" and `author_role` null: a follower is shown each
-   * Board post as the club's (`room.org`), never a member's name.
+   * Board post as the club's (`room.org`), never a member's name. Since
+   * Dec 7, 2026 a top-level Board post goes out that way to members and
+   * officers too, to anyone but its author (board-voice.ts): the club speaks.
    */
   users: Person | null;
   attachment: AttachmentRow | null;
@@ -416,7 +418,8 @@ export type ChatMessage = {
   reply_count: number | null;
   /**
    * Club rooms; null = no longer a member, and null in a dm or a group.
-   * Always null on a follower's page (the post is the club's).
+   * Always null on a follower's page (the post is the club's), and on a
+   * top-level Board post for anyone but its author (Dec 7, 2026).
    */
   author_role: ClubRole | null;
   /**
@@ -509,6 +512,7 @@ export type ThreadEntryRoomFields = { org: OrgRef; room_kind: RoomKind; can_post
 export type Preview = {
   id: string;
   text: string;
+  /** "" on a Board's preview: its posts speak as the club (Dec 7, 2026). */
   author_name: string;
   created_at: string;
   kind: MessageKind;

@@ -198,10 +198,11 @@ test("composer placeholders, send label, empty lines, the Board strip label, emp
   assert.equal(h.emptyLine("board", "Salsa Club"), "Nothing on the Board yet.");
   assert.equal(h.emptyLine("event", "Salsa Club"), "Say hi to everyone going.");
   assert.equal(
-    h.boardStripLabel("Maya R.", "Formal tonight: doors at 7:30", true),
-    "Latest from the Board, unread. Maya R.: Formal tonight: doors at 7:30. Open the Board",
+    h.boardStripLabel("Formal tonight: doors at 7:30", true),
+    "Latest from the Board, unread. Formal tonight: doors at 7:30. Open the Board",
   );
-  assert.equal(h.boardStripLabel("Maya R.", "Hi", false), "Latest from the Board. Maya R.: Hi. Open the Board");
+  // No officer's name: the club speaks (Dec 7, 2026).
+  assert.equal(h.boardStripLabel("Hi", false), "Latest from the Board. Hi. Open the Board");
   assert.equal(h.isEmptyRoom(null), false);
   assert.equal(h.isEmptyRoom([]), true);
   assert.equal(h.isEmptyRoom([{ hidden: true }, { hidden: true }]), true);

@@ -2,11 +2,14 @@
 
 import { useId } from "react";
 
+import { ClubSeal } from "@/components/marks/ClubSeal";
 import { personColor } from "@/components/mobile/messages/avatar";
+import { ClubMark } from "@/components/mobile/messages/club/FollowerBoard";
 import {
   authorName,
   countWord,
   emptyLine,
+  followerPostLabel,
   postAriaLabel,
   repliesToggleText,
   roleWord,
@@ -18,8 +21,9 @@ import {
 import { initialsOf } from "@/components/mobile/messages/format";
 import { FONT, palette, type Palette, SERIF } from "@/components/mobile/messages/v2-tokens";
 import { vbButton } from "@/components/ui/vibe-button";
+import { boardSpeaker } from "@/lib/chat/board-voice";
 import { DELETED_POST_LINE } from "@/lib/chat/deleted-note";
-import type { ChatMessage, EventRef, Person } from "@/lib/chat/types";
+import type { ChatMessage, EventRef, OrgRef, Person } from "@/lib/chat/types";
 import { eventTime, rowTime, rowTimeSpoken } from "@/lib/chat/when";
 import { ORG_COPY } from "@/lib/orgs/join-copy";
 
@@ -251,16 +255,21 @@ function EventRow({ event, t, now, onOpenRoom }: { event: EventRef; t: Palette; 
  * (a card's one-line summary is already its `content`; a post with no words
  * shows none), then `N replies` when it has any. Spoken as the phone's post
  * (`postAriaLabel`), then the text, the replies, and `Open the Board`.
+ *
+ * The byline is the club alone (Franky, Dec 7, 2026; board-voice.ts): its
+ * mark, its name and seal, never the officer's photo, name or role.
  */
-function PostRow({ post, unread, t, now, onOpen }: { post: ChatMessage; unread: boolean; t: Palette; now: Date; onOpen: () => void }) {
-  const name = authorName(post.users);
-  const role = roleWord(post.author_role);
+function PostRow({ post, org, unread, t, now, onOpen }: { post: ChatMessage; org: OrgRef; unread: boolean; t: Palette; now: Date; onOpen: () => void }) {
+  const speaker = boardSpeaker(post, org);
+  const club = speaker.kind === "club" ? speaker : null;
+  const name = club ? club.name : authorName(post.users);
+  const role = club ? "" : roleWord(post.author_role);
   // A deleted post (Oct 19, 2026) says so, quietly, where its words were.
   const text = post.deleted ? DELETED_POST_LINE : post.content.trim();
   const replies = (post.reply_count ?? 0) > 0 ? repliesToggleText(post.reply_count) : "";
   const disc = personColor(post.users?.id || post.user_id);
   const label = [
-    postAriaLabel(name, post.author_role, rowTimeSpoken(post.created_at, now)) + (unread ? ", unread" : ""),
+    (club ? followerPostLabel(club.name, rowTimeSpoken(post.created_at, now)) : postAriaLabel(name, post.author_role, rowTimeSpoken(post.created_at, now))) + (unread ? ", unread" : ""),
     text.replace(/[.\s]+$/, ""),
     replies,
     "Open the Board",
@@ -276,13 +285,18 @@ function PostRow({ post, unread, t, now, onOpen }: { post: ChatMessage; unread: 
       style={{ flexShrink: 0, margin: "0 -12px", padding: "8px 12px", border: "none", borderRadius: 14, display: "flex", flexDirection: "column", alignItems: "stretch", gap: 4, color: t.ink, fontFamily: "inherit", textAlign: "left", cursor: "pointer" }}
     >
       <span style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12, fontWeight: 600, lineHeight: "20px", whiteSpace: "nowrap", color: t.muted }}>
-        <span
-          aria-hidden="true"
-          style={{ width: 20, height: 20, flexShrink: 0, borderRadius: 999, background: post.users?.avatar_url ? `url(${post.users.avatar_url}) center/cover` : disc.bg, color: disc.ink, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 8, fontWeight: 700 }}
-        >
-          {post.users?.avatar_url ? null : initialsOf(post.users?.name || post.users?.handle || "?")}
-        </span>
+        {club ? (
+          <ClubMark org={club.org} size={20} />
+        ) : (
+          <span
+            aria-hidden="true"
+            style={{ width: 20, height: 20, flexShrink: 0, borderRadius: 999, background: post.users?.avatar_url ? `url(${post.users.avatar_url}) center/cover` : disc.bg, color: disc.ink, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 8, fontWeight: 700 }}
+          >
+            {post.users?.avatar_url ? null : initialsOf(post.users?.name || post.users?.handle || "?")}
+          </span>
+        )}
         <span style={{ minWidth: 0, fontSize: 12.5, fontWeight: 700, color: t.ink, overflow: "hidden", textOverflow: "ellipsis" }}>{name}</span>
+        {club ? <ClubSeal verified={club.org.verified} size={12} /> : null}
         {role ? <span style={{ flexShrink: 0 }}>{role}</span> : null}
         <span style={{ marginLeft: "auto", flexShrink: 0 }}>{rowTime(post.created_at, now)}</span>
         {unread ? <span aria-hidden="true" style={{ width: 7, height: 7, flexShrink: 0, borderRadius: 999, background: t.coral }} /> : null}
@@ -395,7 +409,7 @@ export function ClubPanel({ space, activeRoomKind, night, now, mode, faces, onHi
                 <div style={{ marginTop: 6, display: "flex", flexDirection: "column", gap: 4 }}>
                   {posts.map((post, i) => (
                     // The dot marks the newest post only, and only while the Board itself is unread.
-                    <PostRow key={post.id} post={post} unread={i === 0 && board.unread} t={t} now={now} onOpen={() => openBoard(board.id)} />
+                    <PostRow key={post.id} post={post} org={space.org} unread={i === 0 && board.unread} t={t} now={now} onOpen={() => openBoard(board.id)} />
                   ))}
                 </div>
               ) : (

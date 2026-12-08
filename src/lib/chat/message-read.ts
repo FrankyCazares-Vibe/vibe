@@ -59,6 +59,7 @@ import type { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseServiceClient, isSupabaseServiceConfigured } from "@/lib/supabase/service";
 
 import { blockedIdsFor } from "./blocks";
+import { withBoardVoice } from "./board-voice";
 import { asDeletedNote, asDeletedQuote, hasDeletedShape } from "./deleted-note";
 import { hydrateCards, type CardRow } from "./cards/hydrate";
 import { OFFICER_REMOVED_REASON, canModerate, isClubRole, postRuleLine } from "./room-rules";
@@ -809,7 +810,12 @@ async function buildChatMessages(client: ServerClient, rows: MessageRow[], ctx: 
       hidden: false,
       removed: removedInfo(row, viewerId),
     };
-    return isDeleted(row.id) ? asDeletedNote(message) : message;
+    // A top-level Board post speaks as the club, alone (Franky, Dec 7, 2026):
+    // no author, author id or role for anyone but its author, members and
+    // officers included (board-voice.ts). After the stub rule and `removed`,
+    // which read the real author.
+    const voiced = withBoardVoice(message, room?.kind, viewerId);
+    return isDeleted(row.id) ? asDeletedNote(voiced) : voiced;
   });
   return {
     messages,

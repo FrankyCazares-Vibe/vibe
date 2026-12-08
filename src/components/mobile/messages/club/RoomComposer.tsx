@@ -46,7 +46,7 @@ import { composerPlaceholder, FOLLOWER_POST_LINE, followerRelation, isFollower, 
  *   identity, so no effect resets it). After `room_posters_only` that read is
  *   asked for at once (`refusedSend`, helpers.ts): only it brings the
  *   `post_line` the tile should say.
- * - The officer's `Everyone in <club> sees this` line above the row on the
+ * - The officer's `Posting as <club>. Your name isn't on it.` line above the row on the
  *   Board (`officerLine`); the reply pill (a quote) above the row when the
  *   thread picked a message to reply to.
  *
@@ -317,9 +317,14 @@ export function RoomComposer({
         }}
       >
         {officerLine ? (
-          <div style={{ boxSizing: "border-box", padding: "0 4px", display: "flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 600, lineHeight: "16px", color: t.muted }}>
+          // Who speaks (Dec 7, 2026: the club speaks alone), the New event
+          // sheet's and the page dialog's words. One line at 375 px: a long
+          // name gives way (ellipsis, taking its full stop with it), the
+          // second half never does. -3 leaves a space's width of the gap.
+          <div style={{ boxSizing: "border-box", padding: "0 4px", display: "flex", alignItems: "center", gap: 6, minWidth: 0, fontSize: 12, fontWeight: 600, lineHeight: "16px", color: t.muted, whiteSpace: "nowrap" }}>
             <Megaphone color={t.muted} />
-            Everyone in {clubName} sees this
+            <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>Posting as {clubName}.</span>
+            <span style={{ flexShrink: 0, marginLeft: -3 }}>Your name isn&apos;t on it.</span>
           </div>
         ) : null}
         {replyTo ? (
