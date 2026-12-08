@@ -20,6 +20,14 @@
  * read as Night like the page around it. The sheet sits over the phone's tab
  * bar (z-index 10001 over 9988); the event form, a portal at 1000, hides the
  * bar while it is open (useHideTabBar), as the setup list does.
+ *
+ * FROM CAMPUS (Dec 7, "Door C, both doors"): the phone Campus feed's "Post
+ * as." sheet opens this same tray for a club picked there. Campus is not a
+ * Night island, so `followAppTheme` drops the forced Night and the sheet
+ * reads the app's own theme (Night or Light). `onPosted` and
+ * `onEventCreated` let Campus read its feed or events again; the club page
+ * passes neither and nothing changes there. The post dialog itself
+ * (ModalShell) stays Night either way.
  */
 import dynamic from "next/dynamic";
 import Link from "next/link";
@@ -87,7 +95,22 @@ export type PlusClub = {
 
 type Step = "menu" | "post" | "event";
 
-export function PlusSheet({ club, onClose }: { club: PlusClub; onClose: () => void }) {
+export function PlusSheet({
+  club,
+  onClose,
+  followAppTheme = false,
+  onPosted,
+  onEventCreated,
+}: {
+  club: PlusClub;
+  onClose: () => void;
+  /** Campus: follow the app's theme instead of forcing Night (the club page's island). */
+  followAppTheme?: boolean;
+  /** After "Post to the page" posted. */
+  onPosted?: () => void;
+  /** After "New event" made one. */
+  onEventCreated?: () => void;
+}) {
   const router = useRouter();
   const [step, setStep] = useState<Step>("menu");
   // Picked once, when + is tapped (this only mounts after a tap): a rotated
@@ -97,7 +120,7 @@ export function PlusSheet({ club, onClose }: { club: PlusClub; onClose: () => vo
   );
 
   if (step === "post") {
-    return <NewPostModal orgHandle={club.orgHandle} clubName={club.orgName} onClose={onClose} />;
+    return <NewPostModal orgHandle={club.orgHandle} clubName={club.orgName} onClose={onClose} onPosted={onPosted} />;
   }
 
   if (step === "event") {
@@ -120,6 +143,7 @@ export function PlusSheet({ club, onClose }: { club: PlusClub; onClose: () => vo
             window.dispatchEvent(
               new CustomEvent(CLUB_EVENTS_CHANGED, { detail: { orgId: club.orgId } }),
             );
+            onEventCreated?.();
             onClose();
           }}
         />
@@ -136,17 +160,21 @@ export function PlusSheet({ club, onClose }: { club: PlusClub; onClose: () => vo
     />
   );
   const title = `Post to ${withStop(club.orgName)}`;
+  const themeClass = followAppTheme ? undefined : NIGHT_ISLAND;
 
   return presentation === "sheet" ? (
-    <PhoneSheet title={title} onClose={onClose}>
+    <PhoneSheet title={title} onClose={onClose} themeClass={themeClass}>
       {rows}
     </PhoneSheet>
   ) : (
-    <DesktopDialog title={title} onClose={onClose}>
+    <DesktopDialog title={title} onClose={onClose} themeClass={themeClass}>
       {rows}
     </DesktopDialog>
   );
 }
+
+/** The club page's Night, carried by each portal (they sit outside the page's island). */
+const NIGHT_ISLAND = "vibe-night-island vb-night";
 
 /** "Sixty-Four Chess." but never "Vibe Inc..". */
 function withStop(name: string): string {
@@ -215,17 +243,20 @@ function RowFace({ icon, label, sub }: { icon: ReactNode; label: string; sub: st
 function PhoneSheet({
   title,
   onClose,
+  themeClass,
   children,
 }: {
   title: string;
   onClose: () => void;
+  /** NIGHT_ISLAND on the club page; undefined follows the app's theme. */
+  themeClass?: string;
   children: ReactNode;
 }) {
   return (
     <Drawer.Root open onOpenChange={(o) => { if (!o) onClose(); }}>
       <Drawer.Portal>
         <Drawer.Overlay style={sheetOverlayStyle} />
-        <Drawer.Content className="vibe-night-island vb-night" style={sheetContentStyle} aria-describedby={undefined}>
+        <Drawer.Content className={themeClass} style={sheetContentStyle} aria-describedby={undefined}>
           <Drawer.Handle style={sheetHandleStyle} />
           <div style={headerStyle}>
             <Drawer.Title style={titleStyle}>{title}</Drawer.Title>
@@ -245,10 +276,12 @@ function PhoneSheet({
 function DesktopDialog({
   title,
   onClose,
+  themeClass,
   children,
 }: {
   title: string;
   onClose: () => void;
+  themeClass?: string;
   children: ReactNode;
 }) {
   const titleId = useId();
@@ -284,7 +317,7 @@ function DesktopDialog({
   return createPortal(
     <div
       ref={rootRef}
-      className="vibe-night-island vb-night"
+      className={themeClass}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}

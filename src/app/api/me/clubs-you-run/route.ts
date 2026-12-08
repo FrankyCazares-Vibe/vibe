@@ -1,3 +1,4 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 
 import { orgAssetProxyUrl } from "@/lib/org-asset-url";
@@ -16,6 +17,35 @@ const LIST_LIMIT = { limit: 60, windowSec: 60 };
 const RUN_MAX = 50;
 /** Pending requests read at most, across every club I run, counted in code. */
 const REQUESTS_MAX = 1000;
+
+/**
+ * Each club's Board id, for clubs this person runs only (the caller passes
+ * just those). Any failure is an empty map: no Board row, never a failed
+ * route. A club with two Boards (none should) keeps the first one read.
+ */
+async function loadBoardIds(service: SupabaseClient, orgIds: string[]): Promise<Map<string, string>> {
+  const byOrg = new Map<string, string>();
+  if (orgIds.length === 0) return byOrg;
+  try {
+    const { data, error } = await service
+      .from("channels")
+      .select("id, org_id")
+      .eq("kind", "board")
+      .in("org_id", orgIds)
+      .limit(RUN_MAX * 2);
+    if (error) {
+      console.error("[me/clubs-you-run boards]", error.code, error.message);
+      return byOrg;
+    }
+    for (const row of (data ?? []) as { id?: unknown; org_id?: unknown }[]) {
+      if (typeof row.id !== "string" || typeof row.org_id !== "string") continue;
+      if (!byOrg.has(row.org_id)) byOrg.set(row.org_id, row.id);
+    }
+  } catch (e) {
+    console.error("[me/clubs-you-run boards]", e);
+  }
+  return byOrg;
+}
 
 function fail(status: number, code: string, error: string) {
   return NextResponse.json({ ok: false, error, code }, { status });
@@ -37,8 +67,15 @@ function fail(status: number, code: string, error: string) {
  * `requests` is null when its read failed, so the dot and "n to review" stay
  * off rather than say 0 for a club that has people waiting.
  *
+ * `verified` is the club's check (`orgs.verified`, read with the club cards):
+ * only a checked club may hold events. `board_id` is the club's Board
+ * (`channels`, kind 'board'), a service read limited to the clubs that first
+ * read proved I run, for the phone Campus feed's "Post as." sheet (Dec 7,
+ * Door C) to open the Board. A failed Board read is null for every club and
+ * never fails the route: the sheet just leaves the Board row out.
+ *
  * RESPONSES
- *   200 {ok, clubs:[{org_id, handle, name, logo_url, role, title, requests}]}
+ *   200 {ok, clubs:[{org_id, handle, name, logo_url, role, title, requests, verified, board_id}]}
  *       owner rows first, then by name
  *   401 unauthorized · 429 · 500 request_failed
  */
@@ -74,14 +111,16 @@ export async function GET() {
   // route), so this count does too, or "1 to review" would tell an officer
   // that someone who blocked them asked. Blocks are read with MY client
   // (RLS shows both directions of my own). Either read failing: unknown.
-  const [pendingRes, hiddenRes] = await Promise.all([
+  const visibleIds = visible.map((r) => r.org_id);
+  const [pendingRes, hiddenRes, boards] = await Promise.all([
     service
       .from("org_join_requests")
       .select("org_id, user_id")
       .eq("status", "pending")
-      .in("org_id", visible.map((r) => r.org_id))
+      .in("org_id", visibleIds)
       .limit(REQUESTS_MAX),
     loadHiddenUsers(supabase, user.id),
+    loadBoardIds(service, visibleIds),
   ]);
   let pending: Map<string, number> | null = null;
   if (pendingRes.error || !hiddenRes.ok) {
@@ -109,6 +148,8 @@ export async function GET() {
           role,
           title: storedClubTitle(r.title),
           requests: pending ? (pending.get(org.id) ?? 0) : null,
+          verified: org.verified === true,
+          board_id: boards.get(org.id) ?? null,
         },
       ];
     })

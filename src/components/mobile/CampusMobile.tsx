@@ -1,6 +1,7 @@
 "use client";
 
 import { animate, motion, useMotionValue, useReducedMotion } from "motion/react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -53,6 +54,7 @@ import { EditPostSheet } from "@/components/mobile/EditPostSheet";
 import { campusLoadFailure, MapMobile } from "@/components/mobile/MapMobile";
 import { ConversationView } from "@/components/mobile/MessagesMobile";
 import { ListSkeleton } from "@/components/mobile/messages/ThreadList";
+import { PostAsSheet } from "@/components/mobile/PostAsSheet";
 import { PostComposerMobile } from "@/components/mobile/PostComposerMobile";
 import { PostViewerMobile, useClubMute, type ClubMuteFn } from "@/components/mobile/PostViewerMobile";
 import { SharePostSheet } from "@/components/mobile/SharePostSheet";
@@ -82,8 +84,10 @@ import {
   type OrgRelation,
 } from "@/lib/orgs/join-copy";
 import type { JoinPolicy, JoinState, OrgAudience, OrgRole } from "@/lib/orgs/join-state";
+import { useClubsYouRun } from "@/lib/orgs/club-switch";
 import { blockableAuthor, postSpeaker } from "@/lib/posts/club-voice";
 import type { EditedPost } from "@/lib/posts/edit";
+import { postAsChoice, postAsFabLabel, type PostAsClubRow } from "@/lib/posts/post-as";
 import { CLUB_SEAL_LABEL } from "@/lib/profile/badge-marks";
 import {
   beginEngagementTap,
@@ -104,6 +108,35 @@ import {
 } from "@/lib/posts/feed-actions";
 import { holdOnClientArrival, lightAll } from "@/lib/tour/first-light";
 import { countOpen } from "@/lib/usage/touch-client";
+
+type PlusSheetProps = React.ComponentProps<typeof import("@/app/orgs/[handle]/club-page/PlusSheet").PlusSheet>;
+
+/**
+ * A club's own tray (the club page's +), opened from "Post as." for a club
+ * picked there. Never fetched with the feed: it's warmed (preloadPlusSheet)
+ * only once the + is known to open "Post as.", so the first pick doesn't wait
+ * on the file. If the file can't arrive (no signal, a new build) the tap says
+ * so and closes.
+ */
+const loadPlusSheetModule = () => import("@/app/orgs/[handle]/club-page/PlusSheet");
+function preloadPlusSheet() {
+  loadPlusSheetModule().catch(() => {});
+}
+const PlusSheet = dynamic<PlusSheetProps>(
+  () =>
+    loadPlusSheetModule()
+      .then((mod) => mod.PlusSheet)
+      .catch(() => PlusSheetFailed),
+  { ssr: false },
+);
+
+function PlusSheetFailed({ onClose }: PlusSheetProps) {
+  useEffect(() => {
+    toast({ message: "Couldn't open that. Reload the page and try again.", tone: "error" });
+    onClose();
+  }, [onClose]);
+  return null;
+}
 
 /**
  * iOS-native rebuild of `/campus` for mobile. Swipeable tabs:
@@ -366,6 +399,25 @@ export function CampusMobile() {
     { x: number; y: number } | undefined
   >(undefined);
   const composerFabRef = useRef<HTMLButtonElement | null>(null);
+  // "Door C, both doors" (Dec 7): someone who runs a club gets "Post as."
+  // from the +; everyone else, and anyone while the list isn't known yet,
+  // gets New post straight away (src/lib/posts/post-as.ts). The campus page
+  // is signed-in only, so the clubs load (2-minute cache) as the page mounts.
+  const clubsYouRun = useClubsYouRun(true);
+  const postAs = useMemo(
+    () => postAsChoice({ status: clubsYouRun.status, clubs: clubsYouRun.clubs }),
+    [clubsYouRun.status, clubsYouRun.clubs],
+  );
+  const [postAsOpen, setPostAsOpen] = useState(false);
+  // The list changed under an open sheet to no clubs: it's closed, so it can't
+  // come back on its own when the list does (adjusted while rendering).
+  if (postAsOpen && postAs.kind !== "post-as") setPostAsOpen(false);
+  const [clubTray, setClubTray] = useState<PostAsClubRow | null>(null);
+  // Warm the club tray's file as soon as the + will open "Post as.", so a
+  // picked club's tray shows at once instead of after a blank gap.
+  useEffect(() => {
+    if (postAs.kind === "post-as") preloadPlusSheet();
+  }, [postAs.kind]);
   const [searchOpen, setSearchOpen] = useState(false);
 
   // ?channel=<id> deep link from /orgs/<handle> Channels list. When
@@ -999,6 +1051,19 @@ export function CampusMobile() {
     setComposerOpen(true);
   };
 
+  // Back to the + when "Post as." or a club's tray closes (the sheet is
+  // gone by the next frame, so nothing takes the focus back after this).
+  const focusFab = () => {
+    requestAnimationFrame(() => composerFabRef.current?.focus({ preventScroll: true }));
+  };
+  const onFab = () => {
+    // A club's tray is open (or its file is still arriving): never stack
+    // "Post as." under it.
+    if (clubTray) return;
+    if (postAs.kind === "post-as") setPostAsOpen(true);
+    else openComposer();
+  };
+
   // What the Feed pane shows. With a #tag: the complete list once
   // /api/feed?tag= answers (the loaded matches if its first answer failed;
   // a failed refresh keeps the list); until then the loaded feed's matches,
@@ -1301,7 +1366,45 @@ export function CampusMobile() {
           content (e.g. the chat send button or a map bubble). Hidden while
           visiting: a post can only land on home (see the note above). */}
       {tab === "feed" && !isVisiting ? (
-        <ComposerFab ref={composerFabRef} onPost={openComposer} />
+        <ComposerFab
+          ref={composerFabRef}
+          onPost={onFab}
+          label={postAsFabLabel(postAs)}
+          opensSheet={postAs.kind === "post-as"}
+        />
+      ) : null}
+
+      {/* "Post as." — only for someone who runs a club (see postAs above). */}
+      {postAsOpen && postAs.kind === "post-as" ? (
+        <PostAsSheet
+          clubs={postAs.clubs}
+          onYou={() => {
+            setPostAsOpen(false);
+            openComposer();
+          }}
+          onClub={(club) => {
+            setPostAsOpen(false);
+            setClubTray(club);
+          }}
+          onClose={() => {
+            setPostAsOpen(false);
+            focusFab();
+          }}
+        />
+      ) : null}
+
+      {/* The picked club's own tray, in the app's theme (Campus is no Night island). */}
+      {clubTray ? (
+        <PlusSheet
+          club={clubTray}
+          followAppTheme
+          onPosted={() => void refetchFeed("refresh")}
+          onEventCreated={() => void refetchEvents("refresh")}
+          onClose={() => {
+            setClubTray(null);
+            focusFab();
+          }}
+        />
       ) : null}
 
       {/* Composer */}
@@ -4531,13 +4634,19 @@ function relativeTime(iso: string): string {
 // Single-action FAB: taps straight through to the post composer. It used
 // to expand into a "New post" / "New video post" menu, but the separate
 // video-posts surface is backlogged (DOCS/BACKLOG_CLIPS.md) and a one-item
-// menu is just an extra tap.
+// menu is just an extra tap. Since Dec 7 ("Door C, both doors") someone who
+// runs a club gets "Post as." instead (You, or one of their clubs).
 const ComposerFab = ({
   ref,
   onPost,
+  label,
+  opensSheet,
 }: {
   ref: React.RefObject<HTMLButtonElement | null>;
   onPost: () => void;
+  /** "New post" (the composer) or "Post" ("Post as.", for someone who runs a club). */
+  label: string;
+  opensSheet: boolean;
 }) => {
   // While the + is up, the app's toast sits above it, never over it
   // (ToastHost reads `--vibe-toast-lift`; wave-2 repair, finding 13).
@@ -4555,7 +4664,8 @@ const ComposerFab = ({
         ref={ref}
         type="button"
         onClick={onPost}
-        aria-label="New post"
+        aria-label={label}
+        aria-haspopup={opensSheet ? "dialog" : undefined}
         // Press shrink only (motion pass); the composer opens from this
         // button's box, which a 4% press doesn't move off its centre.
         className="vibe-press"

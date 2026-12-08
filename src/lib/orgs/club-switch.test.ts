@@ -134,6 +134,29 @@ test("the clubs I run: owner/admin only, counts kept only when whole, one row pe
   assert.deepEqual(m.readClubsYouRun({ clubs: [] }), []);
 });
 
+test("the clubs I run: verified and board_id are lenient on read (older answers lack them)", () => {
+  const board = "0b6c1c2e-4b8a-4d55-9a71-2f6f0c1d9e11";
+  const clubs = m.readClubsYouRun({
+    ok: true,
+    clubs: [
+      { org_id: "a", handle: "sae", name: "SAE", role: "owner", verified: true, board_id: board },
+      { org_id: "b", handle: "chess", name: "Chess", role: "admin" },
+      { org_id: "c", handle: "film", name: "Film", role: "admin", verified: "yes", board_id: "../../x" },
+      { org_id: "d", handle: "art", name: "Art", role: "admin", verified: 1, board_id: 42 },
+    ],
+  });
+  assert.ok(clubs);
+  assert.deepEqual(
+    clubs.map((c) => [c.handle, c.verified, c.board_id]),
+    [
+      ["sae", true, board],
+      ["chess", false, null],
+      ["film", false, null],
+      ["art", false, null],
+    ],
+  );
+});
+
 test("set and read the remembered club: lower-cased, null removes it, each change announced", () => {
   events.length = 0;
   m.setSwitchedClub({ handle: "SAE", name: "SAE", logo_url: null });
