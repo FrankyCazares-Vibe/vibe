@@ -75,6 +75,12 @@ function ensureKeyframes() {
         opacity: 0.4;
       }
     }
+    /* The textarea's hint in the theme's muted ink (5.2:1 Light, 6.6:1
+       Night); the browser's own grey was 2.2:1 on cream. */
+    .vibe-composer-text::placeholder {
+      color: var(--ink-muted);
+      opacity: 1;
+    }
   `;
   document.head.appendChild(style);
 }
@@ -419,8 +425,11 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
       role="dialog"
       aria-modal="true"
       aria-label="Compose post"
-      // Cream in Night too (the literals below), so its buttons take the Light ink.
-      className="vb-light"
+      // Follows the theme (Dec 7, 2026): the page's own --cream and ink, so
+      // Night paints it near-black and its buttons take the theme's ink.
+      // Contrast, from the token values: body words 15.9:1 Light, 17.5:1
+      // Night; the counter 5.6:1 and 6.2:1 on its strip; the error line
+      // 5.4:1 and 7.4:1 on its tint.
       style={{
         position: "fixed",
         top: 0,
@@ -437,7 +446,7 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
         maxHeight: "100dvh",
         minHeight: "100dvh",
         zIndex: 1100,
-        background: "#FAF7F2",
+        background: "var(--cream)",
         display: "flex",
         flexDirection: "column",
         // Lift the whole sheet above the safe-area inset so the top bar
@@ -445,7 +454,7 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
         paddingTop: "env(safe-area-inset-top, 0px)",
         paddingBottom: "env(safe-area-inset-bottom, 0px)",
         fontFamily: "DM Sans, sans-serif",
-        color: "#1C1C1E",
+        color: "var(--charcoal)",
         // Circular reveal: a small disc centred on the FAB grows out to
         // cover the screen, so the sheet looks like it's spawning from
         // the + button rather than sliding up from below. Reverse on
@@ -464,7 +473,7 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
           alignItems: "center",
           justifyContent: "space-between",
           padding: "12px 14px",
-          borderBottom: "1px solid rgba(28,28,30,0.06)",
+          borderBottom: "1px solid rgba(var(--scrim-rgb),0.06)",
         }}
       >
         <button
@@ -484,7 +493,7 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
             fontFamily: "Fraunces, serif",
             fontSize: 17,
             fontWeight: 800,
-            color: "#1C1C1E",
+            color: "var(--charcoal)",
           }}
         >
           New post
@@ -511,8 +520,8 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
           alignItems: "center",
           gap: 10,
           padding: "10px 18px",
-          borderBottom: "1px solid rgba(28,28,30,0.06)",
-          background: "rgba(255,253,248,0.92)",
+          borderBottom: "1px solid rgba(var(--scrim-rgb),0.06)",
+          background: "var(--paper-92)",
         }}
       >
         <input
@@ -548,8 +557,7 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
           </svg>
           Photo / Video
         </button>
-        {/* The Light value of --ink-muted (5.2:1; #8A8580 was 3.4:1). */}
-        <span style={{ marginLeft: "auto", fontSize: 11, color: "#6C6761" }}>
+        <span style={{ marginLeft: "auto", fontSize: 11, color: "var(--ink-muted)" }}>
           {text.length}/2000
         </span>
       </div>
@@ -571,6 +579,7 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
           onChange={(e) => setText(e.target.value.slice(0, 2000))}
           placeholder="What's happening on campus?  Use #hashtags or @mention someone."
           rows={6}
+          className="vibe-composer-text"
           style={{
             border: "none",
             outline: "none",
@@ -579,7 +588,7 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
             background: "transparent",
             fontFamily: "inherit",
             fontSize: 16,
-            color: "#1C1C1E",
+            color: "var(--charcoal)",
             padding: 0,
             lineHeight: 1.5,
             width: "100%",
@@ -593,7 +602,7 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
               position: "relative",
               borderRadius: 14,
               overflow: "hidden",
-              border: "1px solid rgba(28,28,30,0.08)",
+              border: "1px solid rgba(var(--scrim-rgb),0.08)",
               paddingTop: "100%",
               background: `url(${previewUrl}) center/cover`,
             }}
@@ -626,7 +635,7 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
               style={{
                 fontFamily: "inherit",
                 fontSize: 13,
-                color: "#1C1C1E",
+                color: "var(--charcoal)",
                 overflow: "hidden",
                 textOverflow: "ellipsis",
                 whiteSpace: "nowrap",
@@ -635,7 +644,7 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
             >
               🎬 {clipFile.name} · {(clipFile.size / (1024 * 1024)).toFixed(1)} MB
               {videoMeta?.duration ? (
-                <span style={{ color: "#6C6761" }}>
+                <span style={{ color: "var(--ink-muted)" }}>
                   {" · "}
                   {Math.round(videoMeta.duration)}s
                 </span>
@@ -671,7 +680,7 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
             style={{
               fontFamily: "inherit",
               fontSize: 12,
-              color: "#C42B1C",
+              color: "var(--error-ink-2)",
               background: "rgba(196,43,28,0.08)",
               padding: "8px 12px",
               borderRadius: 10,

@@ -266,6 +266,7 @@ export function RowPostButton({
   orgId,
   orgHandle,
   orgName,
+  logoUrl,
   verified,
   viewerRole,
   boardId,
@@ -273,6 +274,7 @@ export function RowPostButton({
   orgId: string;
   orgHandle: string;
   orgName: string;
+  logoUrl?: string | null;
   verified: boolean;
   viewerRole: "owner" | "admin";
   boardId: string | null;
@@ -301,7 +303,7 @@ export function RowPostButton({
         Post
       </button>
       {open ? (
-        <PlusSheet club={{ orgId, orgHandle, orgName, verified, viewerRole, boardId }} onClose={close} />
+        <PlusSheet club={{ orgId, orgHandle, orgName, logoUrl, verified, viewerRole, boardId }} onClose={close} />
       ) : null}
     </>
   );

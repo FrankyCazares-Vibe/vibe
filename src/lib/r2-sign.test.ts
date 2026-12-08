@@ -230,17 +230,20 @@ test("every route's allow-list type is in the table, under the same extension", 
 
 /**
  * The eight client PUT sites (rate limits plan, critique #20; the event form's
- * cover photo, Oct 23, 2026, the eighth), in file order, each with the name
- * its sign answer has there: the left side of the Content-Type fallback has
- * to be that answer's `contentType`, or the fallback could be written
- * backwards and always send the declared type.
+ * cover photo, Oct 23, 2026, the eighth; a club's post moved from
+ * admin-actions.tsx to the New post sheet's send-club-post.ts, Dec 7, 2026),
+ * in file order, each with the name its sign answer has there: the left
+ * side of the Content-Type fallback has to be that answer's `contentType`,
+ * or the fallback could be written backwards and always send the declared
+ * type.
  */
 const CLIENT_PUT_SITES: Record<string, string[]> = {
   "src/app/campus/campus-home.tsx": ["sig"],
-  "src/app/orgs/[handle]/admin-actions.tsx": ["signData", "sign.data"],
+  "src/app/orgs/[handle]/admin-actions.tsx": ["signData"],
   "src/components/events/new-event/use-event-cover.ts": ["sign.data"],
   "src/components/mobile/PostComposerMobile.tsx": ["sig.data"],
   "src/components/mobile/messages/ConversationView.tsx": ["sign.data"],
+  "src/components/posts/new-club-post/send-club-post.ts": ["sign.data"],
   "public/html/messages.html": ["signJson", "signJson"],
 };
 

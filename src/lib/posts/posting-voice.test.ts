@@ -26,22 +26,28 @@ function fnSource(src: string, head: string): string {
 /** Code with its // and /* comments taken out, so only what can show is left. */
 const code = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
 
-const adminActions = read("src/app/orgs/[handle]/admin-actions.tsx");
+const POST_SHEET = "src/components/posts/new-club-post/";
+const sheet = read(`${POST_SHEET}NewClubPostSheet.tsx`);
+const rules = read(`${POST_SHEET}new-club-post.ts`);
 
-test("the club page's post dialog: Post / Posting…, never Publish", () => {
-  const modal = code(fnSource(adminActions, "export function NewPostModal("));
-  assert.match(modal, /\{busy \? "Posting…" : "Post"\}/);
-  assert.doesNotMatch(modal, /Publish|publish|Network error|Upload failed/);
+test("the club's New post sheet: Post / Posting…, never Publish", () => {
+  const src = code(sheet);
+  assert.match(src, /\{busy \? "Posting…" : "Post"\}/);
+  for (const f of ["NewClubPostSheet.tsx", "ClubPostCard.tsx", "DiscardPostAsk.tsx", "send-club-post.ts", "new-club-post.ts"]) {
+    assert.doesNotMatch(code(read(`${POST_SHEET}${f}`)), /Publish|publish|Network error|Upload failed/, f);
+  }
 });
 
-test("the club page's post dialog names the club under its key, in the New event sheet's words", () => {
-  assert.match(adminActions, /`Posting as \$\{name\}\. Your name isn't on it\.`/);
-  assert.match(code(fnSource(adminActions, "export function NewPostModal(")), /\{clubPostSpeakerLine\(clubName\)\}/);
+test("the club's New post sheet names the club under its key, in the New event sheet's words", () => {
+  assert.match(rules, /`Posting as \$\{name\}\. Your name isn't on it\.`/);
+  assert.match(code(sheet), /\{clubPostSpeakerLine\(club\.name\)\}/);
   // It never promises a log that isn't built.
-  assert.doesNotMatch(adminActions, /officers can see it was you/i);
+  for (const src of [sheet, rules]) assert.doesNotMatch(src, /officers can see it was you/i);
   // Both ways in pass the club's name: the + sheet and Up next's "Post a thank-you".
-  assert.match(read("src/app/orgs/[handle]/club-page/PlusSheet.tsx"), /<NewPostModal orgHandle=\{club\.orgHandle\} clubName=\{club\.orgName\}/);
-  assert.match(read("src/app/orgs/[handle]/club-page/UpNextSteps.tsx"), /clubName=\{ev\.org\?\.name \?\? null\}/);
+  assert.match(read("src/app/orgs/[handle]/club-page/PlusSheet.tsx"), /<NewClubPostSheet\s+club=\{\{ id: club\.orgId, name: club\.orgName, handle: club\.orgHandle/);
+  assert.match(read("src/app/orgs/[handle]/club-page/UpNextSteps.tsx"), /\{ id: ev\.org\.id, name: ev\.org\.name, handle,/);
+  // The old dialog is gone.
+  assert.doesNotMatch(read("src/app/orgs/[handle]/admin-actions.tsx"), /NewPostModal|Post to the page/);
 });
 
 test("the Board bar says who speaks, in the dialog's and New event's words, on one line", () => {
