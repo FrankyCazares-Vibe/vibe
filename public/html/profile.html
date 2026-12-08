@@ -2239,7 +2239,7 @@ body.viewer-mode .avatar-row-actions .action-btn {
 .composer-field::placeholder { color:var(--muted); }
 .composer-field:focus { border-color:rgba(var(--scrim-rgb),.25); }
 .composer-btns { display:flex;align-items:center;justify-content:space-between; }
-/* Publish: the composer's key in the shared set (vb-btn, Dec 2, 2026). */
+/* Post: the composer's key in the shared set (vb-btn, Dec 2, 2026). */
 
 /* ── Profile post cards (Stage 7 — liquid-glass match for campus feed) ── */
 .profile-post-card {
@@ -3826,7 +3826,7 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
           <div class="composer-btns">
             <button type="button" class="vb-btn vb-btn--secondary vb-btn--sm" onclick="composerChooseImage()" title="Attach image">+ Photo</button>
             <span style="font-size:12px;color:var(--muted);flex:1;text-align:right;margin-right:10px;">Share with your connections</span>
-            <button type="button" class="vb-btn vb-btn--primary vb-btn--sm composer-publish" onclick="publishProfilePost()">Publish</button>
+            <button type="button" class="vb-btn vb-btn--primary vb-btn--sm composer-publish" onclick="publishProfilePost()">Post</button>
           </div>
         </div>
 
@@ -6640,7 +6640,7 @@ if (document.readyState === 'loading') {
   setTimeout(populateAllGrid, 200);
 }
 
-// ── Publish post from profile ─────────────────────────────────────
+// ── Post from profile ─────────────────────────────────────────
 // Owner-only. Signed-in users (vibe_user_v1._appShell) hit Supabase via
 // /api/me/publish-post; sessions without an app shell stay local-only.
 // Hashtags inside the body double as the tags array — chip input is a
@@ -6836,7 +6836,7 @@ async function publishProfilePost() {
   if (job) {
     if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = 'Adding photo…'; }
     const res = await job.promise;
-    if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); btn.textContent = 'Publish'; }
+    if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); btn.textContent = 'Post'; }
     // Failed: composerOnImagePicked says so and removes the preview. Stop
     // here (checked first: that removal also bumps the seq); the caption
     // stays in the box for another try.
@@ -6851,28 +6851,32 @@ async function publishProfilePost() {
     text = (input && input.value || '').trim();
   }
 
-  if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = 'Publishing…'; }
+  if (btn) { btn.disabled = true; btn.setAttribute('aria-busy', 'true'); btn.textContent = 'Posting…'; }
   try {
-    const r = await fetch('/api/me/publish-post', {
+    // The phone sheet's words (PostComposerMobile): vibeRequest turns a
+    // refusal into its own line and toast (signed out, Terms, school email,
+    // the word filter, going too fast), never a developer's raw line.
+    const r = await window.vibeRequest('/api/me/publish-post', {
       method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      json: {
         content: text,
         tags: _extractHashtags(text),
         media_url: _composerPendingImageUrl || undefined,
-      }),
+      },
+      failure: "Couldn't post that.",
     });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.ok || !j.post) {
-      throw new Error((j && j.error) || 'Publish failed');
+    if (!r.ok) return;
+    if (!r.data || !r.data.ok || !r.data.post) {
+      showToast("Couldn't post that. Try again.");
+      return;
     }
-    _publishProfilePostLocal(text, j.post);
+    _publishProfilePostLocal(text, r.data.post);
     if (input) { input.value = ''; input.style.height = ''; }
   } catch (e) {
-    showToast(e && e.message ? e.message : 'Could not publish');
+    // vibeRequest never throws: this is the page's own drawing going wrong.
+    showToast("Couldn't post that. Try again.");
   } finally {
-    if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); btn.textContent = 'Publish'; }
+    if (btn) { btn.disabled = false; btn.removeAttribute('aria-busy'); btn.textContent = 'Post'; }
   }
 }
 

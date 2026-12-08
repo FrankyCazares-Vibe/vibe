@@ -65,7 +65,7 @@ export function Section5e() {
         rows={[
           [
             "Board",
-            "Every member reads. The club's owner and officers post. Any member can reply under a post. Its followers, verified or not, read the posts too, not the replies, shown as the club's. Not if the club turned that off, removed them as a follower or from the club, or its owner or an officer blocked them",
+            "Every member reads. The club's owner and officers post, and each post is shown as the club's, not as the person who wrote it, to everyone but its writer. Any member can reply under a post, as themselves. Its followers, verified or not, read the posts too, not the replies. Not if the club turned that off, removed them as a follower or from the club, or its owner or an officer blocked them",
           ],
           ["Lounge", "Every member reads and posts"],
           [
@@ -108,8 +108,9 @@ export function Section5e() {
         <li>
           <strong>Blocks in club rooms.</strong> You each see a blank in place
           of the other&apos;s messages. One exception: a post on the Board by
-          the club&apos;s owner or an officer shows to every member, and to
-          every follower who can read the Board, block or not. If the
+          the club&apos;s owner or an officer shows, as the club&apos;s, to
+          every member and to every follower who can read the Board, block or
+          not. If the
           club&apos;s owner or an officer blocks a follower, that follower can no
           longer read the Board. The blank only hides messages on screen, so treat what you write in a
           club room as readable by every member, including someone you blocked.
@@ -120,7 +121,8 @@ export function Section5e() {
           &ldquo;Message deleted&rdquo; note in its place, with the
           sender&apos;s name and when it was sent. They may also be able to
           tell when it was deleted. On the Board the note reads
-          &ldquo;Post deleted&rdquo;, and the replies under the post stay. A
+          &ldquo;Post deleted&rdquo; and shows the club, not the person who
+          wrote the post, and the replies under the post stay. A
           follower reading the Board sees nothing in its place.
         </li>
         <li>

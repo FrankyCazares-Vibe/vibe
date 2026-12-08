@@ -293,12 +293,53 @@ test("the Board exception: a current officer's top-level post shows; their reply
   const cookie = cookieClient(rows);
   const messages = await toChatMessages(cookie.client as unknown as Client, rows, { channelId: CHANNEL, viewerId: VIEWER, room: BOARD, blocked: new Set([OFFICER, EX]) });
   assert.equal(messages[0].hidden, false, "the officer's post");
-  assert.equal(messages[0].author_role, "owner");
+  // It speaks as the club, alone (Dec 7, 2026): no author, id or role.
+  assert.equal(messages[0].author_role, null);
+  assert.equal(messages[0].users, null);
+  assert.equal(messages[0].user_id, "");
   assert.equal(messages[0].reply_count, 0);
   assert.deepEqual(messages[1], asStub(reply));
   assert.equal(messages[1].thread_root_id, post.id, "a reply stub keeps its root");
   assert.deepEqual(messages[2], asStub(old));
   assert.equal(messages[3].parent_preview, null, "no Board exception for a quote");
+});
+
+// ── A Board post speaks as the club (Dec 7, 2026) ──────────────────────────
+
+test("a Board post reaches members and officers with no author; its author keeps theirs; replies and other rooms stay people", async () => {
+  installService(serviceAnswers);
+  const post = row(20, FRIEND, { content: "Formal on Friday" });
+  const card = row(21, FRIEND, { kind: "poll" });
+  const reply = row(22, OTHER.replace(/.$/, "9"), { thread_root_id: post.id });
+  const rows = [post, card, reply];
+  const asMember = await toChatMessages(cookieClient(rows).client as unknown as Client, rows, { channelId: CHANNEL, viewerId: VIEWER, room: BOARD, blocked: new Set() });
+  for (const m of asMember.slice(0, 2)) {
+    assert.equal(m.user_id, "", m.id);
+    assert.equal(m.users, null, m.id);
+    assert.equal(m.author_role, null, m.id);
+    assert.ok(!JSON.stringify(m).includes(FRIEND), "the officer's id is nowhere in the post");
+  }
+  assert.equal(asMember[0].content, "Formal on Friday");
+  assert.equal(asMember[0].reply_count, 0, "threading holds");
+  assert.notEqual(asMember[1].card, null, "the card still comes");
+  assert.notEqual(asMember[2].user_id, "", "a reply is a person");
+  assert.notEqual(asMember[2].users, null);
+
+  // Another officer (an owner) reading the same Board: the club too.
+  const asOwner = await toChatMessages(cookieClient(rows).client as unknown as Client, rows, { channelId: CHANNEL, viewerId: OFFICER, room: BOARD, blocked: new Set() });
+  assert.equal(asOwner[0].user_id, "");
+  assert.equal(asOwner[0].users, null);
+
+  // The officer who wrote it: theirs, for Delete.
+  const asAuthor = await toChatMessages(cookieClient(rows).client as unknown as Client, rows, { channelId: CHANNEL, viewerId: FRIEND, room: BOARD, blocked: new Set() });
+  assert.equal(asAuthor[0].user_id, FRIEND);
+  assert.equal(asAuthor[0].author_role, "admin");
+  assert.equal(asAuthor[0].users?.id, FRIEND);
+
+  // The Lounge: people, as before.
+  const lounge = await toChatMessages(cookieClient(rows).client as unknown as Client, [post], { channelId: CHANNEL, viewerId: VIEWER, room: LOUNGE, blocked: new Set() });
+  assert.equal(lounge[0].user_id, FRIEND);
+  assert.equal(lounge[0].author_role, "admin");
 });
 
 // ── 9.4 ─────────────────────────────────────────────────────────────────────

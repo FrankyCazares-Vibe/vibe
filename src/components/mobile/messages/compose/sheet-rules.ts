@@ -52,13 +52,18 @@ export function sheetRoomLine(clubName: string, roomKind: RoomKind, roomName: st
   }
 }
 
-/** The Share-an-event CTA: `Share to the Lounge` / `Share to the Board` / `Share to the event chat` / `Share to <room>`. */
+/**
+ * The Share-an-event CTA: `Share to the Lounge` / `Post to the Board` /
+ * `Share to the event chat` / `Share to <room>`. On the Board it is a post
+ * that speaks as the club (Dec 7, 2026), so it takes the one verb, Post, the
+ * Board's own key's words.
+ */
 export function shareCta(roomKind: RoomKind, roomName: string): string {
   switch (roomKind) {
     case "lounge":
       return "Share to the Lounge";
     case "board":
-      return "Share to the Board";
+      return "Post to the Board";
     case "event":
       return "Share to the event chat";
     default:

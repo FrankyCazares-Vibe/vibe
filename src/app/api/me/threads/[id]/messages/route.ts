@@ -671,10 +671,11 @@ export async function POST(req: Request, ctx: RouteCtx) {
   // one), so a mention in Officers or in an event's chat never reaches a
   // member who cannot open it, and a follower reading the Board is never
   // mentioned or pushed (club model, Oct 16). A mention inside a Board reply
-  // notifies that one person like any other; nothing else is written for
-  // Board posts or replies.
+  // notifies that one person like any other. A Board's own post writes no
+  // mention at all (Dec 7, 2026): it speaks as the club, and a notice or a
+  // push carries its sender, so it would name the officer who wrote it.
   // Best-effort; failures don't block the send.
-  if (content) {
+  if (content && !(inBoard && !rootId)) {
     const handles = extractMentionHandles(content);
     if (handles.length > 0) {
       try {

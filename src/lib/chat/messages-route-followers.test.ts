@@ -39,9 +39,9 @@ const STUBS: Record<string, string> = {
   "@/lib/chat/rooms": dataModule(
     `export async function canPostAnswer(...a) { ${G}.gateAsked = (${G}.gateAsked || 0) + 1; return ${G}.gate(...a); }\n` +
     `export async function clubRoleAnswer(...a) { return ${G}.role(...a); }\n` +
-    `export async function filterRoomReaders(...a) { ${G}.filterArgs = a; return []; }\n` +
+    `export async function filterRoomReaders(...a) { ${G}.filterArgs = a; return ${G}.readers || []; }\n` +
     `export async function loadRoom() { return null; }\nexport async function clubRole() { return null; }`),
-  "@/lib/mentions": dataModule(`export function extractMentionHandles(t) { return (t.match(/@\\w+/g) || []).map((h) => h.slice(1)); }\nexport async function resolveMentionedUserIds() { return ["dddddddd-0000-4000-8000-000000000009"]; }\nexport async function insertMentionNotifications() { return { inserted: 0 }; }`),
+  "@/lib/mentions": dataModule(`export function extractMentionHandles(t) { return (t.match(/@\\w+/g) || []).map((h) => h.slice(1)); }\nexport async function resolveMentionedUserIds() { ${G}.mentionsResolved = (${G}.mentionsResolved || 0) + 1; return ["dddddddd-0000-4000-8000-000000000009"]; }\nexport async function insertMentionNotifications(c, a) { (${G}.notified = ${G}.notified || []).push(a); return { inserted: 0 }; }`),
   "@/lib/messages/channel-access": dataModule(`export async function ensureMember() { return ${G}.access; }\nexport function isChannelMessageMediaKey() { return false; }\nexport function messageMediaProxyUrl(c, m) { return "/m/" + c + "/" + m; }`),
   "@/lib/push/dispatch": dataModule(`export function enqueueMessagePush() {}\nexport function kickPushDrain() {}`),
   "@/lib/moderation/access": dataModule(`export async function requireCanPublish() { return null; }\nexport function contentBlockedResponse() { return { status: 400, body: {} }; }`),
@@ -179,4 +179,45 @@ test("POST: a reply under a live post, or on a database without deleted_at, goes
   t.roomOf = async () => ({ room: LOUNGE, failed: false });
   assert.equal((await route.POST(send({ content: "hi" }), ctx)).status, 500);
   assert.deepEqual(lounge.reads, [], "only a Board reply reads its post");
+});
+
+// ── A Board's own post writes no mention (Dec 7, 2026) ──────────────────────
+
+const MENTIONED = "dddddddd-0000-4000-8000-000000000009";
+/** A send that goes through: the insert answers a row, and the page shape is the stub's. */
+function sentWorld(room: typeof BOARD, role: string) {
+  world(room, "member", role);
+  t.gate = async () => "yes";
+  t.roomOf = async () => ({ room, failed: false });
+  t.readers = [MENTIONED];
+  t.notified = [];
+  t.mentionsResolved = 0;
+  t.toChat = async () => [{ id: "new" }];
+  t.service = {};
+  t.cookie = {
+    auth: { getUser: async () => ({ data: { user: { id: VIEWER } }, error: null }) },
+    from() {
+      const b: Record<string, unknown> = {};
+      for (const m of ["select", "eq"]) b[m] = () => b;
+      b.maybeSingle = async () => ({ data: { id: POST, deleted_at: null }, error: null });
+      b.insert = () => ({ select: () => ({ single: async () => ({ data: { id: "new", user_id: VIEWER }, error: null }) }) });
+      return b;
+    },
+  };
+}
+
+test("POST: a Board post with @someone notifies nobody (a notice names its sender); a Board reply and the Lounge still do", async () => {
+  sentWorld(BOARD, "admin");
+  assert.equal((await route.POST(send({ content: "Congrats @maya on the award" }), ctx)).status, 200);
+  assert.equal(t.mentionsResolved, 0, "not even looked up");
+  assert.deepEqual(t.notified, []);
+
+  sentWorld(BOARD, "member");
+  assert.equal((await route.POST(send({ content: "thanks @maya", thread_root_id: POST }), ctx)).status, 200);
+  assert.equal((t.notified as Array<{ actorId: string }>).length, 1, "a reply is a person speaking");
+  assert.equal((t.notified as Array<{ actorId: string }>)[0].actorId, VIEWER);
+
+  sentWorld(LOUNGE, "member");
+  assert.equal((await route.POST(send({ content: "hey @maya" }), ctx)).status, 200);
+  assert.equal((t.notified as unknown[]).length, 1);
 });

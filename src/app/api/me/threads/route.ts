@@ -801,13 +801,41 @@ export async function GET(req: Request) {
   }
   const blockedPeerIds = hiddenRes.hidden.blocked;
 
+  // The Board exception (contract 8.3): a post by the club's current owner
+  // or officer shows on the Board to a member who blocked them, so its
+  // preview shows too. Skipping it would preview an older post while the
+  // Board shows the newer one, and tell the member which officer wrote it,
+  // a post the Board shows as the club's (Dec 7, 2026). Read on the viewer's
+  // own client (a member reads their club's roles); only for people the
+  // viewer blocked. A failed read leaves those posts skipped, today's rule.
+  const boardOfficers = new Set<string>(); // `${orgId}:${userId}`
+  const blockedList = Array.from(blockedPeerIds);
+  if (blockedList.length > 0 && clubIds.length > 0) {
+    const { data, error } = await supabase
+      .from("org_members")
+      .select("org_id, user_id")
+      .in("org_id", clubIds)
+      .in("user_id", blockedList)
+      .in("role", [...BOARD_POSTER_ROLES]);
+    if (error) console.error("[threads.GET board officers]", error);
+    for (const row of (data ?? []) as { org_id: string; user_id: string }[]) boardOfficers.add(`${row.org_id}:${row.user_id}`);
+  }
+  const boardOrgByRoom = new Map<string, string>();
+  for (const r of rows) {
+    if (isClubRoom(r) && r.channels.kind === "board" && typeof r.channels.org_id === "string") boardOrgByRoom.set(r.channel_id, r.channels.org_id);
+  }
+
   // A club room's preview is the newest row of its 5-row window by someone
   // the viewer is not in a block pair with (wave-2 contract 12.4, 8.3): the
   // thread stubs those rows, so the list never previews what the thread
-  // hides. No Board exception here (this list reads no roles; the officer's
-  // post still opens in the thread). None visible in the window: no preview
-  // ("No messages yet"). A dm or a group is untouched.
-  const hiddenInRoom = (m: LastMsgRow) => clubRoomIds.has(m.channel_id) && blockedPeerIds.has(m.user_id);
+  // hides. On a Board, a current officer's post is not hidden (above). None
+  // visible in the window: no preview ("No messages yet"). A dm or a group
+  // is untouched.
+  const hiddenInRoom = (m: LastMsgRow) => {
+    if (!clubRoomIds.has(m.channel_id) || !blockedPeerIds.has(m.user_id)) return false;
+    const boardOrg = boardOrgByRoom.get(m.channel_id);
+    return !(boardOrg && boardOfficers.has(`${boardOrg}:${m.user_id}`));
+  };
   const lastByChannel = new Map<string, ThreadEntry["last_message"]>();
   for (const m of lastMsgs) {
     const cid = m.channel_id as string;
@@ -927,7 +955,10 @@ export async function GET(req: Request) {
       photo_url: photoByChannel.get(r.channel_id) ?? null,
       peer,
       members: r.channels.type === "dm" ? [] : members,
-      last_message: last,
+      // A Board's newest post speaks as the club, alone (Franky, Dec 7, 2026;
+      // board-voice.ts): its author's id goes out to the author only, so the
+      // list beside a club's members never says which officer wrote it.
+      last_message: last && clubRoom && r.channels.kind === "board" && last.user_id !== user.id ? { ...last, user_id: "" } : last,
       unread,
       accepted_at: r.accepted_at,
       is_request: isRequestState,

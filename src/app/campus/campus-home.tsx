@@ -7522,6 +7522,13 @@ function VisitingComposerNote({ homeId }: { homeId: string | null }) {
 // CapturedFrame / capturePosterFrame / extractHashtags now live in
 // @/lib/composer/helpers — shared with the mobile composer sheet.
 
+// What the computer's composer says when posting fails: the phone sheet's
+// words (PostComposerMobile), never a raw "Publish failed" or a server's
+// developer text.
+const FEED_POST_FAILED = "Couldn't post that.";
+const FEED_PHOTO_FAILED = "Your photo didn't upload.";
+const FEED_VIDEO_FAILED = "Your video didn't upload.";
+
 function FeedComposer({
   glass,
   onPosted,
@@ -7624,6 +7631,21 @@ function FeedComposer({
     if (!hasContent || busy) return;
     setBusy(true);
     setError(null);
+    // The last step of all three kinds of post, worded as the phone's sheet
+    // words it (PostComposerMobile): vibeRequest turns a refusal into its
+    // own line (signed out, Terms, school email, the word filter, going too
+    // fast). True only when the route says it posted.
+    const post = async (body: Record<string, unknown>): Promise<boolean> => {
+      const pub = await vibeRequest<{ ok?: boolean }>("/api/me/publish-post", {
+        method: "POST",
+        json: body,
+        quiet: true,
+        failure: FEED_POST_FAILED,
+      });
+      if (pub.ok && pub.data.ok === true) return true;
+      setError(pub.ok ? `${FEED_POST_FAILED} Try again.` : pub.message);
+      return false;
+    };
     try {
       const trimmed = text.trim();
       const tags = extractHashtags(trimmed);
@@ -7645,15 +7667,24 @@ function FeedComposer({
         }
 
         // 1. Get presigned R2 PUT URL.
-        const sig = await fetch("/api/me/clip-upload-url", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            contentType: videoFile.type,
-            sizeBytes: videoFile.size,
-          }),
-        }).then((r) => r.json());
-        if (!sig?.ok) throw new Error(sig?.error || "Could not start upload");
+        const signed = await vibeRequest<{ uploadUrl?: string; objectKey?: string; contentType?: string }>(
+          "/api/me/clip-upload-url",
+          {
+            method: "POST",
+            json: { contentType: videoFile.type, sizeBytes: videoFile.size },
+            quiet: true,
+            failure: FEED_VIDEO_FAILED,
+          },
+        );
+        if (!signed.ok) {
+          setError(signed.message);
+          return;
+        }
+        const sig = signed.data;
+        if (!sig.uploadUrl || !sig.objectKey) {
+          setError(`${FEED_VIDEO_FAILED} Try again.`);
+          return;
+        }
 
         // 2. Upload directly to R2. The link is signed for one exact
         //    Content-Type: the one the route answers with, else (an older
@@ -7663,7 +7694,10 @@ function FeedComposer({
           headers: { "Content-Type": sig.contentType ?? videoFile.type },
           body: videoFile,
         });
-        if (!putRes.ok) throw new Error(`Upload failed (HTTP ${putRes.status})`);
+        if (!putRes.ok) {
+          setError(`${FEED_VIDEO_FAILED} Check your connection and try again.`);
+          return;
+        }
 
         // 3. Upload the poster frame we captured during pick. Best-effort
         //    — if it fails the post still publishes with a gradient fallback.
@@ -7689,53 +7723,48 @@ function FeedComposer({
         }
 
         // 4. Record the row as a regular video post.
-        const pub = await fetch("/api/me/publish-post", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            content: trimmed,
-            tags,
-            video_object_key: sig.objectKey,
-            media_thumbnail_url: posterUrl,
-            duration_sec: durationSec,
-          }),
-        }).then((r) => r.json());
-        if (!pub?.ok) throw new Error(pub?.error || "Publish failed");
+        const posted = await post({
+          content: trimmed,
+          tags,
+          video_object_key: sig.objectKey,
+          media_thumbnail_url: posterUrl,
+          duration_sec: durationSec,
+        });
+        if (!posted) return;
       } else if (imageFile) {
         // Image path: multipart upload to the profiles bucket, then post.
         const fd = new FormData();
         fd.append("file", imageFile);
         fd.append("kind", "post");
-        const up = await fetch("/api/me/profile-upload", {
+        const up = await vibeRequest<{ url?: string }>("/api/me/profile-upload", {
           method: "POST",
           body: fd,
-        }).then((r) => r.json());
-        if (!up?.ok) throw new Error(up?.error || "Image upload failed");
+          quiet: true,
+          failure: FEED_PHOTO_FAILED,
+        });
+        if (!up.ok) {
+          setError(up.message);
+          return;
+        }
+        if (!up.data.url) {
+          setError(`${FEED_PHOTO_FAILED} Try again.`);
+          return;
+        }
 
-        const pub = await fetch("/api/me/publish-post", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            content: trimmed,
-            tags,
-            media_url: up.url,
-          }),
-        }).then((r) => r.json());
-        if (!pub?.ok) throw new Error(pub?.error || "Publish failed");
+        const posted = await post({ content: trimmed, tags, media_url: up.data.url });
+        if (!posted) return;
       } else {
         // Text-only post.
-        const pub = await fetch("/api/me/publish-post", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ content: trimmed, tags }),
-        }).then((r) => r.json());
-        if (!pub?.ok) throw new Error(pub?.error || "Publish failed");
+        const posted = await post({ content: trimmed, tags });
+        if (!posted) return;
       }
 
       reset();
       onPosted();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not publish");
+    } catch {
+      // A thrown fetch or an unreadable answer from an upload step. Its
+      // text ("Load failed", "Unexpected token") is for a developer.
+      setError(`${FEED_POST_FAILED} Try again.`);
     } finally {
       setBusy(false);
     }

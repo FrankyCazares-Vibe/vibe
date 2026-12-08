@@ -87,7 +87,7 @@ const EXIT_DURATION_MS = 300;
 // school email, the word filter, going too fast) and falls back to the
 // caller's line. The student never reads a caught error's own text
 // ("Load failed", "Unauthorized", "Invalid JSON").
-const PUBLISH_FAILED = "Couldn't publish your post.";
+const POST_FAILED = "Couldn't post that.";
 const PHOTO_UPLOAD_FAILED = "Your photo didn't upload.";
 const VIDEO_UPLOAD_FAILED = "Your video didn't upload.";
 // The video goes straight to storage, not through a Vibe route, so
@@ -246,10 +246,10 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
         method: "POST",
         json: post,
         quiet: true,
-        failure: PUBLISH_FAILED,
+        failure: POST_FAILED,
       });
       if (pub.ok && pub.data.ok === true) return true;
-      if (pub.ok) refuse(`${PUBLISH_FAILED} Try again.`);
+      if (pub.ok) refuse(`${POST_FAILED} Try again.`);
       else refuse(videoRefusalLine(pub), pub.action);
       return false;
     };
@@ -391,7 +391,7 @@ export function PostComposerMobile({ onClose, onPosted, origin }: Props) {
     } catch {
       // vibeRequest never throws, so this is something of our own going
       // wrong. Its text is for a developer, not the student.
-      setError({ text: `${PUBLISH_FAILED} Try again.` });
+      setError({ text: `${POST_FAILED} Try again.` });
     } finally {
       setBusy(false);
     }

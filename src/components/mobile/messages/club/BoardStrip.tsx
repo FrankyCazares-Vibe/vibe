@@ -4,13 +4,15 @@ import { DELETED_POST_LINE } from "@/lib/chat/deleted-note";
 import type { ChatMessage } from "@/lib/chat/types";
 
 import { FONT, palette } from "../v2-tokens";
-import { authorName, boardStripLabel } from "./helpers";
+import { boardStripLabel } from "./helpers";
 
 /**
  * The Board strip (handoffs/chat-redesign/wave-2-contracts.md 11.3, 1.2;
  * mockup `W0_Club:59-64`, `W0_Room:72-77`, MK:4): a 44px button showing the
- * latest Board post, `Board · <Author> · <text>` with the text = `content` (a
- * card's fallback text), the dot when the Board is unread, a chevron. Shown
+ * latest Board post, `Board · <text>` with the text = `content` (a card's
+ * fallback text), the dot when the Board is unread, a chevron. No author: a
+ * Board post speaks as the club, alone (Franky, Dec 7, 2026), and the strip
+ * sits under the club's own header (src/lib/chat/board-voice.ts). Shown
  * on every room but the Board when `board_latest !== null`; tap → the Board
  * chip. The word is "Latest", never "Pinned" (1.1, MK:15).
  */
@@ -25,13 +27,12 @@ export type BoardStripProps = {
 
 export function BoardStrip({ latest, unread, night, margin = "6px 12px 0", onOpen }: BoardStripProps) {
   const t = palette(night);
-  const author = authorName(latest.users);
   // A deleted post (Oct 19, 2026) reads as its note, never as an empty line.
   const text = latest.deleted ? DELETED_POST_LINE : latest.content;
   return (
     <button
       type="button"
-      aria-label={boardStripLabel(author, text, unread)}
+      aria-label={boardStripLabel(text, unread)}
       onClick={onOpen}
       style={{
         flexShrink: 0,
@@ -60,8 +61,6 @@ export function BoardStrip({ latest, unread, night, margin = "6px 12px 0", onOpe
       </svg>
       <span style={{ flexGrow: 1, minWidth: 0, fontSize: 12.5, fontWeight: 600, lineHeight: "16px", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: t.secondary }}>
         <span style={{ fontWeight: 800, color: t.ink }}>Board</span>
-        {" · "}
-        {author}
         {" · "}
         <span style={{ color: t.ink }}>{text}</span>
       </span>

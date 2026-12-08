@@ -51,9 +51,13 @@ export function messageKindOf(value: unknown): MessageKind {
  * an empty line after the name: "Message deleted", or "Post deleted" on the
  * Board (`board`; the Board strip and the club panel say the same), with
  * `deleted: true` so a list draws it like the note (review of Oct 19, 2026).
+ *
+ * A Board's preview names nobody: its posts speak as the club, alone
+ * (Franky, Dec 7, 2026; board-voice.ts), so `author_name` is "" there, as
+ * the followers' Boards already send it.
  */
 export function toPreview(row: PreviewRow, board = false): Preview {
-  const name = row.users?.name;
+  const name = board ? "" : row.users?.name;
   const deleted = hasDeletedShape(row);
   return {
     id: row.id,

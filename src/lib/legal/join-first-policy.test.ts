@@ -261,7 +261,9 @@ test("both copies of the Privacy Policy carry each new line, in its own section"
 test("both copies say the same about the Board and the email row of the section 5 table", () => {
   for (const [name, copy] of [["text", plain(readRoot(TEXT_FILE))], ["page", plain(pageCopy())]] as const) {
     assert.ok(copy.includes("The club's members. Also its followers, verified or not, unless the club turned that off."), name);
-    assert.ok(copy.includes("Its followers, verified or not, read the posts too, not the replies, shown as the club's."), name);
+    assert.ok(copy.includes("Its followers, verified or not, read the posts too, not the replies."), name);
+    // Dec 7, 2026: a Board post shows as the club's to everyone but its writer, members included.
+    assert.ok(copy.includes("each post is shown as the club's, not as the person who wrote it, to everyone but its writer"), name);
     assert.ok(
       copy.includes("Your sign-in email or sign-in ID, school email, personal email, and any school email typed at the quick sign-up"),
       name,

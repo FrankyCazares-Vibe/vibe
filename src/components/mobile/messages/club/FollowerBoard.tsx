@@ -1,6 +1,7 @@
 "use client";
 
 import { LoadFailed } from "@/components/feedback/LoadFailed";
+import { ClubSeal } from "@/components/marks/ClubSeal";
 import { vbButton } from "@/components/ui/vibe-button";
 import { useEffect } from "react";
 
@@ -136,6 +137,7 @@ function FollowerPost({ post, org, night, now }: { post: ChatMessage; org: OrgRe
       <div style={{ display: "flex", alignItems: "center", gap: 8, whiteSpace: "nowrap", minWidth: 0 }}>
         <ClubMark org={org} size={28} />
         <span style={{ minWidth: 0, fontSize: 13.5, fontWeight: 700, lineHeight: "18px", overflow: "hidden", textOverflow: "ellipsis" }}>{name}</span>
+        <ClubSeal verified={org?.verified} />
         <span style={{ marginLeft: "auto", flexShrink: 0, fontSize: 12, fontWeight: 600, lineHeight: "18px", color: t.muted }}>{rowTime(post.created_at, now)}</span>
       </div>
       {post.kind === "text" ? (

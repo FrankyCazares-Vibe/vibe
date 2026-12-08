@@ -97,7 +97,7 @@ export function PlusSheet({ club, onClose }: { club: PlusClub; onClose: () => vo
   );
 
   if (step === "post") {
-    return <NewPostModal orgHandle={club.orgHandle} onClose={onClose} />;
+    return <NewPostModal orgHandle={club.orgHandle} clubName={club.orgName} onClose={onClose} />;
   }
 
   if (step === "event") {

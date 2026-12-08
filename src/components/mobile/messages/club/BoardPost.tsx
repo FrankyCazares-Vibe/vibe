@@ -3,7 +3,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { asLoadFailure, LoadFailed, type LoadFailure } from "@/components/feedback/LoadFailed";
+import { ClubSeal } from "@/components/marks/ClubSeal";
 import { RemovedContentCard } from "@/components/safety/ReportSheet";
+import { asClubSpeaker, boardSpeaker } from "@/lib/chat/board-voice";
 import type { ChatMessage, ThreadMessagesResponse, ThreadRoom, ViewerInRoom } from "@/lib/chat/types";
 import type { RoomPoll } from "@/lib/chat/use-room-poll";
 import { DELETED_LINE, DELETED_POST_LINE } from "@/lib/chat/deleted-note";
@@ -18,13 +20,14 @@ import { initialsOf } from "../format";
 import { toastSendFailure } from "../send-failure";
 import { useChatSurface } from "../surface";
 import { FONT, palette } from "../v2-tokens";
-import { authorName, postAriaLabel, repliesToggleLabel, repliesToggleText, roleWord } from "./helpers";
+import { ClubMark } from "./FollowerBoard";
+import { authorName, followerPostLabel, postAriaLabel, repliesToggleLabel, repliesToggleText, roleWord } from "./helpers";
 import { HoverActions } from "./HoverActions";
 
 /**
  * One Board post with its folded replies (handoffs/chat-redesign/wave-2-contracts.md
  * 11.4, 1.2; mockup `W0_Board:60-112`, MK:5): an `<article>` with the byline
- * (28px avatar, the name 13.5px/700, the role word from `author_role`, the
+ * (the CLUB: its 28px mark, its name 13.5px/700, its seal when verified, the
  * time `rowTime`), the body 15px/500 `text-wrap: pretty` or a card
  * (`CardBubble`, 11.8), then the replies toggle (44px, `aria-expanded`;
  * `N replies` / `1 reply` / `Reply` when 0; `Replies stay quiet` at the
@@ -67,6 +70,13 @@ import { HoverActions } from "./HoverActions";
  * byline and shows "Post deleted" in place of its body; its replies stay
  * readable and the reply field goes. A deleted reply keeps its name and
  * shows "Message deleted".
+ *
+ * The club speaks (Franky, Dec 7, 2026; src/lib/chat/board-voice.ts): a
+ * post's byline is the club alone for everyone, its author included, never
+ * the officer's photo, name or role. The server already sends a post with
+ * no author to anyone but its author; the author's own Delete still keys on
+ * `user_id`. A reply stays its person. Without the room's club (a database
+ * without the chat rooms schema) the post keeps the person's byline.
  */
 export type BoardPostProps = {
   post: ChatMessage;
@@ -344,8 +354,14 @@ export function BoardPost({ post, roomId, room, viewer, viewerId, night, now, re
     };
   }, [open, temp, roomId, postId, refreshToken, retryToken]);
 
-  const name = authorName(post.users);
-  const role = roleWord(post.author_role);
+  // Who speaks: the club, whenever the room's club is known (board-voice.ts).
+  const speaker = boardSpeaker(post, room?.org);
+  const club = speaker.kind === "club" ? speaker : null;
+  // The club unknown here, but the server already took the officer off the
+  // post (board-voice.ts): it is still the club's, never "Someone".
+  const voiced = !club && !post.thread_root_id && post.user_id === "" && post.users === null;
+  const name = club ? club.name : voiced ? "the club" : authorName(post.users);
+  const role = club || voiced ? "" : roleWord(post.author_role);
   const isMine = viewerId !== null && post.user_id === viewerId;
   const count = post.reply_count ?? 0;
   // A deleted post (Oct 19, 2026): the "Post deleted" line in its body's
@@ -406,7 +422,8 @@ export function BoardPost({ post, roomId, room, viewer, viewerId, night, now, re
   const card =
     post.kind !== "text" ? (
       <CardBubble
-        message={post}
+        // The card's spoken label names the club, never the officer.
+        message={club ? asClubSpeaker(post, club.org) : post}
         roomId={roomId}
         room={room}
         viewerId={viewerId ?? ""}
@@ -426,7 +443,7 @@ export function BoardPost({ post, roomId, room, viewer, viewerId, night, now, re
 
   return (
     <article
-      aria-label={postAriaLabel(name, post.author_role, rowTimeSpoken(post.created_at, now))}
+      aria-label={club || voiced ? followerPostLabel(club?.name ?? "", rowTimeSpoken(post.created_at, now)) : postAriaLabel(name, post.author_role, rowTimeSpoken(post.created_at, now))}
       // A deleted post takes focus after its delete (DeleteConfirm's `focusAfter`; review of Oct 19, 2026).
       data-chat-row={post.id}
       tabIndex={deleted ? -1 : undefined}
@@ -445,8 +462,9 @@ export function BoardPost({ post, roomId, room, viewer, viewerId, night, now, re
       }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 8, whiteSpace: "nowrap", minWidth: 0 }}>
-        <Avatar person={post.users} fallbackId={post.user_id} size={28} fontSize={10} />
-        <span style={{ fontSize: 13.5, fontWeight: 700, lineHeight: "18px", overflow: "hidden", textOverflow: "ellipsis" }}>{isMine && !post.users ? "You" : name}</span>
+        {club || voiced ? <ClubMark org={club?.org ?? null} size={28} /> : <Avatar person={post.users} fallbackId={post.user_id} size={28} fontSize={10} />}
+        <span style={{ minWidth: 0, fontSize: 13.5, fontWeight: 700, lineHeight: "18px", overflow: "hidden", textOverflow: "ellipsis" }}>{club ? club.name : voiced ? "The club" : isMine && !post.users ? "You" : name}</span>
+        {club ? <ClubSeal verified={club.org.verified} /> : null}
         {role ? <span style={{ fontSize: 12, fontWeight: 600, lineHeight: "18px", color: t.muted }}>{role}</span> : null}
         <span style={{ marginLeft: "auto", flexShrink: 0, fontSize: 12, fontWeight: 600, lineHeight: "18px", color: t.muted }}>{rowTime(post.created_at, now)}</span>
         {bylineMore ? <MoreMenu night={night} at="byline" onReport={onReport} onRemove={onRemove} onDelete={onDelete} /> : null}
