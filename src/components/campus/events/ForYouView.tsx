@@ -11,7 +11,7 @@
  *   That's your picks. [All events · N →]
  *
  * The "no picks" card shows only when the relations read answered
- * (`picksKnown`): after a failed read "No club events from your clubs yet"
+ * (`picksKnown`): after a failed read the no-picks line
  * could be false for a member, so neither the shelf nor the card shows.
  *
  * Club rows come from `renderClub` (EventCard with variant "pick"), so

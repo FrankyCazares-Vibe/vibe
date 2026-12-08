@@ -100,6 +100,8 @@
 
 /* " · 12": the same weight, a touch quieter, digits that don't jiggle. */
 .ev-switch-n {
+  /* Keep the leading space of " · 12": a flex item trims it otherwise. */
+  white-space: pre;
   font-variant-numeric: tabular-nums;
   font-weight: 600;
 }
@@ -453,6 +455,7 @@ a.ev-school:focus-visible {
   align-items: flex-start;
   gap: 12px;
   margin-top: 10px;
+  margin-bottom: 10px;
   padding: 16px;
   border-radius: 16px;
   border: 1px solid var(--ev-chip-line);
@@ -541,6 +544,12 @@ a.ev-school:focus-visible {
 .ev--desktop .ev-shelf-h,
 .ev--desktop .ev-nopicks,
 .ev--desktop .ev-end {
+  max-width: 720px;
+}
+
+/* Two choices don't need the whole section: the switch lines up with the
+   list column, and the day strip below keeps the full width. */
+.ev--desktop.ev-switch {
   max-width: 720px;
 }
 
