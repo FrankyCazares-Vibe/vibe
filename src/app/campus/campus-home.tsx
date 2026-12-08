@@ -37,6 +37,10 @@ import { TonightSection } from "@/components/campus/tonight/TonightSection";
 import type { TonightFilter } from "@/components/campus/tonight/types";
 import { useCampusNow } from "@/components/campus/tonight/use-campus-now";
 import { useSchoolEvents } from "@/components/campus/tonight/use-school-events";
+import { ClubMark } from "@/components/campus/tonight/TonightBits";
+// The Events tab's compact club rows (Dec 8 2026, direction E): drawn by
+// EventCard's "pick" and "slot" variants.
+import { EventRowFace } from "@/components/campus/events/EventRowFace";
 import {
   isOpenCampus,
   useViewingCampus,
@@ -10827,6 +10831,9 @@ export function EventCard({
   night: nightProp,
   opened: openedProp,
   onOpenedChange,
+  variant = "card",
+  reason = null,
+  slotTime,
 }: {
   ev: CampusEvent;
   onMutate: () => void;
@@ -10852,6 +10859,15 @@ export function EventCard({
   opened?: boolean;
   /** The opened event opened or closed (a tap on the card, its X, Back). */
   onOpenedChange?: (opened: boolean) => void;
+  /** How it's drawn (Dec 8 2026, the Events tab's direction E). "card" (the
+   *  default): the event face with its footer, unchanged, for the club page
+   *  and every grid. "pick": a For you row. "slot": an All events day row
+   *  with a time column. Same RSVP, sheet, menu and anchor in all three. */
+  variant?: "card" | "pick" | "slot";
+  /** A "pick" row's reason line ("Your club", "You follow Climbing Club"). */
+  reason?: string | null;
+  /** A "slot" row's time column ("8:00 PM", "All day"). */
+  slotTime?: string;
 }) {
   const [status, setStatus] = useState<"going" | "maybe" | null>(ev.viewer_status);
   const [going, setGoing] = useState(ev.going_count);
@@ -11026,6 +11042,36 @@ export function EventCard({
     },
   }));
 
+  // The Going pill (36px), one element for the card's footer and the row.
+  const goingPill = (
+    <RsvpPill
+      kind="going"
+      on={status === "going"}
+      night={night}
+      size="card"
+      busy={busy}
+      blockedTitle={blockedFor("going")}
+      removeHint={removeHintFor("going")}
+      onPress={() => void setRsvp(status === "going" ? null : "going")}
+    />
+  );
+
+  // Event check-in (contract 4.1) stays on the card: the student's slot
+  // (draws nothing outside the check-in window) and, for the event's
+  // officers, Start / Show check-in, the door screen. Its own taps and its
+  // code sheet's (portalled, but React bubbles through the portal) never
+  // open the event. Built once (one slot per card, pinned by
+  // event-checkin.test.ts) and drawn by the card's footer or by the row.
+  const checkin = (
+    <div
+      onClick={(e) => e.stopPropagation()}
+      style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}
+    >
+      <CheckinSlot ev={ev} tone="page" />
+      {ev.viewer_can_manage ? <StartCheckinAction ev={ev} tone="page" /> : null}
+    </div>
+  );
+
   const footer = (
     <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", padding: "10px 0" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 36 }}>
@@ -11041,31 +11087,76 @@ export function EventCard({
             {VISITING_COPY.rsvpNote}
           </span>
         ) : null}
-        <RsvpPill
-          kind="going"
-          on={status === "going"}
-          night={night}
-          size="card"
-          busy={busy}
-          blockedTitle={blockedFor("going")}
-          removeHint={removeHintFor("going")}
-          onPress={() => void setRsvp(status === "going" ? null : "going")}
-        />
+        {goingPill}
       </div>
-      {/* Event check-in (contract 4.1) stays on the card: the student's slot
-          (draws nothing outside the check-in window) and, for the event's
-          officers, Start / Show check-in, the door screen. Its own taps and
-          its code sheet's (portalled, but React bubbles through the portal)
-          never open the event. */}
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}
-      >
-        <CheckinSlot ev={ev} tone="page" />
-        {ev.viewer_can_manage ? <StartCheckinAction ev={ev} tone="page" /> : null}
-      </div>
+      {checkin}
     </div>
   );
+
+  // The Events tab's compact rows (Dec 8 2026, direction E): the same RSVP,
+  // check-in, sheet and menu, drawn by EventRowFace instead of the face and
+  // footer. Built only for "pick" and "slot"; "card" draws as before.
+  let row: React.ReactNode = null;
+  if (variant !== "card") {
+    // On the computer (the only place with the view) every row's thumb is 52,
+    // matching events-tab.css's desktop columns; on the phone a pick is 48 and
+    // a day's slot 40.
+    const size = view.provided ? 52 : variant === "slot" ? 40 : 48;
+    const radius = Math.round(size * 0.28);
+    const thumb = cover.src ? (
+      // eslint-disable-next-line @next/next/no-img-element -- the event's own picture route answers with a redirect
+      <img
+        src={cover.src}
+        alt=""
+        width={size}
+        height={size}
+        loading="lazy"
+        decoding="async"
+        onError={cover.onError}
+        style={{ display: "block", width: size, height: size, borderRadius: radius, objectFit: "cover" }}
+      />
+    ) : ev.org ? (
+      <ClubMark org={{ id: ev.org.id, name: ev.org.name, logo_url: ev.org.logo_url }} size={size} radius={radius} />
+    ) : (
+      <EventIconTile ev={ev} size={size} showCover={false} />
+    );
+    // "Today" / "Tonight" / "Tomorrow", else the tile's day ("Thu 14"),
+    // which says more than "In 3 days" on a row with no date tile. Nothing
+    // before hydration (now is 0) or for an event already running since an
+    // earlier day, whose time range names its days.
+    const rel = timed && now ? relativeDay(startMs, now) : null;
+    const tile = face.tile;
+    const dayWord =
+      rel === null || rel === "Today" || rel === "Tonight" || rel === "Tomorrow"
+        ? rel
+        : tile
+          ? tile.month
+            ? `${tile.weekday} ${tile.month} ${tile.day}`
+            : `${tile.weekday} ${tile.day}`
+          : null;
+    const when = [dayWord, face.rows.time?.text].filter((part): part is string => Boolean(part)).join(" · ");
+    row = (
+      <EventRowFace
+        variant={variant}
+        thumb={thumb}
+        club={ev.org ? ev.org.name : (face.clubSlot ?? null)}
+        title={ev.title}
+        when={when}
+        place={ev.location || null}
+        reason={variant === "pick" ? reason : null}
+        goingLine={goingLine}
+        time={slotTime}
+        membersOnly={face.membersOnly === true}
+        rsvp={goingPill}
+        // A day's slot keeps check-in for the window it's open in; a pick
+        // passes it always (CheckinSlot draws nothing outside the window).
+        checkin={variant === "slot" && !ev.checkin_open ? null : checkin}
+        awayNote={rsvpAtHomeOnly ? VISITING_COPY.rsvpNote : null}
+        onOpen={open}
+        spoken={ev.org ? `${ev.title}, ${ev.org.name}` : ev.title}
+      />
+    );
+  }
 
   return (
     // The anchor the Events lists scroll to before opening the event
@@ -11083,15 +11174,19 @@ export function EventCard({
         borderRadius: 16,
       }}
     >
-      <EventFace
-        night={night}
-        {...face}
-        detailsLines={3}
-        footer={footer}
-        ariaLabel={ev.title}
-        onTitlePress={open}
-        onClick={open}
-      />
+      {variant === "card" ? (
+        <EventFace
+          night={night}
+          {...face}
+          detailsLines={3}
+          footer={footer}
+          ariaLabel={ev.title}
+          onTitlePress={open}
+          onClick={open}
+        />
+      ) : (
+        row
+      )}
       {/* Beside the face, not in it: the sheet's taps bubble (through its
           portal) to its React parents, and the face opens on a tap. */}
       {opened ? (

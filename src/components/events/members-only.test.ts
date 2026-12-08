@@ -96,6 +96,13 @@ test("every surface E2 owns draws the chip for a members-only event", () => {
   const card = read("app/campus/campus-home.tsx");
   assert.match(card, /membersOnly: isMembersOnly\(ev\),/);
   assert.match(card, /<OpenedEventSheet\s+face=\{face\}/);
+  // The Events tab's compact rows (Dec 8, 2026, direction E): EventCard's
+  // "pick" and "slot" variants draw EventRowFace, which gets the card's
+  // decision as a boolean (so it isn't in the list above, whose loop also
+  // wants isMembersOnly in each file) and draws the chip from it.
+  const row = read("components/campus/events/EventRowFace.tsx");
+  assert.match(row, /\{membersOnly \? [\s\S]{0,200}<MembersOnlyChip\b/, "the row draws the chip");
+  assert.match(card, /membersOnly=\{face\.membersOnly === true\}/, "the card hands the row its own decision");
 });
 
 test("the New event sheet sends visibility: always on create, only when changed on an edit", () => {

@@ -13,6 +13,13 @@
  * Never ordered by popularity: tonight-view.ts decides the order; counts
  * show on club rows only, and only from 5 (`text.count`).
  * Contract: handoffs/2026-10-19-tonight-build/CONTRACT.md §6.3.
+ *
+ * `variant="compact"` (Dec 8 2026, the Events tab's "For you" view, plan
+ * handoffs/2026-12-08-events-for-you/PLAN.md §4b): no hero, no day label,
+ * no credit line and no "Coming up" heading. "Tonight." is an h2 like the
+ * view's other shelves, and a school #1 is the first row, with its reason.
+ * The rows still only hand off to `onPickClubEvent` (no Going here).
+ * "full" is the Oct 19 look, kept so it can come back by one prop.
  */
 import { useId, type ReactNode } from "react";
 
@@ -33,8 +40,15 @@ import {
   TonightSkeleton,
   schoolHref,
 } from "./TonightBits";
-import { leadRuleLine, sectionHeadings, TONIGHT_COPY, tonightSectionVisible } from "./tonight-view";
-import type { TonightItem, TonightLead, TonightSectionProps, TonightView } from "./types";
+import { EVENTS_COPY } from "../events/events-copy";
+import {
+  leadRuleLine,
+  reasonLabel,
+  sectionHeadings,
+  TONIGHT_COPY,
+  tonightSectionVisible,
+} from "./tonight-view";
+import type { LeadReason, TonightItem, TonightLead, TonightSectionProps, TonightView } from "./types";
 import { useTonightView } from "./use-tonight-view";
 
 import "./tonight.css";
@@ -70,20 +84,39 @@ function planOf(view: TonightView): Plan {
   };
 }
 
-/** The section frame and its header; "Coming up" follows it as a sibling. */
+/** The section frame and its header; "Coming up" follows it as a sibling.
+ *  Compact: an h2 "Tonight." shelf heading, no day label, no "Coming up". */
 function Shell({
   layout,
   headingId,
   dayLabel,
+  compact,
   busy,
   children,
 }: {
   layout: Layout;
   headingId: string;
   dayLabel: string | null;
+  compact: boolean;
   busy?: boolean;
   children: ReactNode;
 }) {
+  if (compact) {
+    return (
+      <section
+        aria-labelledby={headingId}
+        aria-busy={busy || undefined}
+        className={`tonight-ev tonight-ev--${layout} tonight-ev--compact`}
+      >
+        <div className="tonight-ev-head">
+          <h2 id={headingId} className="tonight-ev-title">
+            {EVENTS_COPY.tonight}
+          </h2>
+        </div>
+        {children}
+      </section>
+    );
+  }
   const title = (
     <h3 id={headingId} className="tonight-ev-title">
       {TONIGHT_COPY.tonight}
@@ -186,19 +219,27 @@ function Hero({ lead, layout, sources }: { lead: SchoolLead; layout: Layout; sou
 }
 
 /** One row. School: a link to its calendar page, new tab. Club: a button
- *  that scrolls to and flashes its EventCard in "Coming up". */
+ *  that scrolls to and flashes its EventCard in "Coming up". `reason` is
+ *  set only on the compact view's #1 row (it has no hero to carry it). */
 function Row({
   item,
   layout,
   sources,
   onPickClubEvent,
+  reason,
 }: {
   item: TonightItem;
   layout: Layout;
   sources: SchoolSource[];
   onPickClubEvent: (eventId: string) => void;
+  reason?: LeadReason;
 }) {
   const { text } = item;
+  const why = reason ? (
+    <span className="tonight-ev-reason">
+      <ReasonLabel reason={reason} />
+    </span>
+  ) : null;
   const school = item.kind === "school";
   const href = item.kind === "school" ? schoolHref(item.ev, sources) : null;
   const tail = text.timeTail.trim();
@@ -214,6 +255,7 @@ function Row({
       <>
         {time}
         <span className="tonight-ev-text">
+          {why}
           <span className="tonight-ev-rtitle">
             <span>
               <ItemTitle item={item} />
@@ -242,6 +284,7 @@ function Row({
       <>
         {time}
         <span className="tonight-ev-text">
+          {why}
           <span className="tonight-ev-ptitle">
             <ItemTitle item={item} />
           </span>
@@ -256,7 +299,10 @@ function Row({
       </>
     );
   }
-  const label = `${text.spoken}. ${school ? TONIGHT_COPY.actionSchool : TONIGHT_COPY.actionClub}`;
+  // The row's own label replaces its words for a screen reader, so the
+  // reason drawn above the title is read first here too.
+  const said = reason ? `${reasonLabel(reason)}: ${text.spoken}` : text.spoken;
+  const label = `${said}. ${school ? TONIGHT_COPY.actionSchool : TONIGHT_COPY.actionClub}`;
   if (item.kind === "club") {
     return (
       <button
@@ -344,7 +390,52 @@ function Rows({
   );
 }
 
-export function TonightSection({ layout, school, clubs, filter, onPickClubEvent }: TonightSectionProps) {
+/**
+ * Compact: one flat list, #1 first with its reason. A school #1 is followed
+ * by the other school rows, then the club rows; a club #1 only leads when no
+ * school event is on tonight, so the order stays school before clubs. No
+ * group headings: each school row carries its own "School event" tag and
+ * each club row its club's name.
+ */
+function CompactRows({
+  view,
+  layout,
+  sources,
+  onPickClubEvent,
+}: {
+  view: TonightView;
+  layout: Layout;
+  sources: SchoolSource[];
+  onPickClubEvent: (eventId: string) => void;
+}) {
+  const lead = view.lead;
+  const rows: TonightItem[] = [...(lead ? [lead] : []), ...view.school, ...view.clubs];
+  return (
+    <ul className="tonight-ev-rows">
+      {rows.map((item, i) => (
+        <li key={item.key}>
+          <Row
+            item={item}
+            layout={layout}
+            sources={sources}
+            onPickClubEvent={onPickClubEvent}
+            reason={i === 0 && lead && lead.kind === "school" ? lead.reason : undefined}
+          />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function TonightSection({
+  layout,
+  school,
+  clubs,
+  filter,
+  onPickClubEvent,
+  variant = "full",
+}: TonightSectionProps) {
+  const compact = variant === "compact";
   // The view ticks every minute here, so a row going live re-renders this
   // block only, never the whole Events tab.
   const view = useTonightView(school, clubs, filter);
@@ -356,19 +447,33 @@ export function TonightSection({ layout, school, clubs, filter, onPickClubEvent 
     // so draw nothing instead of a skeleton that would usually just vanish.
     if (school.status === "ready" && !school.on) return null;
     return (
-      <Shell layout={layout} headingId={headingId} dayLabel={null} busy>
+      <Shell layout={layout} headingId={headingId} dayLabel={null} compact={compact} busy>
         <TonightSkeleton rows={3} />
       </Shell>
     );
   }
   if (!tonightSectionVisible(view, school.on)) return null;
 
+  if (compact) {
+    return (
+      <Shell layout={layout} headingId={headingId} dayLabel={null} compact>
+        <Reveal rise={false} className="tonight-ev-reveal">
+          {view.lead === null ? (
+            <p className="tonight-ev-empty">{TONIGHT_COPY.empty}</p>
+          ) : (
+            <CompactRows view={view} layout={layout} sources={school.sources} onPickClubEvent={onPickClubEvent} />
+          )}
+        </Reveal>
+      </Shell>
+    );
+  }
+
   const plan = planOf(view);
   const hasRows = plan.schoolRows.length > 0 || plan.clubRows.length > 0;
   const sources = school.sources;
 
   return (
-    <Shell layout={layout} headingId={headingId} dayLabel={view.dayLabel}>
+    <Shell layout={layout} headingId={headingId} dayLabel={view.dayLabel} compact={false}>
       {/* A plain crossfade over the skeleton; a filter change keeps this
           mounted, so switching chips never replays it. */}
       <Reveal rise={false} className="tonight-ev-reveal">
