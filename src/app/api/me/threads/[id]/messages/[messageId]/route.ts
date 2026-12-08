@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { recordClubLog } from "@/lib/club-log/record";
 import { deleteOwnMessage } from "@/lib/chat/delete-own";
 import { roomOf } from "@/lib/chat/message-read";
 import { OFFICER_REMOVED_REASON, ROOM_MODERATOR_ROLES, outranks } from "@/lib/chat/room-rules";
@@ -201,6 +202,18 @@ export async function DELETE(_req: Request, ctx: RouteCtx) {
   // `chat_removals` row. Only when this call did the removal (0 rows: a
   // moment ago, by someone else, whose row stands).
   if (markedRows === 1) await recordRemoval(service, messageId, user.id, callerRole, removedAt);
+
+  // The Club log (Dec 7, 2026): an officer removing a message on the Board
+  // (a post or a reply). Other club rooms are not the club's voice and are
+  // not listed. Only the message id; the words are never shown. Best-effort.
+  if (markedRows === 1 && found.room.kind === "board") {
+    await recordClubLog(service, {
+      orgId: member.orgId,
+      actorId: user.id,
+      kind: "board_removed",
+      subjectId: messageId,
+    });
+  }
   return removed(markedRows === 0);
 }
 

@@ -655,6 +655,10 @@ export async function DELETE(_req: Request, ctx: RouteContext) {
     console.error("[posts/:id DELETE purge] service role not configured; files left in place");
   }
 
+  // Club log (Dec 7): "deleted a post" is written by the database itself
+  // (trigger club_log_post_deleted, migration 20261207120000), so a delete
+  // made straight through the API is listed too. This route writes no line.
+
   return NextResponse.json({ ok: true });
 }
 
@@ -928,6 +932,10 @@ export async function PATCH(req: Request, ctx: RouteContext) {
     return NextResponse.json({ ok: false, error: "Post not found" }, { status: 404 });
   }
   const row = updated as unknown as EditRow;
+
+  // Club log (Dec 7): "edited a post" is written by the database itself when
+  // a club post's words change (trigger club_log_post_edited), whichever way
+  // the edit came in. This route writes no line.
 
   // Club posts send no mentions, on publish or on edit: orgs/[slug]/posts
   // fans out none when a club post goes up, so an edit adding @handles to one

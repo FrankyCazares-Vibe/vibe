@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { recordClubLog } from "@/lib/club-log/record";
 import { readCreateCardBody, type CleanCardBody } from "@/lib/chat/cards/body";
 import { cardFallbackContent } from "@/lib/chat/cards/fallback";
 import { chatV2For } from "@/lib/chat/flag-server";
@@ -220,6 +221,18 @@ export async function POST(req: Request, ctx: RouteCtx) {
   if (!messageId) {
     console.error(`[${LOG}] the rpc answered no id`, { channelId });
     return refuse("try_again", 503);
+  }
+
+  // The Club log (Dec 7, 2026): a card on the Board is a Board post, and
+  // only officers post there (`can_post_org_channel` with no root, the RPC's
+  // P0C21). Only the message id is kept. Best-effort, never throws.
+  if (room.kind === "board") {
+    await recordClubLog(service, {
+      orgId: member.orgId,
+      actorId: user.id,
+      kind: "board_posted",
+      subjectId: messageId,
+    });
   }
 
   // 13. read back on the viewer's client (9.1's hydration and block set),

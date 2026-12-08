@@ -94,7 +94,7 @@ registerHooks({
 type Call = [string, ...unknown[]];
 type Query = { client: "cookie" | "service"; table: string; calls: Call[] };
 type Answer = { data?: unknown; error?: { code?: string; message?: string } | null; count?: number | null };
-const METHODS = ["select", "eq", "in", "is", "or", "order", "limit", "neq", "not", "gt", "gte", "lte", "update", "insert", "upsert", "delete"];
+const METHODS = ["select", "eq", "in", "is", "or", "order", "limit", "neq", "not", "gt", "gte", "lte", "update", "insert", "upsert", "delete", "abortSignal"];
 type World = { user: { id: string } | null; queries: Query[]; ctx: unknown; cookie: unknown; service: unknown; removal?: unknown };
 
 function fakeClient(kind: Query["client"], world: World, answer: (q: Query) => Answer) {
@@ -488,6 +488,8 @@ function titleWorld(viewerRole: string, targetRole: string) {
   return install((q) => {
     if (q.table === "orgs") return { data: [{ id: ORG, owner_id: OWNER, hidden_at: null }] };
     if (q.table === "org_members" && q.calls.some((c) => c[0] === "update")) return { data: [{ title: "Treasurer" }] };
+    // The Club log (Dec 7, 2026): recorded, always written.
+    if (q.table === "club_log") return { data: null };
     if (q.table === "org_members") {
       const who = q.calls.find((c) => c[0] === "eq" && c[1] === "user_id")?.[2];
       return { data: [{ role: who === ME ? viewerRole : targetRole, title: null }] };
@@ -566,6 +568,56 @@ test("remove: a removal that can't be recorded deletes nothing (no removal the t
   w.removal = { ok: false };
   assert.equal((await remove(PEER)).status, 500);
   assert.equal(writes(w, "org_members", "delete").length, 0);
+});
+
+// ── The Club log (Dec 7, 2026): what officers did to people ──────────────────
+
+const clubLines = (w: World) =>
+  w.queries
+    .filter((q) => q.table === "club_log")
+    .map((q) => {
+      assert.equal(q.client, "service");
+      const row = argOf(q, "insert") as Record<string, unknown>;
+      return { kind: row.kind, org: row.org_id, actor: row.actor_id, target: row.target_user_id, detail: row.detail };
+    });
+
+test("club log: a title that changed is one title_changed line with the new title; the same title again is none", async () => {
+  const w = titleWorld("owner", "member");
+  assert.equal((await setTitle(PEER, { title: "Treasurer" })).status, 200);
+  assert.deepEqual(clubLines(w), [{ kind: "title_changed", org: ORG, actor: ME, target: PEER, detail: { title: "Treasurer" } }]);
+  const same = install((q) => {
+    if (q.table === "orgs") return { data: [{ id: ORG, owner_id: OWNER, hidden_at: null }] };
+    if (q.table === "org_members" && q.calls.some((c) => c[0] === "update")) return { data: [{ title: "Treasurer" }] };
+    if (q.table === "org_members") return { data: [{ role: q.calls.some((c) => c[0] === "eq" && c[2] === ME) ? "owner" : "member", title: "Treasurer" }] };
+    if (q.table === "club_log") return { data: null };
+    throw new Error(`unexpected read of ${q.table}`);
+  });
+  assert.equal((await setTitle(PEER, { title: "Treasurer" })).status, 200);
+  assert.deepEqual(clubLines(same), [], "nothing changed, nothing logged");
+});
+
+test("club log: making a member an officer is one officer_made line; taking an officer back to member is none", async () => {
+  const made = titleWorld("owner", "member");
+  assert.equal((await setRole(PEER, "admin")).status, 200);
+  assert.deepEqual(clubLines(made), [{ kind: "officer_made", org: ORG, actor: ME, target: PEER, detail: {} }]);
+  const back = titleWorld("owner", "admin");
+  assert.equal((await setRole(PEER, "member")).status, 200);
+  assert.deepEqual(clubLines(back), []);
+  const refused = titleWorld("admin", "member");
+  assert.equal((await setRole(PEER, "admin")).status, 403);
+  assert.deepEqual(clubLines(refused), []);
+});
+
+test("club log: a removal is one member_removed line, after the delete; a removal that failed is none", async () => {
+  const w = titleWorld("owner", "member");
+  assert.equal((await remove(PEER)).status, 200);
+  assert.deepEqual(clubLines(w), [{ kind: "member_removed", org: ORG, actor: ME, target: PEER, detail: {} }]);
+  const log = order(w);
+  assert.ok(log.indexOf("org_members:delete") < log.indexOf("club_log:insert"), "logged only once it happened");
+  const failed = titleWorld("owner", "member");
+  failed.removal = { ok: false };
+  assert.equal((await remove(PEER)).status, 500);
+  assert.deepEqual(clubLines(failed), []);
 });
 
 test("title: role and title together are refused (400) before anything is read about the member", async () => {

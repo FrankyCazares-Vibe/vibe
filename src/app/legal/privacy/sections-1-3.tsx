@@ -285,6 +285,11 @@ export function Sections1To3() {
           title or removes you as a follower, we store who did it and when.
         </li>
         <li>
+          The Club log: what a club&apos;s owner and officers do with the club,
+          and which of them did it (<Sec to="5f">section 5f</Sec>). It never
+          records what members or followers read, open, tap or RSVP to.
+        </li>
+        <li>
           Club events and whether each is marked &ldquo;Members only&rdquo;,
           the cover photo and the icon its club picked for it, your RSVPs
           (Going or Interested) and personal calendar entries.

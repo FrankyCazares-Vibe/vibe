@@ -49,6 +49,8 @@ const STUBS: Record<string, string> = {
       "export async function requireCanPublish() { return null; }\n" +
       "export async function requireNotRestricted() { return null; }",
   ),
+  // The Club log writer (Dec 7): DELETE and PATCH only, never GET.
+  "@/lib/club-log/record": dataModule("export async function recordClubLog() { throw new Error('not in GET'); }"),
   "@/lib/moderation/text-filter": dataModule("export function checkText() { return { ok: true }; }"),
   "@/lib/mentions": dataModule(
     "export function extractMentionHandles() { return []; }\n" +

@@ -93,7 +93,7 @@ registerHooks({
 type Call = [string, ...unknown[]];
 type Query = { client: "cookie" | "service"; table: string; calls: Call[] };
 type Answer = { data?: unknown; error?: { code?: string; message?: string } | null; count?: number | null };
-const METHODS = ["select", "eq", "in", "is", "or", "order", "limit", "neq", "not", "update", "insert", "upsert", "delete"];
+const METHODS = ["select", "eq", "in", "is", "or", "order", "limit", "neq", "not", "update", "insert", "upsert", "delete", "abortSignal"];
 
 type World = {
   user: { id: string } | null;
@@ -423,8 +423,16 @@ test("remove follower: the bar is written FIRST (who and when, one row per club 
   assert.deepEqual(await json(await removeFollower()), { status: 200, body: { ok: true, removed: true, follower_count: 4 } });
   assert.deepEqual(ops(w), [
     "orgs:select", "org_members:select", "org_members:select", "org_followers:select",
-    "org_board_bars:upsert", "org_followers:delete", "org_followers:select",
+    "org_board_bars:upsert", "org_followers:delete", "club_log:insert", "org_followers:select",
   ]);
+  // The Club log (Dec 7, 2026): one line, service role, who did it to whom.
+  const logged = w.queries.find((q) => q.table === "club_log")!;
+  assert.equal(logged.client, "service");
+  const line = logged.calls[0][1] as Record<string, unknown>;
+  assert.deepEqual(
+    [line.org_id, line.actor_id, line.kind, line.target_user_id, line.subject_id],
+    [ORG, OFFICER, "follower_removed", AUTHOR, null],
+  );
   const upsert = w.queries.find((q) => q.table === "org_board_bars")!.calls[0];
   const row = upsert[1] as Record<string, unknown>;
   assert.deepEqual([row.org_id, row.user_id, row.barred_by], [ORG, AUTHOR, OFFICER]);
@@ -437,6 +445,7 @@ test("remove follower: someone who doesn't follow is never barred (removed: fals
   const w = removeWorld({ follows: false });
   assert.deepEqual(await json(await removeFollower()), { status: 200, body: { ok: true, removed: false, follower_count: 4 } });
   assert.ok(!ops(w).some((op) => op.startsWith("org_board_bars") || op === "org_followers:delete"));
+  assert.ok(!ops(w).some((op) => op.startsWith("club_log")), "nothing was removed, so no Club log line");
 });
 
 test("remove follower: a bar that fails leaves the follow in place (500); a database without the table still removes", async () => {
@@ -486,6 +495,8 @@ function patchWorld(s: PatchSetup = {}) {
       }
       if (q.table === "orgs") return { data: { ...STORED, ...s.stored, hidden_at: s.hidden ? "2026-10-10T00:00:00Z" : null } };
       if (q.table === "org_members") return { data: { role: s.role ?? "admin" } };
+      // The Club log (Dec 7, 2026): recorded, always written.
+      if (q.table === "club_log") return { data: null };
       throw new Error(`unexpected read of ${q.table}`);
     },
     { user: { id: OFFICER } },
@@ -653,6 +664,39 @@ test("PATCH name: a blocked word is 422 on a new name only; the stored name sent
   assert.equal(updateOf(w), undefined);
   patchWorld({ stored: { name: blocked } });
   assert.equal((await patchOrg({ name: blocked, backdrop_preset: "forest" })).status, 200);
+});
+
+// ── The Club log (Dec 7, 2026): which parts of the page a save changed ──────
+
+const pageLines = (w: World) =>
+  w.queries
+    .filter((q) => q.table === "club_log")
+    .map((q) => {
+      const row = q.calls.find((c) => c[0] === "insert")![1] as Record<string, unknown>;
+      return [q.client, row.org_id, row.actor_id, row.kind, row.detail];
+    });
+
+test("PATCH club log: one page_changed line naming the parts that really changed, never the new words", async () => {
+  const renamed = patchWorld();
+  assert.equal((await patchOrg({ name: "Lantern Society" })).status, 200);
+  assert.deepEqual(pageLines(renamed), [["service", ORG, OFFICER, "page_changed", { fields: ["name"] }]]);
+  const both = patchWorld();
+  assert.equal((await patchOrg({ description: "We read at night", join_policy: "open", backdrop_preset: "forest" })).status, 200);
+  assert.deepEqual(pageLines(both), [["service", ORG, OFFICER, "page_changed", { fields: ["picture", "words", "join"] }]]);
+  assert.ok(!JSON.stringify(pageLines(both)).includes("We read at night"), "the words stay on the page");
+});
+
+test("PATCH club log: a save that re-sends what is stored, or changes only the Board setting, writes no line; a refusal writes none", async () => {
+  const links = [{ label: "Site", url: "https://example.com" }];
+  const same = patchWorld({ stored: { name: "SAE", description: "Hi", links: [{ url: "https://example.com", label: "Site" }] } });
+  assert.equal((await patchOrg({ name: "SAE", description: "Hi", links, join_policy: "invite" })).status, 200);
+  assert.deepEqual(pageLines(same), [], "jsonb's own key order is not a change");
+  const board = patchWorld();
+  assert.equal((await patchOrg({ followers_read_board: false })).status, 200);
+  assert.deepEqual(pageLines(board), []);
+  const member = patchWorld({ role: "member" });
+  assert.equal((await patchOrg({ name: "Lantern Society" })).status, 403);
+  assert.deepEqual(pageLines(member), []);
 });
 
 test("the one list: the org routes and the old pickers carry no second list of backgrounds", () => {

@@ -107,12 +107,14 @@ export function Sections6To8() {
       </LegalP>
       <LegalP>
         Vibe does not delete things just because they are old. They stay until
-        you, a club or we delete them. Five things are deleted on a schedule
+        you, a club or we delete them. Six things are deleted on a schedule
         today: waitlist entries and any place on a club&apos;s link that was
         never tied to an account (<Sec to="11">section 11</Sec>), the abuse
         counts, within three days (<Sec to="3d">section 3d</Sec>), a declined
         message request, 30 days after the decline (
-        <Sec to="5e">section 5e</Sec>), and a hold on an old @username, once
+        <Sec to="5e">section 5e</Sec>), a line in a club&apos;s Club log, a
+        year after it was written (<Sec to="5f">section 5f</Sec>), and a hold
+        on an old @username, once
         its 90 days end (<Sec to="9">section 9</Sec>). The page-open
         tally and the use totals (<Sec to="3d">section 3d</Sec>) are not
         deleted either, and deleting an account does not take anything out of
@@ -168,6 +170,10 @@ export function Sections6To8() {
           [
             "A club removing you as a follower",
             "You join the club, or the club or your account is deleted",
+          ],
+          [
+            "A line in a club's Club log",
+            "A year after it was written, or the club is deleted. Deleting your account does not delete your lines: they read \u201cA former officer\u201d",
           ],
         ]}
       />

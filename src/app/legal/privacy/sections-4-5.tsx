@@ -127,6 +127,10 @@ export function Sections4To5() {
             "The club's members. For a club that anyone can join, any signed-in account also sees on the Map the members who show that club on their profile",
           ],
           [
+            "A club's Club log: what its owner and officers did with the club, and which of them did it",
+            "The club's current owner and officers",
+          ],
+          [
             "A club's follower list, who RSVP'd to its events and who checked in at them",
             "The club's owner and officers. The people in an event's chat also see who is in it, and the first few who marked Going (up to 8)",
           ],

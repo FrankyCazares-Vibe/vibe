@@ -52,13 +52,69 @@ export function Sections5fTo5g() {
           many people joined the club through its members&apos; link, never
           who (<Sec to="11">section 11</Sec>). They can remove a club room
           message. It is then hidden from everyone but its author, not deleted,
-          and we record who removed it.
+          and we record who removed it. On the Board, the Club log shows the
+          club&apos;s owner and officers who removed it.
         </li>
         <li>
           Nobody who runs a club is shown email addresses, reports or who muted
           the club&apos;s posts. If they
           try to remove a message that has an open report, the app tells them
           one is open.
+        </li>
+      </LegalUL>
+      <LegalP>
+        <strong>The Club log.</strong> Each club has one. Posts, events and
+        Board posts show the club, not the officer who made them. The Club log
+        is where the club&apos;s owner and officers see which of them did what
+        with the club. It lists:
+      </LegalP>
+      <LegalUL bullets>
+        <li>
+          posting to the club&apos;s page, and editing or deleting those posts;
+        </li>
+        <li>
+          posting an event, changing its time or place, cancelling it, starting
+          check-in and marking people as here;
+        </li>
+        <li>posting to the Board and removing a message there;</li>
+        <li>
+          letting people into the club, making someone an officer, giving or
+          changing a title, and removing a member or a follower;
+        </li>
+        <li>changing the club&apos;s name, picture, words or who can join.</li>
+      </LegalUL>
+      <LegalP>
+        Each line shows the officer who did it and when. Only the club&apos;s
+        current owner and officers can see it. Someone who stops being an
+        officer can no longer see it. Nobody can edit a line or delete one
+        early: our database refuses it. The cofounder with direct access (
+        <Sec to="1">section 1</Sec>) could still reach it.
+      </LegalP>
+      <LegalUL bullets>
+        <li>
+          <strong>What it never holds.</strong> It never records what members
+          or followers read, open, tap or RSVP to.
+        </li>
+        <li>
+          <strong>Words.</strong> It does not keep the words of a post or a
+          Board message. It shows them from the post or message itself while
+          that is still there. When a post is deleted, its words are gone from
+          the log too, and the line only says that a post was deleted. A line
+          about an event keeps the event&apos;s name and, for a change, its old
+          and new time or place, so the line still reads after the event is
+          cancelled or deleted. A line about a title keeps the title.
+        </li>
+        <li>
+          <strong>People.</strong> For letting people in and marking people as
+          here, a line shows how many. The person an officer made an officer,
+          gave a title or removed is shown by name. If that person deletes
+          their account, the line says &ldquo;someone&rdquo;. If an officer
+          deletes their account, their lines stay and read &ldquo;A former
+          officer&rdquo;.
+        </li>
+        <li>
+          <strong>How long.</strong> Each line is deleted a year after it was
+          written, or sooner if the club is deleted.
         </li>
       </LegalUL>
 

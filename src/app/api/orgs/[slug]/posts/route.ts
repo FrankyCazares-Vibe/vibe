@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 
 import { REMOVED_PICTURE_MESSAGE } from "@/app/api/admin/images/_lib/removed-picture";
 import { checkRemovedPicture } from "@/app/api/admin/images/_lib/removed-picture-store";
+import { recordClubLog } from "@/lib/club-log/record";
 import { contentBlockedResponse, requireCanPublish } from "@/lib/moderation/access";
 import { checkText } from "@/lib/moderation/text-filter";
 import { isAllowedMediaUrl } from "@/lib/org-asset-url";
@@ -242,6 +243,10 @@ export async function POST(req: Request, { params }: Params) {
       { status: 500 },
     );
   }
+
+  // Club log (Dec 7): "posted to the page". The post's id only; its words are
+  // read live when the log is shown. Best-effort, never throws.
+  await recordClubLog(service, { orgId: org.id, actorId: user.id, kind: "post_posted", subjectId: row.id });
 
   return NextResponse.json(
     { ok: true, post: withPostMediaUrls(row) },

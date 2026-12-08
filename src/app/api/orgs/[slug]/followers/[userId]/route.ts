@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { recordClubLog } from "@/lib/club-log/record";
 import { requireNotRestricted } from "@/lib/moderation/access";
 import { canSeeFollowers, loadFollowerCount, loadOrgRole } from "@/lib/orgs/following";
 import { isUuid } from "@/lib/pgrest";
@@ -133,6 +134,16 @@ export async function DELETE(_req: Request, { params }: Params) {
       return fail(500, "remove_failed", "Couldn't remove this follower. Try again.");
     }
     count = deleted.count;
+    // The Club log (Dec 7, 2026): an officer removed a follower. Only when a
+    // follow was really taken away. Best-effort, never throws.
+    if ((count ?? 0) > 0) {
+      await recordClubLog(service, {
+        orgId: org.id,
+        actorId: user.id,
+        kind: "follower_removed",
+        targetUserId: userId,
+      });
+    }
   }
 
   const follower_count = await loadFollowerCount(service, org.id);

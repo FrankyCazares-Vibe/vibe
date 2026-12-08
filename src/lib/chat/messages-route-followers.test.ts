@@ -48,6 +48,8 @@ const STUBS: Record<string, string> = {
   "@/lib/moderation/text-filter": dataModule(`export function checkText() { return { ok: true }; }`),
   "@/lib/rate-limit": dataModule(`export async function rateLimit() { return { allowed: true }; }\nexport function tooManyRequests() { return { status: 429, body: {} }; }`),
   "@/lib/safety/pair-block": dataModule(`export async function dmSendBlocked() { return { ok: true, blocked: false }; }`),
+  // The Club log (Dec 7, 2026): recorded, never written.
+  "@/lib/club-log/record": dataModule(`export async function recordClubLog(service, entry) { (${G}.clubLog = ${G}.clubLog || []).push(entry); return true; }`),
 };
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -220,4 +222,23 @@ test("POST: a Board post with @someone notifies nobody (a notice names its sende
   sentWorld(LOUNGE, "member");
   assert.equal((await route.POST(send({ content: "hey @maya" }), ctx)).status, 200);
   assert.equal((t.notified as unknown[]).length, 1);
+});
+
+// ── The Club log (Dec 7, 2026) ──────────────────────────────────────────────
+
+test("POST club log: the route writes no line; the database writes board_posted (trigger club_log_board_posted)", async () => {
+  // A top-level Board post by an officer is listed by the AFTER INSERT
+  // trigger in 20261207120000_club_log.sql, so an insert made straight
+  // through the API is listed too. A route-side line would be a second one.
+  for (const [room, role, body] of [
+    [BOARD, "admin", { content: "Meeting moved to Thursday" }],
+    [BOARD, "owner", { content: "Dues are due" }],
+    [BOARD, "member", { content: "see you there", thread_root_id: POST }],
+    [LOUNGE, "admin", { content: "hey all" }],
+  ] as const) {
+    sentWorld(room, role);
+    t.clubLog = [];
+    assert.equal((await route.POST(send(body), ctx)).status, 200);
+    assert.deepEqual(t.clubLog, []);
+  }
 });

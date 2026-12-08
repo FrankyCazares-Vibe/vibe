@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { NextResponse } from "next/server";
 
+import { purgeOldClubLog } from "@/lib/club-log/record";
 import { purgeUnboundClubLinkPlaces } from "@/lib/club-links/store";
 import { cronAuthorization } from "@/lib/cron/auth";
 import { redactAddresses } from "@/lib/email/send-log-core";
@@ -49,6 +50,10 @@ const LIMIT_PURGE_TIMEOUT_MS = 10_000;
  * Each is logged if it fails (the holds purge only notes that its table
  * isn't there yet); neither is ever this job's failure, or in the answer.
  *
+ * THEN CLUB LOG LINES over a year old (purgeOldClubLog, 20261207120000: the
+ * Club log is kept a year). Its count goes to the log only, never the answer;
+ * a failure is logged and is never this job's failure.
+ *
  * RESPONSES
  *   200 {ok:true, deleted, rate_limits_deleted} · 401 not Vercel Cron
  *   503 no service key · 500 {ok:false, error:"purge_failed", rate_limits_deleted}
@@ -82,6 +87,11 @@ export async function GET(req: Request) {
   // Old @usernames whose 90-day hold is over (20261202120000). Skipped with
   // a note while the table isn't there; never this job's failure.
   if (service) await purgeExpiredHandleHolds(service);
+  // Club log lines over a year old (20261207120000). Count in the log only.
+  if (service) {
+    const clubLogDeleted = await purgeOldClubLog(service);
+    if (clubLogDeleted !== null) console.info("[cron/waitlist-purge] club log lines purged:", clubLogDeleted);
+  }
   if (deleted === null) {
     return NextResponse.json({ ok: false, error: "purge_failed", rate_limits_deleted }, { status: 500, headers: NO_STORE });
   }

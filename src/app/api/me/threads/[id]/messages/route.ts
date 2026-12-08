@@ -643,6 +643,11 @@ export async function POST(req: Request, ctx: RouteCtx) {
     enqueueMessagePush({ messageId: insertedMessageId, channelId, senderId: user.id });
   }
 
+  // The Club log (Dec 7, 2026): "posted to the Board" is written by the
+  // database itself for a top-level Board post by an owner / officer
+  // (trigger club_log_board_posted), so an insert made straight through the
+  // API is listed too. This route writes no line.
+
   // DM/group housekeeping: implicit-accept on first reply, bump last_read_at.
   // Org channels skip both — they don't use channel_members.
   if (!member.isOrgChannel) {

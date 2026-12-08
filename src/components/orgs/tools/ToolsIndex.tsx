@@ -5,7 +5,7 @@
  * three groups of rows. Bring people in (Share the club, Invite members,
  * the members' link), People (join requests, members, followers, officers,
  * each with its exact count) and The club (Edit the page, past events,
- * Club settings). Each row opens its own page; Share and Invite act here.
+ * Club settings, Club log). Each row opens its own page; Share and Invite act here.
  *
  * On a computer, in the club page's tools panel (ClubToolsPanel.tsx; Oct 22,
  * 2026), the host passes `onOpen`: there is no header of its own (the
@@ -27,6 +27,7 @@ import {
   EyeIcon,
   InboxIcon,
   LinkIcon,
+  LogIcon,
   PencilIcon,
   PeopleIcon,
   PersonPlusIcon,
@@ -145,6 +146,9 @@ export function ToolsIndex({
           {...go("settings", `${tools}/settings`)}
           note={club.role === "owner" ? "Board, delete" : "Board, leave"}
         />
+        {/* Always its own page, in the computer's panel too (Dec 7, 2026): a
+            year of lines reads better full size than in the narrow panel. */}
+        <NavRow icon={<LogIcon />} label="Club log" href={`${tools}/log`} />
       </Group>
 
       <p style={{ ...quietStyle, textAlign: "center", fontSize: 12.5 }}>

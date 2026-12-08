@@ -197,7 +197,9 @@ export function Sections9To10() {
             Club records of things you did as a club owner or officer,
           </strong>{" "}
           such as titles you gave and followers you removed, with your name
-          taken off. A club you owned stays, with no owner.
+          taken off. Your lines in a club&apos;s Club log stay until their year
+          is up, and read &ldquo;A former officer&rdquo; (
+          <Sec to="5f">section 5f</Sec>). A club you owned stays, with no owner.
         </li>
         <li>
           <strong>Our email log,</strong> without the scrambled code or your

@@ -10,6 +10,7 @@ import {
   type SchoolSystem,
 } from "@/lib/iu/campuses";
 import { campusScopeError } from "@/lib/iu/community-scope";
+import { pageFieldsFor, recordClubLog } from "@/lib/club-log/record";
 import { hasBlockedNewLinkLabel } from "@/lib/club-routes/link-labels";
 import { isMissingColumnError } from "@/lib/db/missing-column";
 import { limitFor } from "@/lib/limits/budgets";
@@ -90,6 +91,24 @@ type UpdateBody = {
 };
 
 type LinkRow = { label: string; url: string };
+
+/**
+ * For the Club log: a saved value equal to the stored one. "" and null are
+ * alike, and object keys are compared sorted, since jsonb (`links`) hands its
+ * keys back in its own order.
+ */
+function samePageValue(next: unknown, stored: unknown): boolean {
+  const canon = (v: unknown): unknown => {
+    if (v === undefined || v === "") return null;
+    if (Array.isArray(v)) return v.map(canon);
+    if (v && typeof v === "object") {
+      const o = v as Record<string, unknown>;
+      return Object.keys(o).sort().map((k) => [k, canon(o[k])]);
+    }
+    return v;
+  };
+  return JSON.stringify(canon(next)) === JSON.stringify(canon(stored));
+}
 
 /** The columns every read of an org needs now (spec §4.2). */
 const ORG_SELECT =
@@ -508,7 +527,7 @@ export async function PATCH(req: Request, { params }: Params) {
     service
       .from("orgs")
       .select(
-        `id, handle, owner_id, name, description, philanthropy, links, backdrop_preset, ${withMeeting ? `${MEETING_TIME}, ` : ""}join_policy, audience, hidden_at, campus_id`,
+        `id, handle, owner_id, name, description, philanthropy, links, backdrop_preset, logo_url, banner_url, ${withMeeting ? `${MEETING_TIME}, ` : ""}join_policy, audience, hidden_at, campus_id`,
       )
       .eq("handle", slug)
       .maybeSingle();
@@ -533,6 +552,8 @@ export async function PATCH(req: Request, { params }: Params) {
     description: string | null;
     philanthropy: string | null;
     backdrop_preset?: string | null;
+    logo_url?: string | null;
+    banner_url?: string | null;
     meeting_time?: string | null;
     links: unknown;
     join_policy: JoinPolicy;
@@ -847,6 +868,24 @@ export async function PATCH(req: Request, { params }: Params) {
 
   if (patch.audience !== undefined && nextAudience && nextAudience !== "both") {
     await revokeAudienceIneligibleInvites(service, org.id, nextAudience, user.id);
+  }
+
+  // The Club log (Dec 7, 2026): which parts of the page this save really
+  // changed (name, picture, words, who can join), compared with the row read
+  // before it. The form re-sends fields it didn't touch, so only a real
+  // change counts; a save that changed none of them writes no line. Only
+  // the part names are kept, never the new words. Best-effort, never throws.
+  const before = org as unknown as Record<string, unknown>;
+  const pageFields = pageFieldsFor(
+    Object.keys(patch).filter((column) => !samePageValue(patch[column], before[column])),
+  );
+  if (pageFields.length > 0) {
+    await recordClubLog(service, {
+      orgId: org.id,
+      actorId: user.id,
+      kind: "page_changed",
+      detail: { fields: pageFields },
+    });
   }
 
   // Cast: the select is a string chosen above, which the client can't type.

@@ -23,7 +23,9 @@ export function ShortVersion() {
         <li>
           <strong>Club pages are public too.</strong> They show the club&apos;s
           12 newest posts, each shown as the club&apos;s, not as the person
-          who made it. Your profile also lists the
+          who made it. The club&apos;s owner and officers can see which
+          of them made it, in the Club log (<Sec to="5f">section 5f</Sec>).
+          Your profile also lists the
           clubs you are in, with any title a club gave you and the month you
           joined it on Vibe, unless you hide one. What you join, follow and post
           can show personal things about you, such as your religion, your
