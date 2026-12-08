@@ -96,6 +96,13 @@ test("every surface E2 owns draws the chip for a members-only event", () => {
   const card = read("app/campus/campus-home.tsx");
   assert.match(card, /membersOnly: isMembersOnly\(ev\),/);
   assert.match(card, /<OpenedEventSheet\s+face=\{face\}/);
+  // The Events tab's compact rows (Dec 8, 2026, direction E): EventCard's
+  // "pick" and "slot" variants draw EventRowFace, which gets the card's
+  // decision as a boolean (so it isn't in the list above, whose loop also
+  // wants isMembersOnly in each file) and draws the chip from it.
+  const row = read("components/campus/events/EventRowFace.tsx");
+  assert.match(row, /\{membersOnly \? [\s\S]{0,200}<MembersOnlyChip\b/, "the row draws the chip");
+  assert.match(card, /membersOnly=\{face\.membersOnly === true\}/, "the card hands the row its own decision");
 });
 
 test("the New event sheet sends visibility: always on create, only when changed on an edit", () => {
@@ -131,6 +138,8 @@ test("the event card's totals follow the saved event, so a flip's dropped RSVPs 
   const end = src.indexOf("const setRsvp = async", start);
   assert.ok(start > 0 && end > start, "EventCard's state block is found");
   const card = src.slice(start, end);
-  assert.match(card, /if \(served\.going !== ev\.going_count \|\| served\.interested !== ev\.interested_count\)/);
+  // The check also watches viewer_status now (Dec 8, 2026), so it spans lines.
+  assert.match(card, /served\.going !== ev\.going_count \|\|\s*served\.interested !== ev\.interested_count/);
   assert.match(card, /setGoing\(ev\.going_count\);\s*setInterested\(ev\.interested_count\);/);
+  assert.match(card, /setStatus\(ev\.viewer_status\);/);
 });

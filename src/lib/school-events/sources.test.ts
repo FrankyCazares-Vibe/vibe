@@ -46,6 +46,8 @@ const {
   feedsForCampus,
   mergeSchoolEvents,
   normalizeAthletics,
+  oneCopyPerEvent,
+  schoolEventBaseId,
   normalizeFeed,
   normalizeFeedWithCount,
   normalizeLiveWhale,
@@ -380,29 +382,65 @@ test("merge: one row per id, and the Featured copy wins whichever list it's in",
   assert.equal(mergeSchoolEvents([[plain], [other]], T)[0].title, "Event iu:1");
 });
 
-test("merge: one event on several days (one id) shows the day that's on now or next", () => {
+test("merge: one event on several days (one id) keeps every day in the window, each with its own id", () => {
   // A 6-9 PM fair Tue, Wed and Thu; LiveWhale gives every day the same id.
+  // Dec 8, 2026: All events draws 8 days, so the merge keeps each day (it
+  // used to keep one, and the fair was missing from Wed and Thu).
   const tue = Date.parse("2026-11-03T23:00:00Z");
   const fair = (day: number) => school("iu:777", tue + day * DAY, { ends_at: new Date(tue + day * DAY + 3 * HOUR).toISOString() });
   const days = [fair(0), fair(1), fair(2)];
-  const pick = (now: number, lists = [days]) => mergeSchoolEvents(lists, now).map((e) => e.starts_at);
-  // Monday: Tuesday is next. Tuesday 7 PM: Tuesday is on.
-  assert.deepEqual(pick(tue - DAY), [days[0].starts_at]);
-  assert.deepEqual(pick(tue + HOUR), [days[0].starts_at]);
-  // Wednesday noon and Wednesday 7 PM: Wednesday, not Tuesday's finished copy.
-  assert.deepEqual(pick(tue + DAY - 6 * HOUR), [days[1].starts_at]);
-  assert.deepEqual(pick(tue + DAY + HOUR), [days[1].starts_at]);
-  // All over: the last day stays (ended rows are kept, like a game's "Final").
-  assert.deepEqual(pick(tue + 2 * DAY + 4 * HOUR), [days[2].starts_at]);
-  // The first day out of the window doesn't take the later days with it (the window runs first).
-  assert.deepEqual(pick(tue + 4 * DAY + HOUR), [days[2].starts_at]);
-  // The same day in both IU groups: still the Featured copy, in any order.
+  const starts = (now: number, lists = [days]) => mergeSchoolEvents(lists, now).map((e) => e.starts_at);
+  const all = days.map((d) => d.starts_at);
+  // Monday, Tuesday 7 PM, Wednesday noon, all over: every day is there.
+  assert.deepEqual(starts(tue - DAY), all);
+  assert.deepEqual(starts(tue + HOUR), all);
+  assert.deepEqual(starts(tue + DAY - 6 * HOUR), all);
+  assert.deepEqual(starts(tue + 2 * DAY + 4 * HOUR), all);
+  // The first day out of the window (4 days back) doesn't take the later days with it.
+  assert.deepEqual(starts(tue + 4 * DAY + HOUR), [days[1].starts_at, days[2].starts_at]);
+  // Each day gets its own id ("#" and its start), and every one leads back to iu:777.
+  const out = mergeSchoolEvents([days], tue - DAY);
+  assert.deepEqual(
+    out.map((e) => e.id),
+    all.map((s) => `iu:777#${s}`),
+  );
+  assert.equal(new Set(out.map((e) => e.id)).size, 3);
+  for (const ev of out) assert.equal(schoolEventBaseId(ev), "iu:777");
+  // Only one day left in the window: the plain id, as before.
+  const last = mergeSchoolEvents([days], tue + 5 * DAY + HOUR);
+  assert.deepEqual(
+    last.map((e) => e.id),
+    ["iu:777"],
+  );
+  // The same day in both IU groups: still one row for that day, the Featured copy, in any order.
   const featuredWed = { ...fair(1), source: "iu-featured" as const, featured: true };
   for (const lists of [[days, [featuredWed]], [[featuredWed], days]]) {
-    const out = mergeSchoolEvents(lists, tue + DAY + HOUR);
-    assert.equal(out.length, 1);
-    assert.equal(out[0].featured, true);
+    const merged = mergeSchoolEvents(lists, tue + DAY + HOUR);
+    assert.equal(merged.length, 3);
+    const wed = merged.filter((e) => e.starts_at === days[1].starts_at);
+    assert.equal(wed.length, 1);
+    assert.equal(wed[0].featured, true);
   }
+});
+
+test("oneCopyPerEvent: of a multi-day event, the day that's on now or next; once all over, the last", () => {
+  const tue = Date.parse("2026-11-03T23:00:00Z");
+  const fair = (day: number) => school("iu:777", tue + day * DAY, { ends_at: new Date(tue + day * DAY + 3 * HOUR).toISOString() });
+  const days = [fair(0), fair(1), fair(2)];
+  const other = school("iu:9", tue + 2 * HOUR);
+  const pick = (now: number) =>
+    oneCopyPerEvent(mergeSchoolEvents([days, [other]], now), now).map((e) => `${schoolEventBaseId(e)} ${e.starts_at}`);
+  // Monday: Tuesday is next. Tuesday 7 PM: Tuesday is on.
+  assert.deepEqual(pick(tue - DAY), [`iu:777 ${days[0].starts_at}`, `iu:9 ${other.starts_at}`]);
+  assert.deepEqual(pick(tue + HOUR), [`iu:777 ${days[0].starts_at}`, `iu:9 ${other.starts_at}`]);
+  // Wednesday noon and 7 PM: Wednesday, not Tuesday's finished copy.
+  assert.deepEqual(pick(tue + DAY - 6 * HOUR), [`iu:9 ${other.starts_at}`, `iu:777 ${days[1].starts_at}`]);
+  assert.deepEqual(pick(tue + DAY + HOUR), [`iu:9 ${other.starts_at}`, `iu:777 ${days[1].starts_at}`]);
+  // All over: the last day stays.
+  assert.deepEqual(pick(tue + 2 * DAY + 4 * HOUR), [`iu:9 ${other.starts_at}`, `iu:777 ${days[2].starts_at}`]);
+  // A link-less row's id ends in "@<start>": that is not a day mark, so it stays whole.
+  const bare = school(`iu:Yoga@${new Date(tue).toISOString()}`, tue);
+  assert.equal(schoolEventBaseId(bare), bare.id);
 });
 
 test("merge: started from 4 days ago up to (not including) 8 days ahead, ended ones kept", () => {

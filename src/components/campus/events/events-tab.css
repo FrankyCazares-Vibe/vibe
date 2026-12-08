@@ -1,0 +1,571 @@
+/*
+ * The Events tab, direction E: "For you" | "All events" (Dec 8 2026).
+ * Plan: handoffs/2026-12-08-events-for-you/PLAN.md §4d. One owner: every
+ * class the new events components use is laid out here, for the phone and
+ * the desktop (the `ev--phone` / `ev--desktop` modifiers).
+ *
+ * Rules for this file:
+ *   - Colours are app tokens or rgba(var(--scrim-rgb), α) only: no raw
+ *     colour values, so Light and Night both follow the look.
+ *   - No motion declared here. Presses move only through the shared
+ *     `.vibe-press` / `.vibe-toggle` classes (globals.css): transform
+ *     only, and off with reduce motion.
+ *   - Every tap target is at least 44px tall.
+ *   - Focus: a 2px coral ring, 2px out, on everything tappable.
+ */
+
+/* ── Tokens ────────────────────────────────────────────────────────────── */
+
+/* Light. */
+:root {
+  /* The switch's track, its lit half and the lit half's ring. */
+  --ev-seg: rgba(var(--scrim-rgb), 0.06);
+  --ev-seg-on: var(--paper);
+  --ev-seg-ring: rgba(var(--scrim-rgb), 0.30);
+  /* The unlit day chip's edge. */
+  --ev-chip-line: rgba(var(--scrim-rgb), 0.14);
+  /* A pick row's reason line ("Your club", "You follow …"). */
+  --ev-why: var(--gold-ink);
+}
+
+/* Night. */
+:root[data-theme="dark"] {
+  --ev-seg: rgba(var(--scrim-rgb), 0.07);
+  --ev-seg-on: rgba(var(--scrim-rgb), 0.10);
+  --ev-seg-ring: rgba(var(--scrim-rgb), 0.42);
+  --ev-chip-line: rgba(var(--scrim-rgb), 0.14);
+  --ev-why: var(--gold-ink);
+}
+
+/* ── The view roots (phone and desktop) ────────────────────────────────── */
+
+.ev--phone,
+.ev--desktop {
+  min-width: 0;
+  color: var(--charcoal);
+  font-family: var(--font-body);
+}
+
+/* ── The switch: "For you | All events · N" ────────────────────────────── */
+
+.ev-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  min-height: 44px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--ev-seg);
+}
+
+.ev-switch-tab {
+  position: relative;
+  /* Its own stacking context, so the lit half (::before, z-index -1) paints
+     over the track and under the words. */
+  isolation: isolate;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 18px;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ev-switch-tab[aria-selected="true"] {
+  color: var(--charcoal);
+}
+
+/* The lit half: inset 3px from the track, with a 1px ring. */
+.ev-switch-tab[aria-selected="true"]::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  z-index: -1;
+  border-radius: 999px;
+  background: var(--ev-seg-on);
+  box-shadow: 0 0 0 1px var(--ev-seg-ring);
+}
+
+/* " · 12": the same weight, a touch quieter, digits that don't jiggle. */
+.ev-switch-n {
+  /* Keep the leading space of " · 12": a flex item trims it otherwise. */
+  white-space: pre;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.ev-switch-tab:focus-visible {
+  outline: 2px solid var(--coral);
+  outline-offset: 2px;
+}
+
+/* ── The day strip: "Today · 4 on", "Wed 9 · 12 on", …, "Later · 3 on" ─── */
+
+.ev-strip {
+  /* The chip's position is read against this box when a picked chip is
+     brought into view (DayStrip sets scrollLeft, never scrollIntoView). */
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  max-height: 52px;
+  box-sizing: border-box;
+  /* 4px of room on every side for the focus ring, taken back by the
+     negative inline margin so the first pill lines up with the text. */
+  padding: 4px;
+  margin: 0 -4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.ev-strip::-webkit-scrollbar {
+  display: none;
+}
+
+/* The tap target is the whole 44px button; the pill inside is 36px. */
+.ev-strip-chip {
+  flex: none;
+  min-height: 44px;
+  margin: 0;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--charcoal);
+  font-family: var(--font-body);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ev-strip-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  border: 1px solid var(--ev-chip-line);
+  background: transparent;
+  color: var(--charcoal);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* A day with nothing on: muted, still tappable. */
+.ev-strip-chip[data-empty="true"] .ev-strip-pill {
+  color: var(--ink-2);
+}
+
+/* The picked day: the ink chip (charcoal on Light, cream on Night). */
+.ev-strip-chip[aria-pressed="true"] .ev-strip-pill {
+  background: var(--charcoal);
+  border-color: var(--charcoal);
+  color: var(--cream);
+}
+
+/* The ring sits on the pill the student sees, not the taller hit box. */
+.ev-strip-chip:focus-visible {
+  outline: none;
+}
+.ev-strip-chip:focus-visible .ev-strip-pill {
+  outline: 2px solid var(--coral);
+  outline-offset: 2px;
+}
+
+/* ── One day: "Wednesday." + the chips, then "Wednesday, Dec 9 · 12 on" ── */
+
+.ev-day-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  /* At 375px "From clubs" may not fit beside a long weekday: the chips
+     then wrap to their own row under the heading. */
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 14px;
+  min-width: 0;
+}
+
+.ev-day-h,
+.ev-shelf-h {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  color: var(--charcoal);
+}
+
+.ev-day-line {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--ink-2);
+}
+
+.ev-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  min-width: 0;
+}
+
+/* A hairline between rows, never above the first. */
+.ev-list > li + li {
+  border-top: 1px solid var(--hairline);
+}
+
+/* The Later chip's date sub-heads ("Fri, Dec 18"). */
+.ev-later-h {
+  margin: 16px 0 2px;
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 17px;
+  color: var(--ink-2);
+}
+
+.ev-empty-day {
+  margin: 0;
+  padding: 16px 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+
+/* ── Compact club rows (EventRowFace inside EventCard) ─────────────────── */
+
+.ev-row {
+  display: grid;
+  align-items: center;
+  column-gap: 12px;
+  min-width: 0;
+  padding: 12px 0;
+  color: var(--charcoal);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* "pick" (For you): thumb + text + RSVP. */
+.ev-row--pick {
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+}
+
+/* "slot" (All events): the time column + thumb + text + RSVP. */
+.ev-row--slot {
+  grid-template-columns: 64px 40px minmax(0, 1fr) auto;
+}
+
+.ev-row-time,
+.ev-school-times {
+  align-self: start;
+  padding-top: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 17px;
+  color: var(--charcoal);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ev-row-thumb {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+}
+
+.ev-row-thumb > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.ev-row-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* The club's name over the title, as board E draws it. */
+.ev-row-club {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ev-row-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 20px;
+  color: var(--charcoal);
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* A club row's title is an h3 holding a button. A button is an atomic
+   inline box, so a clamp on the h3 cannot cut its lines; and overflow
+   hidden on the h3 would clip the button's focus ring. So the h3 stays
+   a plain visible block and the button carries the 2-line clamp. The
+   school row's span keeps the clamp above. */
+h3.ev-row-title {
+  display: block;
+  overflow: visible;
+  -webkit-line-clamp: unset;
+  line-clamp: none;
+}
+
+/* The open button inside the title reads as the title itself. */
+.ev-row-title > button {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  width: 100%;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.ev-row-title > button:focus-visible {
+  outline: 2px solid var(--coral);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.ev-row-meta {
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* The reason: gold-ink, on For you pick rows only (never school rows). */
+.ev-row-why {
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--ev-why);
+}
+
+/* The RSVP pill keeps its 36px look; an invisible 4px ring around it makes
+   the 44px target. The wrapper stops a tap from reaching the row. */
+.ev-row-rsvp {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+.ev-row-rsvp > button {
+  position: relative;
+}
+.ev-row-rsvp > button::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+}
+
+/* A slot row's check-in (an officer's "Show check-in") gets its own line
+   under the text and Going, spanning both, so the pill keeps its padding
+   on a 375px phone. The phone and the computer slots both have 4 columns. */
+.ev-row--slot > .ev-row-checkin {
+  grid-column: 3 / -1;
+  min-width: 0;
+  margin-top: 6px;
+}
+
+/* ── School rows in All events (SchoolDayRow) ──────────────────────────── */
+
+.ev-school {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr) 14px;
+  align-items: start;
+  column-gap: 12px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 12px 0;
+  box-sizing: border-box;
+  color: var(--charcoal);
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+a.ev-school:focus-visible {
+  outline: 2px solid var(--coral);
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+@media (hover: hover) {
+  a.ev-school:hover .ev-row-title {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
+/* The "opens elsewhere" arrow in the last column. */
+.ev-school > svg {
+  margin-top: 3px;
+  width: 14px;
+  height: 14px;
+  color: var(--ink-2);
+}
+
+/* ── For you: the no-picks card and the end ────────────────────────────── */
+
+.ev-nopicks {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 10px;
+  margin-bottom: 10px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--ev-chip-line);
+  background: var(--ev-seg);
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+
+/* The only coral fill in the view. */
+.ev-nopicks-btn {
+  min-height: 44px;
+  margin: 0;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--coral);
+  color: var(--on-coral);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ev-end {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 8px 0 4px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink-2);
+}
+
+/* "All events · 12 →": an outline button, the way into the full list. */
+.ev-end-btn {
+  min-height: 44px;
+  margin: 0;
+  padding: 0 18px;
+  border: 1.5px solid rgba(var(--scrim-rgb), 0.5);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--charcoal);
+  font-family: var(--font-body);
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.ev-nopicks-btn:focus-visible,
+.ev-end-btn:focus-visible {
+  outline: 2px solid var(--coral);
+  outline-offset: 2px;
+}
+
+/* Shelves ("Your clubs.", "More from clubs."): air above each, none when
+   the shelf heading opens the view (directly, or as the first thing in the
+   view's first section). */
+.ev-shelf-h {
+  margin-top: 22px;
+  margin-bottom: 2px;
+}
+:is(.ev--phone, .ev--desktop) > .ev-shelf-h:first-child,
+:is(.ev--phone, .ev--desktop) > :first-child > .ev-shelf-h:first-child {
+  margin-top: 0;
+}
+
+/* ── Desktop ───────────────────────────────────────────────────────────────
+   The switch and the day strip span the section (about 1050px inside
+   EventsTabBody's 1100 cap), so all 8 days plus "Later" fit; the strip
+   scrolls only when they don't. The lists stay one column, 720px at most,
+   and the row thumb grows to 52px. */
+
+.ev--desktop .ev-day-head,
+.ev--desktop .ev-day-line,
+.ev--desktop .ev-list,
+.ev--desktop .ev-later-h,
+.ev--desktop .ev-empty-day,
+.ev--desktop .ev-shelf-h,
+.ev--desktop .ev-nopicks,
+.ev--desktop .ev-end {
+  max-width: 720px;
+}
+
+/* Two choices don't need the whole section: the switch lines up with the
+   list column, and the day strip below keeps the full width. */
+.ev--desktop.ev-switch {
+  max-width: 720px;
+}
+
+.ev--desktop .ev-row--pick {
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+}
+
+.ev--desktop .ev-row--slot {
+  grid-template-columns: 64px 52px minmax(0, 1fr) auto;
+}

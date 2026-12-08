@@ -618,3 +618,51 @@
 .tonight-ev-links:empty {
   display: none;
 }
+
+/* ── Compact (Dec 8 2026): the "For you" view's Tonight shelf ──────────────
+   Plan handoffs/2026-12-08-events-for-you/PLAN.md §4b. No frame, no hero:
+   an h2 "Tonight." in the shelf style (Fraunces 800 20/24) over one flat
+   list with a hairline between rows, like the view's other shelves. The
+   same .tonight-ev-row buttons and links as the full block, a 64px time
+   column to line up with the Events tab's own rows. */
+
+.tonight-ev--compact {
+  gap: 6px;
+}
+.tonight-ev--compact .tonight-ev-title {
+  line-height: 24px;
+}
+/* Desktop's full block is a framed paper card; compact sits on the page,
+   720px at most so it lines up with For you's list column (events-tab.css). */
+.tonight-ev--desktop.tonight-ev--compact {
+  background: none;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  padding: 0;
+  max-width: 720px;
+}
+.tonight-ev--compact .tonight-ev-rows {
+  margin-top: 0;
+}
+.tonight-ev--compact .tonight-ev-rows > li {
+  border-top: 0;
+}
+.tonight-ev--compact .tonight-ev-rows > li + li {
+  border-top: 1px solid var(--hairline);
+}
+.tonight-ev--desktop.tonight-ev--compact .tonight-ev-row {
+  grid-template-columns: 64px minmax(0, 1fr) auto 14px;
+}
+.tonight-ev--phone.tonight-ev--compact .tonight-ev-row {
+  grid-template-columns: 64px minmax(0, 1fr);
+}
+/* Row titles 15/20 700 in both layouts, like the tab's other rows. */
+.tonight-ev--desktop.tonight-ev--compact .tonight-ev-rtitle > :first-child {
+  font-size: 15px;
+}
+/* #1's reason ("Up next", "Happening now", "Featured by your school") sits
+   over its title; .tonight-ev-reason gives the type, this only the place. */
+.tonight-ev--compact .tonight-ev-text > .tonight-ev-reason {
+  align-self: flex-start;
+}

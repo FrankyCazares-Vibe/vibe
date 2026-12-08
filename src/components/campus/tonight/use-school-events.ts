@@ -3,7 +3,8 @@
 /**
  * The school calendars for the campus on screen (Oct 19 2026): one read of
  * GET /api/school-events on mount and when the URL changes (visiting another
- * campus), and again when the tab comes back after 10 minutes.
+ * campus), again when the tab comes back after 10 minutes, and (Dec 8, 2026)
+ * when the caller's campus day changes.
  *
  * NEVER AN ERROR BOX. The school part is a bonus on top of the app: a failed
  * first read lands as "ready" with `on: false`, so every school part just
@@ -83,14 +84,27 @@ export function schoolStateFromAnswer(body: SchoolEventsResponse | null | undefi
   return { status: "ready", on: true, events, sources };
 }
 
-/** `url`: view.url("/api/school-events") on desktop, withCampus(...) on the phone. */
-export function useSchoolEvents(url: string): SchoolEventsState {
+/**
+ * `url`: view.url("/api/school-events") on desktop, withCampus(...) on the phone.
+ * `dayKey` (optional, campusDay(now).key): a new campus day reads the list
+ * again, so a tab left open past midnight gets the new day's events. The
+ * answer stays keyed by the URL alone, so that re-read keeps the list on
+ * screen until the new one lands (no flash back to loading). "" means the
+ * caller's clock isn't live yet (hydration): no read until it is, so a page
+ * load reads once, with the real day, not twice. Left out, it reads at once.
+ */
+export function useSchoolEvents(url: string, dayKey?: string): SchoolEventsState {
   // Kept with the URL it answers, so a campus change reads as loading at once
   // (no stale campus's games) without resetting state inside the effect.
   const [answer, setAnswer] = useState<{ url: string; state: SchoolEventsState } | null>(null);
   const seqRef = useRef(0);
 
   useEffect(() => {
+    // Why (Dec 8, 2026): useCampusNow is 0 while the page hydrates and the
+    // real time a render later, so dayKey goes "" then "2026-12-08" at once.
+    // Reading on "" sent a request only to throw it away, and both spent the
+    // daily school-events budget.
+    if (dayKey === "") return;
     let alive = true;
     let lastReadAt = 0;
     const load = async () => {
@@ -122,7 +136,8 @@ export function useSchoolEvents(url: string): SchoolEventsState {
       alive = false;
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [url]);
+    // dayKey isn't read inside: it's here only so a new campus day reads again.
+  }, [url, dayKey]);
 
   if (!answer || answer.url !== url) return LOADING;
   return answer.state;

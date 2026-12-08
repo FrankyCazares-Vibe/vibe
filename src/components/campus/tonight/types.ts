@@ -159,8 +159,14 @@ export type TonightSectionProps = {
   school: SchoolEventsState;
   clubs: CampusEvent[] | null;
   filter: TonightFilter;
-  /** Scroll to and flash that event's card in "Coming up". */
+  /** Scroll to and open that event's own card or row (never a second Going here). */
   onPickClubEvent: (eventId: string) => void;
+  /**
+   * "full" (default): the Oct 19 block with its hero, day label, credit line
+   * and the "Coming up" heading after it. "compact" (Dec 8 2026, the "For
+   * you" view): an h2 "Tonight." shelf of rows only, #1 first with its reason.
+   */
+  variant?: "full" | "compact";
 };
 
 /** Batch E. "All · School · Clubs". The caller renders it only when school.on. */
