@@ -82,7 +82,7 @@ export const TONIGHT_COPY = {
   // The same words as ORG_COPY.board.followedEmpty (src/lib/orgs/join-copy.ts).
   boardEmpty: "Nothing on the Board yet",
   filterGroup: "Show events from",
-  filters: { all: "All", school: "School", clubs: "Clubs" },
+  filters: { all: "All", school: "School", clubs: "From clubs" },
   // "more": Tonight above may already list tonight's school events.
   noSchoolWeek: "No more school events this week",
   // The body under noSchoolWeek, one string for the phone and the desktop.
