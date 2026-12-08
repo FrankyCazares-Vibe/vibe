@@ -239,7 +239,19 @@ function LinkBody({
         {link.full ? <p style={quietStyle}>Full: {link.max_signups} people signed up through it</p> : null}
       </div>
 
-      {link.state === "expired" ? null : (
+      {link.state === "expired" ? (
+        // An ended link used to leave no button at all (Franky, Dec 7, 2026).
+        // No confirm: the old link already stopped working, so nothing is lost.
+        <button
+          type="button"
+          disabled={busy !== null}
+          aria-busy={busy === "new"}
+          onClick={() => onAction("new")}
+          className={vbButton({ variant: "primary", block: true })}
+        >
+          {busy === "new" ? "Making the link…" : "Make a new link"}
+        </button>
+      ) : (
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
           <button
             type="button"

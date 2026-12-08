@@ -69,7 +69,7 @@ const DAY = 86_400_000;
  * The club, its owner, its members' link (unless `noLink`) and one sign-up's
  * open place on it. `failWrites` makes writes to one table fail.
  */
-function fakeService(opts: { noLink?: boolean; failWrites?: string } = {}) {
+function fakeService(opts: { noLink?: boolean; failWrites?: string; ended?: boolean } = {}) {
   const tables: Record<string, Row[]> = {
     orgs: [{ id: "o1", handle: "chess", verified: true, hidden_at: null }],
     org_members: [{ org_id: "o1", user_id: OFFICER, role: "owner" }],
@@ -82,7 +82,7 @@ function fakeService(opts: { noLink?: boolean; failWrites?: string } = {}) {
             org_id: "o1",
             code: "AAAABBBBCCCCDDDD",
             code_hash: "old-hash",
-            expires_at: new Date(Date.now() + 7 * DAY).toISOString(),
+            expires_at: new Date(Date.now() + (opts.ended ? -26 : 7) * DAY).toISOString(),
             off_at: null,
             max_signups: 150,
           },
@@ -176,4 +176,21 @@ test("the code couldn't change at all: the answer is as before", async () => {
   assert.equal(tables.club_links[0].code, "AAAABBBBCCCCDDDD");
   assert.equal(res.status, 404);
   assert.equal(res.body.code, "no_link");
+});
+
+test("an ended link: New link gives a working link with a fresh 3 weeks (it was a dead end)", async () => {
+  const { tables } = fakeService({ ended: true });
+  const res = await newLink();
+  assert.equal(res.status, 200);
+  assert.equal((res.body.link as Row).state, "live");
+  const ends = Date.parse(String(tables.club_links[0].expires_at));
+  assert.ok(Math.abs(ends - (Date.now() + 21 * DAY)) < 60_000, "ends 21 days from now");
+});
+
+test("a live link: New link keeps its end date, so a leaked link can't be kept going", async () => {
+  const { tables } = fakeService();
+  const before = tables.club_links[0].expires_at;
+  const res = await newLink();
+  assert.equal(res.status, 200);
+  assert.equal(tables.club_links[0].expires_at, before);
 });
