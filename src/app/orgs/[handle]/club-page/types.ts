@@ -18,6 +18,12 @@ export type ClubPageOrg = {
   philanthropy: string;
   /** "Thursdays · 7 PM, the Lantern Room"; "" when unset or the column is missing. */
   meeting_time: string;
+  /** The weekly meeting's day, 0 = Sunday .. 6 = Saturday; null when unset or the column is missing. */
+  meeting_day: number | null;
+  /** Its start, minutes after midnight in campus wall time; null when unset (never without a day). */
+  meeting_start_min: number | null;
+  /** Where, in the club's words ("the Lantern Room"); "" when unset or the column is missing. */
+  meeting_place: string;
   last_activity_at: string | null;
   /**
    * Null when the count read failed: omitted, never rendered as 0 (C27).

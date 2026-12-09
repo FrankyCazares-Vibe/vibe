@@ -903,7 +903,7 @@ function ZoneSheet({
                 marginBottom: 2,
               }}
             >
-              {selection.kind === "major" ? "Major zone" : "Org"}
+              {selection.kind === "major" ? "Major zone" : "Club"}
             </div>
             <div
               style={{
@@ -999,7 +999,7 @@ function ZoneSheet({
               <div style={{ padding: "40px 18px", textAlign: "center", color: "rgba(255,255,255,0.62)", fontFamily: "DM Sans, sans-serif", fontSize: 13, lineHeight: 1.5 }}>
                 {selection.kind === "major"
                   ? "Nobody else at your campus has this major on their profile yet."
-                  : "No other members in this org yet."}
+                  : "No other members in this club yet."}
               </div>
             ) : rows.length === 0 ? (
               <div

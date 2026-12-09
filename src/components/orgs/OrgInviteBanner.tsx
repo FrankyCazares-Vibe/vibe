@@ -24,7 +24,7 @@ export function OrgInviteBanner({
   inviterFirstName: string | null;
   expiresAt: string;
 }): JSX.Element {
-  const title = fillCopy(ORG_COPY.banner.title, { org: orgName.trim() || "this org" });
+  const title = fillCopy(ORG_COPY.banner.title, { org: orgName.trim() || "this club" });
   // Pinned to campus time: a server render on Vercel runs in UTC, which moves
   // an evening expiry to the next day.
   const sub = inviteSubText(inviterFirstName, expiresAt, "America/Indiana/Indianapolis");

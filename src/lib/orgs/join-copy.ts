@@ -274,7 +274,7 @@ export const ORG_COPY = freezeDeep({
     purdue: "Purdue students only",
   },
   notices: {
-    hidden: "This org is hidden. Only its members can find it. It's out of lists, search and events.",
+    hidden: "This club is hidden. Only its members can find it. It's out of lists, search and events.",
     audienceIu: "{org} only takes IU students as members. You can still follow.",
     audiencePurdue: "{org} only takes Purdue students as members. You can still follow.",
     invite: "Invite only. Anyone can follow this club — officers add members.",
@@ -289,10 +289,10 @@ export const ORG_COPY = freezeDeep({
     membersOnly: "Chats are for members.",
   },
   errors: {
-    notFound: "This org isn't available.",
+    notFound: "This club isn't available.",
     tooMany: "Too many tries. Try again in a minute.",
     memberFollows: "Members follow automatically.",
-    orgHidden: "This org is hidden, so nobody new can join it.",
+    orgHidden: "This club is hidden, so nobody new can join it.",
     inviteClosed: "This invite is no longer open.",
     // S67 security wave 2 #15. Never names a block (waveA-build copy rule).
     joinUnavailable: "You can't join this club right now.",
@@ -376,7 +376,7 @@ export const ORG_COPY = freezeDeep({
   control: {
     followFailed: "Couldn't follow this club.",
     unfollowFailed: "Couldn't unfollow this club.",
-    joinFailed: "Couldn't join this org.",
+    joinFailed: "Couldn't join this club.",
     requestFailed: "Couldn't send your join request.",
     acceptFailed: "Couldn't accept the invite.",
     declineFailed: "Couldn't decline the invite.",
@@ -439,8 +439,8 @@ export const ORG_COPY = freezeDeep({
     loadMoreFailed: "Couldn't load more people.",
     showMore: "Show more",
     loadingMore: "Loading…",
-    blockedUnverified: "Get this org verified before inviting people. Message Vibe to start that.",
-    blockedHidden: "This org is hidden, so it can't invite anyone.",
+    blockedUnverified: "Get this club verified before inviting people. Message Vibe to start that.",
+    blockedHidden: "This club is hidden, so it can't invite anyone.",
     invite: "Invite",
     invitedDone: "Invited ✓",
     undo: "Undo",
@@ -531,7 +531,7 @@ export function relativeAgoText(iso: string | null | undefined, nowMs: number): 
 }
 
 function orgLabel(orgName: string): string {
-  return orgName.trim() || "This org";
+  return orgName.trim() || "This club";
 }
 
 function action(

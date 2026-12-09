@@ -61,7 +61,7 @@ export const CAMPUS_TOUR_TARGETS = {
   clubsPanel: ".tonight-feed-left .tonight-tray",
   /** Your clubs, 1100-1399px: the folded strip, drawn only once it has clubs. */
   clubsFold: ".tonight-feed-right .tonight-fold",
-  /** Everything else: the Feed / Events / Orgs / Map pills. */
+  /** Everything else: the Feed / Events / Clubs / Map pills. */
   tabs: "#campus-tabs",
 } as const;
 
@@ -134,7 +134,7 @@ export function campusTourSteps(
       : {
           selector: T.tabs,
           title: `Find your ${accent("clubs")}.`,
-          body: `Orgs has every club ${name ? `at ${name}` : "on your campus"}. Follow one and its updates come to you.`,
+          body: `The Clubs tab has every club ${name ? `at ${name}` : "on your campus"}. Follow one and its updates come to you.`,
           onShow: () => light("clubs"),
         },
     {
@@ -233,7 +233,7 @@ export function phoneCampusTourSteps(
     {
       selector: "#otto-mobile-tour-tabs",
       title: `Clubs and events, ${accent("one swipe over")}.`,
-      body: "Feed, Events, Orgs and Map. Orgs has every club on campus.",
+      body: "Feed, Events, Clubs and Map. Every club on campus is under Clubs.",
     },
   ];
   // Any step whose target isn't drawn is dropped, as on the computer: the

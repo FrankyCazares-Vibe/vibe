@@ -111,6 +111,10 @@ const base = {
   audience: "both" as const,
   initialAudience: "both" as const,
   meetingTime: { value: "Thursdays · 7 PM", initial: "Thursdays · 7 PM" },
+  meetingSchedule: {
+    value: { day: 4, startMin: 1140, place: "the Lantern Room" },
+    initial: { day: 4, startMin: 1140, place: "the Lantern Room" },
+  },
 };
 
 test("an untouched Save sends exactly what it always did: description, philanthropy, links", () => {
@@ -152,6 +156,29 @@ test("when you meet goes only when changed, and never without the column", () =>
     "Fridays",
   );
   assert.ok(!("meeting_time" in editPageBody({ ...base, meetingTime: null })));
+});
+
+test("the meeting's day, start and place each go only when changed, and never without the columns", () => {
+  const body = editPageBody(base);
+  for (const k of ["meeting_day", "meeting_start_min", "meeting_place"]) assert.ok(!(k in body), k);
+  const initial = base.meetingSchedule.initial;
+  const moved = editPageBody({ ...base, meetingSchedule: { initial, value: { ...initial, day: 2 } } });
+  assert.equal(moved.meeting_day, 2);
+  assert.ok(!("meeting_start_min" in moved) && !("meeting_place" in moved));
+  // Clearing sends null for a day or a time and "" for the place.
+  const cleared = editPageBody({
+    ...base,
+    meetingSchedule: { initial, value: { day: null, startMin: null, place: "" } },
+  });
+  assert.deepEqual(
+    [cleared.meeting_day, cleared.meeting_start_min, cleared.meeting_place],
+    [null, null, ""],
+  );
+  const noColumns = editPageBody({
+    ...base,
+    meetingSchedule: null,
+  });
+  for (const k of ["meeting_day", "meeting_start_min", "meeting_place"]) assert.ok(!(k in noColumns), k);
 });
 
 test("Save can only send a background the database holds today (Oct 22, 2026, review)", () => {

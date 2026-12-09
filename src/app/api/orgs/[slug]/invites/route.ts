@@ -410,16 +410,16 @@ export async function POST(req: Request, { params }: Params) {
   const gate = await requireInviteOfficer(service, slug, user.id);
   if ("response" in gate) return gate.response;
   const { org } = gate;
-  const orgName = org.name || "this org";
+  const orgName = org.name || "this club";
 
   if (org.hidden_at) {
-    return fail(409, "org_hidden", "This org is hidden, so it can't invite anyone.");
+    return fail(409, "org_hidden", "This club is hidden, so it can't invite anyone.");
   }
   if (INVITE_REQUIRES_VERIFIED_ORG && org.verified !== true) {
     return fail(
       409,
       "org_unverified",
-      "Get this org verified before inviting people. Message Vibe to start that.",
+      "Get this club verified before inviting people. Message Vibe to start that.",
     );
   }
 
@@ -441,7 +441,7 @@ export async function POST(req: Request, { params }: Params) {
   const target = (targetData as TargetRow | null) ?? null;
   if (!target) return fail(404, "user_not_found", "No student with that handle.");
   if (target.id === user.id) {
-    return fail(400, "self_invite", "You're already in this org.");
+    return fail(400, "self_invite", "You're already in this club.");
   }
   if (!isDiscoverableAccount(target) || isTriggerDefaultHandle(target.handle)) {
     return fail(404, "user_not_found", "No student with that handle.");
@@ -493,7 +493,7 @@ export async function POST(req: Request, { params }: Params) {
 
   switch (decision.state) {
     case "member":
-      return fail(409, "already_member", "They're already in this org.");
+      return fail(409, "already_member", "They're already in this club.");
     case "audience_blocked":
       return fail(
         403,
@@ -615,7 +615,7 @@ export async function POST(req: Request, { params }: Params) {
     }
     const constraint = checkConstraintName(insertErr);
     if (constraint === "org_invites_not_self_check") {
-      return fail(400, "self_invite", "You're already in this org.");
+      return fail(400, "self_invite", "You're already in this club.");
     }
     console.error("[orgs/[slug]/invites insert]", insertErr);
     return fail(500, "request_failed", "Failed to send the invite");

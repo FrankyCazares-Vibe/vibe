@@ -894,8 +894,8 @@ function SuggestionReason({ user }: { user: ListUser }) {
         : "Friends of friends"
       : category === "org"
         ? sharedOrgs > 1
-          ? `${sharedOrgs} shared orgs`
-          : "In your org"
+          ? `${sharedOrgs} shared clubs`
+          : "In your club"
         : category === "major"
           ? "Same major as you"
           : category === "campus"

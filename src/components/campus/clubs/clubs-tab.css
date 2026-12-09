@@ -1,0 +1,730 @@
+/*
+ * The Clubs tab, direction D: "For you" | "All clubs" (Dec 8 2026). Build
+ * spec: the clubs-tab SPEC.md. One owner: every cl-* class the clubs
+ * components use is laid out here, for the phone and the desktop (the
+ * `cl--phone` / `cl--desktop` modifiers). The switch itself borrows the
+ * Events tab's `.ev-switch` rules (events-tab.css), unchanged.
+ *
+ * Rules for this file (the same as events-tab.css):
+ *   - Colours are app tokens or rgba(var(--scrim-rgb), α) only: no raw
+ *     colour values, so Light and Night both follow the look.
+ *   - No motion declared here. Presses move only through the shared
+ *     `.vibe-press` / `.vibe-toggle` classes (globals.css).
+ *   - Every tap target is at least 44px tall, except the letter index,
+ *     a phone-style section index: each letter's hit strip is 44px wide
+ *     over its 18px line, and search and scrolling cover the same moves.
+ *   - Focus: the ink ring of the shared buttons, 2px, 2px out.
+ */
+
+/* ── Tokens ────────────────────────────────────────────────────────────── */
+
+:root {
+  /* Skeleton bars and the dashed "Start a club" tile's edge. */
+  --cl-skel: rgba(var(--scrim-rgb), 0.08);
+  --cl-dash: rgba(var(--scrim-rgb), 0.30);
+}
+
+:root[data-theme="dark"] {
+  --cl-skel: rgba(var(--scrim-rgb), 0.10);
+  --cl-dash: rgba(var(--scrim-rgb), 0.36);
+}
+
+/* ── Roots ─────────────────────────────────────────────────────────────── */
+
+.cl--phone,
+.cl--desktop {
+  min-width: 0;
+  color: var(--charcoal);
+  font-family: var(--font-body);
+}
+
+.cl-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* The desktop: the switch and the list in a 720px column, the side card
+   (For you only) to its right, both from the top. */
+.cl-desk {
+  display: grid;
+  grid-template-columns: minmax(0, 720px) minmax(260px, 340px);
+  align-items: start;
+  column-gap: 36px;
+  min-width: 0;
+}
+
+/* A narrow computer window (900-1199px): one column, the side card under
+   it, so a row keeps room for its name beside Follow and Join. */
+@media (max-width: 1199px) {
+  .cl-desk {
+    grid-template-columns: minmax(0, 720px);
+    row-gap: 24px;
+  }
+}
+
+.cl-main {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.cl-aside {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Start a club sits inside the side card, at its foot over a hairline. */
+.cl-aside .tonight-side-foot {
+  padding: 6px 4px;
+}
+
+/* Words for screen readers only (a skeleton's spoken name). */
+.cl-vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* The Events switch, with this tab's ink ring. */
+.cl-switch .ev-switch-tab:focus-visible {
+  outline: 2px solid rgb(var(--btn-ink-rgb));
+  outline-offset: 2px;
+}
+
+/* ── Sections and headings ─────────────────────────────────────────────── */
+
+.cl-section {
+  min-width: 0;
+  margin-top: 8px;
+}
+
+.cl-section:first-child {
+  margin-top: 0;
+}
+
+.cl-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.cl-h {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 24px;
+  letter-spacing: -0.01em;
+  color: var(--charcoal);
+}
+
+.cl-head-n {
+  flex: none;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 17px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cl-sub {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink-2);
+}
+
+.cl-line {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-2);
+}
+
+/* ── Your clubs: the phone's sideways row of square tiles ──────────────── */
+
+.cl-tiles {
+  display: flex;
+  gap: 4px;
+  list-style: none;
+  /* Room for the focus ring, taken back by the negative margin. */
+  margin: 8px -4px 0;
+  padding: 4px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.cl-tiles::-webkit-scrollbar {
+  display: none;
+}
+
+.cl-tiles > li {
+  flex: none;
+}
+
+.cl-tile {
+  width: 80px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 0 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--charcoal);
+  font-family: var(--font-body);
+  text-align: center;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cl-tile-name {
+  width: 100%;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 15px;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+.cl-tile-day {
+  margin-top: -4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 15px;
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* "Start a club": a dashed square the size of a club mark, a plus inside. */
+.cl-tile-add {
+  width: 56px;
+  height: 56px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px dashed var(--cl-dash);
+  border-radius: 14px;
+  color: var(--charcoal);
+}
+
+.cl-tile-add > svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* ── The desktop side card's foot: "Start a club" ──────────────────────── */
+
+.cl-start-row {
+  min-height: 56px;
+  margin: 0;
+  padding: 6px 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--charcoal);
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cl-start-row > .cl-tile-add {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+/* ── Rows: flat, on hairlines (All clubs, invites, walk-in meetings) ───── */
+
+.cl-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  min-width: 0;
+}
+
+/* A hairline between rows, never above the first. */
+.cl-list > li + li {
+  border-top: 1px solid var(--hairline);
+}
+
+.cl-row {
+  /* The name's link stretches over the row (its ::after); the actions sit
+     above that layer, so a tap outside them opens the club. */
+  position: relative;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  row-gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 12px 0;
+  color: var(--charcoal);
+}
+
+.cl--desktop .cl-row {
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+}
+
+.cl-row-mark {
+  display: flex;
+  flex: none;
+}
+
+.cl-row-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* The club's name: wraps to two lines, never cut to one with an ellipsis. */
+.cl-row-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 20px;
+  color: var(--charcoal);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* A verified club's seal sits after its name, on the name's last line. */
+.cl-row-name .vibe-club-seal {
+  margin-left: 4px;
+  vertical-align: -1px;
+}
+
+.cl-row-link {
+  color: inherit;
+  text-decoration: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cl-row-link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.cl-row-link:focus-visible {
+  outline: none;
+}
+
+.cl-row:has(.cl-row-link:focus-visible) {
+  outline: 2px solid rgb(var(--btn-ink-rgb));
+  outline-offset: 2px;
+  border-radius: 10px;
+}
+
+@media (hover: hover) {
+  .cl-row-link:hover {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+}
+
+/* "Weekly meeting" under a walk-in meeting's club name. */
+.cl-row-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 19px;
+  color: var(--charcoal);
+}
+
+.cl-row-meta {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 17px;
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+/* A walk-in meeting's day ("Thu 10"): plain meta ink, like the day on the
+   event rows beside it (EventRowFace). Gold on every row said nothing (round 2
+   panel), and gold on only the meeting rows made the list look mixed. */
+.cl-row-day {
+  color: inherit;
+}
+
+.cl-row-actions {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 44px;
+  flex: none;
+}
+
+/* Desktop slot 2 (a quiet Join or Request): a fixed width, drawn even when
+   empty, so slot 1 lines up on every row. */
+.cl-slot-2 {
+  display: inline-flex;
+  justify-content: flex-start;
+  min-width: 76px;
+}
+
+/* An invite's Accept and Decline on the phone: their own line under the
+   name, from the text's column to the right edge. */
+.cl--phone .cl-row-actions--line {
+  grid-column: 2 / -1;
+  justify-content: flex-start;
+}
+
+/* ── Walk in this week ─────────────────────────────────────────────────── */
+
+.cl-walk-list {
+  margin-top: 6px;
+}
+
+/* The Events rows here (EventCard's pick face): the club's name wraps to
+   two lines instead of an ellipsis cut. Scoped: Events itself is untouched. */
+.cl-walk-list .ev-row-club {
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+
+/* The computer's 52px mark column (Events sets it under .ev--desktop only). */
+.cl--desktop .ev-row--pick {
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+}
+
+/* A weekly meeting row drawn like the event rows beside it: the club's
+   name as the small muted line over the title, "Weekly meeting" as the
+   title, the meta line as theirs. */
+.cl-walk-list .cl-row-name {
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 16px;
+  color: var(--ink-2);
+}
+
+.cl-walk-list .cl-row-title {
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 20px;
+}
+
+.cl-more {
+  display: flex;
+  justify-content: center;
+  margin-top: 4px;
+}
+
+.cl-more-btn {
+  min-height: 44px;
+  gap: 6px;
+}
+
+.cl-more-btn > svg {
+  width: 14px;
+  height: 14px;
+}
+
+.cl-more-btn[aria-expanded="true"] > svg {
+  transform: rotate(180deg);
+}
+
+/* ── The end: "That's your week." / "That's all 20 clubs at …" ──────────── */
+
+.cl-end {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+  padding: 8px 0 4px;
+  text-align: center;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink-2);
+}
+
+.cl-end > p {
+  margin: 0;
+}
+
+.cl-end-btn {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── All clubs: search, chips, letters, the index ──────────────────────── */
+
+.cl-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  box-sizing: border-box;
+  border-radius: 999px;
+  border: 1px solid var(--hairline);
+  background: rgba(var(--scrim-rgb), 0.05);
+}
+
+.cl-search:focus-within {
+  outline: 2px solid rgb(var(--btn-ink-rgb));
+  outline-offset: 2px;
+}
+
+.cl-search-icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-left: 16px;
+  color: var(--ink-2);
+}
+
+/* 16px text, so a phone never zooms into the field. */
+.cl-search-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 8px 0 10px;
+  border: 0;
+  background: transparent;
+  color: var(--charcoal);
+  font-family: var(--font-body);
+  font-size: 16px;
+  line-height: 20px;
+  outline: none;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.cl-search-input::placeholder {
+  color: var(--ink-2);
+}
+
+.cl-search-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  display: none;
+}
+
+.cl-search-clear {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.cl-search-clear:focus-visible {
+  outline: 2px solid rgb(var(--btn-ink-rgb));
+  outline-offset: -4px;
+}
+
+.cl-chips {
+  min-width: 0;
+}
+
+.cl-all-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 6px;
+  min-width: 0;
+}
+
+.cl-all-body--indexed {
+  grid-template-columns: minmax(0, 1fr) 24px;
+}
+
+.cl-letter {
+  margin: 14px 0 0;
+  font-family: var(--font-display);
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 20px;
+  color: var(--ink-2);
+  scroll-margin-top: 72px;
+}
+
+.cl-group:first-child > .cl-letter {
+  margin-top: 4px;
+}
+
+.cl-index {
+  position: sticky;
+  top: 72px;
+  align-self: start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.cl-index-btn {
+  position: relative;
+  width: 24px;
+  height: 18px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--charcoal);
+  font-family: var(--font-body);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Each letter's hit strip: 44px wide, the full 18px line (the letters
+   stack edge to edge, so the strips meet without overlapping). */
+.cl-index-btn::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -10px;
+  right: -10px;
+}
+
+/* A letter with no club: there, so the column keeps its shape, but dim. */
+.cl-index-btn:disabled {
+  color: var(--ink-2);
+  opacity: 0.45;
+  cursor: default;
+}
+
+.cl-index-btn:focus-visible {
+  outline: 2px solid rgb(var(--btn-ink-rgb));
+  outline-offset: 0;
+}
+
+/* Desktop, once, under the list: "Asking to join also follows the club." */
+.cl-note {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-2);
+}
+
+/* "Don't see yours? Start a club": the quiet way in at the list's end. */
+.cl-start-link {
+  min-height: 44px;
+}
+
+/* ── Skeletons (still: no shimmer) ─────────────────────────────────────── */
+
+.cl-skel {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 12px;
+  padding: 12px 0;
+}
+
+.cl--desktop .cl-skel {
+  grid-template-columns: 52px minmax(0, 1fr);
+}
+
+.cl-skel-mark {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 12px;
+  background: var(--cl-skel);
+}
+
+.cl-skel-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.cl-skel-bar {
+  height: 12px;
+  width: 60%;
+  border-radius: 6px;
+  background: var(--cl-skel);
+}
+
+.cl-skel-bar--short {
+  width: 36%;
+}
+
+.cl-skel-tile {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: var(--cl-skel);
+}
+
+/* ── Focus on the tab's own buttons and links ──────────────────────────── */
+
+.cl-tile:focus-visible,
+.cl-start-row:focus-visible {
+  outline: 2px solid rgb(var(--btn-ink-rgb));
+  outline-offset: 2px;
+}
+
+/* ── Phone at 375px: the desktop column caps don't apply ───────────────── */
+
+.cl--phone .cl-end {
+  margin-top: 14px;
+}

@@ -243,8 +243,8 @@ export function suggestionReasons(s: SuggestionSignals): {
       ? `${mutuals} mutual${mutuals === 1 ? "" : "s"}`
       : sharedOrgs > 0
         ? sharedOrgs === 1
-          ? "in your org"
-          : `${sharedOrgs} shared orgs`
+          ? "in your club"
+          : `${sharedOrgs} shared clubs`
         : s.sameMajor
           ? "same major"
           : s.sameCampus

@@ -2,7 +2,9 @@
  * The Privacy Policy lists what a club page shows, and since the club's
  * view, wave 2 (handoffs/2026-10-20-club-view/WAVE2-DESIGN.md C8,
  * supabase/migrations/20261023100000_club_meeting_time.sql) that includes
- * when the club says it meets. The policy lives twice, as the text file and
+ * when the club says it meets, and since the Clubs tab (Dec 8, 2026,
+ * supabase/migrations/20261208100000_club_meeting_schedule.sql) where: the
+ * meeting's day, time and place. The policy lives twice, as the text file and
  * as the page's TSX, and the two must say the same thing: a feature that
  * ships without its policy line breaks a promise the policy makes (any
  * change to what Vibe shows changes the policy the same day).
@@ -42,7 +44,7 @@ const COPIES: ReadonlyArray<readonly [string, () => string]> = [
 
 // Apostrophe-free on purpose: the TSX writes ' as &apos; and the text file
 // writes it plainly, so a phrase with one could never match both.
-const CLUB_PAGE_FIELDS = "name, description, links, philanthropy, logo, banner, who can join, when it meets, and the member and follower counts once each reaches 5";
+const CLUB_PAGE_FIELDS = "name, description, links, philanthropy, logo, banner, who can join, when and where it meets, and the member and follower counts once each reaches 5";
 
 for (const [name, read] of COPIES) {
   test(`${name}: section 7 says the browser keeps which club the Profile tab shows`, () => {
@@ -54,7 +56,7 @@ for (const [name, read] of COPIES) {
     );
   });
 
-  test(`${name}: section 5a lists when a club meets among what its page shows`, () => {
+  test(`${name}: section 5a lists when and where a club meets among what its page shows`, () => {
     const text = oneLine(read());
     assert.ok(text.includes(CLUB_PAGE_FIELDS), `${name} is missing "${CLUB_PAGE_FIELDS}"`);
   });
@@ -65,8 +67,9 @@ for (const [name, read] of COPIES) {
     const text = oneLine(read());
     const lists = text.match(/description, links, (?:philanthropy, )?logo, banner[^.]*/g) ?? [];
     assert.equal(lists.length, 1, `${name} lists a club page's fields ${lists.length} times`);
-    assert.ok(lists[0].includes("when it meets"));
+    assert.ok(lists[0].includes("when and where it meets"));
     assert.equal(text.split("who can join, and the member").length, 1, `${name} still has the old line`);
+    assert.equal(text.split("who can join, when it meets").length, 1, `${name} still says only "when it meets"`);
   });
 }
 

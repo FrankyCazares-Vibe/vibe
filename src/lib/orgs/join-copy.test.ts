@@ -480,10 +480,10 @@ test("channels gate: members see chats; can_join and can_request get one inline 
 });
 
 test("error copy: known club codes toast, state-flipping codes don't", () => {
-  assert.equal(orgErrorCopy("not_found"), "This org isn't available.");
+  assert.equal(orgErrorCopy("not_found"), "This club isn't available.");
   assert.equal(orgErrorCopy(429), "Too many tries. Try again in a minute.");
   assert.equal(orgErrorCopy("member_follows"), "Members follow automatically.");
-  assert.equal(orgErrorCopy("org_hidden"), "This org is hidden, so nobody new can join it.");
+  assert.equal(orgErrorCopy("org_hidden"), "This club is hidden, so nobody new can join it.");
   assert.equal(orgErrorCopy("invite_not_pending"), "This invite is no longer open.");
   assert.equal(orgErrorCopy("invite_not_found"), "This invite is no longer open.");
   for (const code of ["invite_only", "audience_mismatch", "school_unverified", "terms_required", null]) {

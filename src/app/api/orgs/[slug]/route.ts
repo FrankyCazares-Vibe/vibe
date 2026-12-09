@@ -45,6 +45,14 @@ import { loadViewerOrgContext } from "@/lib/orgs/membership";
 import { isPickableBackdrop } from "@/lib/orgs/backdrops";
 import { normalizeMeetingTime } from "@/lib/orgs/meeting-time";
 import {
+  checkMeetingPair,
+  normalizeMeetingDay,
+  normalizeMeetingPlace,
+  normalizeMeetingStart,
+  storedMeetingDay,
+  storedMeetingStart,
+} from "@/lib/orgs/meeting-schedule";
+import {
   purgeDeletedClubMedia,
   type DeletedPostRow,
 } from "@/lib/posts/delete-media-store";
@@ -88,6 +96,9 @@ type UpdateBody = {
   campus_id?: unknown;
   followers_read_board?: unknown;
   meeting_time?: unknown;
+  meeting_day?: unknown;
+  meeting_start_min?: unknown;
+  meeting_place?: unknown;
 };
 
 type LinkRow = { label: string; url: string };
@@ -131,6 +142,15 @@ const BOARD_SETTING = "followers_read_board";
  * the way the Board setting is read in GET.
  */
 const MEETING_TIME = "meeting_time";
+
+/**
+ * `orgs.meeting_day`, `orgs.meeting_start_min`, `orgs.meeting_place` (the
+ * Clubs tab, direction D; migration 20261208100000): the weekday, the start
+ * time and the place as fields. Read and written together; on a database
+ * without them PATCH reads again without them, and a save that carries one
+ * answers 503 meeting_schedule_unavailable.
+ */
+const SCHEDULE_COLUMNS = ["meeting_day", "meeting_start_min", "meeting_place"] as const;
 
 /** The setting as the routes send it: true or false, null when this database has no such column. */
 function boardSetting(value: unknown): boolean | null {
@@ -322,7 +342,7 @@ export async function GET(_req: Request, { params }: Params) {
   if (error && isMissingColumnError(error, [BOARD_SETTING])) ({ data: orgRow, error } = await readOrg(false));
   if (error) {
     console.error("[orgs/[slug] GET]", error);
-    return fail(500, "load_failed", "Failed to load org");
+    return fail(500, "load_failed", "Failed to load the club");
   }
   if (!orgRow) {
     return fail(404, "not_found", "Not found");
@@ -361,7 +381,7 @@ export async function GET(_req: Request, { params }: Params) {
     }
     // The least-privileged fallback would tell a member to verify their school
     // email. Say the read failed instead (`membership.ts` explains the flag).
-    return fail(500, "load_failed", "Failed to load org");
+    return fail(500, "load_failed", "Failed to load the club");
   }
 
   const decision = orgJoinState({
@@ -385,7 +405,7 @@ export async function GET(_req: Request, { params }: Params) {
     // A guessed follow state would offer "Follow" on a club the viewer
     // already follows. Say the read failed, the same rule as `ctx.ok` above,
     // but only after the 404 (see the docblock).
-    return fail(500, "load_failed", "Failed to load org");
+    return fail(500, "load_failed", "Failed to load the club");
   }
   const orgFollowState: OrgFollowState = followRes.row ? "following" : "not_following";
 
@@ -451,8 +471,11 @@ export async function GET(_req: Request, { params }: Params) {
  * PATCH /api/orgs/[slug] — update org metadata, join policy, audience,
  * campus, `followers_read_board` (may followers read the Board; club
  * model, Oct 16) and `meeting_time` (when the club says it meets, up to 60
- * characters; the club's view, wave 2). Owner or admin only ("settings
- * officers", spec §3.1).
+ * characters; the club's view, wave 2), and the meeting schedule as fields:
+ * `meeting_day` (0..6 or null), `meeting_start_min` (0..1439 or null, a
+ * start needs a day) and `meeting_place` (up to 60, word-filtered; the
+ * Clubs tab, Dec 8 2026). Owner or admin only ("settings officers", spec
+ * §3.1).
  *
  * FOUR THINGS CHANGED HERE (spec §4.2, critic A3 + B4):
  *  0. It is RATE LIMITED (`org-settings:<uid>`, 30 / 10 min), like every other
@@ -522,20 +545,27 @@ export async function PATCH(req: Request, { params }: Params) {
   // changed. A database without `meeting_time` yet (20261023100000) reads
   // the club as before: saves without it work, saves with it answer 503.
   // `backdrop_preset` is read so a form re-sending the club's own background
-  // is never refused for it (the background block below).
-  const readOrg = (withMeeting: boolean) =>
+  // is never refused for it (the background block below). The meeting
+  // schedule (day, start, place; 20261208100000) is read the same way, so the
+  // pairing rule sees the stored day, the filter sees the stored place, and
+  // the Club log sees real before-values; without its columns it is read
+  // again without them, one missing set at a time.
+  const readOrg = (withMeeting: boolean, withSchedule: boolean) =>
     service
       .from("orgs")
       .select(
-        `id, handle, owner_id, name, description, philanthropy, links, backdrop_preset, logo_url, banner_url, ${withMeeting ? `${MEETING_TIME}, ` : ""}join_policy, audience, hidden_at, campus_id`,
+        `id, handle, owner_id, name, description, philanthropy, links, backdrop_preset, logo_url, banner_url, ${withSchedule ? `${SCHEDULE_COLUMNS.join(", ")}, ` : ""}${withMeeting ? `${MEETING_TIME}, ` : ""}join_policy, audience, hidden_at, campus_id`,
       )
       .eq("handle", slug)
       .maybeSingle();
   let meetingColumn = true;
-  let { data: orgRow, error: orgErr } = await readOrg(true);
-  if (orgErr && isMissingColumnError(orgErr, [MEETING_TIME])) {
-    meetingColumn = false;
-    ({ data: orgRow, error: orgErr } = await readOrg(false));
+  let scheduleColumns = true;
+  let { data: orgRow, error: orgErr } = await readOrg(true, true);
+  for (let tries = 0; orgErr && tries < 2; tries++) {
+    if (scheduleColumns && isMissingColumnError(orgErr, SCHEDULE_COLUMNS)) scheduleColumns = false;
+    else if (meetingColumn && isMissingColumnError(orgErr, [MEETING_TIME])) meetingColumn = false;
+    else break;
+    ({ data: orgRow, error: orgErr } = await readOrg(meetingColumn, scheduleColumns));
   }
   if (orgErr) {
     console.error("[orgs/[slug] PATCH load org]", orgErr);
@@ -555,6 +585,9 @@ export async function PATCH(req: Request, { params }: Params) {
     logo_url?: string | null;
     banner_url?: string | null;
     meeting_time?: string | null;
+    meeting_day?: number | null;
+    meeting_start_min?: number | null;
+    meeting_place?: string | null;
     links: unknown;
     join_policy: JoinPolicy;
     audience: OrgAudience;
@@ -688,7 +721,7 @@ export async function PATCH(req: Request, { params }: Params) {
   let nextAudience: OrgAudience | null = null;
   if (body.audience !== undefined) {
     if (!isOrgAudience(body.audience)) {
-      return fail(400, "invalid_audience", "Pick who the org is open to.");
+      return fail(400, "invalid_audience", "Pick who the club is open to.");
     }
     nextAudience = body.audience;
   }
@@ -702,7 +735,7 @@ export async function PATCH(req: Request, { params }: Params) {
   // its officer bar keeps — and a deployed bundle re-sending the `is_public`
   // it already has changes nothing, so it doesn't trip this either.
   if ((policyChanges || audienceChanges) && org.hidden_at) {
-    return fail(409, "org_hidden", "This org is hidden, so its join settings can't change.");
+    return fail(409, "org_hidden", "This club is hidden, so its join settings can't change.");
   }
 
   if (policyChanges && nextPolicy) patch.join_policy = nextPolicy;
@@ -809,6 +842,43 @@ export async function PATCH(req: Request, { params }: Params) {
     patch.meeting_time = meeting.value;
   }
 
+  // ── When and where it meets, as fields ──────────────────────────────────
+  // The Clubs tab, direction D (Dec 8, 2026): the weekday (0..6), the start
+  // time (minutes after midnight, campus wall time) and the place, each sent
+  // only when the officer changed it; null clears a day or a time, "" the
+  // place. The pairing rule (`orgs_meeting_start_needs_day`) is checked on
+  // the row as it will be after this save: what was sent, else what is
+  // stored. The place is published page text, so it takes the same "only
+  // what changed" word filter as the free line. Stored on a hidden club too.
+  const scheduleSent = SCHEDULE_COLUMNS.filter((c) => body[c] !== undefined);
+  if (scheduleSent.length > 0) {
+    if (!scheduleColumns) {
+      return fail(503, "meeting_schedule_unavailable", "This isn't ready yet. Try again later.");
+    }
+    let nextDay = storedMeetingDay(org.meeting_day);
+    let nextStart = storedMeetingStart(org.meeting_start_min);
+    if (body.meeting_day !== undefined) {
+      const day = normalizeMeetingDay(body.meeting_day);
+      if (!day.ok) return fail(400, day.code, day.message);
+      nextDay = day.value;
+      patch.meeting_day = day.value;
+    }
+    if (body.meeting_start_min !== undefined) {
+      const start = normalizeMeetingStart(body.meeting_start_min);
+      if (!start.ok) return fail(400, start.code, start.message);
+      nextStart = start.value;
+      patch.meeting_start_min = start.value;
+    }
+    const pair = checkMeetingPair(nextDay, nextStart);
+    if (!pair.ok) return fail(400, pair.code, pair.message);
+    if (body.meeting_place !== undefined) {
+      const place = normalizeMeetingPlace(body.meeting_place);
+      if (!place.ok) return fail(400, place.code, place.message);
+      if (!checkChangedText(place.value, org.meeting_place).ok) return contentBlockedResponse("meeting_place");
+      patch.meeting_place = place.value;
+    }
+  }
+
   // ── The Board for followers ──────────────────────────────────────────────
   // Club model (Franky, Oct 16): followers read the club's Board unless its
   // owner or an admin turns that off here (the officer gate above). A
@@ -830,23 +900,31 @@ export async function PATCH(req: Request, { params }: Params) {
 
   // The Board setting comes back only when this save changed it: every other
   // save reads what it always did, so it works on a database without the
-  // column. `meeting_time` comes back whenever the read above found the
-  // column, so the page's copy of the club never loses it on another save.
+  // column. `meeting_time` and the schedule come back whenever the read above found
+  // their columns, so the page's copy of the club never loses them on another save.
   const boardChanged = BOARD_SETTING in patch;
   const meetingChanged = MEETING_TIME in patch;
-  const runUpdate = (withMeeting: boolean) =>
+  const scheduleChanged = SCHEDULE_COLUMNS.some((c) => c in patch);
+  let withMeeting = meetingColumn;
+  let withSchedule = scheduleColumns;
+  const runUpdate = () =>
     service
       .from("orgs")
       .update(patch)
       .eq("id", org.id)
-      .select(`${ORG_SELECT}${withMeeting ? `, ${MEETING_TIME}` : ""}${boardChanged ? `, ${BOARD_SETTING}` : ""}`)
+      .select(
+        `${ORG_SELECT}${withSchedule ? `, ${SCHEDULE_COLUMNS.join(", ")}` : ""}${withMeeting ? `, ${MEETING_TIME}` : ""}${boardChanged ? `, ${BOARD_SETTING}` : ""}`,
+      )
       .single();
-  let { data: updated, error } = await runUpdate(meetingColumn);
-  // The column went between the read and this write (a rollback): a save
+  let { data: updated, error } = await runUpdate();
+  // A column went between the read and this write (a rollback): a save
   // that doesn't carry it is sent again without asking for it back. One
   // statement, so the failed attempt wrote nothing.
-  if (error && meetingColumn && !meetingChanged && isMissingColumnError(error, [MEETING_TIME])) {
-    ({ data: updated, error } = await runUpdate(false));
+  for (let tries = 0; error && tries < 2; tries++) {
+    if (withSchedule && !scheduleChanged && isMissingColumnError(error, SCHEDULE_COLUMNS)) withSchedule = false;
+    else if (withMeeting && !meetingChanged && isMissingColumnError(error, [MEETING_TIME])) withMeeting = false;
+    else break;
+    ({ data: updated, error } = await runUpdate());
   }
   if (error || !updated) {
     if (boardChanged && isMissingColumnError(error, [BOARD_SETTING])) {
@@ -854,6 +932,9 @@ export async function PATCH(req: Request, { params }: Params) {
     }
     if (meetingChanged && isMissingColumnError(error, [MEETING_TIME])) {
       return fail(503, "meeting_time_unavailable", "This isn't ready yet. Try again later.");
+    }
+    if (scheduleChanged && isMissingColumnError(error, SCHEDULE_COLUMNS)) {
+      return fail(503, "meeting_schedule_unavailable", "This isn't ready yet. Try again later.");
     }
     // A new background offered before the database takes it (the five new
     // keys with `NEW_BACKDROPS_LIVE` flipped before 20261026100000). One
@@ -876,8 +957,12 @@ export async function PATCH(req: Request, { params }: Params) {
   // change counts; a save that changed none of them writes no line. Only
   // the part names are kept, never the new words. Best-effort, never throws.
   const before = org as unknown as Record<string, unknown>;
+  // The schedule's three columns count as the page's words, like the free
+  // meeting line (mapped here, so club-log/kinds.ts needs no change).
   const pageFields = pageFieldsFor(
-    Object.keys(patch).filter((column) => !samePageValue(patch[column], before[column])),
+    Object.keys(patch)
+      .filter((column) => !samePageValue(patch[column], before[column]))
+      .map((column) => ((SCHEDULE_COLUMNS as readonly string[]).includes(column) ? MEETING_TIME : column)),
   );
   if (pageFields.length > 0) {
     await recordClubLog(service, {

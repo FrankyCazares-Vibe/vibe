@@ -78,11 +78,11 @@ test("1100-1399px with clubs: the folded strip above Tonight", () => {
   assert.equal(steps[2]?.body, "The newest Board update from each club you follow or join shows up here.");
 });
 
-test("1100-1399px with no clubs yet: the tabs, and Orgs has every club, then Tonight", () => {
+test("1100-1399px with no clubs yet: the tabs, and the Clubs tab has every club, then Tonight", () => {
   const steps = campusTourSteps("Indianapolis", page(T.otto, T.feed, T.tonight, T.tabs));
   assert.deepEqual(steps.map((s) => s.selector), [T.otto, T.feed, T.tabs, T.tonight]);
   assert.equal(steps[2]?.title, 'Find your <span class="accent">clubs</span>.');
-  assert.equal(steps[2]?.body, "Orgs has every club at Indianapolis. Follow one and its updates come to you.");
+  assert.equal(steps[2]?.body, "The Clubs tab has every club at Indianapolis. Follow one and its updates come to you.");
   assert.equal(steps[2]?.endLabel, undefined);
   assert.equal(steps[3]?.endLabel, NEXT_TO_PROFILE);
 });
@@ -92,7 +92,7 @@ test("900-1099px: no side columns, so no Tonight step; it ends on clubs and goes
   assert.deepEqual(steps.map((s) => s.selector), [T.otto, T.feed, T.tabs]);
   assert.equal(steps[2]?.endLabel, NEXT_TO_PROFILE);
   assert.equal(steps[1]?.title, 'This is your campus, <span class="accent">live</span>.');
-  assert.equal(steps[2]?.body, "Orgs has every club on your campus. Follow one and its updates come to you.");
+  assert.equal(steps[2]?.body, "The Clubs tab has every club on your campus. Follow one and its updates come to you.");
 });
 
 test("a step with nothing to point at is dropped, never floated mid-screen", () => {
@@ -151,7 +151,7 @@ test("phone: the Otto tab, the feed, Your clubs, the Tonight card, then the tabs
   assert.deepEqual({ title: steps[1]?.title, body: steps[1]?.body }, feedBubble("Indianapolis"));
   assert.equal(steps[2]?.title, 'What\'s on <span class="accent">tonight</span>.');
   assert.equal(steps[3]?.title, 'Clubs and events, <span class="accent">one swipe over</span>.');
-  assert.equal(steps[3]?.body, "Feed, Events, Orgs and Map. Orgs has every club on campus.");
+  assert.equal(steps[3]?.body, "Feed, Events, Clubs and Map. Every club on campus is under Clubs.");
   assert.equal(steps[3]?.endLabel, NEXT_TO_PROFILE);
 });
 

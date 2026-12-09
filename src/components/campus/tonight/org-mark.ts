@@ -31,13 +31,16 @@ export function colorForOrg(id: string): string {
   return ORG_PALETTE[hash % ORG_PALETTE.length];
 }
 
-/** "Climbing Club" → "CC": the first letter of the first two words. */
+/**
+ * "Climbing Club" → "CC": the first letter or digit of the first two words
+ * that have one, so "SAE (local copy)" → "SL", never "S(".
+ */
 export function initialsForOrg(name: string): string {
   return name
     .split(/\s+/)
+    .map((w) => w.match(/[\p{L}\p{N}]/u)?.[0] ?? "")
     .filter(Boolean)
     .slice(0, 2)
-    .map((s) => s[0])
     .join("")
     .toUpperCase();
 }

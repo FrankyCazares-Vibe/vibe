@@ -12,8 +12,11 @@ import { FONT, palette, SERIF } from "../v2-tokens";
  * W2-S1) — W0_EmptyClubs: the Clubs filter with `clubs: []`. The centred
  * block: the 24px/700 Fraunces line, the 14.5px/500 sentence (max-width
  * 306px, `--ink-2` — never muted for a sentence, B5 F1), the 48px gradient
- * pill `Find clubs on campus` and the 44px underlined `Start a club`, both to
- * `/campus?tab=orgs` (there is no phone create-club screen; open point 14.14).
+ * pill `Find clubs on campus` to the Clubs tab (`/campus?tab=orgs`) and the
+ * 44px underlined `Start a club` to `/campus?tab=orgs&start=1`, which opens
+ * the Clubs tab with the Start a club form already open, on the phone (its
+ * sheet) and on a computer (its dialog), home campus only (Dec 8, 2026; this
+ * closes open point 14.14, the old dead end with no phone create screen).
  * With `All` active and no clubs the list shows threads only and no block
  * (the home decides; this draws nothing else).
  */
@@ -73,7 +76,7 @@ export function HomeEmpty() {
         Find clubs on campus
       </Link>
       <Link
-        href="/campus?tab=orgs"
+        href="/campus?tab=orgs&start=1"
         className={vbButton({ variant: "quiet" })}
         style={{ marginTop: 6 }}
       >

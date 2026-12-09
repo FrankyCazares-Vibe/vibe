@@ -129,7 +129,17 @@ export type TonightPanelProps = {
 };
 
 /** Batch C. The left panel (1400px and up). */
-export type YourClubsPanelProps = { state: YourClubsState; onFindClubs: () => void };
+export type YourClubsPanelProps = {
+  state: YourClubsState;
+  onFindClubs: () => void;
+  /**
+   * The Clubs tab's own head ("Your clubs." and the count, null while
+   * loading) in place of the Feed's eyebrow, See all and sub line.
+   */
+  heading?: (count: number | null) => ReactNode;
+  /** In place of the Feed's "Find clubs" foot; null for no foot at all. */
+  foot?: ReactNode;
+};
 
 /** Batch C. The folded strip on top of the right column (1100-1399px). */
 export type YourClubsFoldProps = { state: YourClubsState };

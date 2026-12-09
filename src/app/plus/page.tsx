@@ -691,7 +691,7 @@ export default async function PlusPage({
                     post shows up in your notifications on any plan, and no plan
                     lets anyone else see it.
                   </>,
-                  <>Messages, posting, events, orgs and the campus map.</>,
+                  <>Messages, posting, events, clubs and the campus map.</>,
                   <>
                     <strong>Blocking, muting and reporting.</strong> Safety is
                     never a paid feature.

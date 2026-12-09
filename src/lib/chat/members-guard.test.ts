@@ -184,7 +184,7 @@ for (const kind of ["officers", "room", null] as const) {
 
 test("6.3: a non-member target on the Officers room → today's 400 (the guard is not in the way)", async () => {
   const { queries } = setup({ kind: "officers", orgMember: false });
-  assert.deepEqual(await post(), { status: 400, body: { ok: false, error: "User must join the org first" } });
+  assert.deepEqual(await post(), { status: 400, body: { ok: false, error: "User must join the club first" } });
   assert.equal(queries.length, 1);
 });
 

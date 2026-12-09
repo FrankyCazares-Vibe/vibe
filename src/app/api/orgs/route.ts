@@ -16,6 +16,7 @@ import {
   type SchoolSystem,
 } from "@/lib/iu/campuses";
 import { isMissingChatSchema, warnMissingChatSchemaOnce } from "@/lib/chat/schema";
+import { isMissingColumnError } from "@/lib/db/missing-column";
 import { campusScopeError, homeCampusIdFor } from "@/lib/iu/community-scope";
 import { contentBlockedResponse, requireCanPublish } from "@/lib/moderation/access";
 import { checkText } from "@/lib/moderation/text-filter";
@@ -40,6 +41,7 @@ import {
   type OrgAudience,
   type OrgRole,
 } from "@/lib/orgs/join-state";
+import { storedMeetingDay, storedMeetingPlace, storedMeetingStart } from "@/lib/orgs/meeting-schedule";
 import { isMissingRemovalsTable, ORG_REMOVALS_TABLE } from "@/lib/orgs/removals";
 import { ilikeOrFilter } from "@/lib/pgrest";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
@@ -61,8 +63,51 @@ const FOLLOWING_FILTER_CAP = 100;
  * embeds (`relation(count)` comes back as `[{ count: N }]`). A failed embed
  * fails the whole query into a 500, never a silent 0.
  */
-const LIST_ORG_SELECT =
-  "id, handle, name, description, logo_url, banner_url, is_public, backdrop_preset, verified, last_activity_at, links, philanthropy, school, campus_id, join_policy, audience, members:org_members(count), followers:org_followers(count)";
+const LIST_ORG_BASE =
+  "id, handle, name, description, logo_url, banner_url, is_public, backdrop_preset, verified, last_activity_at, links, philanthropy, school, campus_id, join_policy, audience";
+const LIST_ORG_COUNTS = "members:org_members(count), followers:org_followers(count)";
+
+/**
+ * When a club says it meets, public club-page text (Privacy Policy 5a):
+ * `meeting_time` (its own free line, 20261023100000) and the structured
+ * schedule (20261208100000): `meeting_day` 0 Sun..6 Sat, `meeting_start_min`
+ * 0..1439 in campus wall time, `meeting_place` ('' for none). The Clubs tab
+ * reads them for "Walk in this week." and each row's meta line.
+ */
+const MEETING_TIME_COLUMN = "meeting_time";
+const MEETING_SCHEDULE_COLUMNS = ["meeting_day", "meeting_start_min", "meeting_place"] as const;
+
+/**
+ * How much of the meeting columns this database has. A database before
+ * 20261208100000 (or 20261023100000) answers a select naming them with 42703,
+ * so the list reads again with fewer and its rows carry null / '' instead.
+ */
+type MeetingLevel = "schedule" | "time" | "none";
+
+function listOrgSelect(level: MeetingLevel): string {
+  const meeting =
+    level === "schedule"
+      ? `, ${MEETING_TIME_COLUMN}, ${MEETING_SCHEDULE_COLUMNS.join(", ")}`
+      : level === "time"
+        ? `, ${MEETING_TIME_COLUMN}`
+        : "";
+  return `${LIST_ORG_BASE}${meeting}, ${LIST_ORG_COUNTS}`;
+}
+
+/**
+ * The four meeting fields as a list row sends them. A start time without a
+ * day is dropped (the CHECK `start needs day` makes that impossible in the
+ * database; this keeps a hand-edited row from reaching a screen half-made).
+ */
+function meetingFields(row: Record<string, unknown>) {
+  const day = storedMeetingDay(row.meeting_day);
+  return {
+    meeting_time: typeof row.meeting_time === "string" ? row.meeting_time : "",
+    meeting_day: day,
+    meeting_start_min: day === null ? null : storedMeetingStart(row.meeting_start_min),
+    meeting_place: storedMeetingPlace(row.meeting_place),
+  };
+}
 
 type CreateBody = {
   handle?: unknown;
@@ -143,6 +188,17 @@ function audienceExcludesOwnerMessage(system: SchoolSystem | null): string {
  * viewer's own membership rows; when that read fails every count is floored,
  * never shown exact to someone outside the club.
  *
+ * Meeting fields (Clubs tab, Dec 8 2026): every discover and following row
+ * also carries when the club says it meets, the same public text its club
+ * page shows: `meeting_time` (its own free line, '' for none), `meeting_day`
+ * (0 Sun..6 Sat, or null), `meeting_start_min` (minutes after campus
+ * midnight, 0..1439, null without a day) and `meeting_place` ('' for none).
+ * A database without those columns yet (before 20261208100000, or before
+ * 20261023100000 for `meeting_time`) is read again without them: the rows
+ * then carry null / '' and the answer says `meetingColumns: false`, so the
+ * route works in the deploy before the migration. `meetingColumns` is
+ * present whenever the org rows were read (absent on an early empty answer).
+ *
  * All return `viewerCampus` (legacy label, now derived from `campus_id`),
  * `viewerCampusId`, `viewerSystem` and `campusScope` (always "all" for mine
  * and following); following also returns `has_more`.
@@ -201,7 +257,7 @@ export async function GET(req: Request) {
     // `filter=mine` doesn't decide anything from them — the columns only
     // label the campus — so it still answers.
     if (filter !== "mine") {
-      return fail(500, "load_failed", "Failed to load orgs");
+      return fail(500, "load_failed", "Couldn't load clubs.");
     }
   }
   const viewer = scopeViewerFromRow(me as Record<string, unknown> | null);
@@ -230,7 +286,7 @@ export async function GET(req: Request) {
       .eq("user_id", user.id);
     if (error) {
       console.error("[orgs GET mine]", error);
-      return fail(500, "load_failed", "Failed to load orgs");
+      return fail(500, "load_failed", "Couldn't load clubs.");
     }
     const orgs = (data || [])
       .map((row) => {
@@ -289,8 +345,9 @@ export async function GET(req: Request) {
   // are loaded (and their order) differs.
   const service = createSupabaseServiceClient();
 
-  // Every `filter=following` answer, empty ones included, has the same keys.
-  const followingResponse = (orgs: unknown[], hasMore: boolean) =>
+  // Every `filter=following` answer, empty ones included, has the same keys
+  // (`meetingColumns` only once the org rows were read; see the docblock).
+  const followingResponse = (orgs: unknown[], hasMore: boolean, meetingColumns?: boolean) =>
     NextResponse.json({
       ok: true,
       orgs,
@@ -299,6 +356,7 @@ export async function GET(req: Request) {
       viewerCampusId: homeCampusId,
       viewerSystem,
       campusScope: ALL_CAMPUSES,
+      ...(meetingColumns === undefined ? {} : { meetingColumns }),
     });
 
   // Following reads its ids FIRST: they decide which org rows to load, a
@@ -311,7 +369,7 @@ export async function GET(req: Request) {
       limit: FOLLOWING_FILTER_CAP + 1,
     });
     if (!idsRes.ok) {
-      return fail(500, "load_failed", "Failed to load orgs");
+      return fail(500, "load_failed", "Couldn't load clubs.");
     }
     followingHasMore = idsRes.ids.length > FOLLOWING_FILTER_CAP;
     followingIds = idsRes.ids.slice(0, FOLLOWING_FILTER_CAP);
@@ -500,31 +558,44 @@ export async function GET(req: Request) {
 
   if (filter === "discover" && campusIds.length === 0) return emptyList();
 
-  let query = service.from("orgs").select(LIST_ORG_SELECT).is("hidden_at", null);
-  if (filter === "following") {
-    // No campus, invite-only or dormancy filter: a club you follow is listed
-    // wherever it is. Order is restored from `followingIds` below.
-    query = query.in("id", followingIds);
-  } else {
-    // Discover ordering: verified first (top of the feed), then
-    // most-recently active.
-    query = query
-      .in("campus_id", campusIds)
-      .order("verified", { ascending: false })
-      .order("last_activity_at", { ascending: false, nullsFirst: false })
-      .limit(120);
-  }
+  const searchFilter = q ? ilikeOrFilter(["handle", "name"], q) : null;
+  if (q && !searchFilter) return emptyList();
 
-  if (q) {
-    const searchFilter = ilikeOrFilter(["handle", "name"], q);
-    if (!searchFilter) return emptyList();
-    query = query.or(searchFilter);
+  const runList = (level: MeetingLevel) => {
+    let query = service.from("orgs").select(listOrgSelect(level)).is("hidden_at", null);
+    if (filter === "following") {
+      // No campus, invite-only or dormancy filter: a club you follow is listed
+      // wherever it is. Order is restored from `followingIds` below.
+      query = query.in("id", followingIds);
+    } else {
+      // Discover ordering: verified first (top of the feed), then
+      // most-recently active.
+      query = query
+        .in("campus_id", campusIds)
+        .order("verified", { ascending: false })
+        .order("last_activity_at", { ascending: false, nullsFirst: false })
+        .limit(120);
+    }
+    if (searchFilter) query = query.or(searchFilter);
+    return query;
+  };
+  // The meeting columns, then fewer of them on a database that hasn't got
+  // them yet (see the docblock). Only a 42703 naming one of THEM falls back.
+  let meetingLevel: MeetingLevel = "schedule";
+  let { data, error } = await runList(meetingLevel);
+  if (error && isMissingColumnError(error, [MEETING_TIME_COLUMN, ...MEETING_SCHEDULE_COLUMNS])) {
+    meetingLevel = "time";
+    ({ data, error } = await runList(meetingLevel));
   }
-  const { data, error } = await query;
+  if (error && meetingLevel === "time" && isMissingColumnError(error, [MEETING_TIME_COLUMN])) {
+    meetingLevel = "none";
+    ({ data, error } = await runList(meetingLevel));
+  }
   if (error) {
     console.error(`[orgs GET ${filter}]`, error);
-    return fail(500, "load_failed", "Failed to load orgs");
+    return fail(500, "load_failed", "Couldn't load clubs.");
   }
+  const meetingColumns = meetingLevel === "schedule";
   type DiscoverRow = {
     id: string;
     handle: string;
@@ -542,6 +613,10 @@ export async function GET(req: Request) {
     campus_id: string | null;
     join_policy: JoinPolicy;
     audience: OrgAudience;
+    meeting_time?: unknown;
+    meeting_day?: unknown;
+    meeting_start_min?: unknown;
+    meeting_place?: unknown;
     members?: Array<{ count: number }> | null;
     followers?: unknown;
   };
@@ -589,6 +664,8 @@ export async function GET(req: Request) {
       : "not_following";
     return {
       ...rest,
+      // Always all four keys, null / '' when this database has no such column.
+      ...meetingFields(o as unknown as Record<string, unknown>),
       logo_url: orgAssetProxyUrl(o.handle, o.logo_url, "logo"),
       banner_url: orgAssetProxyUrl(o.handle, o.banner_url, "banner"),
       // Null, never 0, when the count couldn't be read (critic C27); null
@@ -626,7 +703,7 @@ export async function GET(req: Request) {
     const rows = allRows
       .map(toListRow)
       .sort((a, b) => (rank.get(a.id) ?? 0) - (rank.get(b.id) ?? 0));
-    return followingResponse(rows, followingHasMore);
+    return followingResponse(rows, followingHasMore, meetingColumns);
   }
 
   const enriched = allRows.map(toListRow);
@@ -656,6 +733,7 @@ export async function GET(req: Request) {
     viewerCampusId: homeCampusId,
     viewerSystem,
     campusScope,
+    meetingColumns,
   });
 }
 
@@ -764,7 +842,7 @@ export async function POST(req: Request) {
   let audience: OrgAudience = "both";
   if (body.audience !== undefined) {
     if (!isOrgAudience(body.audience)) {
-      return fail(400, "invalid_audience", "Pick who the org is open to.");
+      return fail(400, "invalid_audience", "Pick who the club is open to.");
     }
     audience = body.audience;
   }
@@ -786,7 +864,7 @@ export async function POST(req: Request) {
     return fail(
       403,
       "school_unverified",
-      "Verify your school email before creating an org. (Profile → School verification.)",
+      "Verify your school email before you start a club. (Profile → School verification.)",
     );
   }
   const creatorSystem: SchoolSystem | null = isSchoolSystem(viewerRow.school_system)
@@ -844,7 +922,7 @@ export async function POST(req: Request) {
       return fail(
         400,
         "campus_required",
-        "Pick your campus in your profile before creating an org.",
+        "Pick your campus in your profile before you start a club.",
       );
     }
   } else if (rawCampus !== null && rawCampus !== "") {
@@ -935,7 +1013,7 @@ export async function POST(req: Request) {
   }
   if (orgErr || !org) {
     console.error("[orgs POST insert org]", orgErr);
-    return fail(500, "create_failed", "Failed to create org");
+    return fail(500, "create_failed", "Couldn't start the club. Try again.");
   }
 
   // Service role for the rest — owner row + default channels need to land
@@ -952,7 +1030,7 @@ export async function POST(req: Request) {
     // or repaired by anyone (same rule as the rooms failure below).
     const { error: undoErr } = await service.from("orgs").delete().eq("id", org.id);
     if (undoErr) console.error("[orgs POST undo after owner failure]", undoErr);
-    return fail(500, "create_failed", "Failed to add owner row");
+    return fail(500, "create_failed", "Couldn't start the club. Try again.");
   }
 
   // The club's rooms (chat rooms, wave 1; wave-1-contracts.md section 8):
@@ -1013,7 +1091,7 @@ export async function POST(req: Request) {
     if (undoErr) {
       console.error("[orgs POST default rooms] the club could not be deleted again", org.id, undoErr);
     }
-    return fail(500, "create_failed", "Failed to create org");
+    return fail(500, "create_failed", "Couldn't start the club. Try again.");
   }
 
   return NextResponse.json({ ok: true, org }, { status: 201 });

@@ -84,7 +84,7 @@ test("drift: colorForOrg gives campus-home's colour for the same id", () => {
 
 test("drift: initialsForOrg matches campus-home's", () => {
   const theirs = new Function("name", bodyOf("initialsForOrg")) as (name: string) => string;
-  for (const name of ["Climbing Club", "sigma alpha epsilon", "  Chess   ", "Vibe", "", "Black Student Union Org"]) {
+  for (const name of ["Climbing Club", "sigma alpha epsilon", "  Chess   ", "Vibe", "", "Black Student Union Org", "SAE (local copy)", "— Film —  Society", "4-H Club"]) {
     assert.equal(initialsForOrg(name), theirs(name), `name ${JSON.stringify(name)}`);
   }
   assert.equal(initialsForOrg("Climbing Club"), "CC");
@@ -102,4 +102,12 @@ test("drift: hexToRgba matches campus-home's; the tile is the post card's gradie
     source.includes("linear-gradient(135deg, ${hexToRgba(colorForOrg(post.org!.id), 0.95)} 0%, ${hexToRgba(colorForOrg(post.org!.id), 0.6)} 100%)"),
     "campus-home's post-card gradient changed: update orgMarkBackground",
   );
+});
+
+test("initialsForOrg skips punctuation: a word's first letter or digit, never a bracket", () => {
+  assert.equal(initialsForOrg("SAE (local copy)"), "SL");
+  assert.equal(initialsForOrg("Climbing Club"), "CC");
+  assert.equal(initialsForOrg("— Film —  Society"), "FS");
+  assert.equal(initialsForOrg("4-H Club"), "4C");
+  assert.equal(initialsForOrg("((( )))"), "");
 });

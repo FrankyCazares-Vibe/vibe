@@ -32,7 +32,7 @@ function boardHref(row: YourClubRow): string {
 const SEE_ALL_LABEL = `${TONIGHT_COPY.seeAll} your clubs in Messages`;
 const FOLD_LINK_LABEL = `${TONIGHT_COPY.yourClubs}: ${TONIGHT_COPY.seeAll.toLowerCase()} in Messages`;
 
-export function YourClubsPanel({ state, onFindClubs }: YourClubsPanelProps) {
+export function YourClubsPanel({ state, onFindClubs, heading, foot }: YourClubsPanelProps) {
   // Ticks the "3h" ages once a minute on the real clock (never Tonight's
   // dev-faked one); 0 until the page is hydrated.
   const now = useBoardNow();
@@ -42,13 +42,20 @@ export function YourClubsPanel({ state, onFindClubs }: YourClubsPanelProps) {
   return (
     <div className="tonight-tray" aria-busy={state.status === "loading" ? true : undefined}>
       <div className="tonight-side-head">
-        <div className="tonight-side-headrow">
-          <h2 className="tonight-eyebrow">{TONIGHT_COPY.yourClubs}</h2>
-          <Link href="/messages" className="tonight-quiet-link vibe-press" aria-label={SEE_ALL_LABEL}>
-            {TONIGHT_COPY.seeAll}
-          </Link>
-        </div>
-        <p className="tonight-side-sub">{TONIGHT_COPY.yourClubsSub}</p>
+        {heading ? (
+          // The Clubs tab's side card (Dec 8 2026) says it in its own words.
+          heading(state.status === "loading" ? null : state.rows.length)
+        ) : (
+          <>
+            <div className="tonight-side-headrow">
+              <h2 className="tonight-eyebrow">{TONIGHT_COPY.yourClubs}</h2>
+              <Link href="/messages" className="tonight-quiet-link vibe-press" aria-label={SEE_ALL_LABEL}>
+                {TONIGHT_COPY.seeAll}
+              </Link>
+            </div>
+            <p className="tonight-side-sub">{TONIGHT_COPY.yourClubsSub}</p>
+          </>
+        )}
       </div>
       {state.status === "loading" ? (
         <ClubsSkeleton />
@@ -63,12 +70,16 @@ export function YourClubsPanel({ state, onFindClubs }: YourClubsPanelProps) {
           ))}
         </ul>
       )}
-      <div className="tonight-side-foot">
-        <button type="button" className={vbButton({ variant: "quiet", size: "sm" })} onClick={onFindClubs}>
-          {TONIGHT_COPY.findClubs}
-          <IconChevron size={12} />
-        </button>
-      </div>
+      {foot === undefined ? (
+        <div className="tonight-side-foot">
+          <button type="button" className={vbButton({ variant: "quiet", size: "sm" })} onClick={onFindClubs}>
+            {TONIGHT_COPY.findClubs}
+            <IconChevron size={12} />
+          </button>
+        </div>
+      ) : foot === null ? null : (
+        <div className="tonight-side-foot">{foot}</div>
+      )}
     </div>
   );
 }

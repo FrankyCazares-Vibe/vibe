@@ -19,6 +19,13 @@ import {
   openToOptions,
 } from "@/lib/orgs/join-copy";
 import type { JoinPolicy, OrgAudience } from "@/lib/orgs/join-state";
+import {
+  MEETING_DAY_NAMES,
+  MEETING_PLACE_MAX,
+  normalizeMeetingPlace,
+  startMinToTimeInput,
+  timeInputToStartMin,
+} from "@/lib/orgs/meeting-schedule";
 import { MEETING_TIME_MAX, normalizeMeetingTime } from "@/lib/orgs/meeting-time";
 
 import { AboutHeading, LookSection, NameField, useBackdropPreview } from "./club-page/LookSection";
@@ -45,12 +52,24 @@ const inputStyle: React.CSSProperties = {
   outline: "none",
 };
 
+/**
+ * The meeting's day select and time input: the shared look at 16px (so a
+ * phone doesn't zoom into it) and 44px tall, with the dark native picker.
+ */
+const scheduleControlStyle: React.CSSProperties = {
+  ...inputStyle,
+  fontSize: 16,
+  minHeight: 44,
+  colorScheme: "dark",
+};
+
 // ─── Edit page (photo, cover, description, when you meet, links, …) ──────
 
 /** The fields the word filter can name, as the officer sees them. */
 const BLOCKED_FIELD: Record<string, string> = {
   description: "The description",
   meeting_time: "When you meet",
+  meeting_place: "Where you meet",
   links: "A link's name",
   philanthropy: "Philanthropy",
   name: "The name",
@@ -60,6 +79,8 @@ const BLOCKED_FIELD: Record<string, string> = {
 const OWN_WORDS = new Set([
   "invalid_description",
   "meeting_time_invalid",
+  "meeting_schedule_invalid",
+  "meeting_place_invalid",
   "invalid_join_policy",
   "invalid_audience",
   "audience_excludes_owner",
@@ -99,6 +120,10 @@ export function EditPageModal({
   initialPhilanthropy,
   initialMeetingTime,
   meetingTimeReady,
+  initialMeetingDay = null,
+  initialMeetingStart = null,
+  initialMeetingPlace = "",
+  meetingScheduleReady = false,
   onChangeAsset,
   concealed = false,
   onClose,
@@ -120,6 +145,12 @@ export function EditPageModal({
   initialMeetingTime: string;
   /** False when the database has no meeting_time yet: the field stays out. */
   meetingTimeReady: boolean;
+  /** The weekly meeting as fields (the Clubs tab, Dec 8 2026): day 0..6, start in minutes, place. */
+  initialMeetingDay?: number | null;
+  initialMeetingStart?: number | null;
+  initialMeetingPlace?: string;
+  /** False when the database has no schedule columns yet (20261208100000): those fields stay out. */
+  meetingScheduleReady?: boolean;
   onChangeAsset?: (kind: "logo" | "banner", dirty: boolean) => void;
   concealed?: boolean;
   onClose: () => void;
@@ -147,6 +178,17 @@ export function EditPageModal({
   const [err, setErr] = useState<string | null>(null);
   const [meetingBad, setMeetingBad] = useState(false);
   const meetingCountId = useId();
+  // The weekly meeting as fields: the day (null = none), the start as the
+  // time input holds it ("19:00", "" = none) and the place.
+  const initialStartText = startMinToTimeInput(initialMeetingStart);
+  const [meetingDay, setMeetingDay] = useState<number | null>(initialMeetingDay);
+  const [meetingStart, setMeetingStart] = useState(initialStartText);
+  const [meetingPlace, setMeetingPlace] = useState(initialMeetingPlace);
+  const [placeBad, setPlaceBad] = useState(false);
+  const [startBad, setStartBad] = useState(false);
+  const placeCountId = useId();
+  const placeLength = [...meetingPlace].length;
+  const placeOver = placeLength > MEETING_PLACE_MAX;
 
   // Code points, as the database's char_length counts them.
   const meetingLength = [...meetingTime].length;
@@ -158,6 +200,9 @@ export function EditPageModal({
     name.trim() !== initialName.trim() ||
     description !== initialDescription ||
     meetingTime !== initialMeetingTime ||
+    meetingDay !== initialMeetingDay ||
+    meetingStart !== initialStartText ||
+    meetingPlace !== initialMeetingPlace ||
     philanthropy !== initialPhilanthropy ||
     joinPolicy !== initialJoinPolicy ||
     audience !== initialAudience ||
@@ -172,6 +217,8 @@ export function EditPageModal({
   const save = async () => {
     setErr(null);
     setMeetingBad(false);
+    setPlaceBad(false);
+    setStartBad(false);
     setNameErr(null);
     setBackdropErr(null);
     // Judged only when changed, as the route judges it: an old name never
@@ -195,6 +242,28 @@ export function EditPageModal({
       }
       meeting = { value: next.value, initial: initialMeetingTime };
     }
+    // The day, start and place go each only when changed, the same way.
+    // No day means no start time (the database's own rule), so clearing the
+    // day clears the time with it.
+    let schedule: Parameters<typeof editPageBody>[0]["meetingSchedule"] = null;
+    if (meetingScheduleReady) {
+      const startMin = meetingDay === null ? null : timeInputToStartMin(meetingStart);
+      if (startMin === undefined) {
+        setErr("Pick a start time, or leave it empty.");
+        setStartBad(true);
+        return;
+      }
+      const place = normalizeMeetingPlace(meetingPlace);
+      if (!place.ok) {
+        setErr(place.message);
+        setPlaceBad(true);
+        return;
+      }
+      schedule = {
+        value: { day: meetingDay, startMin, place: place.value },
+        initial: { day: initialMeetingDay, startMin: initialMeetingStart, place: initialMeetingPlace },
+      };
+    }
     const body = editPageBody({
       hidden,
       name,
@@ -209,6 +278,7 @@ export function EditPageModal({
       audience,
       initialAudience,
       meetingTime: meeting,
+      meetingSchedule: schedule,
     });
 
     setBusy(true);
@@ -234,12 +304,17 @@ export function EditPageModal({
       } else if (r.code === "meeting_time_unavailable") {
         setErr("When you meet can't be saved yet. Try again later.");
         setMeetingBad(true);
+      } else if (r.code === "meeting_schedule_unavailable") {
+        setErr("When and where you meet can't be saved yet. Try again later.");
       } else if (blocked) {
         setErr(`${blocked} includes words that aren't allowed on Vibe. Edit it and try again.`);
         if (r.field === "meeting_time") setMeetingBad(true);
+        if (r.field === "meeting_place") setPlaceBad(true);
       } else if (r.code && OWN_WORDS.has(r.code) && r.error) {
         setErr(r.error);
         if (r.code === "meeting_time_invalid") setMeetingBad(true);
+        if (r.code === "meeting_place_invalid") setPlaceBad(true);
+        if (r.code === "meeting_schedule_invalid") setStartBad(true);
       } else {
         setErr(r.message);
       }
@@ -327,9 +402,80 @@ export function EditPageModal({
       />
       <Hint>{`${description.length} / ${MAX_DESC}`}</Hint>
 
-      {meetingTimeReady ? (
+      {meetingScheduleReady ? (
         <>
           <FieldLabel>When you meet</FieldLabel>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <select
+              value={meetingDay === null ? "" : String(meetingDay)}
+              onChange={(e) => {
+                const next = e.target.value === "" ? null : Number(e.target.value);
+                setMeetingDay(next);
+                // No day, no time: the time goes with it.
+                if (next === null) setMeetingStart("");
+                setStartBad(false);
+              }}
+              aria-label="Day"
+              style={scheduleControlStyle}
+            >
+              <option value="">—</option>
+              {MEETING_DAY_NAMES.map((day, i) => (
+                <option key={day} value={String(i)}>{`${day}s`}</option>
+              ))}
+            </select>
+            <input
+              type="time"
+              value={meetingStart}
+              step={300}
+              disabled={meetingDay === null}
+              onChange={(e) => {
+                setMeetingStart(e.target.value);
+                setStartBad(false);
+              }}
+              aria-label="Start time"
+              aria-invalid={startBad ? true : undefined}
+              style={{
+                ...scheduleControlStyle,
+                ...(meetingDay === null ? { opacity: 0.5 } : null),
+                ...(startBad ? { border: "1px solid #FF8A7A" } : null),
+              }}
+            />
+          </div>
+          <Hint>{meetingDay === null ? "Pick a day first, then the time." : "Every week, campus time."}</Hint>
+
+          <FieldLabel>Where you meet</FieldLabel>
+          <input
+            type="text"
+            value={meetingPlace}
+            // Room for a pasted line to show as over; the save says so.
+            maxLength={MEETING_PLACE_MAX * 2}
+            onChange={(e) => {
+              setMeetingPlace(e.target.value);
+              setPlaceBad(false);
+            }}
+            placeholder="the Lantern Room"
+            aria-label="Where you meet"
+            aria-describedby={placeCountId}
+            aria-invalid={placeOver || placeBad ? true : undefined}
+            enterKeyHint="done"
+            style={{
+              ...scheduleControlStyle,
+              ...(placeOver || placeBad ? { border: "1px solid #FF8A7A" } : null),
+            }}
+          />
+          <div
+            id={placeCountId}
+            style={{ fontSize: 11, color: placeOver ? "#FF8A7A" : "rgba(255,255,255,0.45)" }}
+          >
+            {`${placeLength} / ${MEETING_PLACE_MAX}`}
+            {placeOver ? ` · Keep it to ${MEETING_PLACE_MAX} characters.` : " · Everyone sees it on the club page."}
+          </div>
+        </>
+      ) : null}
+
+      {meetingTimeReady ? (
+        <>
+          <FieldLabel>{meetingScheduleReady ? "Anything else? (optional)" : "When you meet"}</FieldLabel>
           <input
             type="text"
             value={meetingTime}
@@ -339,8 +485,10 @@ export function EditPageModal({
               setMeetingTime(e.target.value);
               setMeetingBad(false);
             }}
-            placeholder="Thursdays · 7 PM, the Lantern Room"
-            aria-label="When you meet"
+            placeholder={
+              meetingScheduleReady ? "Every other week, bring a laptop" : "Thursdays · 7 PM, the Lantern Room"
+            }
+            aria-label={meetingScheduleReady ? "Anything else about meetings" : "When you meet"}
             aria-describedby={meetingCountId}
             aria-invalid={meetingOver || meetingBad ? true : undefined}
             enterKeyHint="done"

@@ -49,6 +49,16 @@ import {
 } from "@/components/campus/events/EventsViewSwitch";
 import { ForYouView } from "@/components/campus/events/ForYouView";
 import { useClubRelations } from "@/components/campus/events/use-club-relations";
+import { ClubsTab } from "@/components/campus/clubs/ClubsTab";
+import type { ClubsSearch } from "@/components/campus/clubs/AllClubs";
+import { CLUBS_TAB_IDS } from "@/components/campus/clubs/ClubsViewSwitch";
+import { CLUBS_COPY } from "@/components/campus/clubs/clubs-copy";
+import { YourClubsAsideHeading, yourClubsAsideFoot } from "@/components/campus/clubs/ForYouClubs";
+import { clubRowsFrom } from "@/components/campus/clubs/all-clubs";
+import type { ClubInviteRow, ClubListRow, OrgChange } from "@/components/campus/clubs/types";
+import { useClubEvents } from "@/components/campus/tonight/use-club-events";
+import { useYourClubs } from "@/components/campus/tonight/use-your-clubs";
+import { YourClubsPanel } from "@/components/campus/tonight/YourClubsPanel";
 import { useEventsTab } from "@/components/campus/events/use-events-tab";
 import {
   isOpenCampus,
@@ -96,7 +106,7 @@ import { SharePostSheet } from "@/components/mobile/SharePostSheet";
 import { UserCard, type UserCardProps } from "@/components/network/UserCard";
 import { LeaveWarning, useLeavePreview } from "@/components/orgs/LeaveWarning";
 import { OrgInviteSheet } from "@/components/orgs/OrgInviteSheet";
-import { OrgJoinControl } from "@/components/orgs/OrgJoinControl";
+import { StartClubForm, useStartClubLink } from "@/components/orgs/StartClubForm";
 import {
   PostAudienceList,
   type PostAudienceUser,
@@ -172,11 +182,9 @@ import { VIDEO_LOCATION_HINT } from "@/lib/media/copy";
 import { LikeBurst } from "@/lib/motion/LikeBurst";
 import { Reveal } from "@/lib/motion/Reveal";
 import { SPRING_SNAPPY, SPRING_SOFT } from "@/lib/motion/springs";
-import { orgAssetProxyUrl } from "@/lib/org-asset-url";
 import {
   backdropFor,
   type BackdropKey,
-  DEFAULT_BACKDROP,
   legacyChatWallpaper,
   pickerBackdrops,
 } from "@/lib/orgs/backdrops";
@@ -186,7 +194,6 @@ import {
   fillCopy,
   followerCountText,
   followsSinceText,
-  inviteSubText,
   keepFollowingDefault,
   leaveToastText,
   memberCountText,
@@ -195,15 +202,12 @@ import {
   ORG_COPY,
   openToFact,
   openToOptions,
-  type OrgControlChange,
   orgErrorCopy,
-  type OrgRelation,
-  orgRowView,
   policyChip,
   WHO_CAN_JOIN_OPTIONS,
   whoCanJoinFact,
 } from "@/lib/orgs/join-copy";
-import type { JoinPolicy, JoinState, OrgAudience } from "@/lib/orgs/join-state";
+import type { JoinPolicy, OrgAudience } from "@/lib/orgs/join-state";
 import { followButtonFor } from "@/lib/people/follow-label";
 import {
   checkPostEdit,
@@ -403,9 +407,9 @@ function colorForOrg(id: string): string {
 function initialsForOrg(name: string): string {
   return name
     .split(/\s+/)
+    .map((w) => w.match(/[\p{L}\p{N}]/u)?.[0] ?? "")
     .filter(Boolean)
     .slice(0, 2)
-    .map((s) => s[0])
     .join("")
     .toUpperCase();
 }
@@ -518,7 +522,7 @@ type CampusTab = "feed" | "events" | "orgs" | "chat" | "map";
 const TABS: { key: CampusTab; label: string; short: string }[] = [
   { key: "feed", label: "Feed", short: "Feed" },
   { key: "events", label: "Events", short: "Events" },
-  { key: "orgs", label: "Organizations", short: "Orgs" },
+  { key: "orgs", label: CLUBS_COPY.tab, short: CLUBS_COPY.tab },
   { key: "chat", label: "Chat", short: "Chat" },
   { key: "map", label: "Campus Map", short: "Map" },
 ];
@@ -660,7 +664,13 @@ export function CampusHome({
     const tag = (searchParams.get("tag") ?? "").trim().toLowerCase().replace(/^#+/, "");
     return tag || null;
   });
+  // Start a club. `/campus?tab=orgs&start=1` (Messages' "Start a club")
+  // opens the Clubs tab with the form already open: read once, like ?tab=,
+  // and decided once below, after the student's own campus has answered
+  // (home campus only, as on the phone).
+  const startClubLink = useStartClubLink();
   const [showCreateOrg, setShowCreateOrg] = useState(false);
+  const [startLinkDone, setStartLinkDone] = useState(!startClubLink);
   const [showCreateChannel, setShowCreateChannel] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
   const [channelSettingsId, setChannelSettingsId] = useState<string | null>(null);
@@ -849,13 +859,13 @@ export function CampusHome({
       const r = await vibeRequest<{ orgs?: Org[] }>("/api/orgs?filter=mine", {
         cache: "no-store",
         quiet: true,
-        failure: "Couldn't load your orgs.",
+        failure: "Couldn't load your clubs.",
       });
       if (cancelled) return;
       if (!r.ok || !Array.isArray(r.data.orgs)) {
         // orgs stays null, so the Chat tab shows this with Retry instead of
         // the "create or browse orgs" card meant for someone in no orgs.
-        setOrgsLoadErr(asLoadFailure(r, "Couldn't load your orgs."));
+        setOrgsLoadErr(asLoadFailure(r, "Couldn't load your clubs."));
         return;
       }
       const list = r.data.orgs;
@@ -920,11 +930,11 @@ export function CampusHome({
     (async () => {
       const r = await vibeRequest<{ channels?: Channel[] }>(
         `/api/orgs/${activeOrg.handle}/channels`,
-        { cache: "no-store", quiet: true, failure: "Couldn't load this org's channels." },
+        { cache: "no-store", quiet: true, failure: "Couldn't load this club's channels." },
       );
       if (cancelled) return;
       if (!r.ok || !Array.isArray(r.data.channels)) {
-        const failure = asLoadFailure(r, "Couldn't load this org's channels.");
+        const failure = asLoadFailure(r, "Couldn't load this club's channels.");
         setChannelsErrByOrg((prev) => ({ ...prev, [activeOrg.id]: failure }));
         return;
       }
@@ -1068,6 +1078,12 @@ export function CampusHome({
   // and every read below stays the bare URL it was.
   const viewing = useViewingCampus(viewerCampus.campusId);
   const { viewingId, homeId, isVisiting, setViewing } = viewing;
+  // `?start=1`, once the campus is known: a link that lands while visiting
+  // never opens the form later, back at home.
+  if (!startLinkDone && viewerCampus.ready) {
+    setStartLinkDone(true);
+    if (!isVisiting) setShowCreateOrg(true);
+  }
   const campusView = useMemo<CampusView>(
     () => ({
       provided: true,
@@ -1259,7 +1275,7 @@ export function CampusHome({
           </div>
         )}
 
-        {showCreateOrg ? (
+        {showCreateOrg && !isVisiting ? (
           <CreateOrgModal
             onClose={() => setShowCreateOrg(false)}
             onCreated={handleOrgCreated}
@@ -1364,269 +1380,19 @@ function LoadingPane() {
   );
 }
 
-function CreateOrgModal({
-  onClose,
-  onCreated,
-}: {
-  onClose: () => void;
-  onCreated: (org: Org) => void;
-}) {
-  const [name, setName] = useState("");
-  const [handle, setHandle] = useState("");
-  const [description, setDescription] = useState("");
-  const [joinPolicy, setJoinPolicy] = useState<JoinPolicy>("open");
-  const [audience, setAudience] = useState<OrgAudience>("both");
-  const [backdrop, setBackdrop] = useState<BackdropKey>(DEFAULT_BACKDROP);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-
-  // The POST stamps the creator's own campus, so "Open to" names it. It also
-  // refuses (400 `audience_excludes_owner`) any audience that would lock the
-  // creator out of their own org, so the other university's option is
-  // disabled here. Only on a KNOWN university: a null system is also what a
-  // failed `/api/campuses` read looks like, and disabling both narrow options
-  // then would leave an IU student unable to make an IU-only club with
-  // nothing on screen saying why. With the system unknown the server's 400
-  // says it instead, the same way officer settings leaves the check to it.
-  const { system, campus } = useViewerCampus();
-  const openToCampus = campus ? { name: campus.name, shared: isSharedCampus(campus) } : null;
-  const openToChoices = openToOptions(openToCampus).map((o) => ({
-    value: o.value,
-    label: o.label,
-    disabled: o.value !== "both" && system !== null && o.value !== system,
-  }));
-
-  // Auto-derive handle from name until the user explicitly edits the handle field.
-  const [handleTouched, setHandleTouched] = useState(false);
-  const handleNameChange = (next: string) => {
-    setName(next);
-    if (!handleTouched) {
-      const derived = next
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-+|-+$/g, "")
-        .slice(0, 31);
-      setHandle(derived);
-    }
-  };
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setBusy(true);
-    try {
-      const res = await fetch("/api/orgs", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          name: name.trim(),
-          handle: handle.trim().toLowerCase(),
-          description: description.trim(),
-          join_policy: joinPolicy,
-          audience,
-          backdrop_preset: backdrop,
-        }),
-      });
-      // A 429 from the rate limiter carries no `code` (and may not be JSON).
-      if (res.status === 429) {
-        setError("Too many tries. Try again in a minute.");
-        return;
-      }
-      const data = await res.json();
-      if (!data?.ok) {
-        setError(data?.error || "Failed to create org");
-        return;
-      }
-      onCreated({ ...data.org, role: "owner", hidden: false } as Org);
-    } catch (err) {
-      console.error("[campus] create org", err);
-      setError("Network error");
-    } finally {
-      setBusy(false);
-    }
-  };
-
+/**
+ * The desktop door to Start a club (Dec 8, 2026). The form lives in
+ * components/orgs/StartClubForm.tsx: one body for the phone sheet and this
+ * dialog. The chat rail still hears the new club through `onCreated`; the
+ * form then takes the person to the club page.
+ */
+function CreateOrgModal({ onClose, onCreated }: { onClose: () => void; onCreated: (org: Org) => void }) {
   return (
-    <div
-      onClick={onClose}
-      style={{
-        position: "fixed",
-        inset: 0,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-      }}
-    >
-      {/* Motion pass (Oct 18): tint fades in, the form (the frosted surface
-          itself) fades and settles from 0.97. Enter only. */}
-      <ModalScrim tint="rgba(8,4,16,0.55)" />
-      <motion.form
-        onClick={(e) => e.stopPropagation()}
-        onSubmit={submit}
-        {...MODAL_PANEL_ENTER_FADE}
-        style={{
-          ...GLASS_SURFACE,
-          // Positioned so it paints over the scrim layers once it settles.
-          position: "relative",
-          background:
-            "linear-gradient(180deg, rgba(40,20,50,0.85) 0%, rgba(20,10,30,0.85) 100%)",
-          borderRadius: 22,
-          padding: 28,
-          width: "min(480px, 92vw)",
-          color: "#fff",
-          fontFamily: "DM Sans, sans-serif",
-          display: "flex",
-          flexDirection: "column",
-          gap: 14,
-        }}
-      >
-        <div>
-          <div
-            style={{
-              fontFamily: "Fraunces, serif",
-              fontWeight: 900,
-              fontSize: 22,
-              letterSpacing: "-0.01em",
-              marginBottom: 4,
-            }}
-          >
-            Create an org
-          </div>
-          <p style={{ margin: 0, fontSize: 13, color: COLORS.glassMuted }}>
-            Default channels <code>#general</code> + <code>#announcements</code> are added
-            automatically.
-          </p>
-        </div>
-
-        <Field label="Name">
-          <input
-            type="text"
-            required
-            maxLength={50}
-            value={name}
-            onChange={(e) => handleNameChange(e.target.value)}
-            placeholder="Kelley Investment Club"
-            style={inputStyle}
-          />
-        </Field>
-
-        <Field label="Handle" hint="Lowercase letters, numbers, _-. Used in the URL.">
-          <input
-            type="text"
-            required
-            maxLength={31}
-            value={handle}
-            onChange={(e) => {
-              setHandleTouched(true);
-              setHandle(e.target.value.toLowerCase());
-            }}
-            placeholder="kelley-invest"
-            style={inputStyle}
-          />
-        </Field>
-
-        <Field label="Description" hint="Shown on Discover.">
-          <textarea
-            rows={3}
-            maxLength={400}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="What's this org about?"
-            style={{ ...inputStyle, resize: "vertical", minHeight: 70 }}
-          />
-        </Field>
-
-        <ChoiceField
-          label="Who can join"
-          options={WHO_CAN_JOIN_OPTIONS}
-          value={joinPolicy}
-          onChange={(v) => setJoinPolicy(v as JoinPolicy)}
-        />
-
-        <ChoiceField
-          label="Open to"
-          hint={AUDIENCE_HELP}
-          options={openToChoices}
-          value={audience}
-          onChange={(v) => setAudience(v as OrgAudience)}
-        />
-
-        <div style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", marginTop: -6 }}>
-          {OFFICER_FOLLOW_HELP}
-        </div>
-
-        <BackdropField hint="Officers can change it later.">
-          <div style={{ display: "flex", gap: 6 }}>
-            {/* The shared list (Oct 22, 2026): only what the database takes today. */}
-            {pickerBackdrops().map((preset) => {
-              const key = preset.key;
-              const on = key === backdrop;
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  title={preset.label}
-                  aria-label={preset.label}
-                  aria-pressed={on}
-                  onClick={() => setBackdrop(key)}
-                  style={{
-                    flex: 1,
-                    height: 28,
-                    borderRadius: 6,
-                    background: preset.css,
-                    border: on
-                      ? "1.5px solid rgba(255,255,255,0.85)"
-                      : "1px solid rgba(255,255,255,0.14)",
-                    boxShadow: on
-                      ? "0 0 0 2px rgba(255,255,255,0.18), inset 0 1px 0 rgba(255,255,255,0.3)"
-                      : "inset 0 1px 0 rgba(255,255,255,0.18)",
-                    cursor: "pointer",
-                    padding: 0,
-                  }}
-                />
-              );
-            })}
-          </div>
-        </BackdropField>
-
-        {error ? (
-          <div
-            style={{
-              fontSize: 13,
-              color: "#FFB8A8",
-              background: "rgba(232,77,77,0.12)",
-              border: "1px solid rgba(232,77,77,0.35)",
-              padding: "8px 12px",
-              borderRadius: 8,
-            }}
-          >
-            {error}
-          </div>
-        ) : null}
-
-        <div style={{ display: "flex", gap: 10, marginTop: 6 }}>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={busy}
-            className={modalCancelClass}
-            style={{ flex: 1 }}
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={busy}
-            aria-busy={busy || undefined}
-            className={modalSubmitClass}
-            style={{ flex: 1 }}
-          >
-            {busy ? "Creating…" : "Create org"}
-          </button>
-        </div>
-      </motion.form>
-    </div>
+    <StartClubForm
+      variant="modal"
+      onClose={onClose}
+      onCreated={(club) => onCreated({ ...club, role: "owner", hidden: false } as unknown as Org)}
+    />
   );
 }
 
@@ -2141,7 +1907,7 @@ function SettingsOverview({
           <ReadOnlyRow label="Who can join" value={whoCanJoinFact(basePolicy) ?? "—"} />
           <ReadOnlyRow label="Open to" value={openToFact(baseAudience) ?? "—"} />
           <div style={{ fontSize: 11, color: "rgba(255,255,255,0.4)", marginTop: -6 }}>
-            {"This org is hidden, so its join settings can't change."}
+            {"This club is hidden, so its join settings can't change."}
           </div>
         </>
       ) : (
@@ -2211,7 +1977,7 @@ function SettingsOverview({
 
       <Field
         label="Philanthropy"
-        hint="What does this org support? Shown on the public profile."
+        hint="What does this club support? Shown on the club page."
       >
         <textarea
           value={philanthropy}
@@ -2568,7 +2334,7 @@ function SettingsMembers({
   };
 
   const kick = async (m: MemberRow) => {
-    if (!confirm(`Remove ${m.name || m.handle} from the org?`)) return;
+    if (!confirm(`Remove ${m.name || m.handle} from the club?`)) return;
     setBusyId(m.user_id);
     try {
       const res = await fetch(`/api/orgs/${org.handle}/members/${m.user_id}`, {
@@ -3587,7 +3353,7 @@ function SettingsDanger({
       ) : (
         <DangerCard
           title="Transfer or delete"
-          desc="Owners can't leave directly — transfer ownership first (coming soon) or delete the org below."
+          desc="Owners can't leave directly — transfer ownership first (coming soon) or delete the club below."
           actionLabel="—"
           onClick={() => {}}
           disabled
@@ -3596,9 +3362,9 @@ function SettingsDanger({
 
       {isOwner ? (
         <DangerCard
-          title="Delete this org"
+          title="Delete this club"
           desc="Removes the club with all its chats, messages, members, posts and events. This cannot be undone."
-          actionLabel={busy ? "Deleting…" : "Delete org"}
+          actionLabel={busy ? "Deleting…" : "Delete club"}
           onClick={destroy}
           disabled={busy}
         />
@@ -6068,7 +5834,7 @@ function initials(s: string): string {
 
 function CampusSearchBar({
   variant = "banner",
-  placeholder = "Search students, orgs, events…",
+  placeholder = "Search students, clubs, events…",
   palette,
   focusKey = 0,
   onDismiss,
@@ -6427,7 +6193,7 @@ function CampusSearchBar({
               </>
             ) : (
               <div style={{ padding: "20px 16px", color: COLORS.muted, fontSize: 13, textAlign: "center" }}>
-                Search students, orgs, and events.
+                Search students, clubs, and events.
               </div>
             )
           ) : searchErr && !loading ? (
@@ -6481,7 +6247,7 @@ function CampusSearchBar({
               )}
               {orgs.length > 0 && (
                 <>
-                  <div style={ddSectionLabel}>Clubs &amp; Orgs</div>
+                  <div style={ddSectionLabel}>Clubs</div>
                   {orgs.map((o) => (
                     <EntityRow
                       key={o.id}
@@ -6879,7 +6645,9 @@ function TabBody({
         onOpenTab={onOpenTab}
       />
     );
-  if (tab === "orgs") return <OrgsTabBody onCreateOrg={onCreateOrg} />;
+  // The Clubs tab (direction D): Start a club opens the one form CampusHome
+  // mounts (home campus only), the same door the chat rail uses.
+  if (tab === "orgs") return <OrgsTabBody onStartClub={onCreateOrg} />;
   if (tab === "map") return <MapTabBody />;
   return null;
 }
@@ -7369,7 +7137,7 @@ function FeedTabBody({
           <SceneHeader
             eyebrow={campusEyebrow("Feed", view.isVisiting ? view.label : campusLabel)}
             title="What’s on campus today"
-            subtitle="Posts from clubs, orgs, and your network."
+            subtitle="Posts from clubs and your network."
             tone="dark"
           />
         )}
@@ -7460,7 +7228,7 @@ function FeedTabBody({
             VISITING_COPY.emptyFeed
           ) : (
             <>
-              No posts yet — orgs you follow and people from your school will
+              No posts yet — clubs you follow and people from your school will
               show up here once they post.
             </>
           )}
@@ -10475,7 +10243,7 @@ function EventsTabBody({
       const r = await vibeRequest<{ orgs?: EligibleOrg[] }>("/api/orgs?filter=mine", {
         cache: "no-store",
         quiet: true,
-        failure: "Couldn't load your orgs.",
+        failure: "Couldn't load your clubs.",
       });
       if (cancelled || !r.ok || !Array.isArray(r.data.orgs)) return;
       setEligibleOrgs(
@@ -10802,7 +10570,7 @@ function readMyClubIds(): Promise<ReadonlySet<string> | null> {
     }>("/api/orgs?filter=mine", {
       cache: "no-store",
       quiet: true,
-      failure: "Couldn't load your orgs.",
+      failure: "Couldn't load your clubs.",
     }).then((r) => {
       if (r.ok && Array.isArray(r.data.orgs)) {
         return new Set(r.data.orgs.flatMap((o) => (typeof o?.id === "string" ? [o.id] : [])));
@@ -10964,6 +10732,7 @@ export function EventCard({
   variant = "card",
   reason = null,
   slotTime,
+  anchorless = false,
 }: {
   ev: CampusEvent;
   onMutate: () => void;
@@ -10998,6 +10767,11 @@ export function EventCard({
   reason?: string | null;
   /** A "slot" row's time column ("8:00 PM", "All day"). */
   slotTime?: string;
+  /** No `id="event-<id>"` anchor, and deaf to the page's opened event (Dec 8
+   *  2026, the Clubs tab's walk-in rows): the same event can sit on the
+   *  Events tab, which owns the anchor and `?event=<id>`. `opened` and
+   *  `onOpenedChange` are ignored; the card keeps its own opened state. */
+  anchorless?: boolean;
 }) {
   const [status, setStatus] = useState<"going" | "maybe" | null>(ev.viewer_status);
   const [going, setGoing] = useState(ev.going_count);
@@ -11099,26 +10873,33 @@ export function EventCard({
   const themeNight = useNightTheme();
   const night = nightProp ?? themeNight;
   const [openOwn, setOpenOwn] = useState(false);
-  const opened = openedProp ?? openOwn;
+  // An anchorless card answers to no one else's opened event.
+  const opened = anchorless ? openOwn : (openedProp ?? openOwn);
   const setOpened = useCallback(
     (next: boolean) => {
+      if (anchorless) {
+        setOpenOwn(next);
+        return;
+      }
       if (openedProp === undefined) setOpenOwn(next);
       onOpenedChange?.(next);
     },
-    [openedProp, onOpenedChange],
+    [anchorless, openedProp, onOpenedChange],
   );
   // `ended` is read again at the click, so Cancel / Delete matches the moment.
   const ended = useEventEnded(ev.ends_at);
   const [action, setAction] = useState<EventCardAction | null>(null);
-  // Back on the card once a layer is done, for a keyboard: the title is its button.
+  // Back on the card once a layer is done, for a keyboard: the title is its
+  // button. Through the card's own box, so an anchorless card (and the same
+  // event drawn twice) finds itself.
+  const boxRef = useRef<HTMLDivElement | null>(null);
   const focusCard = useCallback(() => {
     window.setTimeout(() => {
-      document
-        .getElementById(`event-${ev.id}`)
+      boxRef.current
         ?.querySelector<HTMLButtonElement>("[data-face-title] button")
         ?.focus({ preventScroll: true });
     }, 0);
-  }, [ev.id]);
+  }, []);
   // 0 until hydrated, so the server's paint and the first client paint agree:
   // no "In 3 days" yet, and the month left off (as for most events) until
   // the clock says the day is two weeks or more away. Campus time, like
@@ -11304,9 +11085,10 @@ export function EventCard({
 
   return (
     // The anchor the Events lists scroll to before opening the event
-    // (contract C2); it clears the sticky campus header.
+    // (contract C2); it clears the sticky campus header. None when anchorless.
     <div
-      id={`event-${ev.id}`}
+      ref={boxRef}
+      id={anchorless ? undefined : `event-${ev.id}`}
       style={{
         // Desktop /campus (the only place that provides the view): the top
         // bar scrolls away with the page, so 32px of air is enough. Phone
@@ -11795,7 +11577,7 @@ export function AttendeesModal({
       const seq = changeSeqRef.current;
       void vibeRequest<AttendeesResponse>(
         `/api/events/${encodeURIComponent(eventId)}/attendees`,
-        { cache: "no-store", quiet: true, failure: "Could not load attendees" },
+        { cache: "no-store", quiet: true, failure: "Couldn't load who's going." },
       ).then((r) => {
         if (!aliveRef.current || seq !== changeSeqRef.current) return;
         if (!r.ok) {
@@ -11825,7 +11607,7 @@ export function AttendeesModal({
   }, [load]);
 
   // Focus moves into the list on open (its title, so a screen reader starts
-  // at "Attendees") and back to the opener on close, when nothing else has
+  // at "Who's going") and back to the opener on close, when nothing else has
   // taken it by then (the club page's Past events hands it back itself).
   // The opener is kept in a ref, never re-read once inside: in dev React
   // runs this effect twice, and the second run would find the title.
@@ -11967,7 +11749,7 @@ export function AttendeesModal({
     // The whole Going list, checked in or not (contract 4.2).
     const recipients = (lists?.going ?? []).map((a) => a.user.id);
     if (recipients.length < 2) {
-      setError("Need at least 2 attendees marked Going to start a group chat.");
+      setError("Need at least 2 people marked Going to start a group chat.");
       return;
     }
     setBusy(true);
@@ -12088,7 +11870,7 @@ export function AttendeesModal({
               tabIndex={-1}
               style={{ margin: 0, outline: "none", fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 18, color: "#fff" }}
             >
-              Attendees
+              Who&apos;s going
             </h2>
             <div id={subId} style={{ fontFamily: "DM Sans, sans-serif", fontSize: 12, color: "rgba(255,255,255,0.55)", marginTop: 2 }}>
               {eventTitle}
@@ -12427,437 +12209,218 @@ const eventModalSurface: React.CSSProperties = {
   gap: 12,
 };
 
-type DiscoverOrg = {
-  id: string;
-  handle: string;
-  name: string;
-  description: string;
-  logo_url: string | null;
-  banner_url?: string | null;
-  backdrop_preset: BackdropKey;
-  verified: boolean;
-  dormant: boolean;
-  /** Null when the count couldn't be read: never shown as "0 members" (C27). */
-  member_count: number | null;
-  role?: Role | null;
-  /** Null only on a row built from `/api/me/org-invites`, which doesn't carry it. */
-  join_policy: JoinPolicy | null;
-  audience: OrgAudience;
-  join_state: JoinState;
-  join_reason?: "policy" | "visiting" | null;
-  pending_invite?: { id: string; expires_at: string; invited_by_name: string | null } | null;
-  org_follow_state?: "following" | "not_following";
-  /** Typed only. Never rendered on a student surface (C13, no vanity metrics). */
-  follower_count?: number | null;
-  links?: Array<{ label: string; url: string }>;
-  philanthropy?: string;
-};
+// ── The Clubs tab on a computer (direction D, Dec 8 2026) ──────────────────
+// components/campus/clubs/ClubsTab.tsx draws it (the phone mounts the same
+// component); this host reads the three lists, the events, the relations and
+// the clock, runs the search, and draws the walk-in event rows with EventCard.
 
-type DiscoverFilter = "all" | "following" | "open" | "request" | "invite";
+const CLUBS_LOAD_LINE = CLUBS_COPY.loadFailed;
+const CLUBS_FOLLOWING_LINE = CLUBS_COPY.followingFailed;
+const CLUBS_INVITES_LINE = CLUBS_COPY.invitesFailed;
 
-/** One row of `/api/me/org-invites`. `logo_url` is the RAW stored key. */
-type MeInvite = {
-  id: string;
-  created_at: string;
-  expires_at: string;
-  org: {
-    id: string;
-    handle: string;
-    name: string | null;
-    logo_url: string | null;
-    verified: boolean;
-    audience: OrgAudience;
-  };
-  invited_by: { name: string } | null;
-};
+/** `/api/me/org-invites` rows, read defensively (the logo is a RAW key: ClubsTab proxies it once). */
+function clubInviteRowsFrom(raw: unknown): ClubInviteRow[] | null {
+  if (!Array.isArray(raw)) return null;
+  const rec = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+  return raw.filter(
+    (r: unknown): r is ClubInviteRow =>
+      rec(r) &&
+      typeof r.id === "string" &&
+      typeof r.expires_at === "string" &&
+      rec(r.org) &&
+      typeof r.org.id === "string" &&
+      typeof r.org.handle === "string",
+  );
+}
+
+type ClubListState<T> = { rows: T[] | null; failure: LoadFailure | null };
+const CLUB_LIST_LOADING = { rows: null, failure: null } as const;
 
 /**
- * The latest standing the server confirmed for one club, from a tap on its
- * control. It wins over row data for the life of the tab. `approx` marks a
- * declined invite: the control can only guess what the club offers next.
- * `at` is the tab's request count at the decline; the guess stands until the
- * lists answer requests sent after it (`settledGuesses`).
+ * One list's read landed. A good answer replaces the rows. A failure takes
+ * the list's place only while nothing was ever shown (`loaded` false);
+ * otherwise the rows stay and the failure comes back, to be said once.
  */
-type OrgOverride = {
-  state: JoinState;
-  following: boolean;
-  role: Role | null;
-  approx?: true;
-  at?: number;
-};
-
-/** The request count each list's rows answer (0 before its first answer). */
-type AnsweredAt = { discover: number; following: number; invites: number };
-
-/** How many followed clubs "Yours" shows before "See all clubs you follow →". */
-const YOURS_PREVIEW = 6;
-
-/**
- * The declined clubs whose guess is done, so their rows speak for the join
- * state again. Every loaded list that carries the club must answer a request
- * sent after the decline: a stale row would say "Invited you" again. And one
- * list must carry it: a club only the old inbox knew keeps its guess, unless a
- * fresh inbox lists it again (a new invite).
- */
-function settledGuesses(
-  overrides: Record<string, OrgOverride>,
-  discover: ReadonlyArray<{ id: string }> | null,
-  following: ReadonlyArray<{ id: string }> | null,
-  invites: ReadonlyArray<{ org: { id: string } }> | null,
-  answeredAt: AnsweredAt,
-): Set<string> {
-  const settled = new Set<string>();
-  for (const [id, ov] of Object.entries(overrides)) {
-    if (!ov.approx) continue;
-    const at = ov.at ?? 0;
-    const inDiscover = discover?.some((o) => o.id === id) ?? false;
-    const inFollowing = following?.some((o) => o.id === id) ?? false;
-    if (inDiscover && answeredAt.discover <= at) continue;
-    if (inFollowing && answeredAt.following <= at) continue;
-    const reinvited = answeredAt.invites > at && (invites?.some((i) => i.org.id === id) ?? false);
-    if (inDiscover || inFollowing || reinvited) settled.add(id);
+function landClubList<T>(
+  loaded: { current: boolean },
+  set: (next: ClubListState<T>) => void,
+  rows: T[] | null,
+  failure: LoadFailure,
+): LoadFailure | null {
+  if (rows) {
+    loaded.current = true;
+    set({ rows, failure: null });
+    return null;
   }
-  return settled;
-}
-
-/**
- * Clubs a tap here just joined that the following list doesn't carry yet.
- * They sit at the top of "Yours" (newest first) instead of under Verified
- * until that reload lands, or for the tab's life if it fails.
- */
-function joinedRowsFrom(
-  overrides: Record<string, OrgOverride>,
-  invites: MeInvite[] | null,
-  results: DiscoverOrg[] | null,
-  followingRows: DiscoverOrg[] | null,
-): DiscoverOrg[] {
-  const rows: DiscoverOrg[] = [];
-  for (const [id, ov] of Object.entries(overrides).reverse()) {
-    if (ov.approx || ov.state !== "member") continue;
-    if (followingRows?.some((o) => o.id === id)) continue;
-    const inv = invites?.find((i) => i.org.id === id);
-    const row = results?.find((o) => o.id === id) ?? (inv ? orgFromInvite(inv) : null);
-    if (row) rows.push(row);
+  if (!loaded.current) {
+    set({ rows: null, failure });
+    return null;
   }
-  return rows;
+  return failure;
 }
 
-/**
- * A card for an invite whose club no loaded list carries. The logo goes
- * through the asset proxy HERE only: the proxy isn't idempotent, and list
- * rows arrive already proxied.
- */
-function orgFromInvite(inv: MeInvite): DiscoverOrg {
-  return {
-    id: inv.org.id,
-    handle: inv.org.handle,
-    name: inv.org.name ?? inv.org.handle,
-    description: "",
-    logo_url: orgAssetProxyUrl(inv.org.handle, inv.org.logo_url, "logo"),
-    banner_url: null,
-    backdrop_preset: DEFAULT_BACKDROP,
-    verified: inv.org.verified,
-    dormant: false,
-    member_count: null,
-    role: null,
-    join_policy: null,
-    audience: inv.org.audience,
-    join_state: "invited",
-    join_reason: null,
-    pending_invite: {
-      id: inv.id,
-      expires_at: inv.expires_at,
-      invited_by_name: inv.invited_by?.name ?? null,
-    },
-    // A club they already follow self-corrects: the follow POST answers `already`.
-    org_follow_state: "not_following",
-  };
-}
-
-function OrgsTabBody({ onCreateOrg }: { onCreateOrg: () => void }) {
-  const { label: campusLabel } = useViewerCampus();
-  // Discover follows the campus on screen (C5); the following list and the
-  // invite inbox are the student's own and stay put.
+function OrgsTabBody({ onStartClub }: { onStartClub: () => void }) {
+  const viewer = useViewerCampus();
+  // The directory follows the campus on screen (C5); following and the invite
+  // inbox are the student's own and are never campus-scoped.
   const view = useCampusView();
-  const shownLabel = view.isVisiting ? view.label : campusLabel;
-  const [results, setResults] = useState<DiscoverOrg[] | null>(null);
-  const [searchInput, setSearchInput] = useState("");
-  const [debouncedQ, setDebouncedQ] = useState("");
-  const [filter, setFilter] = useState<DiscoverFilter>("all");
-  const [showDormant, setShowDormant] = useState(false);
-  // The club as tapped. Each render re-reads it from the lists by id, so the
-  // quick view repaints when a refetch answers after a tap inside it.
-  const [previewOrg, setPreviewOrg] = useState<DiscoverOrg | null>(null);
-  // First-load failure only; once orgs are shown a failed refetch keeps them.
-  const [loadErr, setLoadErr] = useState<LoadFailure | null>(null);
+  const shownCampus = view.isVisiting ? campusRowById(view.viewingId) : viewer.campus;
+  const campusLabel = shownCampus?.shortName ?? (view.isVisiting ? view.label : viewer.label) ?? null;
+  const directoryUrl = view.url("/api/orgs?filter=discover");
+
+  const [directory, setDirectory] = useState<ClubListState<ClubListRow>>(CLUB_LIST_LOADING);
+  const [following, setFollowing] = useState<ClubListState<ClubListRow>>(CLUB_LIST_LOADING);
+  const [invites, setInvites] = useState<ClubListState<ClubInviteRow>>(CLUB_LIST_LOADING);
+  // Bumped after a join, request, accept or decline (and by Retry): the three
+  // lists read again together, so the rows a tap changed all agree when they
+  // land, and the relations read again for the walk-ins.
   const [loadKey, setLoadKey] = useState(0);
-  const loadedRef = useRef(false);
-  // What a tap on a club's control confirmed, by org id.
-  const [overrides, setOverrides] = useState<Record<string, OrgOverride>>({});
-  // "Yours" and the Following chip: every club they follow, joined ones included.
-  const [followingOrgs, setFollowingOrgs] = useState<DiscoverOrg[] | null>(null);
-  const [followingHasMore, setFollowingHasMore] = useState(false);
-  // A first-load failure, with the query it was for and the `sideKey` of its
-  // request. A later key means a reload is on its way, so it shows as loading.
-  const [followingErr, setFollowingErr] = useState<{
-    failure: LoadFailure;
-    q: string;
-    key: number;
-  } | null>(null);
-  // The query `followingOrgs` answers. Rows for another query aren't shown.
-  const [followingListQ, setFollowingListQ] = useState<string | null>(null);
-  // The same query, for the effect: null until the first list lands.
-  const followingLoadedRef = useRef<string | null>(null);
-  const [invites, setInvites] = useState<MeInvite[] | null>(null);
-  const [invitesErr, setInvitesErr] = useState<{ failure: LoadFailure; key: number } | null>(null);
-  const invitesLoadedRef = useRef(false);
-  // Bumped to reload the following list and the invite inbox.
-  const [sideKey, setSideKey] = useState(0);
-  // Counts requests and declines, so a decline's guess knows which answers
-  // came after it. Each list records the count its rows answer.
-  const seqRef = useRef(0);
-  const [answeredAt, setAnsweredAt] = useState<AnsweredAt>({ discover: 0, following: 0, invites: 0 });
+  // Whether each list has ever been shown (refs, so the effect's deps stay put).
+  const directoryLoaded = useRef(false);
+  const followingLoaded = useRef(false);
+  const invitesLoaded = useRef(false);
 
-  // Debounce the search input → debouncedQ. The fetch effect below depends
-  // on debouncedQ, so it only refires after the user pauses typing.
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedQ(searchInput.trim()), 220);
+    let cancelled = false;
+    (async () => {
+      // Quiet: a failure is said by the list (first load) or by one toast.
+      const [d, f, i] = await Promise.all([
+        vibeRequest<{ orgs?: unknown }>(directoryUrl, { cache: "no-store", quiet: true, failure: CLUBS_LOAD_LINE }),
+        vibeRequest<{ orgs?: unknown }>("/api/orgs?filter=following", {
+          cache: "no-store",
+          quiet: true,
+          failure: CLUBS_FOLLOWING_LINE,
+        }),
+        vibeRequest<{ invites?: unknown }>("/api/me/org-invites", {
+          cache: "no-store",
+          quiet: true,
+          failure: CLUBS_INVITES_LINE,
+        }),
+      ]);
+      if (cancelled) return;
+      // All three land (no short-circuit), then at most one toast.
+      const missed = [
+        landClubList(directoryLoaded, setDirectory, d.ok ? clubRowsFrom(d.data.orgs) : null, campusLoadFailure(d, CLUBS_LOAD_LINE)),
+        landClubList(followingLoaded, setFollowing, f.ok ? clubRowsFrom(f.data.orgs) : null, asLoadFailure(f, CLUBS_FOLLOWING_LINE)),
+        landClubList(invitesLoaded, setInvites, i.ok ? clubInviteRowsFrom(i.data.invites) : null, asLoadFailure(i, CLUBS_INVITES_LINE)),
+      ];
+      const said = missed.find((m): m is LoadFailure => m !== null);
+      // A failed refresh keeps the lists on screen and says so once.
+      if (said) toast({ message: said.message, tone: "error", action: said.action });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [directoryUrl, loadKey]);
+
+  // Retry: a list that failed shows loading again until its answer.
+  const retry = useCallback(() => {
+    const reset = <T,>(s: ClubListState<T>): ClubListState<T> => (s.rows ? s : CLUB_LIST_LOADING);
+    setDirectory(reset);
+    setFollowing(reset);
+    setInvites(reset);
+    setLoadKey((k) => k + 1);
+  }, []);
+
+  // OrgJoinControl owns every toast. A follow repaints in place (ClubsTab
+  // keeps the answer); a join, request, accept or decline reloads the lists.
+  const onClubChange = useCallback((change: OrgChange) => {
+    const { prevState, next } = change;
+    if (next.state === "signed_out") return;
+    if (next.declined || next.state !== prevState) setLoadKey((k) => k + 1);
+  }, []);
+
+  // Search: the server's `q` search, 220ms after typing stops, PINNED to the
+  // campus on screen. At home `view.url` adds no `?campus=`, and an unpinned
+  // search widens to the whole university, so the id is sent here.
+  const [q, setQ] = useState("");
+  const [debouncedQ, setDebouncedQ] = useState("");
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedQ(q.trim()), 220);
     return () => clearTimeout(t);
-  }, [searchInput]);
-
-  // Built outside the effect so the effect keys on the finished string: it
-  // re-reads when the query, the dormant toggle or the campus on screen
-  // changes, and never when home's own id arrives (the string stays bare).
-  const discoverUrl = (() => {
-    const params = new URLSearchParams({ filter: "discover" });
-    if (debouncedQ) params.set("q", debouncedQ);
-    if (showDormant) params.set("include_dormant", "true");
-    return view.url(`/api/orgs?${params.toString()}`);
-  })();
-
-  useEffect(() => {
-    let cancelled = false;
-    const seq = ++seqRef.current;
-    (async () => {
-      // Quiet even for a refetch: a query typed since owns the list, so any
-      // toast waits for the cancelled check below.
-      const r = await vibeRequest<{ orgs?: DiscoverOrg[] }>(discoverUrl, {
-        cache: "no-store",
-        quiet: true,
-        failure: "Couldn't load orgs.",
-      });
-      if (cancelled) return;
-      if (!r.ok || !Array.isArray(r.data.orgs)) {
-        const failure = campusLoadFailure(r, "Couldn't load orgs.");
-        // Nothing shown yet: the failure takes the list's place. After a
-        // new query or the dormant toggle, the results stay and it toasts.
-        if (!loadedRef.current) setLoadErr(failure);
-        else toast({ message: failure.message, tone: "error", action: failure.action });
-        return;
-      }
-      const orgs = r.data.orgs;
-      loadedRef.current = true;
-      setLoadErr(null);
-      setResults(orgs);
-      setAnsweredAt((a) => ({ ...a, discover: seq }));
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [discoverUrl, loadKey]);
-
-  // The following list takes the query only under the Following chip. "Yours"
-  // shows only with no query, so typing under All doesn't refetch it.
-  const followingQ = filter === "following" ? debouncedQ : "";
-
-  useEffect(() => {
-    let cancelled = false;
-    const seq = ++seqRef.current;
-    const key = sideKey;
-    (async () => {
-      const q = followingQ;
-      const r = await vibeRequest<{ orgs?: DiscoverOrg[]; has_more?: boolean }>(
-        `/api/orgs?${new URLSearchParams(q ? { filter: "following", q } : { filter: "following" })}`,
-        { cache: "no-store", quiet: true, failure: "Couldn't load the clubs you follow." },
-      );
-      if (cancelled) return;
-      if (!r.ok || !Array.isArray(r.data.orgs)) {
-        const failure = asLoadFailure(r, "Couldn't load the clubs you follow.");
-        // No list for this query yet: the failure takes its place. Otherwise
-        // the rows stay and it toasts. A ref, not state, so the deps stay put.
-        if (followingLoadedRef.current !== q) setFollowingErr({ failure, q, key });
-        else toast({ message: failure.message, tone: "error", action: failure.action });
-        return;
-      }
-      followingLoadedRef.current = q;
-      setFollowingErr(null);
-      // Newest follow first, member clubs included. Never re-sorted.
-      setFollowingOrgs(r.data.orgs);
-      setFollowingHasMore(r.data.has_more === true);
-      setFollowingListQ(q);
-      setAnsweredAt((a) => ({ ...a, following: seq }));
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [followingQ, sideKey]);
-
-  useEffect(() => {
-    let cancelled = false;
-    const seq = ++seqRef.current;
-    const key = sideKey;
-    (async () => {
-      const r = await vibeRequest<{ invites?: MeInvite[] }>("/api/me/org-invites", {
-        cache: "no-store",
-        quiet: true,
-        failure: "Couldn't load your invites.",
-      });
-      if (cancelled) return;
-      if (!r.ok || !Array.isArray(r.data.invites)) {
-        const failure = asLoadFailure(r, "Couldn't load your invites.");
-        if (!invitesLoadedRef.current) setInvitesErr({ failure, key });
-        else toast({ message: failure.message, tone: "error", action: failure.action });
-        return;
-      }
-      invitesLoadedRef.current = true;
-      setInvitesErr(null);
-      setInvites(r.data.invites);
-      setAnsweredAt((a) => ({ ...a, invites: seq }));
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [sideKey]);
-
-  const settled = useMemo(
-    () => settledGuesses(overrides, results, followingOrgs, invites, answeredAt),
-    [overrides, results, followingOrgs, invites, answeredAt],
-  );
-
-  // One relation per club, for its card and its quick view alike. An override
-  // is the latest answer the server confirmed, so it wins over row data. A
-  // decline's settled guess hands the join state back to the row; the tab's
-  // own follow answer still stands.
-  const relationOf = useCallback(
-    (o: DiscoverOrg): OrgRelation => {
-      const ov = overrides[o.id];
-      const standing = ov && !(ov.approx && settled.has(o.id)) ? ov : null;
-      const state = standing?.state ?? o.join_state;
-      const role = standing ? standing.role : (o.role ?? null);
-      // Members follow automatically.
-      const following =
-        state === "member" || role != null || (ov ? ov.following : o.org_follow_state === "following");
-      return {
-        handle: o.handle,
-        orgName: o.name,
-        state,
-        following,
-        role,
-        reason: o.join_reason ?? null,
-        audience: o.audience,
-        joinPolicy: o.join_policy,
-      };
-    },
-    [overrides, settled],
-  );
-
-  // OrgJoinControl owns every toast; this only records what changed and
-  // reloads the lists a membership change moves the club between.
-  const handleChange = (org: DiscoverOrg, prev: OrgRelation, next: OrgControlChange) => {
-    const state = next.state;
-    if (state === "signed_out") return;
-    if (next.declined) {
-      // The control can't know what the club offers after a decline, so the
-      // reloads below replace this guess once they all answer.
-      const at = ++seqRef.current;
-      setOverrides((p) => ({
-        ...p,
-        [org.id]: { state, following: next.following, role: next.role, approx: true, at },
-      }));
-      setLoadKey((k) => k + 1);
-      setSideKey((k) => k + 1);
-      return;
-    }
-    const guessStands = !settled.has(org.id);
-    setOverrides((p) => {
-      const old = p[org.id];
-      // A follow tap on a declined club whose guess still stands keeps it a
-      // guess, so the lists can still replace its join state.
-      const guess =
-        old?.approx && state === prev.state && guessStands ? { approx: true as const, at: old.at } : {};
-      return { ...p, [org.id]: { state, following: next.following, role: next.role, ...guess } };
-    });
-    // Join, request or accept: the inbox drops the invite and "Yours" gains
-    // the club. A follow or unfollow reloads nothing, so the card stays put.
-    if (state !== prev.state) setSideKey((k) => k + 1);
-  };
-
-  // Choosing Following reloads that list, so it's fresh. Tapping it again doesn't.
-  const selectFilter = (f: DiscoverFilter) => {
-    if (f === "following" && filter !== "following") setSideKey((k) => k + 1);
-    setFilter(f);
-  };
-
-  // A retry keeps the failure until its answer: the group shows loading in
-  // the meantime, and the rest of the tab stays on screen.
-  const retryFollowing = () => setSideKey((k) => k + 1);
-  const retryInvites = () => setSideKey((k) => k + 1);
-
-  // "You're invited" and "Yours" are home things: away from home they'd sit
-  // above the visited campus's clubs and hide its "No clubs here yet."
-  const showSide = filter === "all" && !debouncedQ && !view.isVisiting;
-  const followingRows = followingOrgs !== null && followingListQ === followingQ ? followingOrgs : null;
-  // A failure only speaks while there is no list for its query on screen.
-  const followingFailed =
-    followingRows === null && followingErr !== null && followingErr.q === followingQ
-      ? followingErr.failure
+  }, [q]);
+  // No campus id yet: no request (it would widen); the field shows loading.
+  const searchCampus = view.isVisiting ? view.viewingId : (view.homeId ?? viewer.campusId);
+  const searchUrl =
+    debouncedQ && searchCampus
+      ? `/api/orgs?${new URLSearchParams({ filter: "discover", q: debouncedQ, campus: searchCampus })}`
       : null;
-  // A newer request for the failed list is on its way.
-  const followingRetrying = followingFailed !== null && followingErr?.key !== sideKey;
-  const invitesRetrying = invitesErr !== null && invitesErr.key !== sideKey;
-  // Where both lists carry a club, the one that answered later speaks for it.
-  const loadedRows =
-    answeredAt.following > answeredAt.discover
-      ? [...(followingRows ?? []), ...(results ?? [])]
-      : [...(results ?? []), ...(followingRows ?? [])];
-  const invitedRows = invitedRowsFrom(invites, loadedRows, relationOf);
-  const invitedIds = new Set(invitedRows.map((o) => o.id));
-  const yoursRows = [
-    ...joinedRowsFrom(overrides, invites, results, followingRows),
-    ...(followingRows ?? []),
-  ].filter((o) => !invitedIds.has(o.id));
-  const shownIds = new Set([...invitedIds, ...yoursRows.map((o) => o.id)]);
-  // The policy chips narrow by `join_policy`, never by the legacy public flag.
-  const splitRows = (results ?? []).filter((o) => {
-    if (filter === "open" || filter === "request" || filter === "invite") {
-      return o.join_policy === filter;
-    }
-    return !(showSide && shownIds.has(o.id));
-  });
-  const previewLive = previewOrg
-    ? (invitedRows.find((o) => o.id === previewOrg.id) ??
-      followingRows?.find((o) => o.id === previewOrg.id) ??
-      results?.find((o) => o.id === previewOrg.id) ??
-      previewOrg)
-    : null;
+  const [searchAnswer, setSearchAnswer] = useState<{ url: string; rows: ClubListRow[] | null } | null>(null);
+  useEffect(() => {
+    if (!searchUrl) return;
+    let cancelled = false;
+    (async () => {
+      // Quiet: a failed search falls back to a name match over the directory.
+      const r = await vibeRequest<{ orgs?: unknown }>(searchUrl, {
+        cache: "no-store",
+        quiet: true,
+        failure: "Couldn't search clubs.",
+      });
+      if (cancelled) return;
+      setSearchAnswer({ url: searchUrl, rows: r.ok ? clubRowsFrom(r.data.orgs) : null });
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // loadKey: a join or request reads the shown results again, quietly.
+  }, [searchUrl, loadKey]);
+  const searching = q.trim() !== "";
+  const answered = searchUrl !== null && searchAnswer?.url === searchUrl && q.trim() === debouncedQ;
+  const search: ClubsSearch = {
+    q,
+    setQ,
+    results: searching && answered ? (searchAnswer?.rows ?? null) : null,
+    loading: searching && !answered,
+  };
 
-  const loadingLine = (
-    <div
-      style={{
-        color: COLORS.glassMuted,
-        fontFamily: "DM Sans, sans-serif",
-        fontSize: 14,
-      }}
-    >
-      Loading orgs…
-    </div>
+  // The walk-ins: this campus's events, the viewer's relations (read again
+  // after a change of standing) and the campus clock (0 until hydrated).
+  const clubEvents = useClubEvents(view.url("/api/events?limit=200"));
+  const relations = useClubRelations(loadKey);
+  const now = useCampusNow(300_000);
+  // An officer's cancel, delete or edit from a walk-in row, kept on top of
+  // the read (it has no refresh of its own).
+  const [goneIds, setGoneIds] = useState<ReadonlySet<string>>(() => new Set());
+  const [edited, setEdited] = useState<Readonly<Record<string, CampusEvent>>>({});
+  const events = useMemo(
+    () => clubEvents.events?.filter((e) => !goneIds.has(e.id)).map((e) => edited[e.id] ?? e) ?? null,
+    [clubEvents.events, goneIds, edited],
   );
-  const emptyCard = (text: string) => (
-    <DarkGlassCard>
-      <div style={{ color: "#fff", fontFamily: "DM Sans, sans-serif", fontSize: 14 }}>{text}</div>
-    </DarkGlassCard>
+  const dropEvent = useCallback((id: string) => setGoneIds((s) => new Set(s).add(id)), []);
+  const swapEvent = useCallback((next: CampusEvent) => setEdited((m) => ({ ...m, [next.id]: next })), []);
+  // EventCard owns Going, its counts, the visiting rules and the sheet. A
+  // "pick" with no reason, and anchorless: no `#event-<id>`, and it never
+  // opens from the Events tab's opened event.
+  const renderWalkInEvent = useCallback(
+    (ev: CampusEvent) => (
+      <EventCard
+        ev={ev}
+        variant="pick"
+        reason={null}
+        anchorless
+        onMutate={keepWalkInRow}
+        onRemoved={dropEvent}
+        onUpdated={swapEvent}
+      />
+    ),
+    [dropEvent, swapEvent],
   );
-  const groupProps = { relationOf, onChange: handleChange, onPreview: setPreviewOrg };
+
+  // The right-side card: the Feed's own "Your clubs" panel. With both of its
+  // reads failed it draws nothing, so the tiles go back in the main column.
+  const yourClubs = useYourClubs();
+  const findClubs = useCallback(() => document.getElementById(CLUBS_TAB_IDS.all)?.click(), []);
+  const yourClubsPanel =
+    yourClubs.status === "error" ? undefined : (
+      <QuietBoundary name="clubs-your-clubs">
+        <YourClubsPanel
+          state={yourClubs}
+          onFindClubs={findClubs}
+          heading={(n) => <YourClubsAsideHeading count={n} />}
+          foot={yourClubsAsideFoot(!view.isVisiting, onStartClub)}
+        />
+      </QuietBoundary>
+    );
 
   return (
     <section
@@ -12871,1296 +12434,31 @@ function OrgsTabBody({ onCreateOrg }: { onCreateOrg: () => void }) {
         width: "100%",
       }}
     >
-      <SceneHeader
-        eyebrow={campusEyebrow("Organizations", shownLabel)}
-        title="Find your communities"
-        subtitle="Follow any club to get its posts. Join to get its chats."
-        tone="dark"
+      <ClubsTab
+        layout="desktop"
+        campusLabel={campusLabel}
+        isHome={!view.isVisiting}
+        campusId={view.isVisiting ? view.viewingId : null}
+        directory={directory.rows}
+        following={following.rows}
+        invites={invites.rows}
+        errors={{ directory: directory.failure, following: following.failure, invites: invites.failure }}
+        onRetry={retry}
+        onClubChange={onClubChange}
+        events={events}
+        relations={relations}
+        now={now}
+        renderWalkInEvent={renderWalkInEvent}
+        onStartClub={onStartClub}
+        search={search}
+        yourClubsPanel={yourClubsPanel}
       />
-
-      {/* A club is made on the student's home campus, not the one on
-          screen, so the banner waits for home (the composer trap, R5). */}
-      {view.isVisiting ? null : <CreateOrgBanner onClick={onCreateOrg} />}
-
-      <DiscoverSearchBar value={searchInput} onChange={setSearchInput} />
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 10,
-          flexWrap: "wrap",
-        }}
-      >
-        <DiscoverFilterChips value={filter} onChange={selectFilter} />
-        <button
-          type="button"
-          onClick={() => setShowDormant((v) => !v)}
-          aria-pressed={showDormant}
-          style={{
-            marginLeft: "auto",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 8,
-            padding: "6px 12px 6px 6px",
-            borderRadius: 999,
-            border: "1px solid rgba(255,255,255,0.14)",
-            background: showDormant
-              ? "linear-gradient(180deg, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0.06) 100%), rgba(20,16,28,0.78)"
-              : "rgba(20,16,28,0.78)",
-            backdropFilter: "blur(20px) saturate(160%)",
-            WebkitBackdropFilter: "blur(20px) saturate(160%)",
-            color: "#fff",
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 12,
-            fontWeight: showDormant ? 700 : 500,
-            cursor: "pointer",
-            boxShadow: showDormant
-              ? "inset 0 1px 0 rgba(255,255,255,0.22)"
-              : "inset 0 1px 0 rgba(255,255,255,0.06)",
-            transition: "all 160ms ease",
-          }}
-        >
-          <span
-            aria-hidden
-            style={{
-              width: 22,
-              height: 14,
-              borderRadius: 999,
-              padding: 1,
-              background: showDormant
-                ? "rgba(255,255,255,0.45)"
-                : "rgba(255,255,255,0.12)",
-              border: "1px solid rgba(255,255,255,0.16)",
-              display: "inline-flex",
-              alignItems: "center",
-              justifyContent: showDormant ? "flex-end" : "flex-start",
-              transition: "background 160ms ease, justify-content 160ms ease",
-              flexShrink: 0,
-            }}
-          >
-            <span
-              style={{
-                width: 10,
-                height: 10,
-                borderRadius: 999,
-                background: "#fff",
-                boxShadow: "0 1px 2px rgba(0,0,0,0.35)",
-                transition: "transform 160ms ease",
-              }}
-            />
-          </span>
-          Show dormant
-        </button>
-      </div>
-
-      {filter === "following" ? (
-        followingFailed && !followingRetrying ? (
-          <DarkGlassCard>
-            <LoadFailed tone="dark" failure={followingFailed} onRetry={retryFollowing} />
-          </DarkGlassCard>
-        ) : followingRows === null ? (
-          loadingLine
-        ) : followingRows.length === 0 ? (
-          emptyCard(
-            debouncedQ ? `No clubs you follow match “${debouncedQ}”.` : "You don't follow any clubs yet.",
-          )
-        ) : (
-          <DiscoverGroup
-            title="Following"
-            hint="Every club you follow, including the ones you joined."
-            orgs={followingRows}
-            {...groupProps}
-            footer={
-              followingHasMore ? (
-                <div
-                  style={{
-                    marginTop: 10,
-                    fontFamily: "DM Sans, sans-serif",
-                    fontSize: 12,
-                    color: "rgba(var(--scrim-rgb),0.55)",
-                  }}
-                >
-                  Showing the 100 clubs you followed most recently.
-                </div>
-              ) : null
-            }
-          />
-        )
-      ) : results === null && loadErr ? (
-        <DarkGlassCard>
-          <LoadFailed
-            tone="dark"
-            failure={loadErr}
-            onRetry={() => {
-              setLoadErr(null);
-              setLoadKey((k) => k + 1);
-            }}
-          />
-        </DarkGlassCard>
-      ) : results === null ||
-        // With the side groups on, wait for both side lists' first answer too:
-        // a followed club must not paint under Verified and then jump to "Yours".
-        (showSide &&
-          ((followingRows === null && !followingFailed) || (invites === null && !invitesErr))) ? (
-        loadingLine
-      ) : (
-        (() => {
-          const verifiedOrgs = splitRows.filter((o) => o.verified);
-          const communityOrgs = splitRows.filter((o) => !o.verified && !o.dormant);
-          const dormantOrgs = splitRows.filter((o) => o.dormant);
-          const showInvited = showSide && (invitedRows.length > 0 || !!invitesErr);
-          const showYours = showSide && (yoursRows.length > 0 || !!followingFailed);
-          if (
-            !showInvited &&
-            !showYours &&
-            verifiedOrgs.length === 0 &&
-            communityOrgs.length === 0 &&
-            dormantOrgs.length === 0
-          ) {
-            return emptyCard(
-              debouncedQ
-                ? `No clubs match “${debouncedQ}”.`
-                : filter === "open"
-                  ? "No open clubs here yet."
-                  : filter === "request"
-                    ? "No clubs here take requests yet."
-                    : filter === "invite"
-                      ? "No invite-only clubs here yet."
-                      : view.isVisiting
-                        ? VISITING_COPY.emptyClubs
-                        : "No orgs to discover yet — be the first to create one.",
-            );
-          }
-          return (
-            <div style={{ display: "flex", flexDirection: "column", gap: 24 }}>
-              {showInvited ? (
-                <DiscoverGroup
-                  title="You're invited"
-                  hint="Accept to become a member and get the chats."
-                  orgs={invitedRows}
-                  {...groupProps}
-                  error={
-                    invitesErr && !invitesRetrying ? { failure: invitesErr.failure, onRetry: retryInvites } : null
-                  }
-                  loading={invitesRetrying}
-                  titleStyle={{ color: COLORS.accentInk }}
-                />
-              ) : null}
-              {showYours ? (
-                <DiscoverGroup
-                  title="Yours"
-                  hint="Clubs you follow or belong to."
-                  orgs={yoursRows.slice(0, YOURS_PREVIEW)}
-                  count={yoursRows.length}
-                  {...groupProps}
-                  error={
-                    followingFailed && !followingRetrying
-                      ? { failure: followingFailed, onRetry: retryFollowing }
-                      : null
-                  }
-                  loading={followingRetrying}
-                  footer={
-                    followingRows !== null && (yoursRows.length > YOURS_PREVIEW || followingHasMore) ? (
-                      <button
-                        type="button"
-                        onClick={() => selectFilter("following")}
-                        className={vbButton({ variant: "quiet", size: "sm" })}
-                        style={{ marginTop: 10 }}
-                      >
-                        See all clubs you follow →
-                      </button>
-                    ) : null
-                  }
-                />
-              ) : null}
-              {verifiedOrgs.length > 0 ? (
-                <DiscoverGroup
-                  title={CLUB_SEAL_LABEL}
-                  hint={
-                    shownLabel
-                      ? `Clubs at ${shownLabel} that Vibe checked.`
-                      : "Clubs that Vibe checked."
-                  }
-                  orgs={verifiedOrgs}
-                  {...groupProps}
-                  // The seal's gold, as words: the --club-seal token, 4.5:1
-                  // or more on the page in both looks (the old gradient was
-                  // under 2.5:1 on cream).
-                  titleStyle={{ color: "var(--club-seal)" }}
-                />
-              ) : null}
-              {communityOrgs.length > 0 ? (
-                <DiscoverGroup
-                  title="Student communities"
-                  hint="Groups created by people on Vibe. Anyone can follow them."
-                  orgs={communityOrgs}
-                  {...groupProps}
-                  titleStyle={{ color: COLORS.accentInk }}
-                />
-              ) : null}
-              {dormantOrgs.length > 0 ? (
-                <DiscoverGroup
-                  title="Dormant"
-                  hint="No activity in the last 60 days. Verified orgs are never listed here."
-                  orgs={dormantOrgs}
-                  {...groupProps}
-                />
-              ) : null}
-            </div>
-          );
-        })()
-      )}
-
-      {previewLive ? (
-        <OrgQuickViewModal
-          org={previewLive}
-          relation={relationOf(previewLive)}
-          onClose={() => setPreviewOrg(null)}
-          // The modal stays open after a change and repaints from the override.
-          onChange={(prev, next) => handleChange(previewLive, prev, next)}
-        />
-      ) : null}
     </section>
   );
 }
 
-/**
- * The "You're invited" rows: the inbox's invites in its order, each on the
- * loaded row for its club when a list carries one (else a row built from the
- * invite), then any other loaded row that says invited. Only rows whose
- * relation still says invited stay, so an accepted card leaves at once.
- * `loaded` is the discover and following rows, the fresher list first.
- */
-function invitedRowsFrom(
-  invites: MeInvite[] | null,
-  loaded: DiscoverOrg[],
-  relationOf: (o: DiscoverOrg) => OrgRelation,
-): DiscoverOrg[] {
-  const rows: DiscoverOrg[] = [];
-  const seen = new Set<string>();
-  for (const inv of invites ?? []) {
-    if (seen.has(inv.org.id)) continue;
-    seen.add(inv.org.id);
-    const row = loaded.find((o) => o.id === inv.org.id);
-    rows.push(
-      row
-        ? {
-            ...row,
-            pending_invite: row.pending_invite ?? {
-              id: inv.id,
-              expires_at: inv.expires_at,
-              invited_by_name: inv.invited_by?.name ?? null,
-            },
-          }
-        : orgFromInvite(inv),
-    );
-  }
-  // The first loaded row for a club decides, so a second, older copy of it
-  // can't put it back in the group.
-  for (const o of loaded) {
-    if (seen.has(o.id)) continue;
-    seen.add(o.id);
-    if (relationOf(o).state === "invited") rows.push(o);
-  }
-  return rows.filter((o) => relationOf(o).state === "invited");
-}
-
-function OrgQuickViewModal({
-  org,
-  relation,
-  onClose,
-  onChange,
-}: {
-  org: DiscoverOrg;
-  /** The same relation the club's card renders, so both show one state. */
-  relation: OrgRelation;
-  onClose: () => void;
-  onChange: (prev: OrgRelation, next: OrgControlChange) => void;
-}) {
-  const orgColor = colorForOrg(org.id);
-  const view = orgRowView(relation, "card");
-  const inviteLine = discoverInviteLine(org, relation);
-
-  return (
-    <div
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      style={{
-        position: "fixed",
-        inset: 0,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        zIndex: 1000,
-        padding: 20,
-      }}
-    >
-      {/* Motion pass (Oct 18): tint fades in, the panel settles from 0.97.
-          Scale only: the banner's close button is frosted, and a fading
-          panel would switch that frost off until it reached 1. */}
-      <ModalScrim tint="rgba(8,4,16,0.62)" />
-      <motion.div
-        onClick={(e) => e.stopPropagation()}
-        {...MODAL_PANEL_ENTER}
-        style={{
-          ...GLASS_SURFACE,
-          // Positioned so it paints over the scrim layers once it settles.
-          position: "relative",
-          width: "min(560px, 100%)",
-          maxHeight: "min(86vh, 720px)",
-          borderRadius: 20,
-          overflow: "hidden",
-          color: "#fff",
-          fontFamily: "DM Sans, sans-serif",
-          background:
-            "linear-gradient(180deg, rgba(40,20,50,0.92) 0%, rgba(20,10,30,0.92) 100%)",
-          display: "flex",
-          flexDirection: "column",
-        }}
-      >
-        {/* Banner */}
-        <div
-          style={{
-            height: 140,
-            position: "relative",
-            background: org.banner_url
-              ? `url(${org.banner_url}) center/cover`
-              : `linear-gradient(135deg, ${hexToRgba(orgColor, 0.85)} 0%, ${hexToRgba(orgColor, 0.45)} 100%)`,
-            flexShrink: 0,
-          }}
-        >
-          <div
-            aria-hidden
-            style={{
-              position: "absolute",
-              inset: 0,
-              background:
-                "linear-gradient(180deg, rgba(0,0,0,0) 50%, rgba(0,0,0,0.6) 100%)",
-            }}
-          />
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            style={{
-              position: "absolute",
-              top: 12,
-              right: 12,
-              width: 28,
-              height: 28,
-              borderRadius: 999,
-              border: "1px solid rgba(255,255,255,0.18)",
-              background: "rgba(0,0,0,0.45)",
-              color: "#fff",
-              cursor: "pointer",
-              fontSize: 14,
-              lineHeight: 1,
-              backdropFilter: "blur(8px)",
-              WebkitBackdropFilter: "blur(8px)",
-            }}
-          >
-            ✕
-          </button>
-        </div>
-
-        <div
-          style={{
-            padding: "0 20px 20px",
-            overflowY: "auto",
-            display: "flex",
-            flexDirection: "column",
-            gap: 12,
-          }}
-        >
-          {/* Logo sits below the banner, with a small gap. */}
-          <div
-            style={{
-              display: "flex",
-              alignItems: "flex-end",
-              gap: 12,
-              marginTop: 14,
-            }}
-          >
-            <div
-              style={{
-                width: 72,
-                height: 72,
-                borderRadius: 18,
-                background: org.logo_url
-                  ? `url(${org.logo_url}) center/cover`
-                  : `radial-gradient(120% 120% at 30% 20%, ${hexToRgba(orgColor, 0.95)} 0%, ${hexToRgba(orgColor, 0.6)} 100%)`,
-                color: "#fff",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontFamily: "Fraunces, serif",
-                fontWeight: 900,
-                fontSize: 24,
-                border: "1px solid rgba(255,255,255,0.18)",
-                boxShadow:
-                  "inset 0 1px 0 rgba(255,255,255,0.32), 0 8px 24px rgba(0,0,0,0.45)",
-                flexShrink: 0,
-              }}
-            >
-              {!org.logo_url ? initialsForOrg(org.name) : null}
-            </div>
-            <div style={{ paddingBottom: 6, flex: 1, minWidth: 0 }}>
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  flexWrap: "wrap",
-                }}
-              >
-                <span
-                  style={{
-                    fontFamily: "Fraunces, serif",
-                    fontWeight: 900,
-                    fontSize: 22,
-                    letterSpacing: "-0.01em",
-                  }}
-                >
-                  {org.name}
-                </span>
-                <ClubSeal verified={org.verified} size={14} tone="night" />
-                {view.chip ? <DiscoverChip label={view.chip} /> : null}
-              </div>
-              <div
-                style={{
-                  marginTop: 2,
-                  fontSize: 12,
-                  color: COLORS.glassMuted,
-                  display: "flex",
-                  gap: 6,
-                  flexWrap: "wrap",
-                  alignItems: "center",
-                }}
-              >
-                {discoverMetaLine(org, relation, view.meta)}
-              </div>
-            </div>
-          </div>
-
-          {/* Description */}
-          {org.description ? (
-            <p
-              style={{
-                margin: 0,
-                fontSize: 14,
-                lineHeight: 1.55,
-                color: "rgba(255,255,255,0.88)",
-              }}
-            >
-              {org.description}
-            </p>
-          ) : (
-            <p
-              style={{
-                margin: 0,
-                fontSize: 14,
-                lineHeight: 1.55,
-                color: "rgba(255,255,255,0.45)",
-                fontStyle: "italic",
-              }}
-            >
-              No description yet.
-            </p>
-          )}
-
-          {/* Philanthropy snippet */}
-          {org.philanthropy ? (
-            <div
-              style={{
-                padding: "10px 12px",
-                borderRadius: 10,
-                background: "rgba(255,255,255,0.04)",
-                border: "1px solid rgba(255,255,255,0.08)",
-              }}
-            >
-              <div
-                style={{
-                  fontSize: 10,
-                  fontWeight: 700,
-                  letterSpacing: "0.16em",
-                  textTransform: "uppercase",
-                  color: COLORS.glassMuted,
-                  marginBottom: 4,
-                }}
-              >
-                Philanthropy
-              </div>
-              <p
-                style={{
-                  margin: 0,
-                  fontSize: 13,
-                  lineHeight: 1.5,
-                  color: "rgba(255,255,255,0.85)",
-                  whiteSpace: "pre-wrap",
-                }}
-              >
-                {org.philanthropy}
-              </p>
-            </div>
-          ) : null}
-
-          {/* Links */}
-          {org.links && org.links.length > 0 ? (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              {org.links.map((l) => (
-                <a
-                  key={l.url}
-                  href={l.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  onClick={(e) => e.stopPropagation()}
-                  style={{
-                    padding: "6px 12px",
-                    borderRadius: 999,
-                    background: "rgba(255,255,255,0.06)",
-                    border: "1px solid rgba(255,255,255,0.14)",
-                    color: "#fff",
-                    textDecoration: "none",
-                    fontSize: 12,
-                    fontWeight: 600,
-                    display: "inline-flex",
-                    alignItems: "center",
-                    gap: 6,
-                  }}
-                >
-                  {l.label}
-                  <span style={{ opacity: 0.5 }}>↗</span>
-                </a>
-              ))}
-            </div>
-          ) : null}
-
-          {inviteLine ? (
-            <div
-              style={{
-                marginTop: 6,
-                fontSize: 12,
-                lineHeight: 1.4,
-                color: COLORS.glassMuted,
-              }}
-            >
-              {inviteLine}
-            </div>
-          ) : null}
-
-          {/* CTAs */}
-          <div
-            style={{
-              display: "flex",
-              gap: 8,
-              flexWrap: "wrap",
-              marginTop: inviteLine ? 0 : 6,
-            }}
-          >
-            {/* The modal content already stops click propagation. */}
-            <div
-              onClick={(e) => e.stopPropagation()}
-              onKeyDown={(e) => e.stopPropagation()}
-              style={{ flex: "1 1 auto", minWidth: 0 }}
-            >
-              <OrgJoinControl
-                relation={relation}
-                variant="card"
-                source="discover"
-                pendingInviteId={org.pending_invite?.id ?? null}
-                onChange={(next) => onChange(relation, next)}
-              />
-            </div>
-            {/* Beside the club's Join (OrgJoinControl, its card size): the line. */}
-            <Link href={`/orgs/${org.handle}`} className={rowLineClass}>
-              Open profile →
-            </Link>
-          </div>
-          {view.disclosure ? (
-            <div style={{ fontSize: 12, lineHeight: 1.4, color: COLORS.glassMuted }}>
-              {view.disclosure}
-            </div>
-          ) : null}
-        </div>
-      </motion.div>
-    </div>
-  );
-}
-
-function CreateOrgBanner({ onClick }: { onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      style={{
-        ...DARK_GLASS_SURFACE,
-        display: "flex",
-        alignItems: "center",
-        gap: 14,
-        padding: "14px 18px",
-        borderRadius: 14,
-        textAlign: "left",
-        cursor: "pointer",
-        color: "#fff",
-        fontFamily: "DM Sans, sans-serif",
-        // Orange wash on top of the dark base — the gradient is the
-        // signal, the dark glass keeps it readable on cream.
-        background:
-          "linear-gradient(180deg, rgba(255,92,53,0.55) 0%, rgba(255,92,53,0.18) 100%), " +
-          "linear-gradient(180deg, rgba(20,16,28,0.78) 0%, rgba(14,11,22,0.82) 100%)",
-        border: "1px solid rgba(255,180,150,0.55)",
-        width: "100%",
-      }}
-    >
-      <div
-        style={{
-          width: 38,
-          height: 38,
-          borderRadius: 12,
-          background:
-            "linear-gradient(135deg, rgba(255,92,53,0.95) 0%, rgba(255,140,90,0.85) 100%)",
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontSize: 22,
-          fontWeight: 300,
-          color: COLORS.onAccent,
-          boxShadow: "inset 0 1px 0 rgba(255,255,255,0.32)",
-          flexShrink: 0,
-        }}
-      >
-        +
-      </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div
-          style={{
-            fontFamily: "Fraunces, serif",
-            fontWeight: 800,
-            fontSize: 15,
-            color: "#fff",
-            letterSpacing: "-0.01em",
-          }}
-        >
-          Start your own org
-        </div>
-        <div
-          style={{
-            fontSize: 12,
-            color: "rgba(255,255,255,0.78)",
-            marginTop: 2,
-            lineHeight: 1.4,
-          }}
-        >
-          CS Majors, intramural team, study group — anything goes. Default
-          channels and admin tools come baked in.
-        </div>
-      </div>
-      <span
-        style={{
-          fontSize: 13,
-          color: "rgba(255,255,255,0.85)",
-          fontWeight: 600,
-          flexShrink: 0,
-        }}
-      >
-        Create →
-      </span>
-    </button>
-  );
-}
-
-function DiscoverGroup({
-  title,
-  hint,
-  orgs,
-  count,
-  relationOf,
-  onChange,
-  onPreview,
-  error,
-  loading = false,
-  footer,
-  titleStyle,
-}: {
-  title: string;
-  hint: string;
-  orgs: DiscoverOrg[];
-  /** The badge number when the grid shows only some of the group. */
-  count?: number;
-  relationOf: (o: DiscoverOrg) => OrgRelation;
-  onChange: (o: DiscoverOrg, prev: OrgRelation, next: OrgControlChange) => void;
-  onPreview: (o: DiscoverOrg) => void;
-  /** The group's own list failed: shown between the header and any cards. */
-  error?: { failure: LoadFailure; onRetry: () => void } | null;
-  /** A retry of the group's failed list is on its way: shown in the error's place. */
-  loading?: boolean;
-  footer?: React.ReactNode;
-  titleStyle?: React.CSSProperties;
-}) {
-  // A failed or reloading list with nothing to show has no honest number.
-  const badge = (error || loading) && orgs.length === 0 ? null : (count ?? orgs.length);
-  return (
-    <div>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "baseline",
-          justifyContent: "space-between",
-          gap: 12,
-          marginBottom: 10,
-          flexWrap: "wrap",
-        }}
-      >
-        <div
-          style={{
-            fontFamily: "Fraunces, serif",
-            fontWeight: 800,
-            fontSize: 18,
-            color: "var(--charcoal)",
-            letterSpacing: "-0.01em",
-            ...titleStyle,
-          }}
-        >
-          {title}
-          {badge !== null ? (
-            <span
-              style={{
-                marginLeft: 8,
-                fontSize: 13,
-                fontWeight: 500,
-                color: "rgba(var(--scrim-rgb),0.55)",
-                // Reset any inherited gradient from the title.
-                background: "none",
-                WebkitBackgroundClip: "border-box",
-                WebkitTextFillColor: "rgba(var(--scrim-rgb),0.55)",
-              }}
-            >
-              {badge}
-            </span>
-          ) : null}
-        </div>
-        <div
-          style={{
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 12,
-            color: "rgba(var(--scrim-rgb),0.55)",
-          }}
-        >
-          {hint}
-        </div>
-      </div>
-      {error ? (
-        // Dark glass under the dark-tone box, so it reads on the cream page.
-        <div
-          style={{
-            ...DARK_GLASS_SURFACE,
-            borderRadius: 12,
-            marginBottom: orgs.length > 0 ? 10 : 0,
-          }}
-        >
-          <LoadFailed tone="dark" compact failure={error.failure} onRetry={error.onRetry} />
-        </div>
-      ) : loading ? (
-        <div
-          role="status"
-          style={{
-            marginBottom: orgs.length > 0 ? 10 : 0,
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 13,
-            color: "rgba(var(--scrim-rgb),0.55)",
-          }}
-        >
-          Loading…
-        </div>
-      ) : null}
-      {orgs.length > 0 ? (
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))",
-            gap: 14,
-          }}
-        >
-          {orgs.map((o) => (
-            <DiscoverCard
-              key={o.id}
-              org={o}
-              relation={relationOf(o)}
-              onChange={(prev, next) => onChange(o, prev, next)}
-              onPreview={() => onPreview(o)}
-            />
-          ))}
-        </div>
-      ) : null}
-      {footer}
-    </div>
-  );
-}
-
-function DiscoverSearchBar({
-  value,
-  onChange,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-}) {
-  return (
-    <div
-      style={{
-        ...DARK_GLASS_SURFACE,
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        padding: "10px 14px",
-        borderRadius: 14,
-      }}
-    >
-      <SearchIcon />
-      <input
-        type="text"
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder="Search by name or handle…"
-        aria-label="Search organizations"
-        style={{
-          flex: 1,
-          border: "none",
-          background: "transparent",
-          color: "#fff",
-          fontFamily: "DM Sans, sans-serif",
-          fontSize: 14,
-          outline: "none",
-        }}
-      />
-      {value ? (
-        <button
-          type="button"
-          onClick={() => onChange("")}
-          aria-label="Clear search"
-          style={{
-            border: "none",
-            background: "rgba(255,255,255,0.08)",
-            color: "rgba(255,255,255,0.7)",
-            width: 22,
-            height: 22,
-            borderRadius: 999,
-            cursor: "pointer",
-            fontSize: 12,
-            lineHeight: 1,
-          }}
-        >
-          ×
-        </button>
-      ) : null}
-    </div>
-  );
-}
-
-function DiscoverFilterChips({
-  value,
-  onChange,
-}: {
-  value: DiscoverFilter;
-  onChange: (f: DiscoverFilter) => void;
-}) {
-  const opts: { key: DiscoverFilter; label: React.ReactNode }[] = [
-    { key: "all", label: "All" },
-    { key: "following", label: "Following" },
-    { key: "open", label: policyChip("open") },
-    {
-      key: "request",
-      label: (
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-          <LockIcon size={11} /> {policyChip("request")}
-        </span>
-      ),
-    },
-    {
-      key: "invite",
-      label: (
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-          <LockIcon size={11} /> {policyChip("invite")}
-        </span>
-      ),
-    },
-  ];
-  return (
-    <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-      {opts.map((o) => {
-        const on = value === o.key;
-        return (
-          <button
-            key={o.key}
-            type="button"
-            aria-pressed={on}
-            onClick={() => onChange(o.key)}
-            style={{
-              padding: "6px 14px",
-              borderRadius: 999,
-              border: on
-                ? "1px solid rgba(255,180,150,0.55)"
-                : "1px solid rgba(255,255,255,0.14)",
-              background: on
-                ? "linear-gradient(180deg, rgba(255,92,53,0.55) 0%, rgba(255,92,53,0.22) 100%), rgba(20,16,28,0.78)"
-                : "rgba(20,16,28,0.78)",
-              backdropFilter: "blur(20px) saturate(160%)",
-              WebkitBackdropFilter: "blur(20px) saturate(160%)",
-              color: "#fff",
-              fontFamily: "DM Sans, sans-serif",
-              fontSize: 12,
-              fontWeight: on ? 700 : 500,
-              cursor: "pointer",
-              boxShadow: on
-                ? "inset 0 1px 0 rgba(255,255,255,0.22)"
-                : "inset 0 1px 0 rgba(255,255,255,0.06)",
-            }}
-          >
-            {o.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function DiscoverCard({
-  org,
-  relation,
-  onChange,
-  onPreview,
-}: {
-  org: DiscoverOrg;
-  relation: OrgRelation;
-  onChange: (prev: OrgRelation, next: OrgControlChange) => void;
-  onPreview: () => void;
-}) {
-  const [hover, setHover] = useState(false);
-  const orgColor = colorForOrg(org.id);
-  const view = orgRowView(relation, "card");
-  const inviteLine = discoverInviteLine(org, relation);
-  // Visiting puts the other university's clubs on screen (R2). The card's
-  // control already drops Join for them (Follow only); say why in Join's
-  // place, "Purdue students only", instead of leaving a gap.
-  const { isVisiting } = useCampusView();
-  const audienceNote =
-    isVisiting && relation.state === "audience_blocked"
-      ? relation.audience === "purdue"
-        ? ORG_COPY.buttons.purdueStudentsOnly
-        : ORG_COPY.buttons.iuStudentsOnly
-      : null;
-
-  return (
-    <div
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      onClick={onPreview}
-      role="button"
-      tabIndex={0}
-      onKeyDown={(e) => {
-        // The card's own keys only. Enter or Space on an inner control must
-        // stay that control's tap, not open the preview.
-        if (e.target !== e.currentTarget) return;
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onPreview();
-        }
-      }}
-      style={{
-        ...DARK_GLASS_SURFACE,
-        padding: 16,
-        borderRadius: 16,
-        display: "flex",
-        flexDirection: "column",
-        gap: 10,
-        transform: hover ? "translateY(-2px)" : "translateY(0)",
-        boxShadow: hover
-          ? [
-              "inset 0 1px 0 rgba(255,255,255,0.10)",
-              `0 12px 32px ${hexToRgba(orgColor, 0.35)}`,
-            ].join(", ")
-          : "inset 0 1px 0 rgba(255,255,255,0.10), 0 8px 32px rgba(20,8,40,0.20)",
-        transition: "transform 180ms ease, box-shadow 180ms ease",
-        cursor: "pointer",
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <div
-          style={{
-            width: 44,
-            height: 44,
-            borderRadius: 12,
-            background: org.logo_url
-              ? `url(${org.logo_url}) center/cover`
-              : `radial-gradient(120% 120% at 30% 20%, ${hexToRgba(orgColor, 0.95)} 0%, ${hexToRgba(orgColor, 0.65)} 100%)`,
-            color: "#fff",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            fontFamily: "Fraunces, serif",
-            fontWeight: 800,
-            fontSize: 15,
-            border: "1px solid rgba(255,255,255,0.18)",
-            boxShadow: "inset 0 1px 0 rgba(255,255,255,0.32)",
-            flexShrink: 0,
-          }}
-        >
-          {!org.logo_url ? initialsForOrg(org.name) : null}
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              minWidth: 0,
-            }}
-          >
-            <span
-              style={{
-                fontFamily: "Fraunces, serif",
-                fontWeight: 800,
-                fontSize: 16,
-                color: "#fff",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                minWidth: 0,
-              }}
-            >
-              {org.name}
-            </span>
-            <ClubSeal verified={org.verified} size={13} tone="night" />
-            {org.dormant ? (
-              <span
-                style={{
-                  display: "inline-flex",
-                  padding: "1px 6px",
-                  borderRadius: 999,
-                  fontSize: 9,
-                  fontWeight: 700,
-                  letterSpacing: "0.08em",
-                  textTransform: "uppercase",
-                  color: "#FFD0CC",
-                  background: "rgba(232,77,77,0.18)",
-                  border: "1px solid rgba(232,77,77,0.35)",
-                  flexShrink: 0,
-                }}
-              >
-                dormant
-              </span>
-            ) : null}
-            {view.chip ? <DiscoverChip label={view.chip} /> : null}
-          </div>
-          <div
-            style={{
-              fontFamily: "DM Sans, sans-serif",
-              fontSize: 12,
-              color: COLORS.glassMuted,
-              display: "flex",
-              alignItems: "center",
-              gap: 6,
-              flexWrap: "wrap",
-            }}
-          >
-            {discoverMetaLine(org, relation, view.meta, { opacity: 0.75 })}
-          </div>
-          {inviteLine ? (
-            <div
-              style={{
-                marginTop: 2,
-                fontFamily: "DM Sans, sans-serif",
-                fontSize: 12,
-                lineHeight: 1.4,
-                color: COLORS.glassMuted,
-              }}
-            >
-              {inviteLine}
-            </div>
-          ) : null}
-        </div>
-      </div>
-
-      {org.description ? (
-        <p
-          style={{
-            margin: 0,
-            color: "rgba(255,255,255,0.78)",
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 13,
-            lineHeight: 1.5,
-            // Clamp to two lines so cards stay even-height in the grid.
-            display: "-webkit-box",
-            WebkitLineClamp: 2,
-            WebkitBoxOrient: "vertical",
-            overflow: "hidden",
-          }}
-        >
-          {org.description}
-        </p>
-      ) : (
-        <p
-          style={{
-            margin: 0,
-            color: "rgba(255,255,255,0.4)",
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 13,
-            fontStyle: "italic",
-          }}
-        >
-          No description yet.
-        </p>
-      )}
-
-      <div style={{ display: "flex", gap: 8, marginTop: "auto", flexWrap: "wrap" }}>
-        <div
-          onClick={(e) => e.stopPropagation()}
-          onKeyDown={(e) => e.stopPropagation()}
-          style={{ flex: "1 1 auto", minWidth: 0 }}
-        >
-          <OrgJoinControl
-            relation={relation}
-            variant="card"
-            source="discover"
-            pendingInviteId={org.pending_invite?.id ?? null}
-            onChange={(next) => onChange(relation, next)}
-          />
-        </div>
-        {audienceNote ? (
-          <span
-            title={fillCopy(
-              relation.audience === "purdue"
-                ? ORG_COPY.notices.audiencePurdue
-                : ORG_COPY.notices.audienceIu,
-              { org: org.name },
-            )}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              padding: "9px 12px",
-              borderRadius: 10,
-              border: "1px dashed rgba(255,255,255,0.2)",
-              color: "rgba(255,255,255,0.62)",
-              fontFamily: "DM Sans, sans-serif",
-              fontWeight: 600,
-              fontSize: 13,
-              whiteSpace: "nowrap",
-            }}
-          >
-            {audienceNote}
-          </span>
-        ) : null}
-        <Link
-          href={`/orgs/${org.handle}`}
-          onClick={(e) => e.stopPropagation()}
-          className={rowLineClass}
-        >
-          Profile
-        </Link>
-      </div>
-      {view.disclosure ? (
-        <div
-          style={{
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 12,
-            lineHeight: 1.4,
-            color: COLORS.glassMuted,
-          }}
-        >
-          {view.disclosure}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/** The name-line pill for `orgRowView`'s chip ("Invited you" on cards), styled like the dormant pill. */
-function DiscoverChip({ label }: { label: string }) {
-  return (
-    <span
-      style={{
-        display: "inline-flex",
-        padding: "1px 6px",
-        borderRadius: 999,
-        fontSize: 9,
-        fontWeight: 700,
-        letterSpacing: "0.08em",
-        textTransform: "uppercase",
-        color: "#FFD9CC",
-        background: "rgba(255,92,53,0.18)",
-        border: "1px solid rgba(255,92,53,0.4)",
-        flexShrink: 0,
-      }}
-    >
-      {label}
-    </span>
-  );
-}
-
-/**
- * A discover card's meta line, shared with the quick view: @handle, then the
- * policy / requested / audience / hidden labels, the member count when it
- * could be read, and the viewer's role, with a dot only between parts that
- * are there. No follower count on a student surface (C13).
- */
-function discoverMetaLine(
-  org: DiscoverOrg,
-  relation: OrgRelation,
-  meta: readonly string[],
-  handleStyle?: React.CSSProperties,
-): React.ReactNode[] {
-  const parts: Array<{ key: string; node: React.ReactNode }> = [
-    { key: "handle", node: <span style={handleStyle}>@{org.handle}</span> },
-  ];
-  for (const label of meta) {
-    const locked = label === policyChip("request") || label === policyChip("invite");
-    parts.push({
-      key: `meta-${label}`,
-      node: locked ? (
-        <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
-          <LockIcon size={10} /> {label}
-        </span>
-      ) : (
-        <span>{label}</span>
-      ),
-    });
-  }
-  const members = memberCountText(org.member_count);
-  if (members) parts.push({ key: "members", node: <span>{members}</span> });
-  if (relation.role) parts.push({ key: "role", node: <RoleChip role={relation.role} /> });
-  return parts.map((part, i) => (
-    <Fragment key={part.key}>
-      {i > 0 ? <span style={{ opacity: 0.4 }}>·</span> : null}
-      {part.node}
-    </Fragment>
-  ));
-}
-
-/** "Invited by Franky · Expires Oct 16", while the invite is still open. */
-function discoverInviteLine(org: DiscoverOrg, relation: OrgRelation): string | null {
-  if (relation.state !== "invited" || !org.pending_invite) return null;
-  return inviteSubText(org.pending_invite.invited_by_name, org.pending_invite.expires_at);
-}
-
-function SearchIcon() {
-  return (
-    <svg
-      width={16}
-      height={16}
-      viewBox="0 0 16 16"
-      aria-hidden
-      style={{ flexShrink: 0, color: "rgba(255,255,255,0.55)" }}
-    >
-      <path
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.6"
-        strokeLinecap="round"
-        d="M7 12.5a5.5 5.5 0 1 1 0-11 5.5 5.5 0 0 1 0 11zm4-1.5 3 3"
-      />
-    </svg>
-  );
-}
+/** A walk-in's RSVP: the card's own answer stands; nothing else to read. */
+function keepWalkInRow() {}
 
 type MapMajor = { name: string; total: number; connected: number; mutuals: number };
 type MapOrg = {
@@ -14583,7 +12881,7 @@ export function MapTabBody() {
       <SceneHeader
         eyebrow={campusEyebrow("Campus", campusLabel)}
         title="Find your people"
-        subtitle="Majors grouped by school, plus an org center — laid out by how close you already are. Search to jump, or wheel to zoom."
+        subtitle="Majors grouped by school, plus a club center — laid out by how close you already are. Search to jump, or wheel to zoom."
         tone="dark"
       />
 
@@ -14796,7 +13094,7 @@ export function MapTabBody() {
               pickZone({ kind: "org", key: org.handle, label: org.name })
             }
             activeHandle={selected?.kind === "org" ? selected.key : null}
-            title="Org Center"
+            title="Club Center"
             side="right"
             accent="#78C8FF"
           />
@@ -15483,7 +13781,7 @@ function OrgCenterCluster({
   // Identity props — drive label, side anchor, and accent color so the
   // same cluster component can render both an Org Center (right side,
   // cyan) and an Athletic Center (left side, amber).
-  title = "Org Center",
+  title = "Club Center",
   side = "right",
   accent = "#78C8FF",
 }: {
@@ -15813,7 +14111,7 @@ function ZonePanel({
               fontWeight: 800,
             }}
           >
-            {selection.kind === "major" ? "Major zone" : "Org"}
+            {selection.kind === "major" ? "Major zone" : "Club"}
           </div>
           <div
             style={{
@@ -15917,7 +14215,7 @@ function ZonePanel({
           <div style={{ color: "rgba(255,255,255,0.55)", fontFamily: "DM Sans, sans-serif", fontSize: 13, padding: "20px 0", textAlign: "center", lineHeight: 1.5 }}>
             {selection.kind === "major"
               ? "Nobody else at your campus has this major on their profile yet."
-              : "No other members in this org yet."}
+              : "No other members in this club yet."}
           </div>
         ) : rows.length === 0 ? (
           <div style={{ color: "rgba(255,255,255,0.55)", fontFamily: "DM Sans, sans-serif", fontSize: 13, padding: "20px 0", textAlign: "center", lineHeight: 1.5 }}>
@@ -16105,8 +14403,8 @@ function ServerRail({
       />
       <button
         type="button"
-        title="Create a new org"
-        aria-label="Create a new org"
+        title="Start a club"
+        aria-label="Start a club"
         onClick={onCreateOrg}
         style={{
           width: 44,
@@ -16414,7 +14712,7 @@ function ChannelRail({
           fontSize: 13,
         }}
       >
-        Pick an org from the rail.
+        Pick a club from the rail.
       </aside>
     );
   }
@@ -17661,10 +15959,10 @@ const ROLE_PERMS: Record<Role, string[]> = {
     "See followers, remove them, and invite people",
     "Choose whether followers can read the Board",
     "Approve or deny join requests",
-    "Delete the org",
+    "Delete the club",
   ],
   admin: [
-    "Edit org overview + backdrop",
+    "Edit the club overview + backdrop",
     "Create / rename / delete channels",
     "Remove members (only the owner makes officers)",
     "Give members and yourself titles",
@@ -17676,7 +15974,7 @@ const ROLE_PERMS: Record<Role, string[]> = {
   member: [
     "Chat in every public channel",
     "View the member roster",
-    "Leave the org any time",
+    "Leave the club any time",
   ],
 };
 
@@ -17954,7 +16252,7 @@ function EmptyState({
           marginBottom: 32,
         }}
       >
-        Campus is where clubs and orgs live — Discord-style channels, real
+        Campus is where clubs live — Discord-style channels, real
         admin controls, no algorithm. Join an existing community or start your
         own.
       </p>
@@ -17991,7 +16289,7 @@ function EmptyState({
               letterSpacing: "-0.01em",
             }}
           >
-            Discover orgs
+            Find clubs
           </div>
           <p
             style={{
@@ -18002,7 +16300,7 @@ function EmptyState({
               lineHeight: 1.5,
             }}
           >
-            {campusLabel ? `Browse clubs and orgs at ${campusLabel}.` : "Browse clubs and orgs."}
+            {campusLabel ? `Browse clubs at ${campusLabel}.` : "Browse clubs."}
           </p>
         </button>
         <button
@@ -18030,7 +16328,7 @@ function EmptyState({
               letterSpacing: "-0.01em",
             }}
           >
-            Create an org
+            Start a club
           </div>
           <p
             style={{

@@ -225,7 +225,7 @@ export function OrgInviteSheet({
   onClose,
 }: OrgInviteSheetProps): JSX.Element {
   const base = `/api/orgs/${encodeURIComponent(handle)}`;
-  const name = orgName.trim() || "this org";
+  const name = orgName.trim() || "this club";
   const dark = presentation === "inline";
   const t = dark ? DARK : LIGHT;
   // The shared buttons (vibe-button.tsx): inline sits on dark glass in both

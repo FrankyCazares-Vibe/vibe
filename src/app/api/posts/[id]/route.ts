@@ -844,7 +844,7 @@ export async function PATCH(req: Request, ctx: RouteContext) {
       return NextResponse.json(
         {
           ok: false,
-          error: "Only owner / admin can post as the org",
+          error: "Only owner / admin can post as the club",
           code: "owner_admin_only",
         },
         { status: 403 },

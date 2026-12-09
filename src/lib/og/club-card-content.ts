@@ -173,7 +173,7 @@ export function clubPageMetadata(org: ClubMetaRow | null) {
   if (!org) return genericPreview("Not found · Vibe");
   if (org.hidden_at) return genericPreview("Vibe");
   const description =
-    org.description?.slice(0, 200) || (org.is_public ? "An org on Vibe." : "A private org on Vibe.");
+    org.description?.slice(0, 200) || (org.is_public ? "A club on Vibe." : "A private club on Vibe.");
   return {
     title: `${org.name} · Vibe`,
     description,

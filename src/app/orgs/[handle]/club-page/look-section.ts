@@ -99,7 +99,17 @@ export type EditPageDraft = {
   initialAudience: OrgAudience;
   /** Null when the database has no meeting_time yet; else the normalized value. */
   meetingTime: { value: string; initial: string } | null;
+  /**
+   * The weekly meeting as fields (the Clubs tab, Dec 8 2026): the day
+   * (0..6), the start (minutes after midnight) and the place, as they will
+   * be saved and as Edit page opened on them. Null when the database has no
+   * schedule columns yet (20261208100000).
+   */
+  meetingSchedule: { value: MeetingScheduleDraft; initial: MeetingScheduleDraft } | null;
 };
+
+/** One side of the schedule draft: null day or start = not set; "" place = not said. */
+export type MeetingScheduleDraft = { day: number | null; startMin: number | null; place: string };
 
 /**
  * What Save sends. Description, philanthropy and links go every time, as
@@ -108,6 +118,8 @@ export type EditPageDraft = {
  * - who can join and open to, never on a hidden club: narrowing the
  *   audience revokes invites on the server, and a hidden club refuses them;
  * - when you meet, so a database without the column never sees it;
+ * - the meeting's day, start and place, each on its own, for the same
+ *   reason (the route answers 503 to a body that carries one there);
  * - the name, trimmed, so an untouched name is never re-judged or re-published;
  * - the background, so a club still on "cream" keeps its key until an
  *   officer picks one, and a key the database can't hold yet is never sent
@@ -124,6 +136,12 @@ export function editPageBody(d: EditPageDraft): Record<string, unknown> {
   if (!d.hidden && d.joinPolicy !== d.initialJoinPolicy) body.join_policy = d.joinPolicy;
   if (!d.hidden && d.audience !== d.initialAudience) body.audience = d.audience;
   if (d.meetingTime && d.meetingTime.value !== d.meetingTime.initial) body.meeting_time = d.meetingTime.value;
+  if (d.meetingSchedule) {
+    const { value, initial } = d.meetingSchedule;
+    if (value.day !== initial.day) body.meeting_day = value.day;
+    if (value.startMin !== initial.startMin) body.meeting_start_min = value.startMin;
+    if (value.place !== initial.place) body.meeting_place = value.place;
+  }
   if (d.name.trim() !== d.initialName.trim()) body.name = d.name.trim();
   if (d.backdrop !== d.openingBackdrop) body.backdrop_preset = d.backdrop;
   return body;

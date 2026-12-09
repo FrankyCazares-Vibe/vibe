@@ -40,7 +40,7 @@ export function Sections5aTo5d() {
         </li>
         <li>
           <strong>Club pages:</strong> name, description, links, philanthropy,
-          logo, banner, who can join, when it meets, and the member and
+          logo, banner, who can join, when and where it meets, and the member and
           follower counts once each reaches 5. A club that Vibe has checked
           also shows a gold seal that says &ldquo;Verified by Vibe&rdquo; (
           <Sec to="11">section 11</Sec>).

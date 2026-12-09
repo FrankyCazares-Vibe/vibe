@@ -54,6 +54,12 @@ type EditProps = {
   initialMeetingTime: string;
   /** False: the database has no meeting_time column yet, so the field stays out. */
   meetingTimeReady: boolean;
+  /** The weekly meeting as fields (the Clubs tab, Dec 8 2026): day 0..6, start in minutes, place. */
+  initialMeetingDay: number | null;
+  initialMeetingStart: number | null;
+  initialMeetingPlace: string;
+  /** False: the database has no schedule columns yet (20261208100000), so those fields stay out. */
+  meetingScheduleReady: boolean;
 };
 
 /** On the page and drawn: not removed, not under `display: none`. */
@@ -173,6 +179,10 @@ export function EditPageButton(props: EditProps): JSX.Element {
           initialPhilanthropy={props.initialPhilanthropy}
           initialMeetingTime={props.initialMeetingTime}
           meetingTimeReady={props.meetingTimeReady}
+          initialMeetingDay={props.initialMeetingDay}
+          initialMeetingStart={props.initialMeetingStart}
+          initialMeetingPlace={props.initialMeetingPlace}
+          meetingScheduleReady={props.meetingScheduleReady}
           concealed={edit === "kept"}
           // A hidden club keeps Edit page and nothing else (plan §7 F6), as
           // the officer bar did: no photo or cover buttons there.
