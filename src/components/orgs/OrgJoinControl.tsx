@@ -69,8 +69,11 @@ export type OrgJoinControlProps = {
   /**
    * `slot` (Oct 22, 2026) is the club page's button row: following only
    * (`orgFollowSlot`), because joining lives in the Membership box under it.
+   * `follow_only` (Dec 8, 2026) is the Clubs tab's walk-in meeting row: the
+   * same follow slot, alone, in the themed row look (secondary, small), with
+   * no fine print. After a tap it shows "Following ✓" until the next refresh.
    */
-  variant: "header" | "slot" | "phone_row" | "card" | "onboarding";
+  variant: "header" | "slot" | "onboarding" | "follow_only";
   /**
    * Header only: "membership" drops the follow column (the channels card),
    * "follow" drops the membership column (the Board card).
@@ -167,7 +170,7 @@ export function useOrgControl({
     }
 
     const handle = encodeURIComponent(rel.handle);
-    const orgName = rel.orgName.trim() || "this org";
+    const orgName = rel.orgName.trim() || "this club";
 
     // Take back a pending request (Oct 22, 2026). The flag makes the route
     // cancel and never leave, even if an officer let them in meanwhile;
@@ -317,6 +320,19 @@ export function OrgJoinControl({
           })}
           {slot.sub ? <span style={palette.sub}>{slot.sub}</span> : null}
         </div>
+      </div>
+    );
+  }
+
+  // The walk-in meeting row (Dec 8, 2026): the follow slot alone, no fine print.
+  if (variant === "follow_only") {
+    const a = orgFollowSlot(rel).action;
+    if (!a) return null;
+    return (
+      <div style={{ display: "inline-flex", alignItems: "center", flexShrink: 0 }}>
+        {button(a, "follow", {
+          pressed: a.kind === "follow" || a.kind === "unfollow" ? rel.following : undefined,
+        })}
       </div>
     );
   }
@@ -475,7 +491,7 @@ export function OrgControlButton({
 // No theme prop: each surface already has one look. The club page (a night
 // island) and the desktop cards sit on dark glass, onboarding on charcoal:
 // dark whatever the app's theme, so the set reads Night there (`vb-night`).
-// The phone Orgs rows follow the theme. The tones map onto the shared set
+// The Clubs tab's rows follow the theme. The tones map onto the shared set
 // (Dec 2, 2026): on the club page's row the one way in is the key (primary)
 // and its done states the line; in a row, a card or a list, Follow and Join
 // are the line and their done states words alone, all at the small size
@@ -525,7 +541,7 @@ const DARK_ROW: ControlLook = {
   sub: DARK_SUB,
 };
 
-/** Phone Orgs rows: cream cards in Light, the theme's own in Night. */
+/** The Clubs tab's walk-in meeting row: the theme's own look, Light and Night. */
 const THEMED_ROW: ControlLook = {
   ...DARK_ROW,
   night: false,
@@ -535,9 +551,8 @@ const THEMED_ROW: ControlLook = {
 const PALETTES: Record<OrgJoinControlProps["variant"], ControlLook> = {
   header: DARK_ROW,
   slot: CLUB_PAGE_LOOK,
-  card: DARK_ROW,
   onboarding: DARK_ROW,
-  phone_row: THEMED_ROW,
+  follow_only: THEMED_ROW,
 };
 
 const headerColumnStyle: CSSProperties = {

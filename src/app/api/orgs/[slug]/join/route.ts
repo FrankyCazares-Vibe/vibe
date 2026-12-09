@@ -302,7 +302,7 @@ export async function POST(req: Request, { params }: Params) {
     .maybeSingle();
   if (orgErr) {
     console.error("[orgs/[slug]/join load org]", orgErr);
-    return fail(500, "load_failed", "Failed to load org");
+    return fail(500, "load_failed", "Failed to load club");
   }
   if (!orgRow) {
     return fail(404, "not_found", "Not found");
@@ -328,7 +328,7 @@ export async function POST(req: Request, { params }: Params) {
   if (!ctx.ok) {
     // The least-privileged fallback is safe to ACT on but wrong to answer
     // with: a real member would be told to verify their school email.
-    return fail(500, "load_failed", "Failed to load org");
+    return fail(500, "load_failed", "Failed to load club");
   }
 
   const decision = orgJoinState({
@@ -366,7 +366,7 @@ export async function POST(req: Request, { params }: Params) {
     const blocks = await loadOrgBlocks(service, org.id, user.id);
     if (!blocks.ok) {
       console.error("[orgs/[slug]/join blocks]", blocks.error);
-      return fail(500, "load_failed", "Failed to load org");
+      return fail(500, "load_failed", "Failed to load club");
     }
     if (blocks.blockedByOfficer) {
       return fail(403, "join_unavailable", ORG_COPY.errors.joinUnavailable);
@@ -390,7 +390,7 @@ export async function POST(req: Request, { params }: Params) {
     // Only a platform admin reaches this state (everyone else got not_found),
     // and even an officer of a hidden org may not add anyone to it (§3.4).
     case "hidden":
-      return fail(409, "org_hidden", "This org is hidden, so nobody new can join it.");
+      return fail(409, "org_hidden", "This club is hidden, so nobody new can join it.");
 
     case "unverified":
       return fail(
@@ -412,7 +412,7 @@ export async function POST(req: Request, { params }: Params) {
     // Invite-only with no invite NEVER files a request: that is the whole
     // point of the policy (spec §3.2 row 8).
     case "invite_only":
-      return fail(403, "invite_only", "This org is invite only. Officers invite members.");
+      return fail(403, "invite_only", "This club is invite only. Officers invite members.");
 
     // An officer said no less than two weeks ago (Oct 22, 2026). Writes
     // nothing, so like `requested` it skips the block read. The sentence is

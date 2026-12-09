@@ -117,7 +117,7 @@ export async function POST(req: Request, { params }: Params) {
   const filtered = channelIds.filter((id) => valid.has(id));
   if (filtered.length !== channelIds.length) {
     return NextResponse.json(
-      { ok: false, error: "One or more channel ids don't belong to this org" },
+      { ok: false, error: "One or more channel ids don't belong to this club" },
       { status: 400 }
     );
   }

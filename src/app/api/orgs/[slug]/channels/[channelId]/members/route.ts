@@ -181,7 +181,7 @@ export async function POST(req: Request, { params }: Params) {
     .maybeSingle();
   if (!orgMember) {
     return NextResponse.json(
-      { ok: false, error: "User must join the org first" },
+      { ok: false, error: "User must join the club first" },
       { status: 400 }
     );
   }

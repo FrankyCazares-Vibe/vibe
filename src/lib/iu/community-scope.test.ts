@@ -228,8 +228,8 @@ test("reasons: the deployed phone's literals are byte-for-byte unchanged", () =>
   // bundle that is live for days after this ships.
   assert.equal(suggestionReasons(signals({ mutuals: 1 })).reason, "1 mutual");
   assert.equal(suggestionReasons(signals({ mutuals: 3 })).reason, "3 mutuals");
-  assert.equal(suggestionReasons(signals({ sharedOrgs: 1 })).reason, "in your org");
-  assert.equal(suggestionReasons(signals({ sharedOrgs: 2 })).reason, "2 shared orgs");
+  assert.equal(suggestionReasons(signals({ sharedOrgs: 1 })).reason, "in your club");
+  assert.equal(suggestionReasons(signals({ sharedOrgs: 2 })).reason, "2 shared clubs");
   assert.equal(suggestionReasons(signals({ sameMajor: true })).reason, "same major");
   assert.equal(suggestionReasons(signals({ sameCampus: true })).reason, "same school");
   assert.equal(suggestionReasons(signals()).reason, "new on Vibe");

@@ -7,7 +7,7 @@ import { isGlobalFeedSurfaceEnabled } from "@/lib/feature-flags";
 
 export const metadata = {
   title: "Feed · Vibe",
-  description: "Posts from people and orgs you follow",
+  description: "Posts from people and clubs you follow",
 };
 
 export default async function FeedPage() {

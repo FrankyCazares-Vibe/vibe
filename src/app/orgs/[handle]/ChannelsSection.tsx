@@ -71,7 +71,7 @@ export function ChannelsSection({
         {
           cache: "no-store",
           quiet: true,
-          failure: "Couldn't load this org's channels.",
+          failure: "Couldn't load this club's channels.",
         },
       );
       if (cancelled) return;
@@ -79,7 +79,7 @@ export function ChannelsSection({
         setLoadErr(null);
         setChannels(r.data.channels);
       } else {
-        setLoadErr(asLoadFailure(r, "Couldn't load this org's channels."));
+        setLoadErr(asLoadFailure(r, "Couldn't load this club's channels."));
       }
     })();
     return () => {
@@ -191,7 +191,7 @@ export function ChannelsSection({
       {relation === null ? (
         <LoadFailed
           tone="dark"
-          failure={{ message: "Couldn't load this org's channels." }}
+          failure={{ message: "Couldn't load this club's channels." }}
           onRetry={() => router.refresh()}
         />
       ) : !viewerIsMember ? (

@@ -170,7 +170,7 @@ export async function GET(req: Request) {
   const orgHandle = (url.searchParams.get("org") ?? "").trim().toLowerCase();
   if (!major && !orgHandle) {
     return NextResponse.json(
-      { ok: false, error: "major or org required" },
+      { ok: false, error: "major or club required" },
       { status: 400 },
     );
   }
@@ -226,7 +226,7 @@ export async function GET(req: Request) {
   } else {
     const zone = await orgZoneMemberIds(supabase, orgHandle, campusIds, user.id);
     if (zone.kind === "not_found") {
-      return NextResponse.json({ ok: false, error: "Org not found" }, { status: 404 });
+      return NextResponse.json({ ok: false, error: "Club not found" }, { status: 404 });
     }
     if (zone.kind === "failed") {
       return NextResponse.json({ ok: false, error: "Request failed" }, { status: 500 });

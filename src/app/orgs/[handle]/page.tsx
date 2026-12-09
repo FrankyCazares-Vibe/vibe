@@ -43,6 +43,7 @@ import {
 } from "@/lib/orgs/join-state";
 import { loadViewerOrgContext } from "@/lib/orgs/membership";
 import { storedMeetingTime } from "@/lib/orgs/meeting-time";
+import { storedMeetingDay, storedMeetingPlace, storedMeetingStart } from "@/lib/orgs/meeting-schedule";
 import { headerCount, loadOfficerCounts, needsYouText, type OfficerCounts } from "@/lib/orgs/officer-counts";
 import { loadMutedOrgSet } from "@/lib/orgs/org-mutes";
 import { withPostMediaUrls } from "@/lib/post-media-url";
@@ -87,10 +88,12 @@ type OrgProfile = ClubPageOrg;
 
 /** The column wave 2 adds (migration 20261023100000); read with a fallback. */
 const MEETING_TIME = "meeting_time";
+/** The meeting schedule as fields (the Clubs tab, migration 20261208100000); read with a fallback. */
+const SCHEDULE_COLUMNS = ["meeting_day", "meeting_start_min", "meeting_place"] as const;
 const ORG_COLUMNS: string =
   "id, handle, name, description, logo_url, banner_url, backdrop_preset, verified, links, philanthropy, last_activity_at, created_at, join_policy, audience, hidden_at, campus_id";
 
-/** The club row as the page reads it (`ORG_COLUMNS`, plus `meeting_time`). */
+/** The club row as the page reads it (`ORG_COLUMNS`, plus `meeting_time` and the schedule). */
 type OrgRow = {
   id: string;
   handle: string;
@@ -108,6 +111,9 @@ type OrgRow = {
   hidden_at: string | null;
   campus_id: string | null;
   meeting_time?: unknown;
+  meeting_day?: unknown;
+  meeting_start_min?: unknown;
+  meeting_place?: unknown;
 };
 
 type PostRow = {
@@ -144,17 +150,28 @@ export default async function OrgProfilePage({ params }: Params) {
   const { handle } = await params;
   const service = createSupabaseServiceClient();
 
-  const readOrg = (withMeetingTime: boolean) =>
+  const readOrg = (withMeetingTime: boolean, withSchedule: boolean) =>
     service
       .from("orgs")
-      .select(withMeetingTime ? `${ORG_COLUMNS}, ${MEETING_TIME}` : ORG_COLUMNS)
+      .select(
+        `${ORG_COLUMNS}${withMeetingTime ? `, ${MEETING_TIME}` : ""}${withSchedule ? `, ${SCHEDULE_COLUMNS.join(", ")}` : ""}`,
+      )
       .eq("handle", handle)
       .maybeSingle();
-  let { data: orgData, error: orgErr } = await readOrg(true);
   // A database without "when it meets" yet reads the club as before; the
-  // line then shows nothing and Edit page leaves its field out (C8).
-  const meetingTimeReady = !(orgErr && isMissingColumnError(orgErr, [MEETING_TIME]));
-  if (!meetingTimeReady) ({ data: orgData, error: orgErr } = await readOrg(false));
+  // line then shows nothing and Edit page leaves its field out (C8). The
+  // same for the schedule's day, time and place (20261208100000): without
+  // them the chip shows the free line and Edit page leaves them out. One
+  // missing set at a time, so either can arrive first.
+  let meetingTimeReady = true;
+  let meetingScheduleReady = true;
+  let { data: orgData, error: orgErr } = await readOrg(true, true);
+  for (let tries = 0; orgErr && tries < 2; tries++) {
+    if (meetingScheduleReady && isMissingColumnError(orgErr, SCHEDULE_COLUMNS)) meetingScheduleReady = false;
+    else if (meetingTimeReady && isMissingColumnError(orgErr, [MEETING_TIME])) meetingTimeReady = false;
+    else break;
+    ({ data: orgData, error: orgErr } = await readOrg(meetingTimeReady, meetingScheduleReady));
+  }
   // A failed read is a 404, as it always was; now it is logged too.
   if (orgErr) console.error("[orgs/[handle] page org]", orgErr);
   const orgRaw = orgData as unknown as OrgRow | null;
@@ -263,7 +280,7 @@ export default async function OrgProfilePage({ params }: Params) {
   // whether to follow or join. Channel content stays members-only.
   // Clips are backlogged, so `type='clip'` rows are filtered out.
   // A query error is not an empty org: it renders as the failure line below,
-  // never as "Nothing posted to the org yet."
+  // never as "Nothing posted to the club yet."
   //
   // THE SERVICE ROLE READS THIS LIST, so no policy runs on it. Every other
   // surface leans on `posts_select_authenticated` — `status='published' AND
@@ -383,6 +400,11 @@ export default async function OrgProfilePage({ params }: Params) {
       : [],
     philanthropy: (orgRaw.philanthropy as string) ?? "",
     meeting_time: storedMeetingTime(orgRaw.meeting_time) ?? "",
+    meeting_day: storedMeetingDay(orgRaw.meeting_day),
+    // A start only with a day (the database's own rule, read defensively).
+    meeting_start_min:
+      storedMeetingDay(orgRaw.meeting_day) === null ? null : storedMeetingStart(orgRaw.meeting_start_min),
+    meeting_place: storedMeetingPlace(orgRaw.meeting_place),
     last_activity_at: (orgRaw.last_activity_at as string | null) ?? null,
     member_count: memberRes.error ? null : publicMemberCount(memberRes.count, viewerRole),
     // Exact for the owner and officers (even under 5), floored for everyone
@@ -554,6 +576,10 @@ export default async function OrgProfilePage({ params }: Params) {
       initialPhilanthropy={org.philanthropy}
       initialMeetingTime={org.meeting_time}
       meetingTimeReady={meetingTimeReady}
+      initialMeetingDay={org.meeting_day}
+      initialMeetingStart={org.meeting_start_min}
+      initialMeetingPlace={org.meeting_place}
+      meetingScheduleReady={meetingScheduleReady}
     />
   ) : null;
   // Share page opens the Share sheet (wave 3, B2, Oct 23, 2026): the club's
@@ -589,7 +615,7 @@ export default async function OrgProfilePage({ params }: Params) {
           scrolls with the page as on Campus. Outside the night island: it
           wears the school's colours and the app's own theme, as on Campus.
           Only in the frame, and the CSS shows it only from 900px; under
-          that the page keeps its own top, "Return to Organizations". */}
+          that the page keeps its own top, "Return to Clubs". */}
       {framed ? <ClubCampusBar visitedCampusId={visitedCampusId} hideChat={desktopChat} /> : null}
       <div
         // Dark in Light and Night alike (the club's own backdrop), so the
@@ -929,7 +955,7 @@ function TopNav({ signedIn, backHref }: { signedIn: boolean; backHref: string })
       </Link>
       {signedIn ? (
         <Link href={backHref} className={vbButton({ variant: "secondary", size: "sm" })}>
-          <Arrow direction="left" /> Return to Organizations
+          <Arrow direction="left" /> Return to Clubs
         </Link>
       ) : (
         <Link href="/auth/login" className={vbButton({ variant: "secondary", size: "sm" })}>
@@ -1040,7 +1066,7 @@ function EmptyContent() {
           fontSize: 14,
         }}
       >
-        Nothing posted to the org yet.
+        Nothing posted to the club yet.
       </div>
     </SectionCard>
   );
@@ -1053,7 +1079,7 @@ function PostsFailed() {
           props — no onRetry, so the pill reloads the page. */}
       <LoadFailed
         tone="dark"
-        failure={{ message: "Couldn't load this org's posts. Try again." }}
+        failure={{ message: "Couldn't load this club's posts. Try again." }}
       />
     </SectionCard>
   );

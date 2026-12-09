@@ -18,6 +18,11 @@ import {
 } from "@/app/campus/campus-home";
 import { VIBE_BLOOM_HOST, VibeBloom } from "@/components/bloom/VibeBloom";
 import { CampusBrowsePicker } from "@/components/campus/CampusBrowsePicker";
+import type { ClubsSearch } from "@/components/campus/clubs/AllClubs";
+import { clubRowsFrom } from "@/components/campus/clubs/all-clubs";
+import { ClubsTab } from "@/components/campus/clubs/ClubsTab";
+import { CLUBS_COPY } from "@/components/campus/clubs/clubs-copy";
+import type { ClubInviteRow, ClubListRow, OrgChange } from "@/components/campus/clubs/types";
 import { AllEventsView } from "@/components/campus/events/AllEventsView";
 import {
   EVENTS_TAB_IDS,
@@ -68,7 +73,7 @@ import { PostViewerMobile, useClubMute, type ClubMuteFn } from "@/components/mob
 import { SharePostSheet } from "@/components/mobile/SharePostSheet";
 import { PENDING_KEY as TOUR_PENDING_KEY, useMobileTour } from "@/components/mobile/use-mobile-tour";
 import { useTabScrollMemory } from "@/components/mobile/use-tab-scroll-memory";
-import { OrgJoinControl } from "@/components/orgs/OrgJoinControl";
+import { StartClubForm, useStartClubLink } from "@/components/orgs/StartClubForm";
 import { PushAsk } from "@/components/push/PushAsk";
 import { RemovedContentCard, ReportSheet } from "@/components/safety/ReportSheet";
 import { useChatV2 } from "@/lib/chat/use-chat-v2";
@@ -79,24 +84,13 @@ import { campusRowById } from "@/lib/iu/campuses";
 import { LikeBurst } from "@/lib/motion/LikeBurst";
 import { Reveal } from "@/lib/motion/Reveal";
 import { SPRING_SNAPPY } from "@/lib/motion/springs";
-import { orgAssetProxyUrl } from "@/lib/org-asset-url";
 import { type BackdropKey, legacyChatWallpaper } from "@/lib/orgs/backdrops";
-import {
-  audienceChip,
-  inviteSubText,
-  memberCountText,
-  orgRowView,
-  policyChip,
-  type OrgControlChange,
-  type OrgDisplayState,
-  type OrgRelation,
-} from "@/lib/orgs/join-copy";
-import type { JoinPolicy, JoinState, OrgAudience, OrgRole } from "@/lib/orgs/join-state";
+import { audienceChip, policyChip } from "@/lib/orgs/join-copy";
+import type { JoinPolicy, OrgAudience } from "@/lib/orgs/join-state";
 import { useClubsYouRun } from "@/lib/orgs/club-switch";
 import { blockableAuthor, postSpeaker } from "@/lib/posts/club-voice";
 import type { EditedPost } from "@/lib/posts/edit";
 import { postAsChoice, postAsFabLabel, type PostAsClubRow } from "@/lib/posts/post-as";
-import { CLUB_SEAL_LABEL } from "@/lib/profile/badge-marks";
 import {
   beginEngagementTap,
   engagementFromFeedPost,
@@ -185,63 +179,20 @@ const CHAT_V2_VISITING_CLOSED_TAB_ORDER: Tab[] = VISITING_CLOSED_TAB_ORDER.filte
 // posts without any mapping. `edited_at` drives the " · Edited" marker.
 type FeedPost = DesktopFeedPost & { edited_at?: string | null };
 
-/** One row of GET /api/orgs?filter=discover|following (plan §4.2 fields). */
-type Org = {
-  id: string;
-  handle: string;
-  name: string;
-  logo_url: string | null;
-  banner_url: string | null;
-  description?: string | null;
-  /** Null when the count couldn't be read. */
-  member_count: number | null;
-  verified?: boolean;
-  join_policy: JoinPolicy;
-  audience: OrgAudience;
-  role: OrgRole | null;
-  join_state: JoinState;
-  join_reason: "policy" | "visiting" | null;
-  pending_invite: { id: string; expires_at: string; invited_by_name: string | null } | null;
-  org_follow_state?: "following" | "not_following";
-  /** The club's campus. Following is never campus-scoped on the server, so
-   *  the Orgs pane uses it to keep a visited campus's list to that campus. */
-  campus_id?: string | null;
-};
-
-/** One row of GET /api/me/org-invites. logo_url is the RAW stored key. */
-type InviteRow = {
-  id: string;
-  created_at: string;
-  expires_at: string;
-  org: {
-    id: string;
-    handle: string;
-    name: string | null;
-    logo_url: string | null;
-    verified: boolean;
-    audience: OrgAudience;
-  };
-  invited_by: { name: string } | null;
-};
-type OrgLocal = { state: OrgDisplayState; following: boolean; role: OrgRole | null };
+/** The Clubs tab's three lists (components/campus/clubs): the campus
+ *  directory, the clubs the student is in or follows, and their invites.
+ *  null = not loaded yet. */
 type OrgLists = {
-  discover: Org[] | null;
-  following: Org[] | null;
-  invites: InviteRow[] | null;
-  campusId: string | null;
+  discover: ClubListRow[] | null;
+  following: ClubListRow[] | null;
+  invites: ClubInviteRow[] | null;
 };
 type OrgErrs = {
   discover: LoadFailure | null;
   following: LoadFailure | null;
   invites: LoadFailure | null;
 };
-/** A row's control answered: the club, its state when tapped, and the answer. */
-type OrgChangeHandler = (
-  orgId: string,
-  prevState: OrgDisplayState,
-  next: OrgControlChange,
-) => void;
-const EMPTY_ORG_LISTS: OrgLists = { discover: null, following: null, invites: null, campusId: null };
+const EMPTY_ORG_LISTS: OrgLists = { discover: null, following: null, invites: null };
 const NO_ORG_ERRS: OrgErrs = { discover: null, following: null, invites: null };
 /** Tonight's club list once /api/events has failed: no club rows, but the
  *  school parts still show (CONTRACT.md §6.4). One shared [] so the Tonight
@@ -280,7 +231,8 @@ export function CampusMobile() {
   // hands back the bare URL at home (and before home is known), so a student
   // at home asks exactly what they asked before. The loads key on those URL
   // strings: they change only when the campus on screen does.
-  const homeId = useViewerCampus().campusId;
+  const viewerCampus = useViewerCampus();
+  const homeId = viewerCampus.campusId;
   const { viewingId, isVisiting, setViewing } = useViewingCampus(homeId);
   // The visited campus's everyday name ("Bloomington"); null at home.
   const visitingName = isVisiting ? campusViewName(viewingId) : null;
@@ -364,17 +316,19 @@ export function CampusMobile() {
   // "Your clubs" on the Feed (Oct 24 2026): the desktop panel's reads (the
   // student's own clubs, also while visiting), for the band above Tonight.
   const yourClubs = useYourClubs();
-  // Counts each time the Events tab comes on screen. The pager keeps this
-  // page mounted, so without it a club followed on the Orgs tab wouldn't
-  // reach "For you" until a reload. Set during render, only on a change of
-  // tab, so it can't loop.
-  const [eventsShown, setEventsShown] = useState(0);
+  // Counts each time the Events or Clubs tab comes on screen, and each tap
+  // on the Clubs tab that changes a club (`onClubChange` below). The pager
+  // keeps this page mounted, so without it a club followed on one tab
+  // wouldn't reach the other's "For you" (Events' picks, Clubs' walk-ins)
+  // until a reload. One read of the student's own clubs, shared by both
+  // tabs. Set during render, only on a change of tab, so it can't loop.
+  const [relationsKey, setRelationsKey] = useState(0);
   const [lastTab, setLastTab] = useState<Tab>(tab);
   if (tab !== lastTab) {
     setLastTab(tab);
-    if (tab === "events") setEventsShown((n) => n + 1);
+    if (tab === "events" || tab === "orgs") setRelationsKey((n) => n + 1);
   }
-  const clubRelations = useClubRelations(eventsShown);
+  const clubRelations = useClubRelations(relationsKey);
   const [tonightOpen, setTonightOpen] = useState(false);
   const discoverUrl = withCampus("/api/orgs?filter=discover", viewingId, homeId);
   // The banner slot shows one card at a time (wave 3′b): the push ask waits
@@ -426,10 +380,21 @@ export function CampusMobile() {
     resetKey: eventsUrl,
   });
   const [orgErrs, setOrgErrs] = useState<OrgErrs>(NO_ORG_ERRS);
-  // What a row's control reported, painted until the next full reload answers.
-  const [orgLocal, setOrgLocal] = useState<Record<string, OrgLocal>>({});
   // Bumped after a join so ChatPane remounts and reloads its own club list.
   const [chatKey, setChatKey] = useState(0);
+  // Start a club (Dec 8, 2026): the phone's sheet (StartClubForm). The
+  // Clubs tab opens it (`onStartClub={() => setStartClubOpen(true)}`), and
+  // `/campus?tab=orgs&start=1` (Messages' "Start a club") arrives with it
+  // open, once: only after the student's own campus has answered, so a
+  // link that also names another campus never opens it. Home campus only:
+  // the mount drops it while visiting. Decided during render, once.
+  const startClubLink = useStartClubLink();
+  const [startClubOpen, setStartClubOpen] = useState(false);
+  const [startLinkDone, setStartLinkDone] = useState(!startClubLink);
+  if (!startLinkDone && viewerCampus.ready) {
+    setStartLinkDone(true);
+    if (!isVisiting) setStartClubOpen(true);
+  }
   const [openPostId, setOpenPostId] = useState<string | null>(null);
   const [composerOpen, setComposerOpen] = useState(false);
   const [composerOrigin, setComposerOrigin] = useState<
@@ -790,7 +755,6 @@ export function CampusMobile() {
     setTagFeed(null);
     setOrgLists(EMPTY_ORG_LISTS);
     setOrgErrs(NO_ORG_ERRS);
-    setOrgLocal({});
   }
 
   // ---------- Initial fetches ----------
@@ -852,13 +816,11 @@ export function CampusMobile() {
     }
   }, [eventsUrl]);
 
-  // Loads when the Orgs tab first opens (below), on Retry, and after a row's
-  // Join / Request / Accept. A Follow or Unfollow reloads nothing; it repaints
-  // its own row.
+  // The Clubs tab's lists. Load when the tab first opens (below), on Retry,
+  // and after a row's Join / Request / Accept / Decline. A Follow or
+  // Unfollow reloads nothing; the tab repaints its own row.
   const orgsSeqRef = useRef(0);
   const orgsLoadedRef = useRef({ discover: false, following: false, invites: false });
-  // The load each row's local answer was painted during (see `onOrgChange`).
-  const orgLocalSeqRef = useRef<Record<string, number>>({});
   const refetchOrgs = useCallback(async (mode: "first" | "refresh") => {
     const seq = ++orgsSeqRef.current;
     // `filter=discover` is the club directory; without it the route
@@ -866,77 +828,62 @@ export function CampusMobile() {
     // saw an empty Orgs tab and concluded the app had no clubs. Desktop
     // has always asked for discover (campus-home.tsx).
     // Only discover follows the campus on screen: following and invites are
-    // the student's own, wherever the club is (OrgsPane narrows them).
+    // the student's own, wherever the club is (the tab narrows them).
     const [d, f, i] = await Promise.all([
       vibeRequest<{ orgs?: unknown; viewerCampusId?: unknown }>(discoverUrl, {
         cache: "no-store",
         quiet: mode !== "refresh",
-        failure: "Couldn't load orgs.",
+        failure: CLUBS_COPY.loadFailed,
       }),
       vibeRequest<{ orgs?: unknown }>("/api/orgs?filter=following", {
         cache: "no-store",
         quiet: true,
-        failure: "Couldn't load the clubs you follow.",
+        failure: CLUBS_COPY.followingFailed,
       }),
       vibeRequest<{ invites?: unknown }>("/api/me/org-invites", {
         cache: "no-store",
         quiet: true,
-        failure: "Couldn't load your invites.",
+        failure: CLUBS_COPY.invitesFailed,
       }),
     ]);
     // A newer load has started; its answer is the one to show.
     if (seq !== orgsSeqRef.current) return;
-    const discover = d.ok ? orgRowsFrom(d.data.orgs) : null;
-    const following = f.ok ? orgRowsFrom(f.data.orgs) : null;
+    const discover = d.ok ? clubRowsFrom(d.data.orgs) : null;
+    const following = f.ok ? clubRowsFrom(f.data.orgs) : null;
     const invites = i.ok ? inviteRowsFrom(i.data.invites) : null;
     const loaded = orgsLoadedRef.current;
     if (discover) loaded.discover = true;
     if (following) loaded.following = true;
     if (invites) loaded.invites = true;
-    const discoverCampusId =
-      d.ok && typeof d.data.viewerCampusId === "string" ? d.data.viewerCampusId : null;
     // A failed refresh never wipes a loaded list.
     setOrgLists((prev) => ({
       discover: discover ?? prev.discover,
       following: following ?? prev.following,
       invites: invites ?? prev.invites,
-      campusId: discover ? discoverCampusId : prev.campusId,
     }));
     setOrgErrs({
-      discover: loaded.discover ? null : campusLoadFailure(d, "Couldn't load orgs."),
-      following: loaded.following ? null : asLoadFailure(f, "Couldn't load the clubs you follow."),
-      invites: loaded.invites ? null : asLoadFailure(i, "Couldn't load your invites."),
+      discover: loaded.discover ? null : campusLoadFailure(d, CLUBS_COPY.loadFailed),
+      following: loaded.following ? null : asLoadFailure(f, CLUBS_COPY.followingFailed),
+      invites: loaded.invites ? null : asLoadFailure(i, CLUBS_COPY.invitesFailed),
     });
     if (!discover && d.ok && mode === "refresh" && loaded.discover) {
       // A 2xx without the list, which vibeRequest had no reason to toast.
-      toast({ message: asLoadFailure(d, "Couldn't load orgs.").message, tone: "error" });
+      toast({ message: asLoadFailure(d, CLUBS_COPY.loadFailed).message, tone: "error" });
     }
-    if (discover && following && invites) {
-      // The server lists are the truth now. A row tapped while this load was
-      // out keeps its painted answer: this read may predate that tap.
-      const paintedDuring = orgLocalSeqRef.current;
-      setOrgLocal((prev) => {
-        const kept: Record<string, OrgLocal> = {};
-        for (const [id, v] of Object.entries(prev)) {
-          if ((paintedDuring[id] ?? 0) >= seq) kept[id] = v;
-        }
-        return kept;
-      });
-    }
+    // The tab drops its own painted answers when these lists come back
+    // changed (ClubsTab compares what they say, not the arrays).
   }, [discoverUrl]);
 
-  // A row's control answered. Follow and Unfollow repaint that row only, so
-  // it never jumps between sections under the thumb. Join, Request, Accept
-  // and Decline change what the lists say, so they reload all three.
-  const onOrgChange = useCallback(
-    (orgId: string, prevState: OrgDisplayState, next: OrgControlChange) => {
-      orgLocalSeqRef.current[orgId] = orgsSeqRef.current;
-      setOrgLocal((prev) => ({
-        ...prev,
-        [orgId]: { state: next.state, following: next.following, role: next.role },
-      }));
+  // A row's control on the Clubs tab answered. The tab paints that row
+  // itself (it never jumps under the thumb) and keeps its answer until the
+  // lists come back changed. Join, Request, Accept and Decline change what
+  // the lists say, so they reload all three; every answer re-reads the
+  // student's own clubs, so walk-ins and Events' For you agree with the tap.
+  const onClubChange = useCallback(
+    ({ prevState, next }: OrgChange) => {
       if (prevState !== "member" && next.state === "member") setChatKey((k) => k + 1);
       if (next.state !== prevState || next.declined) void refetchOrgs("refresh");
+      setRelationsKey((n) => n + 1);
     },
     [refetchOrgs],
   );
@@ -951,13 +898,13 @@ export function CampusMobile() {
     void refetchEvents("first");
   }, [refetchFeed, refetchEvents]);
 
-  // The Orgs lists load the first time the Orgs tab opens (a ?tab=orgs link
+  // The Clubs lists load the first time the Clubs tab opens (a ?tab=orgs link
   // included), not on every /campus visit: three GETs, and the invites one
   // also expires stale invites on the server. Once per campus on screen:
   // keyed by the discover URL, which changes only with the campus.
   const orgsRequestedRef = useRef<string | null>(null);
-  // An Orgs load still out for the last campus can't paint over this one,
-  // even while the Orgs tab is closed and nothing new has been asked for.
+  // A Clubs load still out for the last campus can't paint over this one,
+  // even while the Clubs tab is closed and nothing new has been asked for.
   useEffect(() => {
     orgsSeqRef.current += 1;
   }, [discoverUrl]);
@@ -1168,6 +1115,34 @@ export function CampusMobile() {
       )?.org ?? null)
     : null;
 
+  // What a club event row does to the shared events list, on the Events tab
+  // and in the Clubs tab's walk-ins alike: one list, so both repaint.
+  const clubEventHandlers = {
+    onMutate: () => {
+      void refetchEvents("refresh");
+      // An RSVP is exactly what the strip's event chips show.
+      stripData.refresh();
+    },
+    onRemoved: (id: string) => {
+      // A list read already in flight predates the delete: drop it, or it
+      // would put the event back.
+      eventsSeqRef.current += 1;
+      setEvents((prev) => (prev ? prev.filter((e) => e.id !== id) : prev));
+      // The strip's chips are RSVP'd events, this one maybe among them.
+      stripData.refresh();
+    },
+    onUpdated: (next: CampusEvent) => {
+      eventsSeqRef.current += 1;
+      setEvents((prev) => (prev ? prev.map((e) => (e.id === next.id ? next : e)) : prev));
+      stripData.refresh();
+    },
+  };
+
+  // The Clubs tab (direction D, Dec 8 2026). The campus it names: the
+  // visited one while visiting, else home's short name.
+  const clubsCampusLabel = visitingName ?? campusRowById(viewingId)?.shortName ?? null;
+  const clubSearch = useClubSearch(viewingId);
+
   // ---------- Render ----------
 
   return (
@@ -1361,26 +1336,7 @@ export function CampusMobile() {
                 variant={variant}
                 reason={reason}
                 slotTime={time}
-                onMutate={() => {
-                  void refetchEvents("refresh");
-                  // An RSVP is exactly what the strip's event chips show.
-                  stripData.refresh();
-                }}
-                onRemoved={(id) => {
-                  // A list read already in flight predates the delete: drop it,
-                  // or it would put the event back.
-                  eventsSeqRef.current += 1;
-                  setEvents((prev) => (prev ? prev.filter((e) => e.id !== id) : prev));
-                  // The strip's chips are RSVP'd events, this one maybe among them.
-                  stripData.refresh();
-                }}
-                onUpdated={(next) => {
-                  eventsSeqRef.current += 1;
-                  setEvents((prev) =>
-                    prev ? prev.map((e) => (e.id === next.id ? next : e)) : prev,
-                  );
-                  stripData.refresh();
-                }}
+                {...clubEventHandlers}
                 // Visiting: the row's RSVP is off, titled "RSVP works on your
                 // home campus", with "RSVP works at home" beside it (shared
                 // with desktop; the org page passes the same flag).
@@ -1393,20 +1349,50 @@ export function CampusMobile() {
           />
         </section>
         <section style={paneStyle}>
-          <OrgsPane
-            lists={orgLists}
-            errs={orgErrs}
-            local={orgLocal}
+          {/* Direction D (Dec 8 2026): "For you | All clubs · N". The lists
+              load when this tab first opens; the events, the clock and the
+              student's own clubs are the Events tab's (no new reads). A
+              walk-in event row is the Events row without its `#event-<id>`
+              anchor or the page's opened event: the Events pane draws the
+              same event at the same time. */}
+          <ClubsTab
+            layout="phone"
+            campusLabel={clubsCampusLabel}
+            isHome={!isVisiting}
+            campusId={isVisiting ? viewingId : null}
+            directory={orgLists.discover}
+            following={orgLists.following}
+            invites={orgLists.invites}
+            errors={{
+              directory: orgErrs.discover,
+              following: orgErrs.following,
+              invites: orgErrs.invites,
+            }}
             onRetry={() => {
               setOrgErrs(NO_ORG_ERRS);
+              // Also reads the student's own clubs again: Retry sits under
+              // "Couldn't check which clubs you follow." too.
+              setRelationsKey((n) => n + 1);
               void refetchOrgs("first");
             }}
-            onChange={onOrgChange}
-            visiting={
-              isVisiting && viewingId
-                ? { id: viewingId, name: visitingName ?? viewingId }
-                : null
-            }
+            onClubChange={onClubChange}
+            // A failed events read is "no club events" here, as on Tonight:
+            // walk-ins still show the weekly meetings, never a stuck skeleton.
+            events={tonightClubs}
+            relations={clubRelations}
+            now={eventsNow}
+            renderWalkInEvent={(ev) => (
+              <EventCard
+                ev={ev}
+                variant="pick"
+                reason={null}
+                anchorless
+                {...clubEventHandlers}
+                visiting={visitingName !== null}
+              />
+            )}
+            onStartClub={() => setStartClubOpen(true)}
+            search={clubSearch}
           />
         </section>
         {(chatV2 === true ? tab !== "chat" : !chatInOrder) ? null : (
@@ -1446,6 +1432,9 @@ export function CampusMobile() {
           opensSheet={postAs.kind === "post-as"}
         />
       ) : null}
+
+      {/* Start a club: the sheet; the form goes to the new club's page. */}
+      {startClubOpen && !isVisiting ? <StartClubForm variant="sheet" onClose={() => setStartClubOpen(false)} /> : null}
 
       {/* "Post as." — only for someone who runs a club (see postAs above). */}
       {postAsOpen && postAs.kind === "post-as" ? (
@@ -1665,7 +1654,7 @@ const mapPaneStyle: React.CSSProperties = {
 const TAB_LABEL: Record<Tab, string> = {
   feed: "Feed",
   events: "Events",
-  orgs: "Orgs",
+  orgs: CLUBS_COPY.tab,
   chat: "Chat",
   map: "Map",
 };
@@ -2898,14 +2887,14 @@ function ChatPane({
       const r = await vibeRequest<{ orgs?: unknown }>("/api/orgs?filter=mine", {
         cache: "no-store",
         quiet: true,
-        failure: "Couldn't load your org chats.",
+        failure: "Couldn't load your club chats.",
       });
       if (cancelled) return;
       if (r.ok && Array.isArray(r.data.orgs)) {
         setLoadErr(null);
         setJoinedOrgs(r.data.orgs as JoinedOrg[]);
       } else {
-        setLoadErr(asLoadFailure(r, "Couldn't load your org chats."));
+        setLoadErr(asLoadFailure(r, "Couldn't load your club chats."));
       }
     })();
     return () => {
@@ -3022,7 +3011,7 @@ function ChatPane({
             <>No servers match &ldquo;{query}&rdquo;.</>
           ) : (
             <>
-              No org chats yet. Join an org to get its channels.
+              No club chats yet. Join a club to get its channels.
             </>
           )}
         </div>
@@ -3242,7 +3231,7 @@ function OrgChannelsDrawer({
         {
           cache: "no-store",
           quiet: true,
-          failure: "Couldn't load this org's channels.",
+          failure: "Couldn't load this club's channels.",
         },
       );
       if (cancelled) return;
@@ -3250,7 +3239,7 @@ function OrgChannelsDrawer({
         setLoadErr(null);
         setChannels(r.data.channels as ChannelRow[]);
       } else {
-        setLoadErr(asLoadFailure(r, "Couldn't load this org's channels."));
+        setLoadErr(asLoadFailure(r, "Couldn't load this club's channels."));
       }
     })();
     return () => {
@@ -3687,95 +3676,22 @@ function MapPane({ viewingId, homeId }: { viewingId: string | null; homeId: stri
   return <MapMobile viewingId={viewingId} homeId={homeId} />;
 }
 
-// ---------- Orgs pane ----------
-
-/** §4.2: following = role != null || org_follow_state === "following". A member always follows (join trigger). */
-function orgRelationFor(o: Org, local: OrgLocal | undefined): OrgRelation {
-  const state: OrgDisplayState = local ? local.state : o.join_state;
-  // A local answer without a role keeps the server's (B12S relationFor does the same).
-  const role = local?.role ?? o.role ?? null;
-  const following =
-    state === "member" ||
-    (local ? local.following : o.role != null || o.org_follow_state === "following");
-  return {
-    handle: o.handle,
-    orgName: o.name,
-    state,
-    following,
-    role,
-    reason: o.join_reason ?? null,
-    audience: o.audience,
-    joinPolicy: o.join_policy,
-  };
-}
-
-/** Invite inbox rows carry no join_policy. joinPolicy null → the disclosure
- *  shows wherever a Follow control renders (F5a errs toward telling); an
- *  invite row renders Accept only, so nothing shows today. */
-function inviteRelationFor(row: InviteRow, local: OrgLocal | undefined): OrgRelation {
-  const state: OrgDisplayState = local ? local.state : "invited";
-  return {
-    handle: row.org.handle,
-    orgName: row.org.name ?? row.org.handle,
-    state,
-    following: state === "member" || (local?.following ?? false),
-    role: local?.role ?? null,
-    reason: null,
-    audience: row.org.audience,
-    joinPolicy: null,
-  };
-}
-
-/** What `orgJoinState` ranks above a live invite (join-state.ts steps 1-4). */
-const OUTRANKS_INVITE: ReadonlySet<JoinState> = new Set<JoinState>([
-  "member",
-  "hidden",
-  "unverified",
-  "audience_blocked",
-]);
-
-/** The invites that still get their own "Accept" row. The club's discover or
- *  following row already weighs its invite: when that row says the viewer is
- *  a member, unverified, or outside the club's audience, the invite can't be
- *  accepted (the join route refuses it), so that row renders instead. Any
- *  other state beside a live invite is an older read, and the invite stands. */
-function acceptableInviteRows(
-  invites: InviteRow[],
-  discover: Org[] | null,
-  following: Org[] | null,
-): InviteRow[] {
-  const outranked = new Set(
-    [...(discover ?? []), ...(following ?? [])]
-      .filter((o) => OUTRANKS_INVITE.has(o.join_state))
-      .map((o) => o.id),
-  );
-  return invites.filter((r) => !outranked.has(r.org.id));
-}
+// ---------- Clubs tab data ----------
+// The tab itself is components/campus/clubs/ClubsTab (direction D, Dec 8
+// 2026), shared with desktop. This page reads its lists; the rows, the
+// sections and the taps' own answers live in that folder.
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** The rows of an `/api/orgs` list answer, or null when it isn't a list. A
- *  row without a string id, handle and name is dropped. */
-function orgRowsFrom(raw: unknown): Org[] | null {
-  if (!Array.isArray(raw)) return null;
-  return raw.filter(
-    (r: unknown): r is Org =>
-      isRecord(r) &&
-      typeof r.id === "string" &&
-      typeof r.handle === "string" &&
-      typeof r.name === "string",
-  );
-}
-
 /** The rows of a `/api/me/org-invites` answer, or null when it isn't a list.
- *  A row needs a string id and expires_at, and an org with a string id and
- *  handle. */
-function inviteRowsFrom(raw: unknown): InviteRow[] | null {
+ *  A row needs a string id and expires_at, and a club with a string id and
+ *  handle. Its logo is the raw stored key: the tab proxies it once. */
+function inviteRowsFrom(raw: unknown): ClubInviteRow[] | null {
   if (!Array.isArray(raw)) return null;
   return raw.filter(
-    (r: unknown): r is InviteRow =>
+    (r: unknown): r is ClubInviteRow =>
       isRecord(r) &&
       typeof r.id === "string" &&
       typeof r.expires_at === "string" &&
@@ -3785,387 +3701,60 @@ function inviteRowsFrom(raw: unknown): InviteRow[] | null {
   );
 }
 
-/** The Orgs tab: invites first, then the clubs you follow, then every other
- *  club (verified first). Each club shows once, with Follow and Join on the
- *  row. The lists come from the parent, which reloads them. */
-function OrgsPane({
-  lists,
-  errs,
-  local,
-  onRetry,
-  onChange,
-  visiting,
-}: {
-  lists: OrgLists;
-  errs: OrgErrs;
-  /** What each tapped row's control reported, by org id. */
-  local: Record<string, OrgLocal>;
-  onRetry: () => void;
-  onChange: OrgChangeHandler;
-  /** The campus being looked at when it isn't home; null at home. Discover
-   *  is already that campus's; the pane keeps the student's own follows and
-   *  invites to the clubs there, so home clubs don't pose as the visited
-   *  campus's and an empty campus reads as one. */
-  visiting: { id: string; name: string } | null;
-}) {
-  // The three loads settle together: all null with no error is loading, and
-  // all null after a failure shows discover's line.
-  if (lists.discover === null && lists.following === null && lists.invites === null) {
-    return errs.discover ? <LoadFailed failure={errs.discover} onRetry={onRetry} /> : <PaneSkeleton />;
-  }
+/** How long typing settles before All clubs asks the server (desktop's old wait). */
+const CLUB_SEARCH_WAIT_MS = 220;
 
-  // Visiting: only the clubs on the campus being looked at. Following carries
-  // each club's campus; an invite row doesn't, so it stays when its club is
-  // in one of those two lists.
-  const followingHere = visiting
-    ? (lists.following ?? []).filter((o) => o.campus_id === visiting.id)
-    : (lists.following ?? []);
-  const hereIds = new Set([...(lists.discover ?? []), ...followingHere].map((o) => o.id));
-  const invitesHere = visiting
-    ? (lists.invites ?? []).filter((r) => hereIds.has(r.org.id))
-    : (lists.invites ?? []);
-  const inviteRows = acceptableInviteRows(invitesHere, lists.discover, lists.following);
-  const inviteIds = new Set(inviteRows.map((r) => r.org.id));
-  // Newest follow first, as the server sends them. Never re-sorted.
-  const followingRows = followingHere.filter((o) => !inviteIds.has(o.id));
-  const taken = new Set([...inviteIds, ...followingRows.map((o) => o.id)]);
-  // If the following or invite list failed, those clubs stay here, still
-  // with the right control and chip.
-  const rest = (lists.discover ?? []).filter((o) => !taken.has(o.id));
-  // Verified accounts surface first; alphabetical within each bucket.
-  const byName = (a: Org, b: Org) => a.name.localeCompare(b.name);
-  const verified = rest.filter((o) => !!o.verified).sort(byName);
-  const others = rest.filter((o) => !o.verified).sort(byName);
-
-  const invitesFailed = lists.invites === null ? errs.invites : null;
-  const followingFailed = lists.following === null ? errs.following : null;
-  const discoverFailed = lists.discover === null ? errs.discover : null;
-  const failedAny = !!(invitesFailed || followingFailed || discoverFailed);
-  // A list with no rows and no error is being asked for again (Retry clears
-  // the errors first), so it isn't known to be empty yet.
-  const retryingAny =
-    (lists.invites === null && !errs.invites) ||
-    (lists.following === null && !errs.following) ||
-    (lists.discover === null && !errs.discover);
-
-  const campus = visiting?.name ?? campusRowById(lists.campusId)?.shortName ?? null;
-  const line = campus
-    ? `Clubs are just getting started at ${campus}. Follow the ones you like to get their updates and events.`
-    : "Clubs are just getting started here. Follow the ones you like to get their updates and events.";
-  const total = inviteRows.length + followingRows.length + verified.length + others.length;
-  // While any list has failed, or is still being retried, an empty pane is
-  // not "no clubs".
-  if (total === 0 && !failedAny) {
-    return retryingAny ? (
-      <PaneSkeleton />
-    ) : (
-      <EmptyTab title={visiting ? VISITING_COPY.emptyClubs : "No clubs here yet"} body={line} />
-    );
-  }
-
-  const blocks: React.ReactNode[] = [];
-  // Headers and rows rise in once, top to bottom, the first screenful a beat
-  // apart (Oct 18, 2026, motion pass). Keyed as before, so a club moving
-  // from All clubs to Following after a Follow doesn't replay.
-  let shown = 0;
-  const reveal = (key: string, node: React.ReactNode) => {
-    const i = shown++;
-    return (
-      <Reveal key={key} delayIndex={i} still={i >= REVEAL_SCREENFUL}>
-        {node}
-      </Reveal>
-    );
-  };
-  const header = (key: string, label: string) => {
-    if (blocks.length > 0) blocks.push(<div key={`${key}:gap`} style={{ height: 6 }} />);
-    blocks.push(reveal(`${key}:header`, <OrgSectionHeader label={label} />));
-  };
-  const orgRow = (o: Org) => reveal(
-    o.id,
-    <OrgRow
-      orgId={o.id}
-      handle={o.handle}
-      name={o.name}
-      logoUrl={o.logo_url}
-      verified={!!o.verified}
-      relation={orgRelationFor(o, local[o.id])}
-      pendingInviteId={o.pending_invite?.id ?? null}
-      memberCount={o.member_count ?? null}
-      inviteSub={null}
-      onChange={onChange}
-    />,
-  );
-
-  // A failed list shows its line with Retry and no header: a header over a
-  // failure would claim the section has rows.
-  if (invitesFailed) {
-    blocks.push(<LoadFailed key="invites:failed" failure={invitesFailed} onRetry={onRetry} />);
-  } else if (inviteRows.length > 0) {
-    header("invites", "You're invited");
-    for (const r of inviteRows) {
-      blocks.push(reveal(
-        `invite:${r.id}`,
-        <OrgRow
-          orgId={r.org.id}
-          handle={r.org.handle}
-          name={r.org.name ?? r.org.handle}
-          // The inbox sends the stored key, not a proxied URL.
-          logoUrl={orgAssetProxyUrl(r.org.handle, r.org.logo_url, "logo")}
-          verified={r.org.verified === true}
-          relation={inviteRelationFor(r, local[r.org.id])}
-          pendingInviteId={r.id}
-          memberCount={null}
-          inviteSub={inviteSubText(r.invited_by?.name ?? null, r.expires_at)}
-          onChange={onChange}
-        />,
-      ));
-    }
-  }
-
-  // Member clubs sit here too and read "Joined ✓" (desktop's filter says the same).
-  if (followingFailed) {
-    blocks.push(<LoadFailed key="following:failed" failure={followingFailed} onRetry={onRetry} />);
-  } else if (followingRows.length > 0) {
-    header("following", "Following");
-    for (const o of followingRows) blocks.push(orgRow(o));
-  }
-
-  if (discoverFailed) {
-    blocks.push(<LoadFailed key="discover:failed" failure={discoverFailed} onRetry={onRetry} />);
-  } else {
-    if (verified.length > 0) {
-      header("verified", CLUB_SEAL_LABEL);
-      for (const o of verified) blocks.push(orgRow(o));
-    }
-    if (others.length > 0) {
-      header("all", "All clubs");
-      for (const o of others) blocks.push(orgRow(o));
-    }
-  }
-
-  // One or two clubs: say it's early, under the rows.
-  if (total <= 2 && !failedAny && !retryingAny) {
-    blocks.push(
-      <p
-        key="sparse"
-        style={{
-          margin: "6px 4px 0",
-          fontFamily: "DM Sans, sans-serif",
-          fontSize: 12.5,
-          color: "var(--ink-muted)",
-          lineHeight: 1.45,
-          textAlign: "center",
-        }}
-      >
-        {line}
-      </p>,
-    );
-  }
-
-  return <>{blocks}</>;
+/** The search read: the directory's own route with `q`, pinned to `campusId`.
+ *  Without `campus=` a search widens to the whole university (the route's
+ *  rule), so nothing is asked until the campus on screen is known. */
+function clubSearchUrl(q: string, campusId: string): string {
+  const params = new URLSearchParams({ filter: "discover", q, campus: campusId });
+  return `/api/orgs?${params.toString()}`;
 }
 
-function OrgSectionHeader({ label }: { label: string }) {
-  return (
-    <div
-      style={{
-        padding: "4px 4px 4px",
-        fontFamily: "DM Sans, sans-serif",
-        fontSize: 11.5,
-        color: "var(--ink-muted)",
-        fontWeight: 800,
-        letterSpacing: "0.08em",
-        textTransform: "uppercase",
-      }}
-    >
-      {label}
-    </div>
-  );
-}
-
-/** One club on the Orgs tab. The logo and name link to the club; the Follow /
- *  Join control sits beside them (or on its own full-width line for an open
- *  club) and never inside the link, so a tap on a button can't navigate.
- *  Buttons, chip, meta labels and the disclosure all come from `orgRowView`. */
-function OrgRow({
-  orgId,
-  handle,
-  name,
-  logoUrl,
-  verified,
-  relation,
-  pendingInviteId,
-  memberCount,
-  inviteSub,
-  onChange,
-}: {
-  orgId: string;
-  handle: string;
-  name: string;
-  logoUrl: string | null;
-  verified: boolean;
-  relation: OrgRelation;
-  pendingInviteId: string | null;
-  memberCount: number | null;
-  /** "Invited by … · Expires …" on an invite row; null on every other row. */
-  inviteSub: string | null;
-  onChange: OrgChangeHandler;
-}) {
-  const view = orgRowView(relation, "phone_row");
-  const meta = (
-    inviteSub !== null
-      ? [`@${handle}`, inviteSub]
-      : [`@${handle}`, ...view.meta, memberCountText(memberCount)]
-  )
-    .filter((s): s is string => !!s)
-    .join(" · ");
-  const control = (
-    <OrgJoinControl
-      relation={relation}
-      variant="phone_row"
-      source="discover"
-      pendingInviteId={pendingInviteId}
-      onChange={(next) => onChange(orgId, relation.state, next)}
-    />
-  );
-  return (
-    <div
-      style={{
-        display: "flex",
-        flexDirection: "column",
-        gap: 10,
-        padding: 14,
-        borderRadius: 18,
-        background: "var(--glass)",
-        border: "1px solid var(--glass-border)",
-        boxShadow: "var(--card-shadow)",
-      }}
-    >
-      <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-        <Link
-          href={`/orgs/${encodeURIComponent(handle)}`}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 12,
-            flex: 1,
-            minWidth: 0,
-            textDecoration: "none",
-            color: "inherit",
-          }}
-        >
-          <div
-            style={{
-              width: 52,
-              height: 52,
-              borderRadius: 14,
-              background: logoUrl
-                ? `url(${logoUrl}) center/cover`
-                : "linear-gradient(135deg,#FFD3C2 0%,#FF9D7E 100%)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "#1C1C1E",
-              fontFamily: "Fraunces, serif",
-              fontWeight: 800,
-              fontSize: 18,
-              flexShrink: 0,
-              border: "1px solid var(--glass-border-60, rgba(255,255,255,0.6))",
-            }}
-          >
-            {!logoUrl
-              ? name
-                  .split(/\s+/)
-                  .slice(0, 2)
-                  .map((p) => p[0]?.toUpperCase() ?? "")
-                  .join("")
-              : null}
-          </div>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
-              }}
-            >
-              <span
-                style={{
-                  minWidth: 0,
-                  fontFamily: "Fraunces, serif",
-                  fontSize: 16,
-                  fontWeight: 800,
-                  color: "var(--charcoal)",
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                }}
-              >
-                {name}
-              </span>
-              <ClubSeal verified={verified} />
-              {view.chip ? (
-                <span
-                  style={{
-                    flexShrink: 0,
-                    padding: "2px 8px",
-                    borderRadius: 999,
-                    fontFamily: "DM Sans, sans-serif",
-                    fontSize: 11,
-                    fontWeight: 800,
-                    whiteSpace: "nowrap",
-                    background:
-                      view.chip === "Invited you" ? "rgba(255,92,53,0.12)" : "rgba(var(--scrim-rgb),0.06)",
-                    color: view.chip === "Invited you" ? "var(--tag-ink)" : "var(--ink-2)",
-                  }}
-                >
-                  {view.chip}
-                </span>
-              ) : null}
-            </div>
-            <div
-              style={{
-                marginTop: 2,
-                fontFamily: "DM Sans, sans-serif",
-                fontSize: 12,
-                color: "var(--ink-muted)",
-                fontWeight: 600,
-                letterSpacing: "0.02em",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-              }}
-            >
-              {meta}
-            </div>
-          </div>
-        </Link>
-        {view.layout === "slot" ? <div style={{ flexShrink: 0 }}>{control}</div> : null}
-      </div>
-      {/* Open and request clubs: Follow and Join (or Request) share their own
-          full-width line, so the name never gives up its width to two pills
-          at 375px. */}
-      {view.layout === "line" ? <div style={{ width: "100%" }}>{control}</div> : null}
-      {/* Outside the link: next to Follow, and not part of the link's name. */}
-      {view.disclosure ? (
-        <p
-          style={{
-            margin: 0,
-            fontFamily: "DM Sans, sans-serif",
-            fontSize: 11.5,
-            color: "var(--ink-muted)",
-            lineHeight: 1.35,
-            display: "-webkit-box",
-            WebkitLineClamp: 2,
-            WebkitBoxOrient: "vertical",
-            overflow: "hidden",
-          }}
-        >
-          {view.disclosure}
-        </p>
-      ) : null}
-    </div>
-  );
+/**
+ * All clubs' search box: `q` as typed, and the server's matches once typing
+ * has settled for 220 ms. Nothing is asked while the box is empty (the
+ * directory is the list then), so it costs nothing until the student types,
+ * and the box only exists under All clubs. Matches for an older `q`, or the
+ * last campus, are never handed back: `results` is null (with `loading`)
+ * until this `q` on this campus answers. A failed read settles as null
+ * without `loading`, and the tab falls back to a name match over the
+ * directory it already has.
+ */
+function useClubSearch(campusId: string | null): ClubsSearch {
+  const [q, setQ] = useState("");
+  const term = q.trim();
+  const [settled, setSettled] = useState("");
+  useEffect(() => {
+    const t = window.setTimeout(() => setSettled(term), CLUB_SEARCH_WAIT_MS);
+    return () => window.clearTimeout(t);
+  }, [term]);
+  // No campus id yet: no read (it would widen); `loading` holds until it is known.
+  const url = term !== "" && settled === term && campusId ? clubSearchUrl(term, campusId) : null;
+  const [answer, setAnswer] = useState<{ url: string; rows: ClubListRow[] | null } | null>(null);
+  useEffect(() => {
+    if (!url) return;
+    let cancelled = false;
+    void (async () => {
+      const r = await vibeRequest<{ orgs?: unknown }>(url, {
+        cache: "no-store",
+        quiet: true,
+        failure: "Couldn't search clubs.",
+      });
+      if (!cancelled) setAnswer({ url, rows: r.ok ? clubRowsFrom(r.data.orgs) : null });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [url]);
+  const answered = url !== null && answer !== null && answer.url === url;
+  return {
+    q,
+    setQ,
+    results: answered ? answer.rows : null,
+    loading: term !== "" && !answered,
+  };
 }
 
 // ---------- Helpers ----------
@@ -4992,7 +4581,7 @@ export function CampusSearchOverlay({
           <input
             ref={inputRef}
             type="search"
-            placeholder="Search people, orgs, clubs"
+            placeholder="Search people and clubs"
             value={value}
             onChange={(e) => setValue(e.target.value)}
             autoCorrect="off"
@@ -5037,7 +4626,7 @@ export function CampusSearchOverlay({
         ) : !hasResults ? (
           <EmptyTab
             title={`No matches for "${debounced}"`}
-            body="Try a name, @handle, or org. Spelling matters."
+            body="Try a name, @handle, or club. Spelling matters."
           />
         ) : (
           <>
@@ -5049,7 +4638,7 @@ export function CampusSearchOverlay({
               </SearchSection>
             ) : null}
             {orgs.length > 0 ? (
-              <SearchSection label="Orgs / Clubs">
+              <SearchSection label="Clubs">
                 {orgs.map((o) => (
                   <SearchOrgRow key={o.id} o={o} onPick={onClose} />
                 ))}
@@ -5282,9 +4871,9 @@ function SearchHint() {
         lineHeight: 1.55,
       }}
     >
-      Search people, orgs, and clubs across campus.
+      Search people and clubs across campus.
       <br />
-      Type a name, @handle, or org.
+      Type a name, @handle, or club.
     </div>
   );
 }

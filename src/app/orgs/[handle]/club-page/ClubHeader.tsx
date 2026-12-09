@@ -2,6 +2,7 @@ import type { CSSProperties, ReactNode } from "react";
 
 import { ClubSeal } from "@/components/marks/ClubSeal";
 import { ORG_COPY, audienceChip, policyChip } from "@/lib/orgs/join-copy";
+import { meetingLine } from "@/lib/orgs/meeting-schedule";
 import type { JoinPolicy } from "@/lib/orgs/join-state";
 import { clubHasSeal } from "@/lib/profile/badge-marks";
 
@@ -142,6 +143,10 @@ export function ClubHeader({
 }) {
   const audience = audienceChip(org.audience);
   const joinChip = joinChipText(org.join_policy);
+  const schedule = meetingLine(org.meeting_day, org.meeting_start_min);
+  const meetingChip = schedule
+    ? `${schedule}${org.meeting_place ? ` · ${org.meeting_place}` : ""}`
+    : org.meeting_time;
   const firstLink = org.links?.[0] ?? null;
   return (
     <header style={{ minWidth: 0 }}>
@@ -263,11 +268,13 @@ export function ClubHeader({
         ) : null}
         {/* The club's own words, so a clock marks them as when it meets and
             they can't pass for one of the page's own chips ("Anyone can
-            join", "Verified by Vibe"): security pass L2. */}
-        {org.meeting_time ? (
+            join", "Verified by Vibe"): security pass L2. With a set day
+            (the Clubs tab, Dec 8 2026) the chip is "Thursdays · 7 PM" and
+            the place; without one, the free line as before. */}
+        {meetingChip ? (
           <ChipPill icon={<ClockGlyph />}>
             <span style={visuallyHidden}>Meets </span>
-            {org.meeting_time}
+            {meetingChip}
           </ChipPill>
         ) : null}
         {moreAboutUs}

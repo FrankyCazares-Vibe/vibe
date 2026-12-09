@@ -70,8 +70,8 @@ test("a visible club's description: its bio, else the old fallbacks", () => {
   const desc = (over: Parameters<typeof metaRow>[0] = {}) =>
     (clubPageMetadata(metaRow(over)) as { description?: string }).description;
   assert.equal(desc(), "We meet where nobody looks.");
-  assert.equal(desc({ description: null }), "An org on Vibe.");
-  assert.equal(desc({ description: "", is_public: false }), "A private org on Vibe.");
+  assert.equal(desc({ description: null }), "A club on Vibe.");
+  assert.equal(desc({ description: "", is_public: false }), "A private club on Vibe.");
   assert.equal(desc({ description: "x".repeat(300) })?.length, 200);
 });
 

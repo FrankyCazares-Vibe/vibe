@@ -112,7 +112,7 @@ export function suggestionGroupOrder(
   const campusId = buckets.campus.find((u) => campusShortNameFor(u.campus_id))?.campus_id ?? null;
   const system = buckets.system.find((u) => isSchoolSystem(u.school_system))?.school_system ?? null;
   return [
-    { key: "org", label: "From your clubs", blurb: "Members of orgs you're already in" },
+    { key: "org", label: "From your clubs", blurb: "Members of clubs you're already in" },
     { key: "campus", label: atCampusLabel(campusId), blurb: "On campus, not yet in your circle" },
     { key: "major", label: "Same major", blurb: "Other students studying what you study" },
     { key: "mutuals", label: "Friends of friends", blurb: "People your connections know" },

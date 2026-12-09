@@ -69,13 +69,13 @@ export async function POST(_req: Request, { params }: Params) {
 
   const service = createSupabaseServiceClient();
   const loaded = await loadOrg(service, slug, "POST");
-  if (!loaded.ok) return fail(500, "load_failed", "Failed to load org");
+  if (!loaded.ok) return fail(500, "load_failed", "Failed to load club");
   const org = loaded.org;
   if (!org) return fail(404, "not_found", "Not found");
 
   if (org.hidden_at) {
     const roleRes = await loadOrgRole(service, org.id, user.id);
-    if (!roleRes.ok) return fail(500, "load_failed", "Failed to load org");
+    if (!roleRes.ok) return fail(500, "load_failed", "Failed to load club");
     if (!roleRes.role) return fail(404, "not_found", "Not found");
   }
 
@@ -111,7 +111,7 @@ export async function DELETE(_req: Request, { params }: Params) {
 
   const service = createSupabaseServiceClient();
   const loaded = await loadOrg(service, slug, "DELETE");
-  if (!loaded.ok) return fail(500, "load_failed", "Failed to load org");
+  if (!loaded.ok) return fail(500, "load_failed", "Failed to load club");
   const org = loaded.org;
   if (!org) return fail(404, "not_found", "Not found");
 
@@ -123,7 +123,7 @@ export async function DELETE(_req: Request, { params }: Params) {
   if (org.hidden_at && unmuted.removed === 0) {
     // Its own members may see a hidden club, so a second unmute is still 200.
     const roleRes = await loadOrgRole(service, org.id, user.id);
-    if (!roleRes.ok) return fail(500, "load_failed", "Failed to load org");
+    if (!roleRes.ok) return fail(500, "load_failed", "Failed to load club");
     if (!roleRes.role) return fail(404, "not_found", "Not found");
   }
   return NextResponse.json({ ok: true, muted: false });

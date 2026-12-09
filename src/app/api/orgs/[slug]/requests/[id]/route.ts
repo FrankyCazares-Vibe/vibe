@@ -210,7 +210,7 @@ export async function POST(req: Request, { params }: Params) {
       return NextResponse.json(
         {
           ok: false,
-          error: "This org is hidden, so nobody new can join it.",
+          error: "This club is hidden, so nobody new can join it.",
           code: "org_hidden",
         },
         { status: 409 },
@@ -233,7 +233,7 @@ export async function POST(req: Request, { params }: Params) {
     }
     const rawSystem = (requester as { school_system?: unknown } | null)?.school_system;
     const system = isSchoolSystem(rawSystem) ? rawSystem : null;
-    const orgName = (org.name as string | null) || "This org";
+    const orgName = (org.name as string | null) || "This club";
 
     // UNVERIFIED IS ITS OWN ANSWER, CHECKED FIRST — spec §3.2 rows 3 then 4,
     // the same order `orgJoinState` uses and the same order the sibling list

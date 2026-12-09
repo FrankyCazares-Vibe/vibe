@@ -97,7 +97,7 @@ export async function POST(req: Request, { params }: Params) {
     .maybeSingle();
   if (orgErr) {
     console.error("[orgs/[slug]/follow POST load org]", orgErr);
-    return fail(500, "load_failed", "Failed to load org");
+    return fail(500, "load_failed", "Failed to load club");
   }
   if (!orgRow) return fail(404, "not_found", "Not found");
   const org = orgRow as OrgRow;
@@ -106,7 +106,7 @@ export async function POST(req: Request, { params }: Params) {
   // included: the same answer an unknown handle gets, so it confirms nothing.
   if (org.hidden_at) {
     const roleRes = await loadOrgRole(service, org.id, user.id);
-    if (!roleRes.ok) return fail(500, "load_failed", "Failed to load org");
+    if (!roleRes.ok) return fail(500, "load_failed", "Failed to load club");
     if (!roleRes.role) return fail(404, "not_found", "Not found");
   }
 
@@ -174,13 +174,13 @@ export async function DELETE(_req: Request, { params }: Params) {
     .maybeSingle();
   if (orgErr) {
     console.error("[orgs/[slug]/follow DELETE load org]", orgErr);
-    return fail(500, "load_failed", "Failed to load org");
+    return fail(500, "load_failed", "Failed to load club");
   }
   if (!orgRow) return fail(404, "not_found", "Not found");
   const org = orgRow as OrgRow;
 
   const roleRes = await loadOrgRole(service, org.id, user.id);
-  if (!roleRes.ok) return fail(500, "load_failed", "Failed to load org");
+  if (!roleRes.ok) return fail(500, "load_failed", "Failed to load club");
   if (roleRes.role) {
     return fail(
       409,

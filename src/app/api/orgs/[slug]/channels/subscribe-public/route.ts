@@ -58,7 +58,7 @@ export async function POST(_req: Request, { params }: Params) {
     .maybeSingle();
   if (!membership) {
     return NextResponse.json(
-      { ok: false, error: "Join the org first" },
+      { ok: false, error: "Join the club first" },
       { status: 403 },
     );
   }

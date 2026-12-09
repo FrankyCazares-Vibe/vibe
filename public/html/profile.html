@@ -7493,7 +7493,7 @@ function renderProfResults(people, orgs, events) {
       + people.map(function(r){ return renderProfSR(r, false); }).join('');
   }
   if (orgs && orgs.length) {
-    out += '<div class="search-section-label">Clubs &amp; Orgs</div>'
+    out += '<div class="search-section-label">Clubs</div>'
       + orgs.map(function(r){ return renderProfSR(r, false); }).join('');
   }
   if (events && events.length) {
