@@ -407,9 +407,9 @@ function colorForOrg(id: string): string {
 function initialsForOrg(name: string): string {
   return name
     .split(/\s+/)
+    .map((w) => w.match(/[\p{L}\p{N}]/u)?.[0] ?? "")
     .filter(Boolean)
     .slice(0, 2)
-    .map((s) => s[0])
     .join("")
     .toUpperCase();
 }

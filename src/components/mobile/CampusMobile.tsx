@@ -905,8 +905,14 @@ export function CampusMobile() {
   const orgsRequestedRef = useRef<string | null>(null);
   // A Clubs load still out for the last campus can't paint over this one,
   // even while the Clubs tab is closed and nothing new has been asked for.
+  // It also forgets which campus was asked for, so the effect below asks
+  // again: without that, a second run of this effect (React runs effects
+  // twice in development, and a ?tab=orgs link runs both on mount) dropped
+  // the only load while the one below saw "already asked" and the tab sat on
+  // its skeleton.
   useEffect(() => {
     orgsSeqRef.current += 1;
+    orgsRequestedRef.current = null;
   }, [discoverUrl]);
   useEffect(() => {
     if (tab !== "orgs" || orgsRequestedRef.current === discoverUrl) return;

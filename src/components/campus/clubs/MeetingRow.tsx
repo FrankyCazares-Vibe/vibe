@@ -7,7 +7,7 @@
  *
  *   [mark] Latino Student Association (wraps)          [Follow]
  *          Weekly meeting
- *          Thu 10 · 7 PM · Campus Center 409   (the day in gold)
+ *          Thu 10 · 7 PM · Campus Center 409   (plain meta, like event rows)
  *
  * No Going on a weekly meeting (call 4): the one action is Follow, the club
  * button's own follow slot (`OrgJoinControl` variant "follow_only"). After a

@@ -22,8 +22,6 @@
   /* Skeleton bars and the dashed "Start a club" tile's edge. */
   --cl-skel: rgba(var(--scrim-rgb), 0.08);
   --cl-dash: rgba(var(--scrim-rgb), 0.30);
-  /* A walk-in meeting's day, the same gold as an Events reason. */
-  --cl-day: var(--gold-ink);
 }
 
 :root[data-theme="dark"] {
@@ -382,10 +380,11 @@
   overflow-wrap: anywhere;
 }
 
-/* A walk-in meeting's day ("Thu 10"), in the Events reason gold. */
+/* A walk-in meeting's day ("Thu 10"): plain meta ink, like the day on the
+   event rows beside it (EventRowFace). Gold on every row said nothing (round 2
+   panel), and gold on only the meeting rows made the list look mixed. */
 .cl-row-day {
-  font-weight: 700;
-  color: var(--cl-day);
+  color: inherit;
 }
 
 .cl-row-actions {
@@ -397,6 +396,14 @@
   gap: 8px;
   min-height: 44px;
   flex: none;
+}
+
+/* Desktop slot 2 (a quiet Join or Request): a fixed width, drawn even when
+   empty, so slot 1 lines up on every row. */
+.cl-slot-2 {
+  display: inline-flex;
+  justify-content: flex-start;
+  min-width: 76px;
 }
 
 /* An invite's Accept and Decline on the phone: their own line under the

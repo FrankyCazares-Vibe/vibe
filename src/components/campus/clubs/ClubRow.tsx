@@ -119,20 +119,36 @@ function ClubControls({
   }
   if (slots.length === 0) return null;
 
+  const button = ([key, a]: [string, OrgAction]) => (
+    <OrgControlButton
+      key={key}
+      action={a}
+      palette={TAB_LOOK}
+      busy={busyKey === key}
+      locked={gone || busyKey !== null}
+      pressed={a.kind === "follow" || a.kind === "unfollow" ? a.kind === "unfollow" : undefined}
+      fill="none"
+      onPress={() => void press(a, key)}
+    />
+  );
+
+  // Desktop rows keep slot 2's width even when it is empty (invite only, a
+  // member, a sent request), so Follow / Joined ✓ sit in one column down the
+  // whole list instead of jumping right on the rows without a Join.
+  if (mode === "desktop") {
+    const one = slots.find(([k]) => k === "slot-1");
+    const two = slots.find(([k]) => k === "slot-2");
+    return (
+      <div className="cl-row-actions">
+        {one ? button(one) : null}
+        <span className="cl-slot-2">{two ? button(two) : null}</span>
+      </div>
+    );
+  }
+
   return (
     <div className={line ? "cl-row-actions cl-row-actions--line" : "cl-row-actions"}>
-      {slots.map(([key, a]) => (
-        <OrgControlButton
-          key={key}
-          action={a}
-          palette={TAB_LOOK}
-          busy={busyKey === key}
-          locked={gone || busyKey !== null}
-          pressed={a.kind === "follow" || a.kind === "unfollow" ? a.kind === "unfollow" : undefined}
-          fill="none"
-          onPress={() => void press(a, key)}
-        />
-      ))}
+      {slots.map(button)}
     </div>
   );
 }
