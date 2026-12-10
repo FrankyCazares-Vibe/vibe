@@ -81,6 +81,15 @@ export function CompanyList() {
         2026 changed.
       </li>
       <li>
+        <strong>Browser notification services</strong> (notifications to your
+        phone or browser, since December 9, 2026). If you turn notifications
+        on, each one travels encrypted through your browser maker&apos;s
+        service: Google for Chrome and Android, Apple for Safari and iPhone,
+        Mozilla for Firefox, Microsoft for Edge. They carry it to your device
+        and can&apos;t read it. What a notification shows is in{" "}
+        <Sec to="3f">section 3f</Sec>.
+      </li>
+      <li>
         <strong>Google</strong> (fonts, and the inbox our mail lands in).
         Fonts: your browser loads them from Google on almost every page, and
         your mail app may load them when you open one of our emails. Inbox:
