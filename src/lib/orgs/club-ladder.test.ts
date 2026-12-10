@@ -186,6 +186,13 @@ test("a club mute stays out of the chats: no chat, thread, push or Messages code
   }
   const route = read("src/app/api/orgs/[slug]/mute/route.ts");
   assert.doesNotMatch(route, /from\("(org_followers|org_members|channel_members|messages)"\)/, "muting writes only the mute");
+  // Dec 9, 2026 (Franky): muting a club stops its new-event and Board-post
+  // pushes. The dispatcher asks only through the club-mute module, and only
+  // for those two kinds (MUTABLE_KINDS), never for a chat push.
+  const dispatch = read("src/lib/push/dispatch.ts");
+  assert.match(dispatch, /from "@\/lib\/notify\/club-mute"/);
+  assert.match(dispatch, /muteOrgs\.length === 0 \|\| recipients\.length === 0[\s\S]{0,120}readClubPostMutes/);
+  assert.match(read("src/lib/push/club-kind-decision.ts"), /MUTABLE_KINDS: ReadonlySet<string> = new Set\(\["event_new", "board_post"\]\)/);
 });
 
 test("clubs never follow people: every follow a route writes is the signed-in student's own", () => {

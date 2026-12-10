@@ -15,10 +15,16 @@
  * the builder fills an empty tagline from the first line of `bio`, so a
  * blank after the build would still leak a hidden bio as the header tagline.
  *
- * Pure: `import type` only, so node:test loads it through a dynamic ".ts"
- * import (see hidden-fields.test.ts).
+ * Careers off (Dec 9, 2026, career-off.ts): while CAREERS_OFF is on, a
+ * non-owner's copy never carries experience, skills, "working on" or the
+ * résumé keys, hidden or not, and resumeVisibleToViewer says no to everyone.
+ * The owner's copy keeps them, so a save never writes them away.
+ *
+ * Pure: one value import (career-off.ts, itself import-free) and `import
+ * type`; hidden-fields.test.ts resolves the extensionless specifier.
  */
 
+import { CAREER_WIDGET_IDS, CAREERS_OFF } from "./career-off";
 import type { ProfileLayout } from "./profile-layout";
 
 /** The slice of a profile that hiding touches. `ProfileView` satisfies it. */
@@ -47,14 +53,19 @@ type ResumeKeys = Pick<HideableProfile, "resume_url" | "resume_docs" | "resume_r
  *   clubs      → nothing here: see clubsVisibleToViewer
  * and `profile_layout.hidden` is always [] (order and bioSide stay: all seven
  * ids are always present, so they say nothing). Posts can't be hidden.
+ * With careers off (`careersOff`, default CAREERS_OFF) the four career
+ * widgets are blanked as if hidden, whatever the layout says.
  */
 export function blankHiddenWidgets<T extends HideableProfile>(
   profile: T,
-  opts: { isOwner: boolean },
+  opts: { isOwner: boolean; careersOff?: boolean },
 ): T {
   if (opts.isOwner) return profile;
   const layout = profile.profile_layout;
   const hidden = new Set<string>(layout.hidden);
+  if (opts.careersOff ?? CAREERS_OFF) {
+    for (const id of CAREER_WIDGET_IDS) hidden.add(id);
+  }
   const out: T = {
     ...profile,
     profile_layout: { ...layout, order: layout.order.slice(), hidden: [] },
@@ -105,14 +116,17 @@ export function hasResume(profile: Pick<HideableProfile, "resume_url" | "resume_
  * has no suspension or ban in force, and the owner's layout does not hide the
  * résumé. Pass `ownerRestricted: true` when the restriction read FAILED as
  * well (fail closed). The bootstrap (which keys it hands out) and
- * /api/resume (which it signs) answer from this one rule.
+ * /api/resume (which it signs) answer from this one rule. With careers off
+ * (`careersOff`, default CAREERS_OFF) it is no for everyone, the owner too.
  */
 export function resumeVisibleToViewer(f: {
   isOwner: boolean;
   viewerVerified: boolean;
   ownerRestricted: boolean;
   layoutHidesResume: boolean;
+  careersOff?: boolean;
 }): boolean {
+  if (f.careersOff ?? CAREERS_OFF) return false;
   if (f.isOwner) return true;
   return f.viewerVerified && !f.ownerRestricted && !f.layoutHidesResume;
 }

@@ -2405,34 +2405,6 @@ html {
 .vibe-club-edit-page {
   display: none !important;
 }
-.vibe-club-tabs {
-  display: flex;
-  margin-top: 22px;
-  border-bottom: 1px solid var(--hairline);
-}
-.vibe-club-tab {
-  flex: 0 0 auto;
-  min-height: 44px;
-  padding: 0 18px;
-  margin-bottom: -1px;
-  background: transparent;
-  border: none;
-  border-bottom: 2px solid transparent;
-  color: var(--ink-muted);
-  font-family: var(--font-body);
-  font-size: 14px;
-  font-weight: 700;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-}
-.vibe-club-tab[aria-selected="true"] {
-  color: var(--charcoal);
-  border-bottom-color: var(--charcoal);
-}
-.vibe-club-tab:focus-visible {
-  outline: 2px solid var(--coral);
-  outline-offset: -2px;
-}
 /* The left menu's profile card clips its overflow (rounded corners), so the
    profile link and the "Your clubs" row inside it draw their keyboard ring
    inside, or it is cut off (nav-identity-chip.tsx, YourClubsMenu.tsx,
@@ -3342,10 +3314,6 @@ html {
   }
   .vibe-club-counts {
     gap: 18px;
-  }
-  .vibe-club-tab {
-    flex: 1 1 0;
-    padding: 0 8px;
   }
 }
 

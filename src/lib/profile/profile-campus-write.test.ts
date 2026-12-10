@@ -185,17 +185,23 @@ test("explicit: the same stamped campus is a no-op", () => {
 });
 
 test("explicit: a change inside 45 days → 429; still onboarding → free", () => {
-  const blocked = decide({ campus_id: "iu-kokomo" }, IU_INDY, true);
+  const blocked = decide({ campus_id: "iu-bloomington" }, IU_INDY, true);
   assert.equal(blocked.kind, "reject");
-  const free = decide({ campus_id: "iu-kokomo" }, IU_INDY, false);
+  const free = decide({ campus_id: "iu-bloomington" }, IU_INDY, false);
   assert.equal(free.kind, "write");
+  // Dec 9: a campus the app no longer lists is refused even while onboarding.
+  assert.equal(decide({ campus_id: "iu-kokomo" }, IU_INDY, false).kind, "reject");
 });
 
 test("explicit: the stamp survives a system change (critic B3)", () => {
   const row = { ...IU_INDY, school_system: "purdue", campus_id: null, school: "" };
-  const r = decide({ campus_id: "purdue-west-lafayette" }, row);
+  const r = decide({ campus_id: "indianapolis" }, row);
   assert.equal(r.kind, "reject");
   if (r.kind === "reject") assert.equal(r.rejection.code, "campus_change_too_soon");
+  // Dec 9: Purdue students get Indianapolis only; West Lafayette is refused.
+  const hidden = decide({ campus_id: "purdue-west-lafayette" }, { ...row, campus_set_at: null });
+  assert.equal(hidden.kind, "reject");
+  if (hidden.kind === "reject") assert.notEqual(hidden.rejection.code, "campus_change_too_soon");
 });
 
 test("explicit: Purdue at Indianapolis dual-writes the Purdue label", () => {

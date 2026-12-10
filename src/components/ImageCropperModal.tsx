@@ -394,8 +394,11 @@ export function ImageCropperModal({
           // padding, so the card stops exactly inside it.
           maxHeight: "calc(100dvh - 40px)",
           overflowY: "auto",
-          background: "#FFFFFF",
-          borderRadius: 18,
+          // The app's card in both looks (it was a white box in Night).
+          background: "var(--paper)",
+          color: "var(--charcoal)",
+          border: "1px solid var(--hairline)",
+          borderRadius: 20,
           padding: 18,
           boxShadow: "0 24px 80px rgba(0,0,0,0.4)",
           display: "flex",
@@ -409,7 +412,7 @@ export function ImageCropperModal({
             fontFamily: "Fraunces, serif",
             fontWeight: 800,
             fontSize: 18,
-            color: "#1C1C1E",
+            color: "var(--charcoal)",
           }}
         >
           {title}
@@ -427,11 +430,11 @@ export function ImageCropperModal({
                   borderRadius: 999,
                   border:
                     activeAspect === c.value
-                      ? "1px solid #1C1C1E"
-                      : "1px solid rgba(28,28,30,0.14)",
+                      ? "1px solid var(--charcoal)"
+                      : "1px solid rgba(var(--scrim-rgb),0.14)",
                   background:
-                    activeAspect === c.value ? "#1C1C1E" : "transparent",
-                  color: activeAspect === c.value ? "#fff" : "#1C1C1E",
+                    activeAspect === c.value ? "var(--charcoal)" : "transparent",
+                  color: activeAspect === c.value ? "var(--paper)" : "var(--charcoal)",
                   fontSize: 12,
                   fontWeight: 700,
                   cursor: "pointer",
@@ -524,11 +527,8 @@ export function ImageCropperModal({
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          {/* Light's --ink-muted, written out: this card is white in both
-              looks, so Night's lighter grey would fade on it. Was #8A8580
-              (3.7:1 on white); 5.6:1. */}
-          <span style={{ fontSize: 11, fontWeight: 700, color: "#6C6761" }}>
-            ZOOM
+          <span style={{ fontSize: 13, fontWeight: 700, color: "var(--ink-2)" }}>
+            Zoom
           </span>
           <input
             type="range"
@@ -549,7 +549,7 @@ export function ImageCropperModal({
               gap: 14,
               fontFamily: "DM Sans, sans-serif",
               fontSize: 11,
-              color: "#5C5852",
+              color: "var(--ink-2)",
               lineHeight: 1.4,
             }}
           >
@@ -572,19 +572,19 @@ export function ImageCropperModal({
                   }}
                 />
                 <span style={{ fontWeight: 700 }}>{g.label}</span>
-                <span style={{ color: "#6C6761" }}>visible area</span>
+                <span style={{ color: "var(--ink-muted)" }}>visible area</span>
               </div>
             ))}
           </div>
         ) : null}
 
         <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
-          {/* The card is white in both looks, so its buttons read Light (the app's set, Dec 2, 2026). */}
+          {/* The card follows the look, so its buttons do too (the app's set). */}
           <button
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className={vbButton({ variant: "secondary", className: "vb-light" })}
+            className={vbButton({ variant: "secondary" })}
           >
             Cancel
           </button>
@@ -593,7 +593,7 @@ export function ImageCropperModal({
             onClick={confirm}
             disabled={busy || !imgDims}
             aria-busy={busy || undefined}
-            className={vbButton({ variant: "primary", className: "vb-light" })}
+            className={vbButton({ variant: "primary" })}
           >
             {busy ? "Saving…" : "Save"}
           </button>

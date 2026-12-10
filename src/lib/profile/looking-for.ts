@@ -26,6 +26,22 @@ export const LOOKING_FOR_VALUES = [
 
 export type LookingFor = (typeof LOOKING_FOR_VALUES)[number];
 
+/**
+ * The "Here for" chips onboarding OFFERS (Franky, Dec 9, 2026): "Showing my
+ * work" is dropped while careers are off (`CAREERS_OFF` in career-off.ts;
+ * this file keeps zero imports, so the list is spelled out). The stored token
+ * stays valid in `LOOKING_FOR_VALUES`: an account that picked it keeps it,
+ * and a save may still send it. Put it back here when careers come back.
+ */
+export const LOOKING_FOR_ONBOARDING_CHOICES: readonly LookingFor[] = Object.freeze([
+  "meeting-people",
+  "finding-clubs",
+  "exploring",
+] as const);
+
+/** The minimum "Here for" picks on "What are you into?" (new accounts). */
+export const LOOKING_FOR_MIN = 1;
+
 /** Exact match on a string, no trimming. */
 export function isLookingFor(v: unknown): v is LookingFor {
   return typeof v === "string" && (LOOKING_FOR_VALUES as readonly string[]).includes(v);

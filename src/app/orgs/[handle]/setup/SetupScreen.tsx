@@ -10,7 +10,9 @@
  * the mark the route saved, says the step is done.
  *
  * A club no setup link made has no list (`setup` null): the page is then
- * its members' link alone.
+ * its members' link alone, with "Ask Vibe to verify" under it while Vibe
+ * hasn't checked the club (Dec 10, 2026, walk R16: a club started from the
+ * Clubs tab had no way to ask).
  *
  * `embedded` (Oct 22, 2026): the club page's tools panel on a computer holds
  * this screen (ClubToolsPanel.tsx). The panel has the title and the way
@@ -133,7 +135,8 @@ export function SetupScreen({
         <>
           {embedded ? null : <h1 style={titleStyle}>{club.name}&rsquo;s members&rsquo; link</h1>}
           <div style={{ marginTop: embedded ? 0 : 20 }}>
-            <MembersLinkPanel handle={club.handle} clubName={club.name} />
+            {/* No setup list, so "Ask Vibe to verify" lives here (walk R16). */}
+            <MembersLinkPanel handle={club.handle} clubName={club.name} askVerify={!club.verified} />
           </div>
         </>
       )}

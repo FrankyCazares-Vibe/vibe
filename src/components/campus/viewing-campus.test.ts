@@ -81,10 +81,21 @@ test("parseViewingCampus: nothing named is home", () => {
 test("parseViewingCampus: another campus is visiting, with or without the '?'", () => {
   assert.deepEqual(parseViewingCampus(`?campus=${BLOOM}`, HOME), { viewingId: BLOOM, isVisiting: true });
   assert.deepEqual(parseViewingCampus(`campus=${BLOOM}`, HOME), { viewingId: BLOOM, isVisiting: true });
-  assert.deepEqual(parseViewingCampus("?tab=events&campus=fort-wayne", HOME), {
-    viewingId: "fort-wayne",
+  assert.deepEqual(parseViewingCampus(`?tab=events&campus=${BLOOM}`, HOME), {
+    viewingId: BLOOM,
     isVisiting: true,
   });
+});
+
+test("parseViewingCampus: Dec 9 — a hidden campus falls back to home, or Indianapolis with no home", () => {
+  for (const id of ["fort-wayne", "iu-kokomo", "purdue-west-lafayette", "purdue-northwest"]) {
+    assert.deepEqual(parseViewingCampus(`?campus=${id}`, HOME), { viewingId: HOME, isVisiting: false }, id);
+    assert.deepEqual(parseViewingCampus(`?campus=${id}`, BLOOM), { viewingId: BLOOM, isVisiting: false }, id);
+    assert.deepEqual(parseViewingCampus(`?campus=${id}`, null), { viewingId: HOME, isVisiting: true }, id);
+  }
+  // An older account whose home is hidden keeps it as home.
+  assert.deepEqual(parseViewingCampus("", "iu-kokomo"), { viewingId: "iu-kokomo", isVisiting: false });
+  assert.deepEqual(parseViewingCampus("?campus=iu-east", "iu-kokomo"), { viewingId: "iu-kokomo", isVisiting: false });
 });
 
 test("parseViewingCampus: ids are canonicalised (case, spaces)", () => {
@@ -148,9 +159,9 @@ test("hrefWithViewing: sets or drops the param, keeps path, other params and has
   assert.equal(hrefWithViewing(`/campus?campus=${BLOOM}`, null), "/campus");
 });
 
-test("isOpenCampus: only Indianapolis today", () => {
+test("isOpenCampus: Indianapolis and Bloomington (open since Dec 10, 2026)", () => {
   assert.equal(isOpenCampus(HOME), true);
-  assert.equal(isOpenCampus(BLOOM), false);
+  assert.equal(isOpenCampus(BLOOM), true);
   assert.equal(isOpenCampus("fort-wayne"), false);
   assert.equal(isOpenCampus(null), false);
   assert.equal(isOpenCampus("junk"), false);
@@ -210,38 +221,45 @@ test("homeChangeDay: short month on Indiana's calendar; past, junk and null say 
   assert.equal(homeChangeDay(null, NOW), null);
 });
 
-test("browsePickerGroups: Shared · IU · Purdue, all 11 campuses once", () => {
+test("browsePickerGroups: Dec 9 — only Indianapolis and Bloomington, each once", () => {
   const groups = browsePickerGroups({ homeId: HOME, now: NOW });
   assert.deepEqual(
-    groups.map((g) => [g.key, g.label, g.rows.length]),
+    groups.map((g) => [g.key, g.label, g.rows.map((r) => r.id)]),
     [
-      ["shared", "SHARED · IU + PURDUE", 2],
-      ["iu", "IU", 7],
-      ["purdue", "PURDUE", 2],
+      ["shared", "SHARED · IU + PURDUE", [HOME]],
+      ["iu", "IU", [BLOOM]],
     ],
   );
-  const ids = groups.flatMap((g) => g.rows.map((r) => r.id));
-  assert.equal(ids.length, 11);
-  assert.equal(new Set(ids).size, 11);
-  assert.deepEqual(groups[0].rows.map((r) => r.name), ["Indianapolis", "Fort Wayne"]);
-  assert.deepEqual(
-    groups[1].rows.map((r) => r.name),
-    ["Bloomington", "Columbus", "East", "Kokomo", "Northwest", "South Bend", "Southeast"],
-  );
-  assert.deepEqual(groups[2].rows.map((r) => r.name), ["West Lafayette", "Northwest"]);
+  assert.deepEqual(groups.flatMap((g) => g.rows.map((r) => r.name)), ["Indianapolis", "Bloomington"]);
+  // The same two for a Purdue student and for no home at all.
+  for (const homeId of [null, BLOOM]) {
+    const ids = browsePickerGroups({ homeId, now: NOW }).flatMap((g) => g.rows.map((r) => r.id));
+    assert.deepEqual(ids, [HOME, BLOOM]);
+  }
 });
 
-test("browsePickerGroups: full rows for shared, home and a big group's first; tiles for the rest", () => {
+test("browsePickerGroups: an older account on a hidden campus still sees its home row", () => {
+  const groups = browsePickerGroups({ homeId: "purdue-west-lafayette", now: NOW });
+  assert.deepEqual(
+    groups.map((g) => [g.key, g.rows.map((r) => r.id)]),
+    [
+      ["shared", [HOME]],
+      ["iu", [BLOOM]],
+      ["purdue", ["purdue-west-lafayette"]],
+    ],
+  );
+  const home = groups[2].rows[0];
+  assert.equal(home.isHome, true);
+  assert.equal(home.size, "full");
+});
+
+test("browsePickerGroups: full rows for shared, home and a group's only campus", () => {
   const groups = browsePickerGroups({ homeId: HOME, now: NOW });
   const size = (id: string) => groups.flatMap((g) => g.rows).find((r) => r.id === id)?.size;
   assert.equal(size(HOME), "full");
-  assert.equal(size("fort-wayne"), "full");
   assert.equal(size(BLOOM), "full");
-  assert.equal(size("iu-kokomo"), "compact");
-  assert.equal(size("purdue-west-lafayette"), "compact");
-  // A home campus in a system group gets a full row too.
-  const kokomoHome = browsePickerGroups({ homeId: "iu-kokomo", now: NOW }).flatMap((g) => g.rows);
-  assert.equal(kokomoHome.find((r) => r.id === "iu-kokomo")?.size, "full");
+  assert.equal(size("fort-wayne"), undefined);
+  assert.equal(size("iu-kokomo"), undefined);
 });
 
 test("browsePickerGroups: the home row's sub-line, with and without the date", () => {
@@ -256,12 +274,12 @@ test("browsePickerGroups: the home row's sub-line, with and without the date", (
 });
 
 test("browsePickerGroups: counts — 0 reads 'No students yet', unknown or more says nothing", () => {
-  const rows = browsePickerGroups({ homeId: HOME, counts: { [BLOOM]: 0, "fort-wayne": 12 }, now: NOW }).flatMap(
-    (g) => g.rows,
-  );
+  const rows = browsePickerGroups({ homeId: HOME, counts: { [BLOOM]: 0 }, now: NOW }).flatMap((g) => g.rows);
   assert.equal(rows.find((r) => r.id === BLOOM)?.sub, NO_STUDENTS_YET);
-  assert.equal(rows.find((r) => r.id === "fort-wayne")?.sub, null);
-  assert.equal(rows.find((r) => r.id === "iu-kokomo")?.sub, null);
+  const some = browsePickerGroups({ homeId: HOME, counts: { [BLOOM]: 12 }, now: NOW }).flatMap((g) => g.rows);
+  assert.equal(some.find((r) => r.id === BLOOM)?.sub, null);
+  const unknown = browsePickerGroups({ homeId: HOME, now: NOW }).flatMap((g) => g.rows);
+  assert.equal(unknown.find((r) => r.id === BLOOM)?.sub, null);
   // Home keeps its own line even with a 0.
   const zeroHome = browsePickerGroups({ homeId: HOME, counts: { [HOME]: 0 }, now: NOW });
   assert.equal(zeroHome[0].rows[0].sub, "Home");

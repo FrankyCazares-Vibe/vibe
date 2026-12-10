@@ -8,8 +8,8 @@
  * - Post to the page: the New post sheet (NewClubPostSheet, Dec 7, 2026:
  *   the New event sheet's frame and card, "one sheet").
  * - New event: the campus CreateEventModal, scoped to this club the way
- *   OrgEventsSection scopes it. Only a checked club may hold events (the
- *   events route refuses the rest), so for an unchecked club the row is off
+ *   OrgEventsSection scopes it. Only a verified club may hold events (the
+ *   events route refuses the rest), so for an unverified club the row is off
  *   and says why. A new event refreshes the page and tells the page's event
  *   list (CLUB_EVENTS_CHANGED) so Up next and the Events tab read it again.
  * - Board post or poll: the club's Board in Messages; left out with no Board.
@@ -17,15 +17,16 @@
  * Mounted by RowPostButton (+ Post) when it is tapped, and it stays mounted
  * through whichever dialog a row opens, calling `onClose` when that is done.
  * The sheet and the dialog are portals on <body>, outside the page's
- * `vibe-night-island`, so each carries the class itself and its theme tokens
- * read as Night like the page around it. The sheet sits over the phone's tab
+ * `vibe-night-island`. They follow Light or Night as the page's other
+ * dialogs do (Dec 10, 2026, walk R19): the island's class in Night only,
+ * cream in Light, theme tokens throughout. The sheet sits over the phone's tab
  * bar (z-index 10001 over 9988); the event form, a portal at 1000, hides the
  * bar while it is open (useHideTabBar), as the setup list does.
  *
  * FROM CAMPUS (Dec 7, "Door C, both doors"): the phone Campus feed's "Post
  * as." sheet opens this same tray for a club picked there. Campus is not a
- * Night island, so `followAppTheme` drops the forced Night and the sheet
- * reads the app's own theme (Night or Light). `onPosted` and
+ * Night island, so `followAppTheme` leaves the island's class off in both
+ * looks and the sheet reads the app's own theme (Night or Light). `onPosted` and
  * `onEventCreated` let Campus read its feed or events again; the club page
  * passes neither and nothing changes there. The New post and New event
  * sheets don't read `followAppTheme`: both follow the app's theme from
@@ -46,6 +47,7 @@ import {
 import { createPortal } from "react-dom";
 import { Drawer } from "vaul";
 
+import { useNightTheme } from "@/components/mobile/messages/theme";
 import { NewClubPostSheet } from "@/components/posts/new-club-post/NewClubPostSheet";
 import { useHideTabBar } from "@/lib/chat/use-hide-tabbar";
 import { toast } from "@/lib/feedback/toast";
@@ -107,7 +109,7 @@ export function PlusSheet({
 }: {
   club: PlusClub;
   onClose: () => void;
-  /** Campus: follow the app's theme instead of forcing Night (the club page's island). */
+  /** Campus: never the island's class, the app's own theme alone. */
   followAppTheme?: boolean;
   /** After "Post to the page" posted. */
   onPosted?: () => void;
@@ -115,6 +117,7 @@ export function PlusSheet({
   onEventCreated?: () => void;
 }) {
   const router = useRouter();
+  const night = useNightTheme();
   const [step, setStep] = useState<Step>("menu");
   // Picked once, when + is tapped (this only mounts after a tap): a rotated
   // phone gets the right shape on the next open.
@@ -173,7 +176,7 @@ export function PlusSheet({
     />
   );
   const title = `Post to ${withStop(club.orgName)}`;
-  const themeClass = followAppTheme ? undefined : NIGHT_ISLAND;
+  const themeClass = !followAppTheme && night ? NIGHT_ISLAND : undefined;
 
   return presentation === "sheet" ? (
     <PhoneSheet title={title} onClose={onClose} themeClass={themeClass}>
@@ -186,7 +189,7 @@ export function PlusSheet({
   );
 }
 
-/** The club page's Night, carried by each portal (they sit outside the page's island). */
+/** Night's tokens for a portal outside the page's island; Light gets none (the app's cream). */
 const NIGHT_ISLAND = "vibe-night-island vb-night";
 
 /** "Sixty-Four Chess." but never "Vibe Inc..". */
@@ -221,7 +224,7 @@ function PlusRows({
         <RowFace
           icon={<EventGlyph />}
           label="New event"
-          sub={club.verified ? "It goes on the Events tab" : "Events need a checked club"}
+          sub={club.verified ? "It goes on the Events tab" : "Events need a verified club"}
         />
       </button>
       {club.boardId ? (
@@ -261,7 +264,7 @@ function PhoneSheet({
 }: {
   title: string;
   onClose: () => void;
-  /** NIGHT_ISLAND on the club page; undefined follows the app's theme. */
+  /** NIGHT_ISLAND in Night on the club page; undefined follows the app's theme. */
   themeClass?: string;
   children: ReactNode;
 }) {
@@ -365,9 +368,9 @@ function CloseButton({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ─── Looks (theme tokens; they read as Night inside vibe-night-island) ────
+// ─── Looks (theme tokens: Night inside vibe-night-island, cream in Light) ────
 
-const SANS = "DM Sans, sans-serif";
+const SANS = "var(--font-body)";
 
 const rowStyle: CSSProperties = {
   display: "flex",

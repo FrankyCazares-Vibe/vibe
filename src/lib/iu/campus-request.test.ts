@@ -134,14 +134,18 @@ test("shared Indianapolis is reachable from both universities", () => {
   }
 });
 
-test("S67: a verified IU viewer can read a Purdue campus", () => {
+test("Dec 9: a hidden campus link falls back to home, or Indianapolis with no home", () => {
   assert.deepEqual(
     resolveCampusRequest("purdue-west-lafayette", { campusId: "indianapolis", system: "iu" }),
-    { kind: "campus", campusId: "purdue-west-lafayette" },
+    { kind: "campus", campusId: "indianapolis" },
   );
   assert.deepEqual(
     resolveCampusRequest(" Purdue-Northwest ", { campusId: "iu-bloomington", system: "iu" }),
-    { kind: "campus", campusId: "purdue-northwest" },
+    { kind: "campus", campusId: "iu-bloomington" },
+  );
+  assert.deepEqual(
+    resolveCampusRequest("iu-kokomo", { campusId: null, system: "purdue" }),
+    { kind: "campus", campusId: "indianapolis" },
   );
 });
 
@@ -152,13 +156,15 @@ test("S67: a verified Purdue viewer can read an IU-only campus", () => {
   );
 });
 
-test("S67: every known campus resolves for a viewer with a university", () => {
+test("Dec 9: every LISTED campus resolves for a viewer with a university; hidden ones go home", () => {
   const ids = CAMPUSES.map((c) => c.id);
-  assert.equal(ids.length, 11, "all 11 campuses, both universities, open or not");
+  assert.equal(ids.length, 11, "all 11 campuses stay known (rows and data are kept)");
+  const listed = new Set(["indianapolis", "iu-bloomington"]);
   for (const system of ["iu", "purdue"] as const) {
     for (const id of ids) {
       const scope = resolveCampusRequest(id, { campusId: "indianapolis", system });
-      assert.deepEqual(scope, { kind: "campus", campusId: id }, `${system} → ${id}`);
+      const want = listed.has(id) ? id : "indianapolis";
+      assert.deepEqual(scope, { kind: "campus", campusId: want }, `${system} → ${id}`);
     }
   }
 });
@@ -372,19 +378,22 @@ function mapClosed(raw: string | null, viewer: { campusId: string | null; system
   return mapCampusClosed(resolveCampusRequest(raw, viewer), viewer);
 }
 
-test("map: a visited campus that isn't open draws nothing", () => {
-  // Bloomington, Kokomo and West Lafayette are closed today (isOpen false).
-  assert.equal(mapClosed("iu-bloomington", INDY_IU), true);
-  assert.equal(mapClosed("iu-kokomo", INDY_IU), true);
-  assert.equal(mapClosed("purdue-west-lafayette", INDY_IU), true);
-  // A campus-less student naming one: not home either, so the same answer.
-  assert.equal(mapClosed("iu-bloomington", { campusId: null, system: "iu" }), true);
+test("map: a visited open campus is drawn; a hidden one lands home", () => {
+  // Bloomington is open since Dec 10, 2026, so a visit draws its map.
+  assert.equal(mapClosed("iu-bloomington", INDY_IU), false);
+  // A hidden campus (Dec 9) never resolves as "visited": the link lands home.
+  assert.equal(mapClosed("iu-kokomo", INDY_IU), false);
+  assert.equal(mapClosed("purdue-west-lafayette", INDY_IU), false);
+  // A campus-less student naming it: not home either, and still drawn.
+  assert.equal(mapClosed("iu-bloomington", { campusId: null, system: "iu" }), false);
 });
 
-test("map: every closed campus is held back, every open one drawn", () => {
+test("map: every listed closed campus is held back, every open one drawn", () => {
   for (const c of CAMPUSES) {
     const viewer = { campusId: null, system: "iu" as const };
-    assert.equal(mapClosed(c.id, viewer), !c.isOpen, c.id);
+    // Hidden campuses fall back to Indianapolis (open), so only listed closed ones hold back.
+    const listed = c.id === "indianapolis" || c.id === "iu-bloomington";
+    assert.equal(mapClosed(c.id, viewer), listed && !c.isOpen, c.id);
   }
 });
 

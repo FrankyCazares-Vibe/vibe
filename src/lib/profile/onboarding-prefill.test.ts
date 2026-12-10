@@ -190,7 +190,9 @@ test("campus step: the allowed set of the verified system", () => {
     ok: true,
     value: { campusId: "indianapolis" },
   });
-  assert.equal(sanitizeCampusStep({ campus_id: "purdue-west-lafayette" }, "purdue").ok, true);
+  assert.equal(sanitizeCampusStep({ campus_id: "iu-bloomington" }, "iu").ok, true);
+  // Dec 9: Purdue students get Indianapolis only; West Lafayette is refused.
+  assert.equal(sanitizeCampusStep({ campus_id: "purdue-west-lafayette" }, "purdue").ok, false);
   const wrongSystem = sanitizeCampusStep({ campus_id: "purdue-west-lafayette" }, "iu");
   assert.deepEqual(wrongSystem, {
     ok: false,
@@ -201,9 +203,9 @@ test("campus step: the allowed set of the verified system", () => {
   assert.equal(sanitizeCampusStep({ campus_id: "iu-bloomington" }, "purdue").ok, false);
 });
 
-test("campus step: Fort Wayne is one shared campus (Franky, Q4)", () => {
-  assert.equal(sanitizeCampusStep({ campus_id: "fort-wayne" }, "iu").ok, true);
-  assert.equal(sanitizeCampusStep({ campus_id: "fort-wayne" }, "purdue").ok, true);
+test("campus step: Fort Wayne is not listed (Dec 9); the split ids never shipped", () => {
+  assert.equal(sanitizeCampusStep({ campus_id: "fort-wayne" }, "iu").ok, false);
+  assert.equal(sanitizeCampusStep({ campus_id: "fort-wayne" }, "purdue").ok, false);
   // The pre-Q4 split ids never shipped.
   assert.equal(sanitizeCampusStep({ campus_id: "iu-fort-wayne" }, "iu").ok, false);
   assert.equal(sanitizeCampusStep({ campus_id: "purdue-fort-wayne" }, "purdue").ok, false);

@@ -40,9 +40,11 @@ import {
 } from "@/lib/orgs/join-state";
 import { officerGate } from "@/lib/orgs/hidden-gate";
 import { loadBoardReadable } from "@/lib/orgs/board-facts";
+import { deleteClubAndFiles, UPCOMING_EVENT_PEOPLE_GOING } from "@/lib/orgs/delete-club";
 import { MOD_READONLY } from "@/lib/orgs/join-copy";
 import { loadViewerOrgContext } from "@/lib/orgs/membership";
 import { isPickableBackdrop } from "@/lib/orgs/backdrops";
+import { clubKindsOf, parseClubKindsBody, tagsWithKinds } from "@/lib/profile/club-kinds";
 import { normalizeMeetingTime } from "@/lib/orgs/meeting-time";
 import {
   checkMeetingPair,
@@ -52,10 +54,6 @@ import {
   storedMeetingDay,
   storedMeetingStart,
 } from "@/lib/orgs/meeting-schedule";
-import {
-  purgeDeletedClubMedia,
-  type DeletedPostRow,
-} from "@/lib/posts/delete-media-store";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { loadHiddenUsers } from "@/lib/safety/hidden-users";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -99,6 +97,8 @@ type UpdateBody = {
   meeting_day?: unknown;
   meeting_start_min?: unknown;
   meeting_place?: unknown;
+  /** 1 or 2 club kinds (src/lib/profile/club-kinds.ts), Dec 10, 2026. */
+  kinds?: unknown;
 };
 
 type LinkRow = { label: string; url: string };
@@ -123,7 +123,7 @@ function samePageValue(next: unknown, stored: unknown): boolean {
 
 /** The columns every read of an org needs now (spec §4.2). */
 const ORG_SELECT =
-  "id, handle, name, description, logo_url, banner_url, is_public, backdrop_preset, verified, last_activity_at, links, philanthropy, school, campus_id, join_policy, audience";
+  "id, handle, name, description, logo_url, banner_url, is_public, backdrop_preset, verified, last_activity_at, links, philanthropy, school, campus_id, join_policy, audience, tags";
 
 const URL_RE = /^https?:\/\/[^\s]{3,}$/i;
 
@@ -429,6 +429,8 @@ export async function GET(_req: Request, { params }: Params) {
     ok: true,
     org: {
       ...rest,
+      // The club's kinds, public (Dec 10, 2026): known ids from `tags`.
+      kinds: clubKindsOf(org.tags),
       logo_url: orgAssetProxyUrl(org.handle, org.logo_url, "logo"),
       banner_url: orgAssetProxyUrl(org.handle, org.banner_url, "banner"),
       // A club setting, for its members and officers only (Settings and the
@@ -554,7 +556,7 @@ export async function PATCH(req: Request, { params }: Params) {
     service
       .from("orgs")
       .select(
-        `id, handle, owner_id, name, description, philanthropy, links, backdrop_preset, logo_url, banner_url, ${withSchedule ? `${SCHEDULE_COLUMNS.join(", ")}, ` : ""}${withMeeting ? `${MEETING_TIME}, ` : ""}join_policy, audience, hidden_at, campus_id`,
+        `id, handle, owner_id, name, description, philanthropy, links, backdrop_preset, logo_url, banner_url, tags, ${withSchedule ? `${SCHEDULE_COLUMNS.join(", ")}, ` : ""}${withMeeting ? `${MEETING_TIME}, ` : ""}join_policy, audience, hidden_at, campus_id`,
       )
       .eq("handle", slug)
       .maybeSingle();
@@ -588,6 +590,7 @@ export async function PATCH(req: Request, { params }: Params) {
     meeting_day?: number | null;
     meeting_start_min?: number | null;
     meeting_place?: string | null;
+    tags?: unknown;
     links: unknown;
     join_policy: JoinPolicy;
     audience: OrgAudience;
@@ -886,6 +889,16 @@ export async function PATCH(req: Request, { params }: Params) {
   // nothing while the club is hidden, since a hidden club's Board is never
   // read by followers (the database's rule), and turning it off must work
   // whenever an officer wants it off.
+  // Club kinds (Dec 10, 2026): 1 or 2 from the fixed list, or the field left
+  // out (an older Edit form). Stored in orgs.tags, which may also hold old
+  // tags from before the list: those are kept, only the kinds are replaced.
+  // This check is the only one (no database CHECK; the browser roles can't
+  // write orgs.tags, which 20261210100000's pre-flight insists on).
+  if (body.kinds !== undefined) {
+    const kinds = parseClubKindsBody(body.kinds);
+    if (!kinds.ok) return fail(400, kinds.code, kinds.error, { field: "kinds" });
+    if (kinds.kinds) patch.tags = tagsWithKinds(org.tags, kinds.kinds);
+  }
   if (body.followers_read_board !== undefined) {
     if (typeof body.followers_read_board !== "boolean") {
       return fail(400, "invalid_followers_read_board", "Choose whether followers can read the Board.");
@@ -979,6 +992,7 @@ export async function PATCH(req: Request, { params }: Params) {
     ok: true,
     org: {
       ...saved,
+      kinds: clubKindsOf(saved.tags),
       logo_url: orgAssetProxyUrl(saved.handle, saved.logo_url, "logo"),
       banner_url: orgAssetProxyUrl(saved.handle, saved.banner_url, "banner"),
       hidden: !!org.hidden_at,
@@ -1003,9 +1017,16 @@ export async function PATCH(req: Request, { params }: Params) {
  *    campus, even when the removal lands after this route read the club's
  *    posts. posts_update_own / posts_delete_own stop its author editing or
  *    deleting it.
- *  - This route is the only way to delete a club: authenticated holds no
- *    DELETE on orgs (same migration), so the checks below can't be skipped
- *    through the data API.
+ *  - Only the server deletes a club: authenticated holds no DELETE on orgs
+ *    (same migration), so the checks below can't be skipped through the data
+ *    API. Two routes do it, through one helper (deleteClubAndFiles,
+ *    src/lib/orgs/delete-club.ts): this one, and DELETE /api/me for a club
+ *    whose only owner deletes their account and which has nobody else in it
+ *    (Dec 9, B6).
+ *  - B7 (Dec 9): while an event of the club that hasn't ended has someone
+ *    going or maybe (other than the owner), the answer is 409
+ *    `upcoming_event_has_people`: the cascade would drop the event and its
+ *    RSVPs with no notice, and cancelling the event is what tells people.
  *  - After the delete, the club's files go (best-effort, never fails the
  *    answer): the own files of each post that really went, then the club's
  *    R2 folder `orgs/<id>/` (logo, banner, post media, stale uploads),
@@ -1075,51 +1096,16 @@ export async function DELETE(_req: Request, { params }: Params) {
     return fail(403, "club_hidden", "You can't delete this club right now.");
   }
 
-  // The club's posts, read before the cascade takes them (their file refs).
-  const { data: postRows, error: postsErr } = await service
-    .from("posts")
-    .select("id, user_id, org_id, media_url, media_thumbnail_url, removed_at")
-    .eq("org_id", org.id);
-  if (postsErr) {
-    console.error("[orgs/[slug] DELETE posts read]", postsErr);
-    return fail(500, "delete_failed", "Failed to delete");
-  }
-  const clubPosts = (postRows ?? []) as Array<DeletedPostRow & { removed_at: string | null }>;
-  const removedPosts = clubPosts.filter((p) => p.removed_at !== null);
-  const livePosts = clubPosts.filter((p) => p.removed_at === null);
-
-  // Moderator-removed posts need no step here: the database detaches them
-  // inside this delete (trigger orgs_keep_removed_posts), before the cascade.
-  const { error } = await service.from("orgs").delete().eq("id", org.id);
-  if (error) {
-    console.error("[orgs/[slug] DELETE]", error);
-    return fail(500, "delete_failed", "Failed to delete");
-  }
-
-  // Files only for the posts that really went with the club (CASCADE). A post
-  // that is still there kept its files: under the old SET NULL that is every
-  // post (touch nothing), and under CASCADE it is one a moderator removed
-  // after the read above (the trigger kept it). A read error touches nothing.
-  const survivors: DeletedPostRow[] = [];
-  let checked = true;
-  for (let i = 0; i < livePosts.length; i += 100) {
-    const { data: left, error: leftErr } = await service
-      .from("posts")
-      .select("id, user_id, org_id, media_url, media_thumbnail_url")
-      .in("id", livePosts.slice(i, i + 100).map((p) => p.id));
-    if (leftErr) {
-      console.error("[orgs/[slug] DELETE posts check]", leftErr);
-      checked = false;
-      break;
+  // B7, then the cascade and the files: one code path with the account
+  // delete (src/lib/orgs/delete-club.ts). A club with an event that hasn't
+  // ended and has people going stays until the event is cancelled, because
+  // cancelling is what tells them.
+  const done = await deleteClubAndFiles(service, org.id, user.id);
+  if (!done.ok) {
+    if (done.reason === "upcoming_event") {
+      return fail(409, "upcoming_event_has_people", UPCOMING_EVENT_PEOPLE_GOING);
     }
-    survivors.push(...((left ?? []) as DeletedPostRow[]));
-  }
-  const survived = new Set(survivors.map((p) => p.id));
-  const gonePosts = livePosts.filter((p) => !survived.has(p.id));
-  if (checked && (livePosts.length === 0 || gonePosts.length > 0)) {
-    await purgeDeletedClubMedia(service, org.id, gonePosts, [...removedPosts, ...survivors]);
-  } else {
-    console.warn("[orgs/[slug] DELETE] club posts outlived the club; files left in place", org.id);
+    return fail(500, "delete_failed", "Failed to delete");
   }
   return NextResponse.json({ ok: true });
 }

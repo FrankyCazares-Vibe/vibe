@@ -10,8 +10,8 @@ import { toast } from "@/lib/feedback/toast";
 import {
   SYSTEM_LABEL,
   campusPickerSub,
-  campusesForSystem,
   isSchoolSystem,
+  listedCampusesForSystem,
   type SchoolSystem,
 } from "@/lib/iu/campuses";
 import {
@@ -31,6 +31,7 @@ import {
   inputStyle,
   labelStyle,
   subIntroStyle,
+  TAG,
 } from "./onb-theme";
 
 /**
@@ -38,12 +39,14 @@ import {
  * `handoffs/2026-09-16-wave-plan-follow-onboarding-edit.md` §9 B12 item 8).
  *
  * THE CHOICES FOLLOW THE UNIVERSITY THE SCHOOL EMAIL PROVED (ac014a3). Cards
- * come from `campusesForSystem(system)`, so an IU student sees the shared
- * communities (Indianapolis first) and IU's own campuses, a Purdue student the
- * shared ones and Purdue's. Nothing is picked here: the parent starts the pick
- * empty unless the email names one campus (`preselectId`, tagged "from your
- * school email") or the student already confirmed one. There is no campus list
- * in this file.
+ * come from `listedCampusesForSystem(system)` (Dec 9: only Indianapolis and
+ * Bloomington exist in the app for now), so an IU student picks Indianapolis
+ * or Bloomington, and a Purdue student has Indianapolis only. With one
+ * choice it is shown already chosen (the boot's `preselectId` is that campus,
+ * and an empty pick is filled here too), with no "from your school email"
+ * tag, since the email didn't pick it. Otherwise nothing is picked here: the
+ * parent starts the pick empty unless the student already confirmed one.
+ * There is no campus list in this file.
  *
  * A student with no university on record sees one line and no cards; the
  * parent lets them continue without a campus.
@@ -94,6 +97,12 @@ export function StepCampus(p: {
 }): JSX.Element {
   const { system, campusId, preselectId, error, replay, busy, groupRef, onPick } = p;
   const copy = ONB_COPY.campus;
+  const choices = listedCampusesForSystem(system);
+  // One choice (a Purdue student: Indianapolis): show it already chosen.
+  const onlyId = choices.length === 1 ? choices[0].id : null;
+  useEffect(() => {
+    if (onlyId && campusId === "" && !busy) onPick(onlyId);
+  }, [onlyId, campusId, busy, onPick]);
 
   if (system === null) {
     return (
@@ -107,7 +116,7 @@ export function StepCampus(p: {
   }
 
   const label = SYSTEM_LABEL[system];
-  const note = copy.note.replace(/\{system\}/g, () => label);
+  const note = (onlyId ? copy.noteSingle : copy.note).replace(/\{system\}/g, () => label);
   const showPurdueLink = system === "iu" && campusId === "indianapolis";
 
   return (
@@ -124,7 +133,7 @@ export function StepCampus(p: {
           aria-describedby={error ? "onbCampusError" : "onbCampusNote"}
           style={campusListStyle}
         >
-          {campusesForSystem(system).map((c) => {
+          {choices.map((c) => {
             const selected = campusId === c.id;
             return (
               <label key={c.id} style={campusCardStyle(selected)}>
@@ -140,7 +149,7 @@ export function StepCampus(p: {
                 <span style={campusTextStyle}>
                   <span style={campusTitleRowStyle}>
                     <span style={campusTitleStyle}>{c.shortName}</span>
-                    {c.id === preselectId && <span style={campusTagStyle}>{copy.fromEmailTag}</span>}
+                    {c.id === preselectId && !onlyId && <span style={campusTagStyle}>{copy.fromEmailTag}</span>}
                     {!c.isOpen && <span style={campusSoonStyle}>{copy.notOpen}</span>}
                   </span>
                   <span style={campusSubStyle}>{campusPickerSub(c, system)}</span>
@@ -471,11 +480,12 @@ const campusPillBase: CSSProperties = {
   padding: "2px 7px",
   whiteSpace: "nowrap",
 };
+/** The coral tag look (Dec 9): `TAG` in onb-theme.ts, shared with StepClubs. */
 const campusTagStyle: CSSProperties = {
   ...campusPillBase,
-  color: COLORS.lavender,
-  background: "rgba(200,184,255,.12)",
-  border: "1px solid rgba(200,184,255,.30)",
+  color: TAG.ink,
+  background: TAG.bg,
+  border: `1px solid ${TAG.line}`,
 };
 const campusSoonStyle: CSSProperties = {
   ...campusPillBase,
@@ -500,7 +510,7 @@ const switchLinkStyle: CSSProperties = {
   minHeight: 44,
   marginTop: 10,
   padding: "10px 4px",
-  color: COLORS.lavender,
+  color: TAG.ink,
   textDecoration: "underline",
   textUnderlineOffset: 3,
   lineHeight: 1.4,

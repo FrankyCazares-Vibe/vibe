@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 
 import { recordClubLog } from "@/lib/club-log/record";
 import { limitFor } from "@/lib/limits/budgets";
+import { insertNotice } from "@/lib/notify/insert-notice";
 import { contentBlockedResponse, requireNotRestricted } from "@/lib/moderation/access";
 import { checkChangedText } from "@/lib/moderation/text-filter";
 import { officerGate } from "@/lib/orgs/hidden-gate";
+import { hasConfirmedSchoolEmail, schoolConfirmRefusal } from "@/lib/orgs/join-copy";
 import { isOrgRole, type OrgRole } from "@/lib/orgs/join-state";
 import { forgetOrgRemoval, recordOrgRemoval } from "@/lib/orgs/membership";
 import { isUuid } from "@/lib/pgrest";
@@ -129,7 +131,7 @@ async function patchTitle(guard: StaffGuard, actorId: string, userId: string, ra
     NextResponse.json({ ok: false, error: "Failed to update title" }, { status: 500 });
   const { data: target, error: targetErr } = await guard.service
     .from("org_members")
-    .select("role, title")
+    .select("role, title, title_set_at")
     .eq("org_id", guard.org.id)
     .eq("user_id", userId)
     .maybeSingle();
@@ -196,7 +198,71 @@ async function patchTitle(guard: StaffGuard, actorId: string, userId: string, ra
       detail: { title: newTitle },
     });
   }
+  // The FIRST title anyone gives them in this club sends the role notice
+  // (Dec 10, 2026: its words, "<club> gave you a new role", fit a title and
+  // an officer alike). First = the row was never stamped: every set or clear
+  // stamps title_set_at (org_members_title_stamped), so a changed, removed
+  // or re-given title sends nothing. Never for your own tap.
+  if (isFirstTitle(target.title_set_at, newTitle) && userId !== actorId) {
+    await sendRoleNotice(guard.service, { userId, actorId, orgId: guard.org.id as string });
+  }
   return NextResponse.json({ ok: true, title: newTitle });
+}
+
+/**
+ * How long one "gave you a new role" covers the next (R28, Dec 10): made an
+ * officer and given a title in the same sitting is one row and one push, not
+ * two identical ones (their words fit both).
+ */
+const ROLE_NOTICE_WINDOW_MS = 10 * 60 * 1000;
+
+/**
+ * The role notice, unless this club already sent them one in the last 10
+ * minutes (read or not). If that check can't be read, the notice is sent: a
+ * second row is better than none.
+ */
+async function sendRoleNotice(
+  service: ReturnType<typeof createSupabaseServiceClient>,
+  n: { userId: string; actorId: string; orgId: string },
+): Promise<void> {
+  const since = new Date(Date.now() - ROLE_NOTICE_WINDOW_MS).toISOString();
+  const { data, error } = await service
+    .from("notifications")
+    .select("id")
+    .eq("user_id", n.userId)
+    .eq("org_id", n.orgId)
+    .eq("type", "org_role_given")
+    .gte("created_at", since)
+    .limit(1);
+  if (error) console.error("[orgs/[slug]/members/[userId] role notice check]", (error as { code?: string }).code);
+  else if (Array.isArray(data) && data.length > 0) return;
+  await insertNotice({ userId: n.userId, type: "org_role_given", actorId: n.actorId, orgId: n.orgId }, { service });
+}
+
+/** A title landing on a row that never had one set (title_set_at unstamped). */
+function isFirstTitle(stampedAt: unknown, newTitle: string | null): boolean {
+  return newTitle !== null && (stampedAt === null || stampedAt === undefined);
+}
+
+/**
+ * Whether this person confirmed a school email (D8): read before anyone is
+ * made an officer. "error" when the read failed, so the route can say so
+ * instead of guessing either way.
+ */
+async function targetConfirmed(
+  service: ReturnType<typeof createSupabaseServiceClient>,
+  userId: string,
+): Promise<boolean | "error"> {
+  const { data, error } = await service
+    .from("users")
+    .select("school_verified")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error) {
+    console.error("[orgs/[slug]/members/[userId] PATCH confirm read]", error);
+    return "error";
+  }
+  return hasConfirmedSchoolEmail(data as { school_verified?: unknown } | null);
 }
 
 /**
@@ -292,6 +358,17 @@ export async function PATCH(req: Request, { params }: Params) {
     );
   }
 
+  // D8 (Franky, Dec 6, 2026): an officer has confirmed a school email. A
+  // member who hasn't stays a member; the owner is told why (409, no link:
+  // only they can confirm it). Taking an officer back to member needs nothing.
+  if (role === "admin" && target.role === "member") {
+    const confirmed = await targetConfirmed(guard.service, userId);
+    if (confirmed === "error") {
+      return NextResponse.json({ ok: false, error: "Failed to update role" }, { status: 500 });
+    }
+    if (!confirmed) return NextResponse.json(schoolConfirmRefusal("officer"), { status: 409 });
+  }
+
   // The check above read the target a moment ago; the write asks again. It
   // only touches a row the owner may still act on (never the owner's), and
   // says which rows it changed.
@@ -324,6 +401,8 @@ export async function PATCH(req: Request, { params }: Params) {
       kind: "officer_made",
       targetUserId: userId,
     });
+    // Their notice: Otto's desk, and a push under the club role switch.
+    await sendRoleNotice(guard.service, { userId, actorId: user.id, orgId: guard.org.id as string });
   }
   return NextResponse.json({ ok: true });
 }

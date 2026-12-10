@@ -203,8 +203,8 @@ export function MutualsSheet({
     >
       <Drawer.Portal>
         <Drawer.Overlay style={sheetOverlayStyle} />
-        {/* Cream in Night too (see sheetNoteStyle), so its buttons take the Light ink. */}
-        <Drawer.Content className="vb-light" style={sheetContentStyle} aria-describedby={undefined}>
+        {/* Follows the look (Dec 10): the page's tokens, as its rows do. */}
+        <Drawer.Content style={sheetContentStyle} aria-describedby={undefined}>
           <Drawer.Handle style={sheetHandleStyle} />
           <div
             style={{
@@ -286,8 +286,8 @@ function RowsSkeleton() {
             alignItems: "center",
             gap: 12,
             padding: "10px 12px",
-            background: "rgba(255,253,248,0.45)",
-            border: "1px solid rgba(255,255,255,0.7)",
+            background: "var(--glass-warm-50)",
+            border: "1px solid var(--glass-border-60)",
             borderRadius: 16,
           }}
         >
@@ -296,7 +296,7 @@ function RowsSkeleton() {
               width: 48,
               height: 48,
               borderRadius: 999,
-              background: "rgba(28,28,30,0.06)",
+              background: "rgba(var(--scrim-rgb),0.06)",
               flexShrink: 0,
             }}
           />
@@ -305,7 +305,7 @@ function RowsSkeleton() {
               style={{
                 width: "55%",
                 height: 14,
-                background: "rgba(28,28,30,0.08)",
+                background: "rgba(var(--scrim-rgb),0.08)",
                 borderRadius: 6,
                 marginBottom: 6,
               }}
@@ -314,7 +314,7 @@ function RowsSkeleton() {
               style={{
                 width: "75%",
                 height: 11,
-                background: "rgba(28,28,30,0.05)",
+                background: "rgba(var(--scrim-rgb),0.05)",
                 borderRadius: 5,
               }}
             />
@@ -342,11 +342,13 @@ const sheetContentStyle: React.CSSProperties = {
   bottom: 0,
   left: 0,
   right: 0,
-  background: "#FAF7F2",
+  background: "var(--cream)",
+  color: "var(--charcoal)",
+  borderTop: "1px solid var(--hairline)",
   borderTopLeftRadius: 20,
   borderTopRightRadius: 20,
   paddingBottom: "env(safe-area-inset-bottom, 0px)",
-  boxShadow: "0 -8px 32px rgba(0,0,0,0.18)",
+  boxShadow: "0 -8px 32px rgba(0,0,0,0.3)",
   zIndex: 10001,
   outline: "none",
 };
@@ -356,7 +358,7 @@ const sheetHandleStyle: React.CSSProperties = {
   width: 38,
   height: 4,
   borderRadius: 999,
-  background: "rgba(28,28,30,0.18)",
+  background: "rgba(var(--scrim-rgb),0.18)",
 };
 
 const sheetHeadingStyle: React.CSSProperties = {
@@ -365,7 +367,7 @@ const sheetHeadingStyle: React.CSSProperties = {
   fontFamily: "Fraunces, serif",
   fontSize: 16,
   fontWeight: 800,
-  color: "#1C1C1E",
+  color: "var(--charcoal)",
 };
 
 const sheetNoteStyle: React.CSSProperties = {
@@ -374,7 +376,6 @@ const sheetNoteStyle: React.CSSProperties = {
   fontFamily: "DM Sans, sans-serif",
   fontSize: 12.5,
   lineHeight: 1.5,
-  // The Light value of --ink-muted (5.2:1; #8A8580 was 3.4:1). A literal:
-  // this sheet stays cream in Night too, where the token turns pale.
-  color: "#6C6761",
+  // --ink-muted: 5.2:1 on cream in Light, and the Night value on Night.
+  color: "var(--ink-muted)",
 };

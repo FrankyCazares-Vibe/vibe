@@ -32,6 +32,7 @@ import {
   upNextView,
   type StepEvent,
 } from "@/app/orgs/[handle]/club-page/up-next-steps";
+import { clubNoticeWords, isNewClubNotice, noticeKindHref } from "@/lib/notify/notice-kinds";
 import { clubNameText, eventShortDate, eventTitleText } from "@/lib/push/event-notice";
 
 // ── The contract (everyone codes to these) ─────────────────────────────────
@@ -133,6 +134,8 @@ export type DeskNotice = {
   postId: string | null;
   eventTitle: string | null;
   eventStartsAt: string | null;
+  /** The Dec 9 event kinds only: the event a tap opens (else the club). */
+  eventId?: string | null;
 };
 
 /** What the desk knows about the club the officer is acting as. */
@@ -458,7 +461,10 @@ function officerReady(club: DeskClub, facts: DeskClubFacts, nowMs: number): Desk
   ];
 }
 
-function studentReady(input: DeskInput, nowMs: number): DeskItem[] {
+/** What the You desk's Ready reads: the route's facts and the personal drafts. */
+type YouReadyInput = Pick<DeskInput, "unreadDms" | "followers" | "reminders" | "drafts">;
+
+function studentReady(input: YouReadyInput, nowMs: number): DeskItem[] {
   const items: DeskItem[] = [];
   const unread = input.unreadDms;
   if (typeof unread === "number" && unread > 0) {
@@ -564,7 +570,8 @@ function officerDone(club: DeskClub, facts: DeskClubFacts, nowMs: number): Dated
       id: `post:${p.id}`,
       kind: "post",
       title: oneLine(p.excerpt) || "A post with a photo or video",
-      detail: `Posted on ${club.name}'s Board`,
+      // These are the club page's Posts, not its Board (a chat room): R29.
+      detail: "Posted",
       whenISO: p.createdAt,
       href: `/posts/${encodeURIComponent(p.id)}`,
     }));
@@ -660,6 +667,9 @@ export function noticeTitle(n: DeskNotice): string {
   // "Cancelled", the club and the date are the row's detail (noticeDetail).
   // Walk fix, Nov 11.
   if (n.type === "event_cancelled") return eventTitleText(n.eventTitle);
+  // The Dec 9, 2026 club kinds: from the club, never a person.
+  const clubWords = clubNoticeWords(n);
+  if (clubWords) return clubWords.title;
   const actor = noticeActorName(n);
   const club = n.orgName?.trim() || "a club";
   switch (n.type) {
@@ -684,15 +694,21 @@ export function noticeActorName(n: Pick<DeskNotice, "actorName">): string {
   return n.actorName?.trim().split(/\s+/)[0] || "Someone";
 }
 
-/** A notification's second line: only a cancelled event has one ("Cancelled · Chess · Fri, Nov 13"). */
+/**
+ * A notification's second line: a cancelled event ("Cancelled · Chess · Fri,
+ * Nov 13"), and the Dec 9 event kinds ("New event · Fri, Nov 13, 7:00 PM ·
+ * Chess", "New time or place · …", "Reminder · …").
+ */
 export function noticeDetail(n: DeskNotice): string | undefined {
-  if (n.type !== "event_cancelled") return undefined;
+  if (n.type !== "event_cancelled") return clubNoticeWords(n)?.detail || undefined;
   const when = eventShortDate(n.eventStartsAt);
   return ["Cancelled", clubNameText({ name: n.orgName }), when].filter(Boolean).join(" · ");
 }
 
 /** Where a notification opens (OttoActivity.tsx's hrefFor). */
 export function noticeHref(n: DeskNotice): string | undefined {
+  const kindHref = noticeKindHref(n);
+  if (kindHref) return kindHref;
   const club = n.orgHandle ? clubPath(n.orgHandle) : null;
   if (n.type === "org_join_request") return club ? `${club}/tools/requests` : "/campus?tab=orgs";
   if (n.type === "org_invite" || n.type === "org_request_approved" || n.type === "event_cancelled") {
@@ -705,9 +721,11 @@ function sawItems(notices: DeskNotice[], nowMs: number): DeskItem[] {
   return notices.slice(0, LIST_MAX.saw).map((n) => {
     const at = ms(n.createdAt);
     const title = noticeTitle(n);
-    // A cancelled event is the club's notice: it names nobody (its actor is
-    // dropped before it reaches the desk), so nobody is linked.
-    const actor = n.type === "event_cancelled" ? {} : deskActor(title, noticeActorName(n), n.actorHandle);
+    // A cancelled event, and every Dec 9 club kind, is the club's notice: it
+    // names nobody (its actor is dropped before it reaches the desk), so
+    // nobody is linked.
+    const fromClub = n.type === "event_cancelled" || isNewClubNotice(n.type);
+    const actor = fromClub ? {} : deskActor(title, noticeActorName(n), n.actorHandle);
     return {
       id: `notification:${n.id}`,
       kind: n.type === "event_cancelled" ? ("cancelled" as const) : ("notification" as const),
@@ -784,6 +802,20 @@ export function deskFoldNote(
   return "all clear";
 }
 
+/**
+ * The desktop corner's spoken name (R31, Dec 10): only the counts above zero,
+ * so it never says "0 new" beside an unread chat. `news`: Otto's unread
+ * notices; `chats`: unread chats.
+ */
+export function ottoCornerLabel(open: boolean, news: number, chats: number, chatsAvailable: boolean): string {
+  if (open) return "Close Otto";
+  const parts: string[] = [];
+  if (news > 0) parts.push(`${news.toLocaleString("en-US")} new`);
+  if (chats > 0) parts.push(`${chats.toLocaleString("en-US")} unread ${chats === 1 ? "chat" : "chats"}`);
+  if (parts.length > 0) return `Open Otto · ${parts.join(", ")}`;
+  return chatsAvailable ? "Open Otto and Messages" : "Open Otto";
+}
+
 // ── The desk ───────────────────────────────────────────────────────────────
 
 /** The id of the one item whose verb is the coral button (ready[0], with a verb), or null. */
@@ -797,6 +829,39 @@ export function chooseActingClub(clubs: DeskClub[], clubParam: string | null): D
   const want = (clubParam ?? "").trim().toLowerCase();
   if (want === "me") return null;
   return clubs.find((c) => c.handle.toLowerCase() === want) ?? clubs[0] ?? null;
+}
+
+/** How many things wait in the person's own (You) Ready pile. */
+export function youWaitingCount(input: YouReadyInput, now: Date): number {
+  return studentReady(input, now.getTime()).length;
+}
+
+/**
+ * Which desk Otto opens on when the address names none (R30, Dec 10): the
+ * club with the most waiting on it (`waiting`, by club id: its pending join
+ * requests and the person's drafts for it), the first such club on a tie;
+ * else the person's own desk when something waits there (`you`); else the
+ * first club. Never simply the newest or the first by name while work waits
+ * elsewhere. A busy own desk doesn't outrank a club that has requests: those
+ * are people waiting on an answer.
+ */
+export function chooseOpeningDesk(
+  clubs: readonly DeskClub[],
+  waiting: ReadonlyMap<string, number>,
+  you: number,
+): DeskClub | null {
+  let best: DeskClub | null = null;
+  let most = 0;
+  for (const c of clubs) {
+    const n = waiting.get(c.orgId) ?? 0;
+    if (Number.isFinite(n) && n > most) {
+      best = c;
+      most = n;
+    }
+  }
+  if (best) return best;
+  if (you > 0) return null;
+  return clubs[0] ?? null;
 }
 
 export function buildDesk(input: DeskInput, now: Date): DeskModel {

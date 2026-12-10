@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { isOttoOnboardingComplete } from "@/lib/auth/post-login";
 import { isMissingColumnError } from "@/lib/db/missing-column";
 import { isSchoolSystem, legacyLabel } from "@/lib/iu/campuses";
+import { sanitizeInterestsStep } from "@/lib/onboarding/finish";
 import { contentBlockedResponse, requireNotRestricted } from "@/lib/moderation/access";
 import { blockedProfileField } from "@/lib/moderation/profile-filter";
 import { checkToken } from "@/lib/moderation/token-filter";
@@ -28,6 +29,7 @@ type StepUserRow = {
   school_system?: unknown;
   campus_id?: unknown;
   campus_set_at?: unknown;
+  created_at?: unknown;
 };
 
 const STEP_LIMIT = 30;
@@ -36,6 +38,8 @@ const STEP_WINDOW_SEC = 600;
 const BASE_COLUMNS = "school_verified,open_access,otto_answers";
 /** The campus columns come from migration M1 (plan §5.1). */
 const CAMPUS_COLUMNS = `${BASE_COLUMNS},school_system,campus_id,campus_set_at`;
+/** "What are you into?" is required only for accounts made from the cutoff on. */
+const INTERESTS_COLUMNS = `${BASE_COLUMNS},created_at`;
 
 function fail(status: number, code: string, error: string, extra: Record<string, unknown> = {}) {
   return NextResponse.json({ ok: false, code, error, ...extra }, { status });
@@ -67,7 +71,15 @@ function isCampusSchemaMissing(error: { code?: string | null; message?: string |
  *
  *   {step:"campus", campus_id}
  *   {step:"profile", name, handle, bio, major, department, year, interests, skills, looking_for}
+ *   {step:"interests", looking_for:[...], interest_kinds:[...]}   (Dec 10, 2026)
  *   → 200 {ok:true} | {ok:false, code, field?, error}
+ *
+ * The interests step ("What are you into?") writes `looking_for` and the
+ * OWNER-ONLY `interest_kinds` (migration 20261210100000) with the service
+ * role. Rules in `sanitizeInterestsStep` (src/lib/onboarding/finish.ts): a
+ * new account needs at least one of each (400 `looking_for_required` /
+ * `interest_kinds_required`), an older one may save either empty. Before the
+ * migration the write answers 503 `interests_not_ready`.
  *
  * NOT CALLED BY ANY CLIENT YET. `users.school_system` / `campus_id` /
  * `campus_set_at` only exist once migration M1 is applied; until then the
@@ -120,12 +132,15 @@ export async function POST(req: Request) {
     body = null;
   }
 
-  const step = body && (body.step === "campus" || body.step === "profile") ? body.step : null;
+  const step =
+    body && (body.step === "campus" || body.step === "profile" || body.step === "interests")
+      ? body.step
+      : null;
 
   const service = createSupabaseServiceClient();
   const { data, error: readErr } = await service
     .from("users")
-    .select(step === "campus" ? CAMPUS_COLUMNS : BASE_COLUMNS)
+    .select(step === "campus" ? CAMPUS_COLUMNS : step === "interests" ? INTERESTS_COLUMNS : BASE_COLUMNS)
     .eq("id", user.id)
     .maybeSingle();
   if (readErr) {
@@ -146,6 +161,7 @@ export async function POST(req: Request) {
 
   if (step === "campus") return saveCampusStep(service, user.id, row, body);
   if (step === "profile") return saveProfileStep(service, user.id, body);
+  if (step === "interests") return saveInterestsStep(service, user.id, row, body);
   return fail(400, "step_invalid", "Unknown onboarding step.", { field: "step" });
 }
 
@@ -308,4 +324,30 @@ async function storedHandle(service: ServiceClient, userId: string): Promise<str
   }
   const handle = (data as { handle?: unknown } | null)?.handle;
   return typeof handle === "string" ? handle : null;
+}
+
+/**
+ * "What are you into?" (Franky, Dec 9, 2026): the "Here for" chips and the
+ * club kinds, one write. Fixed ids only, so there is no word filter to run.
+ * `interest_kinds` is never sent back: the answer is {ok:true}.
+ */
+async function saveInterestsStep(
+  service: ServiceClient,
+  userId: string,
+  row: StepUserRow,
+  body: Record<string, unknown>,
+) {
+  const parsed = sanitizeInterestsStep(body, row.created_at);
+  if (!parsed.ok) {
+    return fail(400, parsed.code, parsed.error, { field: parsed.field });
+  }
+  const { error: upErr } = await service.from("users").update(parsed.patch).eq("id", userId);
+  if (upErr) {
+    if (isMissingColumnError(upErr, ["interest_kinds"])) {
+      return fail(503, "interests_not_ready", "This step isn't available yet. Try again soon.");
+    }
+    console.error("[onboarding-step interests write]", upErr);
+    return fail(500, "request_failed", "Request failed");
+  }
+  return NextResponse.json({ ok: true });
 }

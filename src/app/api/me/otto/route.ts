@@ -76,6 +76,11 @@ export type ActivityRow = {
    */
   event_title: string | null;
   event_starts_at: string | null;
+  /**
+   * The Dec 9, 2026 event kinds only (event_new, event_changed, the
+   * reminders): the event a tap opens. Absent on every other type.
+   */
+  event_id?: string | null;
 };
 
 export type UpcomingEvent = {
@@ -257,6 +262,7 @@ export async function GET(req: Request) {
     org: n.org,
     event_title: n.event_title,
     event_starts_at: n.event_starts_at,
+    ...(n.event_id !== undefined ? { event_id: n.event_id } : {}),
   }));
 
   const unreadActivityCount = activityRows.filter((n) => n.read_at === null).length;
@@ -524,6 +530,7 @@ export async function GET(req: Request) {
           postId: n.post_id,
           eventTitle: n.event_title,
           eventStartsAt: n.event_starts_at,
+          eventId: n.event_id ?? null,
         })),
         followers: followers.map((f) => ({ id: f.user_id, name: f.name, handle: f.handle, followedAt: f.created_at })),
         unreadDms: failed.includes("dms") ? null : unreadDmCount,

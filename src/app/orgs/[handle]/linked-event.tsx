@@ -79,11 +79,76 @@ export function useLinkedEvent(source: LinkedSource, ids: readonly string[] | "u
         el.scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" });
         // Keyboard and screen-reader users land on the event too.
         el.focus({ preventScroll: true });
+        const stop = keepInView(el);
+        return () => {
+          // Cut short while still settling (React's dev double run, or the
+          // list leaving): the next run may scroll and watch again.
+          if (stop()) scrolledFor.current = null;
+        };
       }
     }
   }, [eventId, report, source]);
 
   return holds ? eventId : null;
+}
+
+/** How long the page may still be settling after the first scroll. */
+export const SETTLE_MS = 3_000;
+/** A move smaller than this is no move (sub-pixel layout, a border). */
+export const SHIFT_PX = 8;
+/** What the person does that means they are scrolling themselves. */
+const OWN_SCROLL_EVENTS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+
+/** Did the anchor move on the page (not on the screen: a scroll isn't a move)? */
+export function anchorShifted(before: number, after: number, threshold = SHIFT_PX): boolean {
+  return Number.isFinite(before) && Number.isFinite(after) && Math.abs(after - before) > threshold;
+}
+
+/** The anchor's top on the page, whatever the scroll. */
+function pageTop(el: HTMLElement): number {
+  return el.getBoundingClientRect().top + window.scrollY;
+}
+
+/**
+ * Keep the linked event centred while the page settles (Dec 10, 2026, walk
+ * R25). A card that draws after the first scroll pushes the event down: the
+ * officers' Up next waits for a second read and lands ~260 px tall above the
+ * tabs, so a notice's event ended up below the fold. For SETTLE_MS the page's
+ * size is watched; when the event has moved on the page, it is centred again
+ * at once (no smooth: it is a correction). The person's own scroll, tap or
+ * key ends the watch, so the page never fights them. Returns the cleanup,
+ * which says whether it was still watching.
+ *
+ * `place` puts the anchor back; the default centres it (a linked event). The
+ * club page's tab bar uses it too (OrgContent.tsx, Dec 10, 2026, re-walk N9),
+ * putting the tabs back at the top of the screen.
+ */
+export function keepInView(
+  el: HTMLElement,
+  place: () => void = () => el.scrollIntoView({ block: "center", behavior: "auto" }),
+): () => boolean {
+  if (typeof ResizeObserver !== "function") return () => false;
+  let top = pageTop(el);
+  let done = false;
+  const observer = new ResizeObserver(() => {
+    if (done || !el.isConnected) return;
+    const now = pageTop(el);
+    if (!anchorShifted(top, now)) return;
+    top = now;
+    place();
+  });
+  const stop = (): boolean => {
+    if (done) return false;
+    done = true;
+    observer.disconnect();
+    window.clearTimeout(timer);
+    for (const type of OWN_SCROLL_EVENTS) window.removeEventListener(type, stop);
+    return true;
+  };
+  const timer = window.setTimeout(stop, SETTLE_MS);
+  observer.observe(document.body);
+  for (const type of OWN_SCROLL_EVENTS) window.addEventListener(type, stop, { passive: true });
+  return stop;
 }
 
 /**

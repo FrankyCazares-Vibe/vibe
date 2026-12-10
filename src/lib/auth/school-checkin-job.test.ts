@@ -36,6 +36,8 @@ const STUBS: Record<string, string> = {
     "export async function billingCustomerForUser(id) { return globalThis.__checkinTest.paying.includes(id) ? { customerId: 'cus_x', livemode: false } : null; }",
   ),
   "@/lib/waitlist/store": dataModule("export async function forgetWaitlistForUser() {}\nexport async function forgetAllowlistAddress() {}"),
+  // delete-club.ts (the owner check) imports the club file sweep; the job never calls it.
+  "@/lib/posts/delete-media-store": dataModule("export async function purgeDeletedClubMedia() { return {}; }"),
 };
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -74,29 +76,44 @@ const account = (id: string, over: Record<string, unknown> = {}): Row => ({
   ...over,
 });
 
-/** An in-memory `users` table that honours eq / is null / not is null; `.or` and `.limit` pass everything through (the rule filters again). */
-function fakeService(rows: Row[], hooks: { beforeRecheck?: (table: Row[]) => void } = {}) {
+/**
+ * An in-memory `users` table (and, for the owner check, `orgs` and
+ * `org_members` from `others`) that honours eq / neq / is null / not is null
+ * and head counts; `.or` and `.limit` pass everything through (the rule
+ * filters again). A table named in `failRead` answers every select with an
+ * error.
+ */
+function fakeService(
+  rows: Row[],
+  hooks: { beforeRecheck?: (table: Row[]) => void } = {},
+  others: Record<string, Record<string, unknown>[]> = {},
+  failRead: readonly string[] = [],
+) {
   const deletedUsers: string[] = [];
-  const from = () => {
+  const from = (name: string) => {
+    const table: Record<string, unknown>[] = name === "users" ? rows : (others[name] ?? []);
+    let head = false;
     let op: "select" | "update" = "select";
     let patch: Record<string, unknown> = {};
-    const tests: ((r: Row) => boolean)[] = [];
+    const tests: ((r: Record<string, unknown>) => boolean)[] = [];
     let byId = false;
     const run = () => {
-      if (op === "select" && byId) hooks.beforeRecheck?.(rows);
-      const hit = rows.filter((r) => tests.every((t) => t(r)));
+      if (op === "select" && failRead.includes(name)) return { data: null, error: { code: "XX000" }, count: null };
+      if (op === "select" && byId && name === "users") hooks.beforeRecheck?.(rows);
+      const hit = table.filter((r) => tests.every((t) => t(r)));
       if (op === "update") hit.forEach((r) => Object.assign(r, patch));
-      return { data: hit.map((r) => ({ ...r })), error: null };
+      return { data: head ? null : hit.map((r) => ({ ...r })), error: null, count: hit.length };
     };
     const chain = {
-      select: () => chain,
+      select: (_cols?: string, opts?: { head?: boolean }) => ((head = !!opts?.head), chain),
       update: (p: Record<string, unknown>) => ((op = "update"), (patch = p), chain),
       eq: (col: string, value: unknown) => ((byId = byId || col === "id"), tests.push((r) => r[col] === value), chain),
+      neq: (col: string, value: unknown) => (tests.push((r) => r[col] !== value), chain),
       is: (col: string, value: unknown) => (tests.push((r) => (value === null ? r[col] === null : r[col] === value)), chain),
       not: (col: string, _op: string, value: unknown) => (tests.push((r) => (value === null ? r[col] !== null : r[col] !== value)), chain),
       or: () => chain,
       limit: () => chain,
-      maybeSingle: () => Promise.resolve(run()).then((r) => ({ data: r.data[0] ?? null, error: null })),
+      maybeSingle: () => Promise.resolve(run()).then((r) => ({ data: r.data?.[0] ?? null, error: r.error })),
       then: (resolve: (value: unknown) => unknown) => Promise.resolve(run()).then(resolve),
     };
     return chain;
@@ -218,4 +235,58 @@ test("the caps: at most 5 deletions and 25 check-in emails a run", async () => {
   const b = await runSchoolCheckin(due.service, NOW, { deleteEnabled: true });
   assert.equal(b.checkins_sent, 25);
   assert.equal(g.__checkinTest.emails.length, 25);
+});
+
+test("B6: the only owner of a club with other members is skipped and counted, never deleted", async () => {
+  reset();
+  const expired = { school_checkin_sent_at: daysAgo(110), school_grace_ends_at: daysAgo(1) };
+  const rows = [account("owner", expired), account("alone", expired), account("officer", expired)];
+  const others = {
+    orgs: [
+      { id: "club-busy", name: "Chess", owner_id: "owner", hidden_at: null },
+      { id: "club-solo", name: "Film", owner_id: "alone", hidden_at: null },
+      { id: "club-theirs", name: "Run", owner_id: "someone", hidden_at: null },
+    ],
+    org_members: [
+      { org_id: "club-busy", user_id: "owner" },
+      { org_id: "club-busy", user_id: "member" },
+      { org_id: "club-solo", user_id: "alone" },
+      { org_id: "club-theirs", user_id: "someone" },
+      { org_id: "club-theirs", user_id: "officer" },
+    ],
+  };
+  const { service, deletedUsers } = fakeService(rows, {}, others);
+  const out = await runSchoolCheckin(service, NOW, { deleteEnabled: true });
+  assert.equal(out.skipped_owner, 1);
+  assert.equal(out.deleted, 2);
+  assert.equal(out.failed, 0);
+  // A club with nobody else in it, or membership in someone else's club, never keeps an account.
+  assert.deepEqual(deletedUsers.sort(), ["alone", "officer"]);
+  assert.deepEqual(g.__checkinTest.purged.sort(), ["alone", "officer"]);
+  assert.ok(rows.some((r) => r.id === "owner"));
+});
+
+test("B6: a failed clubs read keeps the account (counted as failed), nothing purged", async () => {
+  reset();
+  const expired = { school_checkin_sent_at: daysAgo(110), school_grace_ends_at: daysAgo(1) };
+  for (const table of ["orgs", "org_members"]) {
+    reset();
+    const others = { orgs: [{ id: "c", name: "Chess", owner_id: "gone", hidden_at: null }], org_members: [{ org_id: "c", user_id: "gone" }] };
+    const { service, deletedUsers } = fakeService([account("gone", expired)], {}, others, [table]);
+    const out = await runSchoolCheckin(service, NOW, { deleteEnabled: true });
+    assert.equal(out.deleted, 0, table);
+    assert.equal(out.failed, 1, table);
+    assert.deepEqual(deletedUsers, [], table);
+    assert.deepEqual(g.__checkinTest.purged, [], table);
+  }
+});
+
+test("B6 with the switch OFF: an owner is only counted as would_delete, and the clubs are never read", async () => {
+  reset();
+  const expired = { school_checkin_sent_at: daysAgo(110), school_grace_ends_at: daysAgo(1) };
+  const { service } = fakeService([account("owner", expired)], {}, {}, ["orgs", "org_members"]);
+  const out = await runSchoolCheckin(service, NOW, { deleteEnabled: false });
+  assert.equal(out.would_delete, 1);
+  assert.equal(out.skipped_owner, 0);
+  assert.equal(out.failed, 0);
 });

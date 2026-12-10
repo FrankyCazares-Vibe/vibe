@@ -18,6 +18,7 @@ import {
   requestBarLine,
 } from "@/lib/messages/requests";
 import { vibeRequest } from "@/lib/feedback/request";
+import { BADGE_REFRESH_EVENT } from "@/lib/pwa/badge";
 import { toast } from "@/lib/feedback/toast";
 import {
   shouldShrinkPhoto,
@@ -270,12 +271,15 @@ export function ConversationView({
   }, [threadId, loadSeq]);
 
   // Mark as read — best-effort and quiet: the student didn't ask for it,
-  // and only the unread dot would notice.
+  // and only the unread dot would notice. Once it lands, the Messages
+  // number re-reads at once (Dec 9, 2026; src/lib/pwa/badge.ts).
   const markRead = useCallback(() => {
     void vibeRequest(`/api/me/threads/${encodeURIComponent(threadId)}/read`, {
       method: "POST",
       quiet: true,
       failure: "Couldn't mark this conversation as read.",
+    }).then((r) => {
+      if (r.ok) window.dispatchEvent(new Event(BADGE_REFRESH_EVENT));
     });
   }, [threadId]);
   useEffect(() => {

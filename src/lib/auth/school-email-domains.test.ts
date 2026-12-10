@@ -99,8 +99,8 @@ test("acceptance: iupui.edu is a retired IU domain", () => {
   assert.equal(isRetiredIuDomain("a@iupui.edu"), true);
 });
 
-test("acceptance: pfw.edu points at the shared Fort Wayne campus", () => {
-  assert.equal(singleCampusForEmail("a@pfw.edu"), "fort-wayne");
+test("acceptance: pfw.edu preselects nothing while Fort Wayne is not listed (Dec 9)", () => {
+  assert.equal(singleCampusForEmail("a@pfw.edu"), null);
 });
 
 test("acceptance: SCHOOL_EMAIL_DOMAINS can't add iupui.edu", () => {
@@ -223,8 +223,10 @@ test("env: blank or unset falls back to the code map", () => {
 // ── Single-campus domains ──────────────────────────────────────────────────
 
 test("single campus: pnw.edu, subdomains, and everything else", () => {
-  assert.equal(singleCampusForEmail("a@pnw.edu"), "purdue-northwest");
-  assert.equal(singleCampusForEmail("a@mail.pfw.edu"), "fort-wayne");
+  // Dec 9: only Indianapolis and Bloomington are listed, so neither
+  // single-campus domain preselects a campus today.
+  assert.equal(singleCampusForEmail("a@pnw.edu"), null);
+  assert.equal(singleCampusForEmail("a@mail.pfw.edu"), null);
   assert.equal(singleCampusForEmail("a@iu.edu"), null);
   assert.equal(singleCampusForEmail("a@purdue.edu"), null);
   assert.equal(singleCampusForEmail("a@notpfw.edu"), null);

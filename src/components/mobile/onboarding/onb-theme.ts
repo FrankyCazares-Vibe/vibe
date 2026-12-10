@@ -30,6 +30,14 @@ export const COLORS = {
   fieldFocusBorder: "rgba(255,92,53,.55)",
 };
 
+/**
+ * The coral tag look (Dec 9, was lavender): the campus tag and the club
+ * chips. This screen is dark in both looks, so these are Night's
+ * `--tag-ink` / `--tag-bg` (globals.css), the same values
+ * public/html/onboarding.html carries as `--onb-tag-*`.
+ */
+export const TAG = { ink: "#FF8A66", bg: "rgba(255,92,53,.14)", line: "rgba(255,92,53,.30)" } as const;
+
 export const stepSectionStyle: CSSProperties = {
   width: "100%",
   maxWidth: 520,

@@ -40,6 +40,7 @@ import {
   sendRefusalFrom,
   viewerWithRequest,
 } from "@/lib/messages/requests";
+import { sendClubNotice } from "@/lib/notify/club-notice";
 import { enqueueMessagePush, kickPushDrain } from "@/lib/push/dispatch";
 import { contentBlockedResponse, requireCanPublish } from "@/lib/moderation/access";
 import { checkText } from "@/lib/moderation/text-filter";
@@ -647,6 +648,31 @@ export async function POST(req: Request, ctx: RouteCtx) {
   // database itself for a top-level Board post by an owner / officer
   // (trigger club_log_board_posted), so an insert made straight through the
   // API is listed too. This route writes no line.
+
+  // The Board notice (Dec 9, 2026, plan 4D): a NEW top-level Board post by
+  // an owner or officer tells the club's members (not followers, not
+  // replies). Never the officer, a muted club, a blocked pair or a
+  // restricted account; one push a day per club per person, shared with new
+  // events (src/lib/notify/club-notice.ts). Awaited, never throws, only
+  // logged: the post is already sent.
+  if (
+    member.isOrgChannel &&
+    inBoard &&
+    !rootId &&
+    (senderRole === "owner" || senderRole === "admin") &&
+    typeof insertedMessageId === "string"
+  ) {
+    if (!isSupabaseServiceConfigured()) {
+      console.error("[messages.POST board notice] service role not configured");
+    } else {
+      await sendClubNotice(createSupabaseServiceClient(), {
+        kind: "board_post",
+        orgId: member.orgId,
+        authorId: user.id,
+        messageId: insertedMessageId,
+      });
+    }
+  }
 
   // DM/group housekeeping: implicit-accept on first reply, bump last_read_at.
   // Org channels skip both — they don't use channel_members.

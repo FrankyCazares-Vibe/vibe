@@ -35,7 +35,7 @@ registerHooks({
 });
 
 const specifier = "./officer-counts.ts";
-const { NEW_FOLLOWER_WINDOW_MS, headerCount, loadOfficerCounts, needsYouText } = (await import(
+const { NEW_FOLLOWER_WINDOW_MS, excludedIdList, headerCount, loadOfficerCounts, needsYouText } = (await import(
   specifier
 )) as typeof import("./officer-counts");
 
@@ -67,7 +67,7 @@ test("needsYouText: the line, its plurals, and nothing when there is nothing", (
 // ── The reads ────────────────────────────────────────────────────────────────
 
 type Call = [string, ...unknown[]];
-type Answer = { count?: number | null; error?: unknown; throws?: boolean };
+type Answer = { count?: number | null; data?: unknown; error?: unknown; throws?: boolean };
 
 function fakeService(answers: Record<string, Answer>) {
   const queries: { table: string; calls: Call[] }[] = [];
@@ -76,13 +76,15 @@ function fakeService(answers: Record<string, Answer>) {
       const q = { table, calls: [] as Call[] };
       queries.push(q);
       const chain: Record<string, unknown> = {};
-      for (const m of ["select", "eq", "gte", "not"]) {
+      for (const m of ["select", "eq", "gte", "not", "in"]) {
         chain[m] = (...args: unknown[]) => (q.calls.push([m, ...args]), chain);
       }
       chain.then = (ok: (v: unknown) => unknown, bad: (e: unknown) => unknown) => {
         const a = answers[table] ?? {};
         if (a.throws) return Promise.reject(new Error("network")).then(ok, bad);
-        return Promise.resolve({ count: a.count ?? null, error: a.error ?? null }).then(ok, bad);
+        // org_members (the staff read) answers rows; no answer is no officers.
+        const data = a.data ?? (table === "org_members" ? [] : null);
+        return Promise.resolve({ count: a.count ?? null, data, error: a.error ?? null }).then(ok, bad);
       };
       return chain;
     },
@@ -146,4 +148,63 @@ test("loadOfficerCounts: the officer's block pairs are left out of the pending c
   const none = fakeService({});
   await loadOfficerCounts(none.client, ORG, NOW, []);
   assert.equal(none.queries.find((q) => q.table === "org_join_requests")!.calls.some((c) => c[0] === "not"), false);
+});
+
+// ── The club's own officers (walk R18, Dec 10, 2026) ─────────────────────────
+
+const OWNER = "44444444-4444-4444-8444-444444444444";
+const OFFICER = "55555555-5555-4555-8555-555555555555";
+
+test("loadOfficerCounts: the owner's and officers' own follows are not new followers", async () => {
+  const { client, queries } = fakeService({
+    org_join_requests: { count: 0 },
+    org_followers: { count: 0 },
+    org_members: { data: [{ user_id: OWNER }, { user_id: OFFICER }, { user_id: null }] },
+  });
+  const counts = await loadOfficerCounts(client, ORG, NOW);
+  const staff = queries.find((q) => q.table === "org_members")!;
+  assert.deepEqual(staff.calls, [
+    ["select", "user_id"],
+    ["eq", "org_id", ORG],
+    ["in", "role", ["owner", "admin"]],
+  ]);
+  const fol = queries.find((q) => q.table === "org_followers")!;
+  assert.deepEqual(fol.calls.at(-1), ["not", "user_id", "in", `(${OWNER},${OFFICER})`]);
+  // A club whose only follower is its founder: no needs-you line at all.
+  assert.equal(needsYouText(counts), null);
+  // The pending count isn't touched by the staff list (an officer never has a request).
+  const req = queries.find((q) => q.table === "org_join_requests")!;
+  assert.equal(req.calls.some((c) => c[0] === "not"), false);
+});
+
+test("loadOfficerCounts: block pairs and officers are left out together, each once", async () => {
+  const blocked = "66666666-6666-4666-8666-666666666666";
+  const { client, queries } = fakeService({
+    org_join_requests: { count: 1 },
+    org_followers: { count: 3 },
+    org_members: { data: [{ user_id: OWNER }, { user_id: blocked }] },
+  });
+  assert.deepEqual(await loadOfficerCounts(client, ORG, NOW, [blocked]), { pendingRequests: 1, newFollowersThisWeek: 3 });
+  const fol = queries.find((q) => q.table === "org_followers")!;
+  assert.deepEqual(fol.calls.at(-1), ["not", "user_id", "in", `(${blocked},${OWNER})`]);
+});
+
+test("loadOfficerCounts: a failed officers read leaves the follower count null, never counting them", async () => {
+  for (const staffAnswer of [{ error: { message: "boom" } }, { throws: true }, { data: "nope" }] as Answer[]) {
+    const { client, queries } = fakeService({
+      org_join_requests: { count: 2 },
+      org_followers: { count: 1 },
+      org_members: staffAnswer,
+    });
+    assert.deepEqual(await quietly(() => loadOfficerCounts(client, ORG, NOW)), {
+      pendingRequests: 2,
+      newFollowersThisWeek: null,
+    });
+    assert.equal(queries.some((q) => q.table === "org_followers"), false, "no follower read without the officers");
+  }
+});
+
+test("excludedIdList: uuids only, each once, in first-seen order", () => {
+  assert.deepEqual(excludedIdList([OWNER, "x),status.eq.denied"], new Set([OFFICER, OWNER])), [OWNER, OFFICER]);
+  assert.deepEqual(excludedIdList(), []);
 });

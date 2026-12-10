@@ -22,6 +22,7 @@ import { contentBlockedResponse, requireCanPublish } from "@/lib/moderation/acce
 import { checkText } from "@/lib/moderation/text-filter";
 import { normalizeOrgAssetInput, orgAssetProxyUrl } from "@/lib/org-asset-url";
 import { DEFAULT_BACKDROP, isPickableBackdrop, type Backdrop } from "@/lib/orgs/backdrops";
+import { clubKindsOf, parseClubKindsBody } from "@/lib/profile/club-kinds";
 import {
   flattenCountEmbed,
   loadViewerFollowedOrgIds,
@@ -42,6 +43,7 @@ import {
   type OrgRole,
 } from "@/lib/orgs/join-state";
 import { storedMeetingDay, storedMeetingPlace, storedMeetingStart } from "@/lib/orgs/meeting-schedule";
+import { hasConfirmedSchoolEmail, schoolConfirmRefusal } from "@/lib/orgs/join-copy";
 import { isMissingRemovalsTable, ORG_REMOVALS_TABLE } from "@/lib/orgs/removals";
 import { ilikeOrFilter } from "@/lib/pgrest";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
@@ -64,7 +66,7 @@ const FOLLOWING_FILTER_CAP = 100;
  * fails the whole query into a 500, never a silent 0.
  */
 const LIST_ORG_BASE =
-  "id, handle, name, description, logo_url, banner_url, is_public, backdrop_preset, verified, last_activity_at, links, philanthropy, school, campus_id, join_policy, audience";
+  "id, handle, name, description, logo_url, banner_url, is_public, backdrop_preset, verified, last_activity_at, links, philanthropy, school, campus_id, join_policy, audience, tags";
 const LIST_ORG_COUNTS = "members:org_members(count), followers:org_followers(count)";
 
 /**
@@ -121,6 +123,8 @@ type CreateBody = {
   banner_url?: unknown;
   campus?: unknown;
   campus_id?: unknown;
+  /** 1 or 2 club kinds (src/lib/profile/club-kinds.ts); absent from older clients. */
+  kinds?: unknown;
 };
 
 /** The error shape every org route now speaks (spec §4 conventions). */
@@ -613,6 +617,7 @@ export async function GET(req: Request) {
     campus_id: string | null;
     join_policy: JoinPolicy;
     audience: OrgAudience;
+    tags?: unknown;
     meeting_time?: unknown;
     meeting_day?: unknown;
     meeting_start_min?: unknown;
@@ -666,6 +671,11 @@ export async function GET(req: Request) {
       ...rest,
       // Always all four keys, null / '' when this database has no such column.
       ...meetingFields(o as unknown as Record<string, unknown>),
+      // The club's kinds (public, Dec 10, 2026): `kinds` is the known ids,
+      // list order; `tags` is the raw column (old rows may hold other tags).
+      // For you matches `kinds` against the VIEWER'S OWN picks on the client.
+      tags: Array.isArray(o.tags) ? o.tags.filter((t): t is string => typeof t === "string") : [],
+      kinds: clubKindsOf(o.tags),
       logo_url: orgAssetProxyUrl(o.handle, o.logo_url, "logo"),
       banner_url: orgAssetProxyUrl(o.handle, o.banner_url, "banner"),
       // Null, never 0, when the count couldn't be read (critic C27); null
@@ -847,6 +857,12 @@ export async function POST(req: Request) {
     audience = body.audience;
   }
 
+  // Club kinds (Dec 10, 2026): the new form always sends 1 or 2; an older
+  // client sends none and the club starts with no kinds (tags '{}'). Public
+  // on the club; stored in orgs.tags, checked here and nowhere else.
+  const kindsParse = parseClubKindsBody(body.kinds);
+  if (!kindsParse.ok) return fail(400, kindsParse.code, kindsParse.error, { field: "kinds" });
+
   // Org creation is gated on school-verified status. Unverified accounts can
   // still join existing orgs but can't spawn new ones — keeps the directory
   // from being polluted by drive-by signups.
@@ -866,6 +882,12 @@ export async function POST(req: Request) {
       "school_unverified",
       "Verify your school email before you start a club. (Profile → School verification.)",
     );
+  }
+  // D8 (Franky, Dec 6, 2026): an owner has confirmed a school email. Join
+  // first (`open_access`) lets an account post and join, not start a club.
+  // 409 with the link to confirm it.
+  if (!hasConfirmedSchoolEmail(viewerRow)) {
+    return NextResponse.json(schoolConfirmRefusal("startClub"), { status: 409 });
   }
   const creatorSystem: SchoolSystem | null = isSchoolSystem(viewerRow.school_system)
     ? viewerRow.school_system
@@ -999,9 +1021,10 @@ export async function POST(req: Request) {
       owner_id: user.id,
       school,
       campus_id: campusId,
+      ...(kindsParse.kinds ? { tags: kindsParse.kinds } : {}),
     })
     .select(
-      "id, handle, name, description, logo_url, banner_url, is_public, backdrop_preset, verified, last_activity_at, links, philanthropy, school, campus_id, join_policy, audience"
+      "id, handle, name, description, logo_url, banner_url, is_public, backdrop_preset, verified, last_activity_at, links, philanthropy, school, campus_id, join_policy, audience, tags"
     )
     .single();
   // A new background offered before the database takes it (its CHECK, until

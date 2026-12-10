@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { asLoadFailure, type LoadFailure } from "@/components/feedback/LoadFailed";
 import { vibeRequest } from "@/lib/feedback/request";
+import { BADGE_REFRESH_EVENT } from "@/lib/pwa/badge";
 
 import {
   afterAnswerJoins,
@@ -237,11 +238,13 @@ export function useRoomPoll(roomId: string | null, options: RoomPollOptions): Ro
 
   const markRead = useCallback((id: string) => {
     // Best-effort and quiet, as ConversationView does: only the unread dot
-    // would notice.
+    // would notice. Once it lands, the Messages number re-reads at once.
     void vibeRequest(`/api/me/threads/${encodeURIComponent(id)}/read`, {
       method: "POST",
       quiet: true,
       failure: "Couldn't mark this chat as read.",
+    }).then((r) => {
+      if (r.ok) window.dispatchEvent(new Event(BADGE_REFRESH_EVENT));
     });
   }, []);
 

@@ -319,9 +319,11 @@ test("a page from before Oct 19, 2026 (no `cards=any`) is never sent a calendar 
 test("a campus without calendars, ?campus=all, or no campus: school_on false and no fetch at all", async (t) => {
   const { w, get } = await setup(t);
   w.me = { data: { school: "IU Kokomo", campus_id: "iu-kokomo", school_system: "iu" }, error: null };
+  // A home already stored on a campus the app no longer lists (Dec 9) stays
+  // that campus here, and a link to it lands on the same home.
   assert.deepEqual((await get()).body, OFF("iu-kokomo"));
-  w.me = { data: { school: "IU Indianapolis", campus_id: "indianapolis", school_system: "iu" }, error: null };
   assert.deepEqual((await get("?campus=iu-kokomo")).body, OFF("iu-kokomo"));
+  w.me = { data: { school: "IU Indianapolis", campus_id: "indianapolis", school_system: "iu" }, error: null };
   assert.deepEqual((await get("?campus=all")).body, OFF(null));
   w.me = { data: { school: null, campus_id: null, school_system: "iu" }, error: null };
   assert.deepEqual((await get()).body, OFF(null));

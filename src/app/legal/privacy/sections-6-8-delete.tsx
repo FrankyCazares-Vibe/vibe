@@ -72,9 +72,11 @@ export function DeleteOneThing() {
         <li>
           <strong>A profile photo, cover or résumé file.</strong> When you
           replace a profile photo or cover, we try to delete the old file, or we
-          keep it as evidence if a report about you is open. When you take a
-          résumé file off your profile, we try to delete it. If a delete fails,
-          the file stays until you delete your account.
+          keep it as evidence if a report about you is open. Résumés are
+          switched off for now, so your profile has no button to take one off
+          (<Sec to="5c">section 5c</Sec>). To have a résumé file deleted, write to{" "}
+          <Mail box="help" /> from your sign-in email, and we try to delete it.
+          If a delete fails, the file stays until you delete your account.
         </li>
         <li>
           <strong>An event&apos;s cover photo.</strong> When a club&apos;s

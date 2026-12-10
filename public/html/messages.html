@@ -177,7 +177,7 @@ button,input,select,textarea{font-family:inherit;}
 .thread-hdr{padding:18px 16px 12px;border-bottom:1px solid var(--border);flex-shrink:0;}
 .thread-title-row{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
 .thread-title{font-family:'Fraunces',serif;font-size:20px;font-weight:800;letter-spacing:-.3px;}
-/* New (the thread list's key), Create group, + Add, Mute and Remove in
+/* New (the thread list's key), Start group, + Add, Mute and Remove in
    Members, Accept / Decline / Block or report, and the delete confirm: the
    shared set (vb-btn, Dec 2, 2026). */
 
@@ -3227,7 +3227,7 @@ function __dmComposeUpdateCta() {
   btn.disabled = __realDM.composeSelected.length < 2;
   btn.textContent = __realDM.composeSelected.length < 2
     ? 'Pick at least 2 people'
-    : 'Create group · ' + (__realDM.composeSelected.length + 1);
+    : 'Start group · ' + (__realDM.composeSelected.length + 1);
 }
 function __dmComposeRenderSelected() {
   const wrap = document.getElementById('composeSelected');
@@ -4535,7 +4535,7 @@ if (IS_PANE) {
       <div class="compose-empty">Start typing to find someone.</div>
     </div>
     <div class="compose-foot" id="composeFoot" style="display:none">
-      <button type="button" class="vb-btn vb-btn--primary compose-cta" id="composeCreateBtn" onclick="__dmComposeCreateGroup()" disabled>Create group</button>
+      <button type="button" class="vb-btn vb-btn--primary compose-cta" id="composeCreateBtn" onclick="__dmComposeCreateGroup()" disabled>Start group</button>
     </div>
   </div>
 </div>

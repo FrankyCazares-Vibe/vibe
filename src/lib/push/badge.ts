@@ -3,6 +3,9 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { newestLivePerRoom, readLatestPerRoomWithDeleted } from "@/lib/chat/latest-per-room";
+import { groupClubRooms, readSince, type ClubRooms, type MembershipRow } from "@/lib/chat/reads";
+import { BOARD_POSTER_ROLES, isClubRole } from "@/lib/chat/room-rules";
+import { isMissingChatSchema } from "@/lib/chat/schema";
 import { loadHiddenUsers, type HiddenUsers } from "@/lib/safety/hidden-users";
 
 import { visibleActorFilter } from "./event-notice";
@@ -12,7 +15,13 @@ import { visibleActorFilter } from "./event-notice";
  * One helper, read by `GET /api/me/badge` and by every push the dispatcher
  * sends, so the icon, the push and the app never show three different counts.
  *
- *   total = unread notifications + unread DM and group threads
+ *   total = unread notifications + unread chats
+ *   unread chats = unread DM and group threads + unread clubs
+ *
+ * The Messages tab shows `messages` (Dec 10, 2026, R10): it is the SAME
+ * number as the Messages page's All chip (`allBadgeCount`,
+ * src/components/mobile/messages/home/home-rules.ts), so a club Board post
+ * lights the tab, the icon and the push badge, not just the list.
  *
  * NOTIFICATIONS: the count route's rule exactly
  * (src/app/api/me/notifications/count/route.ts): unread rows for the student,
@@ -41,7 +50,18 @@ import { visibleActorFilter } from "./event-notice";
  * the answer is the same. Removed messages are left out explicitly, which is
  * what RLS does for the student's own client.
  *
- * AT MOST FOUR ROUND TRIPS (loadHiddenUsers is two reads in parallel, skipped
+ * CLUBS: the Messages home's rule (src/app/api/me/inbox/route.ts, and
+ * `clubHasUnread` + `allBadgeCount` in home-rules.ts): each club the student
+ * holds a Board AND a Lounge row on, and a role in, counts once when either
+ * room has a top-level message by someone else, not a removed one or a
+ * deleted one's note, newer than their read mark (`readSince`), unless the
+ * club is muted (its Lounge row's `muted_until`, as the list reads it).
+ * An author blocked either way is left out, but for a current owner / admin
+ * on their club's Board (the list's officer exception). The newest
+ * CLUB_ROWS_PER_ROOM rows of each room decide (a room whose newest rows are
+ * all the student's own is read, which posting marks anyway).
+ *
+ * AT MOST SIX ROUND TRIPS (loadHiddenUsers is two reads in parallel, skipped
  * when the caller already has it); one more on a database without migration
  * C, where the missing function is followed by today's read (more than 500
  * threads: one call per 500, in parallel). Any failure answers `{ ok: false }`; the
@@ -53,17 +73,40 @@ export type BadgeResult = ({ ok: true } & BadgeCounts) | { ok: false; error: unk
 
 /** The same budget the threads list reads, per channel (threads/route.ts). */
 const MESSAGES_PER_CHANNEL = 5;
+/** Rows read per club room for its unread mark. */
+const CLUB_ROWS_PER_ROOM = 10;
 
 type MemberRow = {
   channel_id: string;
+  created_at: string;
   accepted_at: string | null;
   last_read_at: string | null;
   hidden_at: string | null;
   muted_until: string | null;
-  channels: { type: string; org_id: string | null } | null;
+  pinned_at?: string | null;
+  channels: { type: string; org_id: string | null; kind?: unknown } | null;
 };
 
+const MEMBER_COLUMNS = "channel_id, created_at, accepted_at, last_read_at, hidden_at, muted_until";
+
 type LatestRow = { channel_id: string; user_id: string; created_at: string; deleted_at?: string | null };
+
+/**
+ * One club room's unread mark from its newest rows (newest first, as the
+ * per-room read hands them): a row that is not a note, by someone else, not
+ * left out, newer than the student's read mark. Pure, for the test.
+ */
+export function clubRoomUnread(
+  rows: readonly LatestRow[],
+  member: { last_read_at: string | null; created_at: string },
+  userId: string,
+  leftOut: ReadonlySet<string>,
+): boolean {
+  const since = time(readSince(member));
+  return rows.some(
+    (r) => !r.deleted_at && r.user_id !== userId && !leftOut.has(r.user_id) && time(r.created_at) > since,
+  );
+}
 
 const time = (iso: string | null | undefined): number => (iso ? Date.parse(iso) : Number.NaN);
 
@@ -88,24 +131,39 @@ export async function loadBadgeCounts(
       .is("read_at", null);
     if (hiddenIds.length > 0) unreadQuery = unreadQuery.or(visibleActorFilter(hiddenIds));
 
-    const [unreadRes, membersRes] = await Promise.all([
-      unreadQuery,
+    // The rooms, with `kind` (Board / Lounge) for the clubs; a database
+    // without it (migration A) has no club rooms: the threads alone, as before.
+    const readMembers = (withKind: boolean) =>
       client
         .from("channel_members")
-        .select("channel_id, accepted_at, last_read_at, hidden_at, muted_until, channels!inner(type, org_id)")
+        .select(`${MEMBER_COLUMNS}, channels!inner(${withKind ? "type, org_id, kind" : "type, org_id"})`)
         .eq("user_id", userId)
-        .not("accepted_at", "is", null),
-    ]);
+        .not("accepted_at", "is", null);
+    const [unreadRes, firstMembers] = await Promise.all([unreadQuery, readMembers(true)]);
     if (unreadRes.error) return { ok: false, error: unreadRes.error };
+    let membersRes = firstMembers;
+    if (membersRes.error && isMissingChatSchema(membersRes.error)) membersRes = await readMembers(false);
     if (membersRes.error) return { ok: false, error: membersRes.error };
 
     const now = Date.now();
-    const members = ((membersRes.data ?? []) as unknown as MemberRow[]).filter((m) => {
+    const mutedNow = (m: { muted_until: string | null }) => !!m.muted_until && time(m.muted_until) > now;
+    const rows = (membersRes.data ?? []) as unknown as MemberRow[];
+    const members = rows.filter((m) => {
       const type = m.channels?.type;
       if (type !== "dm" && type !== "group") return false;
       if (m.channels?.org_id) return false;
-      return !(m.muted_until && time(m.muted_until) > now);
+      return !mutedNow(m);
     });
+    const clubs = groupClubRooms(rows as unknown as MembershipRow[]).filter((c) => !mutedNow(c.lounge));
+    // Started now, alongside the threads' read; settled (never rejected) so an
+    // early return below leaves no unhandled rejection behind.
+    const clubCount: Promise<{ ok: true; n: number } | { ok: false; error: unknown }> =
+      clubs.length > 0
+        ? countUnreadClubs(client, userId, clubs, hidden.blocked).then(
+            (n) => ({ ok: true as const, n }),
+            (error: unknown) => ({ ok: false as const, error }),
+          )
+        : Promise.resolve({ ok: true as const, n: 0 });
 
     let messages = 0;
     if (members.length > 0) {
@@ -146,9 +204,79 @@ export async function loadBadgeCounts(
       }
     }
 
+    const unreadClubs = await clubCount;
+    if (!unreadClubs.ok) return { ok: false, error: unreadClubs.error };
+    messages += unreadClubs.n;
     const notifications = unreadRes.count ?? 0;
     return { ok: true, notifications, messages, total: notifications + messages };
   } catch (error) {
     return { ok: false, error };
   }
+}
+
+/**
+ * The clubs with something unread (CLUBS in the header). Throws a read's
+ * error, which `loadBadgeCounts` answers as `{ ok: false }`.
+ */
+async function countUnreadClubs(
+  client: SupabaseClient,
+  userId: string,
+  clubs: readonly ClubRooms[],
+  blocked: ReadonlySet<string>,
+): Promise<number> {
+  const orgIds = clubs.map((c) => c.orgId);
+  const roomIds = clubs.flatMap((c) => [c.board.channel_id, c.lounge.channel_id]);
+  const select = "channel_id, user_id, created_at";
+  const [rolesRes, latestRes] = await Promise.all([
+    // The student's own role (the list shows a club only to someone who
+    // holds one) and, for the Board's officer exception, the blocked
+    // authors' roles in the same clubs.
+    client
+      .from("org_members")
+      .select("org_id, user_id, role")
+      .in("org_id", orgIds)
+      .in("user_id", [userId, ...blocked]),
+    readLatestPerRoomWithDeleted(
+      client,
+      { ids: roomIds, per: CLUB_ROWS_PER_ROOM, topLevelOnly: true, liveOnly: true, select, tag: "push/badge club rooms" },
+      (columns) =>
+        client
+          .from("messages")
+          .select(columns)
+          .in("channel_id", roomIds)
+          .is("thread_root_id", null)
+          .is("removed_at", null)
+          .order("created_at", { ascending: false })
+          .limit(roomIds.length * CLUB_ROWS_PER_ROOM),
+    ),
+  ]);
+  if (rolesRes.error) throw rolesRes.error;
+  if (latestRes.error) throw latestRes.error;
+
+  const roles = new Map<string, string>();
+  for (const r of (rolesRes.data ?? []) as { org_id: string; user_id: string; role: unknown }[]) {
+    if (isClubRole(r.role)) roles.set(`${r.org_id}:${r.user_id}`, r.role);
+  }
+  const byRoom = new Map<string, LatestRow[]>();
+  for (const row of (latestRes.data ?? []) as LatestRow[]) {
+    const list = byRoom.get(row.channel_id);
+    if (list) list.push(row);
+    else byRoom.set(row.channel_id, [row]);
+  }
+
+  let count = 0;
+  for (const club of clubs) {
+    if (!roles.has(`${club.orgId}:${userId}`)) continue;
+    const loungeLeftOut = new Set(blocked);
+    const boardLeftOut = new Set(
+      [...blocked].filter((id) => {
+        const role = roles.get(`${club.orgId}:${id}`);
+        return !(role && (BOARD_POSTER_ROLES as readonly string[]).includes(role));
+      }),
+    );
+    const board = clubRoomUnread(byRoom.get(club.board.channel_id) ?? [], club.board, userId, boardLeftOut);
+    const lounge = board || clubRoomUnread(byRoom.get(club.lounge.channel_id) ?? [], club.lounge, userId, loungeLeftOut);
+    if (board || lounge) count += 1;
+  }
+  return count;
 }

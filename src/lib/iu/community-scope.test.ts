@@ -56,12 +56,15 @@ const {
   homeCampusIdFor,
   inPeopleCommunity,
   isDiscoverableAccount,
+  isRealMajor,
+  PLACEHOLDER_MAJORS,
   peopleCommunityOrFilter,
   postInFeedLane,
   scoreFeedRow,
   suggestionReasons,
 } = await import("./community-scope");
 const { resolveScopeV2 } = await import("./campus-scope");
+const { UNDECIDED_MAJOR } = await import("../../components/mobile/onboarding/onb-into");
 const { resolveCampusRequest } = await import("./campus-request");
 
 const TRIGGER_HANDLE = "u0f1e2d3c4b5a69788796a5b4c3d2e1f0";
@@ -174,6 +177,24 @@ test("community: major compares trimmed and non-empty", () => {
   assert.equal(communityTraits({ ...IU_INDY, major: "" }, { ...IU_INDY, major: "" }).sameMajor, false);
   assert.equal(communityTraits({ ...IU_INDY, major: null }, { ...IU_INDY, major: null }).sameMajor, false);
   assert.equal(communityTraits({ ...IU_INDY, major: "CS" }, { ...IU_INDY, major: "cs" }).sameMajor, false);
+});
+
+test("community: two placeholder majors are not the same major (walk R2)", () => {
+  // Onboarding's Undecided pill saves exactly this word.
+  assert.ok(PLACEHOLDER_MAJORS.has(UNDECIDED_MAJOR.toLowerCase()));
+  const undecided = { ...IU_INDY, major: UNDECIDED_MAJOR };
+  assert.equal(communityTraits(undecided, { ...IU_BLOOMINGTON, major: UNDECIDED_MAJOR }).sameMajor, false);
+  assert.equal(communityTraits(undecided, { ...IU_INDY, major: " undecided " }).sameMajor, false);
+  assert.equal(
+    communityTraits({ ...IU_BLOOMINGTON, major: "Undecided / Exploratory" }, { ...IU_BLOOMINGTON, major: "Undecided / Exploratory" }).sameMajor,
+    false,
+  );
+  // Still the same campus: they fall through to the campus signal.
+  assert.equal(communityTraits(undecided, { ...PURDUE_INDY, major: UNDECIDED_MAJOR }).sameCampus, true);
+  assert.equal(isRealMajor("Informatics"), true);
+  assert.equal(isRealMajor("  "), false);
+  assert.equal(isRealMajor(null), false);
+  assert.equal(isRealMajor("UNDECIDED"), false);
 });
 
 test("people pool: allowed-set campuses in, other-system campuses out", () => {
@@ -307,15 +328,19 @@ test("lane: browsing another campus of the viewer's university shows that campus
 });
 
 test("lane: browsing the other university's campus (S67) is that campus only, no extras", () => {
-  const lane = laneFor("purdue-west-lafayette", IU_INDY);
+  const lane = laneFor("iu-bloomington", PURDUE_INDY);
   assert.deepEqual(lane, {
     kind: "scoped",
-    campusIds: ["purdue-west-lafayette"],
+    campusIds: ["iu-bloomington"],
     legacySystem: null,
     includeFollowed: false,
   });
-  // Neither IU's legacy pile nor the viewer's follows ride into a browse view.
-  assert.equal(feedLaneOrFilter(lane, [uuid(1)], [uuid(5)]), "campus_id.in.(purdue-west-lafayette)");
+  // Neither Purdue's legacy pile nor the viewer's follows ride into a browse view.
+  assert.equal(feedLaneOrFilter(lane, [uuid(1)], [uuid(5)]), "campus_id.in.(iu-bloomington)");
+});
+
+test("lane: a link to a campus the app no longer lists (Dec 9) is the home lane", () => {
+  assert.deepEqual(laneFor("purdue-west-lafayette", IU_INDY), laneFor(null, IU_INDY));
 });
 
 test("lane: no home campus means the whole allowed set (critic A7 'none')", () => {
@@ -562,9 +587,14 @@ test("forbidden scopes map to the documented statuses", () => {
   const iuViewer = { campusId: "indianapolis", system: "iu" as const };
   // S67: the other university's campus is readable now; only a viewer with
   // no university is refused a named campus (in `resolveCampusRequest`).
+  assert.deepEqual(resolveScopeV2("iu-bloomington", { campusId: "indianapolis", system: "purdue" as const }), {
+    kind: "campus",
+    campusId: "iu-bloomington",
+  });
+  // Dec 9: a campus the app no longer lists resolves to the viewer's home.
   assert.deepEqual(resolveScopeV2("purdue-west-lafayette", iuViewer), {
     kind: "campus",
-    campusId: "purdue-west-lafayette",
+    campusId: "indianapolis",
   });
   const noSystem = resolveCampusRequest("purdue-west-lafayette", { campusId: null, system: null });
   assert.equal(noSystem.kind, "forbidden");

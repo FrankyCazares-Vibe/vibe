@@ -16,14 +16,16 @@ export function Sections5aTo5d() {
           &ldquo;School email confirmed&rdquo;. It also shows three counts: your
           followers, the people you follow, and your connections (people you
           follow who follow you back). Your published posts that were not made
-          as a club show too, including which one you pinned. So do your bio,
-          experience, skills and &ldquo;Working on&rdquo;, unless you hid them
-          (<Sec to="9">section 9</Sec>). It also lists the clubs you are in,
+          as a club show too, including which one you pinned. So does your
+          bio, unless you hid it (<Sec to="9">section 9</Sec>). Experience,
+          skills and &ldquo;Working on&rdquo; are switched off for now: we keep
+          them, but they are not shown to anyone, you included. It also lists
+          the clubs you are in,
           each with any title the club gave you and the month you joined it on
           Vibe, unless you hid that club, the title or your whole Clubs
           section. Your role in a club is
           not shown there. Not shown: any email address or sign-in ID, résumés,
-          &ldquo;here for&rdquo; answers, the clubs you hid or your list of the
+          your &ldquo;What are you into?&rdquo; answers, the clubs you hid or your list of the
           clubs you follow.
         </li>
         <li>
@@ -39,7 +41,8 @@ export function Sections5aTo5d() {
           as a club), up to 140 characters of the text, and the photo.
         </li>
         <li>
-          <strong>Club pages:</strong> name, description, links, philanthropy,
+          <strong>Club pages:</strong> name, the one or two kinds the club
+          picked (such as Greek life), description, links, philanthropy,
           logo, banner, who can join, when and where it meets, and the member and
           follower counts once each reaches 5. A club that Vibe has checked
           also shows a gold seal that says &ldquo;Verified by Vibe&rdquo; (
@@ -104,7 +107,10 @@ export function Sections5aTo5d() {
 
       <SubH3 n="5c" />
       <LegalP>
-        Another person can open your résumé only if all four of these are true:
+        Résumés are switched off for now. We keep your files and any bars you
+        drew on them, but no one can open them, you included. If we turn them
+        back on, another person will be able to open your résumé only if all
+        four of these are true:
       </LegalP>
       <LegalUL bullets>
         <li>they are signed in with a verified school email;</li>

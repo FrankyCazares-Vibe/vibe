@@ -23,6 +23,7 @@ import { eventShareWhen } from "@/app/orgs/[handle]/club-page/up-next-steps";
 import { VIBE_BLOOM_HOST, VibeBloom } from "@/components/bloom/VibeBloom";
 import { CampusAppShell } from "@/components/campus-app-shell";
 import { CampusBrowsePicker } from "@/components/campus/CampusBrowsePicker";
+import FinishProfileCard from "@/components/campus/FinishProfileCard";
 import { RollingStrip } from "@/components/campus/RollingStrip";
 import { useStripData } from "@/components/campus/strip-data";
 // "What's the vibe tonight?" (Oct 19 2026): the Feed's side panels and the
@@ -97,7 +98,9 @@ import { isMembersOnly, type EventVisibility } from "@/components/events/members
 import { OpenedEventSheet, type OpenedFace, type OpenedMenuItem } from "@/components/events/opened/OpenedEventSheet";
 import { goingWords, menuKinds, menuWords } from "@/components/events/opened/opened-words";
 import { RsvpPill } from "@/components/events/opened/RsvpPill";
+import { NewEventFrame } from "@/components/events/new-event/NewEventFrame";
 import { NewEventSheet } from "@/components/events/new-event/NewEventSheet";
+import { DesktopDialog } from "@/components/desktop/messages/DesktopDialog";
 import type { EligibleOrg, NewEventSheetProps } from "@/components/events/new-event/types";
 import { ClubSeal } from "@/components/marks/ClubSeal";
 import { SchoolCheck } from "@/components/marks/SchoolCheck";
@@ -111,6 +114,7 @@ import {
   PostAudienceList,
   type PostAudienceUser,
 } from "@/components/posts/PostAudienceList";
+import { requestPushMoment } from "@/components/push/push-ask-view";
 import {
   CONTENT_REPORTED_EVENT,
   type ContentReportedDetail,
@@ -118,8 +122,10 @@ import {
   ReportSheet,
 } from "@/components/safety/ReportSheet";
 import { useNightTheme } from "@/components/mobile/messages/theme";
+import { FONT as SHEET_FONT, palette as sheetPalette } from "@/components/mobile/messages/v2-tokens";
 import { vbButton } from "@/components/ui/vibe-button";
 import { BOARD_POSTER_ROLES } from "@/lib/chat/room-rules";
+import { useHideTabBar } from "@/lib/chat/use-hide-tabbar";
 import {
   REFUSAL_SENTENCES,
   type RefusalCode,
@@ -1001,6 +1007,8 @@ export function CampusHome({
     setOrgs((prev) => [org, ...(prev ?? [])]);
     setActiveOrgId(org.id);
     setShowCreateOrg(false);
+    // The new club is one of mine: the next event card asks again.
+    forgetMyClubIds();
   }, []);
 
   const handleChannelCreated = useCallback(
@@ -1177,6 +1185,17 @@ export function CampusHome({
               onBackHome={() => setViewing(null)}
               style={{ maxWidth: 720 }}
             />
+          </div>
+        ) : null}
+
+        {/* Finish your profile (Dec 10): a one-time card for accounts made
+            before onboarding asked "What are you into?". It decides itself
+            whether to show and renders nothing otherwise, so this row has no
+            height then. Not on Chat (the three columns fill the screen) or
+            Map, and not while visiting another campus. */}
+        {tab !== "chat" && tab !== "map" && !isVisiting ? (
+          <div style={{ padding: "0 24px" }}>
+            <FinishProfileCard style={{ margin: "12px auto 0", maxWidth: 720 }} />
           </div>
         ) : null}
 
@@ -1453,7 +1472,7 @@ function CreateChannelModal({
       const data = await res.json();
       if (!data?.ok) {
         setError(
-          chatRefusalLine(data?.code, data?.error) ?? (data?.error || "Failed to create channel"),
+          chatRefusalLine(data?.code, data?.error) ?? (data?.error || "Couldn't add the room."),
         );
         return;
       }
@@ -1470,7 +1489,7 @@ function CreateChannelModal({
     <ModalShell onClose={onClose}>
       <form onSubmit={submit} style={modalFormStyle}>
         <div>
-          <div style={modalTitleStyle}>Create a channel</div>
+          <div style={modalTitleStyle}>Add a room</div>
           <p style={modalSubtitleStyle}>
             In <strong style={{ color: "#fff" }}>{org.name}</strong>. Channel names
             must be lowercase letters, numbers, or <code>_-</code>.
@@ -1536,7 +1555,7 @@ function CreateChannelModal({
             aria-busy={busy || undefined}
             className={modalSubmitClass}
           >
-            {busy ? "Creating…" : "Create channel"}
+            {busy ? "Adding…" : "Add room"}
           </button>
         </div>
       </form>
@@ -3352,8 +3371,8 @@ function SettingsDanger({
         />
       ) : (
         <DangerCard
-          title="Transfer or delete"
-          desc="Owners can't leave directly — transfer ownership first (coming soon) or delete the club below."
+          title="Leaving"
+          desc="Owners can't leave. To hand the club to someone else, email help@connectvibe.app. Or delete the club below."
           actionLabel="—"
           onClick={() => {}}
           disabled
@@ -4903,8 +4922,9 @@ function bannerPalette(
 }
 
 // The header's stats line ("{n} at Indianapolis · {m} active now", the
-// " · … active now" part only from 5 up) is `campusStatsLine` in
-// src/lib/usage/active-now.ts, where it is tested.
+// " · … active now" part only from 5 up; the phone's short "{n} here ·
+// {m} active") is `campusStatsLine` in src/lib/usage/active-now.ts, where
+// it is tested.
 
 function countOrNull(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
@@ -4970,7 +4990,11 @@ type CampusHeader = {
   monogram: string;
   /** "IU + Purdue · one community" at home, "IU · JUST LOOKING" away. */
   sharedSub: string | null;
+  /** The phone's shorter shared line: "IU + Purdue" (R12). */
+  sharedSubShort: string | null;
   statsLine: string;
+  /** The phone's "{n} here · {m} active now" (R12: the long form cut off at 375px). */
+  statsLineShort: string;
 };
 
 /**
@@ -5051,7 +5075,9 @@ function useCampusHeader(): CampusHeader {
     };
   }, [statsUrl]);
   const statsLine = known ? campusStatsLine(stats, label, campus?.id ?? null) : "";
-  return { campus, known, isVisiting, title, monogram, sharedSub, statsLine };
+  const statsLineShort = known ? campusStatsLine(stats, label, campus?.id ?? null, { short: true }) : "";
+  const sharedSubShort = !isVisiting && sharedSub ? "IU + Purdue" : sharedSub;
+  return { campus, known, isVisiting, title, monogram, sharedSub, sharedSubShort, statsLine, statsLineShort };
 }
 
 export function CampusBanner({
@@ -5075,8 +5101,12 @@ export function CampusBanner({
   // desktop top bar reads the same one); the colours follow the same rule
   // as the desktop top bar, from the viewer's own school (the same cached
   // request useCampusHeader reads).
-  const { campus, known, isVisiting, title, monogram, sharedSub, statsLine } =
-    useCampusHeader();
+  const header = useCampusHeader();
+  const { campus, known, isVisiting, title, monogram } = header;
+  // The phone banner (compactSearch) is narrow: the short lines (R12, Dec 10,
+  // 2026), so "active now" is never cut off at 375px.
+  const sharedSub = compactSearch ? header.sharedSubShort : header.sharedSub;
+  const statsLine = compactSearch ? header.statsLineShort : header.statsLine;
   const { system: viewerSystem } = useViewerCampus();
   const palette = bannerPalette(campus, known, viewerSystem);
   const { lead, follow, seamLine } = palette;
@@ -6667,45 +6697,6 @@ function GlassCard({ children, style }: { children: React.ReactNode; style?: Rea
   );
 }
 
-// Dark glass for cards sitting on the cream FEED backdrop (events, orgs).
-// White-glass-on-cream washed everything out (the original GlassCard
-// expected a dark scene), so we flip the fill to a translucent charcoal
-// with a backdrop blur that lets the cream warmth peek through.
-const DARK_GLASS_SURFACE: React.CSSProperties = {
-  background:
-    "linear-gradient(180deg, rgba(20,16,28,0.78) 0%, rgba(14,11,22,0.82) 100%)",
-  backdropFilter: "blur(28px) saturate(160%)",
-  WebkitBackdropFilter: "blur(28px) saturate(160%)",
-  border: "1px solid rgba(255,255,255,0.10)",
-  boxShadow: [
-    "inset 0 1px 0 rgba(255,255,255,0.10)",
-    "inset 0 -1px 0 rgba(0,0,0,0.32)",
-    "0 12px 32px rgba(20,8,40,0.22)",
-  ].join(", "),
-  color: "#fff",
-};
-
-function DarkGlassCard({
-  children,
-  style,
-}: {
-  children: React.ReactNode;
-  style?: React.CSSProperties;
-}) {
-  return (
-    <div
-      style={{
-        ...DARK_GLASS_SURFACE,
-        borderRadius: 18,
-        padding: 20,
-        ...style,
-      }}
-    >
-      {children}
-    </div>
-  );
-}
-
 type FeedAuthor = {
   id: string;
   name: string | null;
@@ -7129,14 +7120,14 @@ function FeedTabBody({
         {tagFilter ? (
           <SceneHeader
             eyebrow={`Feed · #${tagFilter}`}
-            title={`Posts tagged #${tagFilter}`}
+            title={`Posts tagged #${tagFilter}.`}
             subtitle="Tap any post to open it. Back to the main feed below."
             tone="dark"
           />
         ) : (
           <SceneHeader
             eyebrow={campusEyebrow("Feed", view.isVisiting ? view.label : campusLabel)}
-            title="What’s on campus today"
+            title="What's on campus today."
             subtitle="Posts from clubs and your network."
             tone="dark"
           />
@@ -8899,9 +8890,10 @@ function FeedRow({
  * the way they do everywhere else. `compact` because the full card carries a
  * fixed 360px banner, wider than this column.
  *
- * Chrome follows AttendeesModal further down this file: a fixed backdrop that
- * closes on click, role="dialog" + aria-modal, zIndex 1000. Escape closes it
- * too. No body scroll lock — no other modal in this file takes one, and the
+ * This modal keeps its own chrome: a fixed backdrop that closes on click,
+ * role="dialog" + aria-modal, zIndex 1000. Escape closes it too. (AttendeesModal
+ * further down no longer shares it: it is NewEventFrame, a vaul sheet, on a
+ * phone and DesktopDialog on a computer.) No body scroll lock — no other modal in this file takes one, and the
  * one that did would read as the page having frozen.
  *
  * PORTALLED TO <body>, and keep it that way. The per-post card
@@ -8911,8 +8903,7 @@ function FeedRow({
  * `position: fixed; inset: 0` then resolves against the card, not the viewport.
  * Portalling means a future blur on the card can't put this surface thousands
  * of pixels off screen again. ImageCropperModal escapes the same way
- * (src/components/ImageCropperModal.tsx). AttendeesModal is NOT a safe template
- * for that part: it mounts from an event card outside this container.
+ * (src/components/ImageCropperModal.tsx).
  *
  * NIGHT (S67 wave 3): the surface is COLORS.bg and the list's light tone reads
  * the C0 inks, so both flip together.
@@ -10376,8 +10367,8 @@ function EventsTabBody({
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", gap: 12 }}>
         <SceneHeader
           eyebrow={campusEyebrow("Events", view.isVisiting ? view.label : campusLabel)}
-          title="What's coming up"
-          subtitle="RSVP early — events on campus, in space, and online."
+          title="What's coming up."
+          subtitle="RSVP early. Events on campus and online."
           tone="dark"
         />
         {canCreate ? (
@@ -10394,16 +10385,17 @@ function EventsTabBody({
 
       {events === null && loadErr ? (
         <>
-          <DarkGlassCard>
+          {/* The page's own failed box (tokens), as the Events tab's lists
+              show it; it sat on a dark glass card on the cream page. */}
+          <div style={{ maxWidth: 720 }}>
             <LoadFailed
-              tone="dark"
               failure={loadErr}
               onRetry={() => {
                 setLoadErr(null);
                 setLoadKey((k) => k + 1);
               }}
             />
-          </DarkGlassCard>
+          </div>
           {/* A failed club read leaves `events` null for good (the card above
               says so); Tonight takes that as "no club events" so its school
               rows still show. No switch: there's nothing to switch between. */}
@@ -10419,7 +10411,7 @@ function EventsTabBody({
       ) : !evTab.ready || evTab.view === null ? (
         // The club list, the school read, the clock and the clubs read all
         // settle before anything is drawn, so the view never flips (C9).
-        <div style={{ color: COLORS.glassMuted, fontFamily: "DM Sans, sans-serif", fontSize: 14, padding: "20px 0" }}>
+        <div style={{ color: COLORS.muted, fontFamily: "var(--font-body)", fontSize: 14, padding: "20px 0" }}>
           Loading events…
         </div>
       ) : (
@@ -10506,52 +10498,38 @@ function EventsEmptyCard({
 }: {
   filter: "all" | "school" | "clubs";
   visiting: boolean;
-  /** An officer of a checked club, not visiting: the hint points at "New event". */
+  /** An officer of a verified club, not visiting: the hint points at "New event". */
   canCreate: boolean;
 }) {
+  // The hint only where the button is (canCreate: an officer of a verified club, not visiting).
+  const hint = canCreate ? "Be the first to post one. New event is above." : null;
   if (filter === "school") {
-    return (
-      <DarkGlassCard>
-        <div style={{ fontFamily: "DM Sans, sans-serif", fontSize: 14, color: COLORS.glassMuted, lineHeight: 1.6, textAlign: "center", padding: "12px 8px" }}>
-          <div style={{ fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 16, color: "#fff", marginBottom: 6 }}>
-            {TONIGHT_COPY.noSchoolWeek}
-          </div>
-          {TONIGHT_COPY.noSchoolWeekBody}
-        </div>
-      </DarkGlassCard>
-    );
+    return <EventsNote title={TONIGHT_COPY.noSchoolWeek} body={TONIGHT_COPY.noSchoolWeekBody} />;
   }
-  if (filter === "clubs") {
-    return (
-      <DarkGlassCard>
-        <div style={{ fontFamily: "DM Sans, sans-serif", fontSize: 14, color: COLORS.glassMuted, lineHeight: 1.6, textAlign: "center", padding: "12px 8px" }}>
-          <div style={{ fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 16, color: "#fff", marginBottom: canCreate ? 6 : 0 }}>
-            {TONIGHT_COPY.noClubsComing}
-          </div>
-          {/* The hint only where the button is (canCreate: an officer of a checked club, not visiting). */}
-          {canCreate ? <>Be the first to post one: &ldquo;New event&rdquo; is above.</> : null}
-        </div>
-      </DarkGlassCard>
-    );
-  }
-  if (visiting) {
-    return (
-      <DarkGlassCard>
-        <div style={{ fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 16, color: "#fff", textAlign: "center", padding: "12px 8px" }}>
-          {VISITING_COPY.emptyEvents}
-        </div>
-      </DarkGlassCard>
-    );
-  }
+  if (filter === "clubs") return <EventsNote title={TONIGHT_COPY.noClubsComing} body={hint} />;
+  if (visiting) return <EventsNote title={VISITING_COPY.emptyEvents} body={null} />;
+  return <EventsNote title="No upcoming events on campus." body={hint} />;
+}
+
+/** A heading in the house style: it ends in a period (clubs-copy.ts). */
+function asHeading(line: string): string {
+  const t = line.trim();
+  return /[.?!]$/.test(t) ? t : `${t}.`;
+}
+
+/**
+ * The desktop Events tab's empty card: For you's own no-picks card
+ * (`.ev-nopicks`, events-tab.css: tokens, so it reads in Light and Night),
+ * with a Fraunces line on top. It was a dark glass card on the cream page.
+ */
+function EventsNote({ title, body }: { title: string; body: string | null }) {
   return (
-    <DarkGlassCard>
-      <div style={{ fontFamily: "DM Sans, sans-serif", fontSize: 14, color: COLORS.glassMuted, lineHeight: 1.6, textAlign: "center", padding: "12px 8px" }}>
-        <div style={{ fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 16, color: "#fff", marginBottom: canCreate ? 6 : 0 }}>
-          No upcoming events on campus
-        </div>
-        {canCreate ? <>Be the first to post one: &ldquo;New event&rdquo; is above.</> : null}
-      </div>
-    </DarkGlassCard>
+    <div className="ev-nopicks" style={{ maxWidth: 720 }}>
+      <p style={{ margin: 0, fontFamily: "var(--font-display)", fontWeight: 800, fontSize: 17, lineHeight: "22px", color: "var(--charcoal)" }}>
+        {asHeading(title)}
+      </p>
+      {body ? <p style={{ margin: 0 }}>{body}</p> : null}
+    </div>
   );
 }
 
@@ -10560,9 +10538,13 @@ function EventsEmptyCard({
  * of `/api/orgs?filter=mine` per page, shared by every event card (the
  * phone's Events tab and the club page render EventCard too, and neither
  * can hand it a list). A failed read is forgotten, so a later card asks
- * again; a club joined or left on this page shows after a reload.
+ * again; a club started here is forgotten too (forgetMyClubIds); a club
+ * joined or left on this page shows after a reload.
  */
 let myClubIdsRead: Promise<ReadonlySet<string> | null> | null = null;
+function forgetMyClubIds(): void {
+  myClubIdsRead = null;
+}
 function readMyClubIds(): Promise<ReadonlySet<string> | null> {
   if (!myClubIdsRead) {
     const read: Promise<ReadonlySet<string> | null> = vibeRequest<{
@@ -10853,6 +10835,10 @@ export function EventCard({
       }
       onMutate();
       emitCalendarChanged();
+      // A new Going is a good moment to offer notifications (changes and
+      // cancels reach the lock screen), as RsvpSheet does. The host decides
+      // whether anything shows; a tap is the only sender.
+      if (next === "going" && prev !== "going") requestPushMoment("going");
     } catch (e) {
       if (!(e instanceof UncheckedClubDeclined)) console.error("[events] rsvp", e);
       // Roll back
@@ -11248,7 +11234,7 @@ type EventCardAction =
 
 /**
  * The layers the opened event's "···" opens (round 5, Dec 7, 2026): Edit
- * (the New event sheet in edit mode), Who's going (the attendee list),
+ * (the New event sheet in edit mode), Who's going / Who came (the attendee list),
  * Cancel / Delete (S68 officer tools, C5: the same confirm words) and Report.
  * EventCard renders it beside the face; each layer is portalled to <body>.
  *
@@ -11345,7 +11331,7 @@ function EventActionLayer({
     );
   }
   if (action.kind === "who") {
-    return <AttendeesModal eventId={ev.id} eventTitle={ev.title} onClose={onDone} />;
+    return <AttendeesModal eventId={ev.id} eventTitle={ev.title} ended={eventHasEnded(ev.ends_at)} onClose={onDone} />;
   }
   return (
     <ReportSheet
@@ -11361,14 +11347,22 @@ function EventActionLayer({
  * Cancel / Delete and the club page's Delete post. One sentence, a safe
  * button (focused first) and a destructive one.
  *
- * Portalled to <body> so no card's transform or overflow can trap it, and
- * centered with a 16px gutter so it fits a 375px phone. Escape or a tap on
- * the backdrop is "Keep it" (not while the request is out); Tab stays on the
- * two buttons. The caller puts focus back on whatever opened it.
+ * The card sheet's look (Dec 9, 2026; it was the old purple glass): on a
+ * phone a sheet from the bottom on `var(--paper)` (radius 28, the 40×5
+ * handle, the keep as the key and the destructive one under it, as
+ * DiscardPostAsk asks); on a computer a centred card with DesktopDialog's
+ * numbers. Both follow the look (Light or Night), as the New event sheet does.
+ *
+ * Portalled to <body> so no card's transform or overflow can trap it. Escape
+ * or a tap on the backdrop is "Keep it" (not while the request is out); Tab
+ * stays on the two buttons. The caller puts focus back on whatever opened it.
  * Pointer moves stop here: React bubbles them through the portal to the
  * card's MouseSpotlight, which would tilt the card behind the dialog.
- * `zIndex` (default 1100) lets a dialog that sits above the phone tab bar
- * keep its confirm above itself (the attendee list, event check-in).
+ * The phone tab bar is hidden while it is up (useHideTabBar), so the sheet's
+ * buttons are never under it. `zIndex` (default 1100) is kept for callers
+ * that sit above another layer.
+ * Never open it over a vaul sheet: the sheet makes everything outside itself
+ * unclickable. Inside a sheet, ask in place (AttendeesModal's SheetAsk).
  */
 export function ConfirmDialog({
   message,
@@ -11392,6 +11386,10 @@ export function ConfirmDialog({
   const messageId = useId();
   const cancelRef = useRef<HTMLButtonElement | null>(null);
   const confirmRef = useRef<HTMLButtonElement | null>(null);
+  const night = useNightTheme();
+  const phone = useIsMobile();
+  const t = sheetPalette(night);
+  useHideTabBar();
 
   useEffect(() => {
     cancelRef.current?.focus();
@@ -11409,6 +11407,26 @@ export function ConfirmDialog({
 
   if (typeof document === "undefined") return null;
 
+  const panel: React.CSSProperties = phone
+    ? {
+        width: "100%",
+        boxSizing: "border-box",
+        padding: "8px 16px calc(16px + env(safe-area-inset-bottom, 0px))",
+        borderTopLeftRadius: 28,
+        borderTopRightRadius: 28,
+        borderTop: `1px solid ${t.fieldBorder}`,
+        boxShadow: night ? "0 -18px 44px rgba(0,0,0,0.6)" : "0 -18px 44px rgba(20,20,22,0.18)",
+      }
+    : {
+        width: "100%",
+        maxWidth: 400,
+        boxSizing: "border-box",
+        padding: 20,
+        borderRadius: 20,
+        border: `1px solid ${t.fieldBorder}`,
+        boxShadow: "var(--card-shadow), 0 24px 64px rgba(0,0,0,0.28)",
+      };
+
   return createPortal(
     <div
       role="presentation"
@@ -11419,21 +11437,19 @@ export function ConfirmDialog({
         inset: 0,
         zIndex,
         display: "flex",
-        alignItems: "center",
+        alignItems: phone ? "flex-end" : "center",
         justifyContent: "center",
-        padding: 16,
+        padding: phone ? 0 : 16,
       }}
     >
-      {/* Motion pass (Oct 18): the scrim's tint fades in (ModalScrim; its
-          blur doesn't animate) and the dialog fades and settles from 0.97 on
-          SPRING_SOFT. The fade sits on the frosted surface itself, never on a
-          parent of it, so the frost reads the page from the first frame.
-          Enter only. */}
-      <ModalScrim tint="rgba(8,6,12,0.55)" />
+      {/* The scrim's tint fades in (ModalScrim); the panel fades and settles
+          from 0.97 on SPRING_SOFT. Enter only. */}
+      <ModalScrim tint={t.scrim} />
       <motion.div
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={messageId}
+        className={night ? "vibe-night-island" : undefined}
         {...MODAL_PANEL_ENTER_FADE}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
@@ -11447,29 +11463,39 @@ export function ConfirmDialog({
           }
         }}
         // Positioned so it paints over the scrim layers once it settles.
-        style={{ ...eventModalSurface, position: "relative", maxWidth: 400, gap: 16 }}
+        style={{
+          ...panel,
+          position: "relative",
+          background: t.surface,
+          color: t.ink,
+          fontFamily: SHEET_FONT,
+          display: "flex",
+          flexDirection: "column",
+          gap: 16,
+        }}
       >
+        {phone ? (
+          <div aria-hidden style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 999, background: "rgba(var(--scrim-rgb),0.24)", marginBottom: -2 }} />
+        ) : null}
         <p
           id={messageId}
-          style={{
-            margin: 0,
-            fontFamily: "Fraunces, serif",
-            fontWeight: 700,
-            fontSize: 17,
-            lineHeight: 1.4,
-            color: "#fff",
-            overflowWrap: "anywhere",
-          }}
+          style={{ margin: phone ? "4px 0 0" : 0, fontSize: 16, fontWeight: 700, lineHeight: "22px", color: t.ink, overflowWrap: "anywhere" }}
         >
           {message}
         </p>
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }}>
+        <div
+          style={
+            phone
+              ? { display: "flex", flexDirection: "column", gap: 10 }
+              : { display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }
+          }
+        >
           <button
             ref={cancelRef}
             type="button"
             onClick={onCancel}
             disabled={busy}
-            className={modalCancelClass}
+            className={vbButton({ variant: phone ? "primary" : "secondary", block: phone })}
           >
             {cancelLabel}
           </button>
@@ -11479,7 +11505,7 @@ export function ConfirmDialog({
             onClick={onConfirm}
             disabled={busy}
             aria-busy={busy || undefined}
-            className={modalDangerClass}
+            className={vbButton({ variant: "danger", block: phone })}
           >
             {busy ? busyLabel : confirmLabel}
           </button>
@@ -11518,40 +11544,48 @@ function attendeesCheckinOf(raw: unknown): AttendeesCheckin | null {
 /** No re-read of the attendee list this soon after a change made in it. */
 const RECENT_CHANGE_MS = 5_000;
 
-/**
- * The list's layer: above the phone tab bar (globals.css, z 9988) and under
- * the toasts (12000), the tier of the sheets that must cover the bar
- * (CampusBrowsePicker). It is portalled to <body>, so the club page's
- * `.vibe-tabbar-page:has([aria-modal])` rule, which sees only dialogs inside
- * its <main>, never hid the bar, and the footer (Clear check-ins, Close) sat
- * under it at phone width. Its confirms go one step above it.
- */
-const ATTENDEES_Z = 10000;
-const ATTENDEES_CONFIRM_Z = 10100;
+/** "Who came." once the event is over, "Who's going." before (the club page's
+ *  Past events button says "Who came"). Not known yet (no `ended` from the
+ *  opener and the list not read): a title that commits to neither, so it
+ *  never flips from one to the other while the dialog is open. */
+function attendeesTitle(ended: boolean | null): string {
+  if (ended === null) return "Guest list.";
+  return ended ? "Who came." : "Who\u2019s going.";
+}
+
+/** Light-look buttons for the vb-night ones inside the list (HereToggle is
+ *  drawn for a dark list): scoped to the sheet, and only in Light. */
+const ATTENDEES_LIGHT_CSS =
+  ".vibe-att-light .vb-night{--btn-ink-rgb:28,28,30;--btn-page-rgb:250,247,242;--btn-danger-rgb:184,48,48}";
 
 /** The officers' attendee list (S68; event check-in, contract 4.2). Exported
  *  for the club page's Past events ("Who came", once the card has gone). */
 export function AttendeesModal({
   eventId,
   eventTitle,
+  ended,
   onClose,
 }: {
   eventId: string;
   eventTitle: string;
+  /** The event is over: the title says "Who came." Omitted, the list's own
+   *  check-in window decides once it has loaded ("Guest list." until then,
+   *  and if the read brings no window). Openers that know should pass it. */
+  ended?: boolean;
   onClose: () => void;
 }) {
   const [lists, setLists] = useState<AttendeeLists | null>(null);
+  // Who is looking (the route's `viewer_id`, R20): their own row has no Message.
+  const [selfId, setSelfId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const clearingRef = useRef(false);
   const clearRef = useRef<HTMLButtonElement | null>(null);
-  const closeRef = useRef<HTMLButtonElement | null>(null);
-  const panelRef = useRef<HTMLDivElement | null>(null);
-  const titleRef = useRef<HTMLHeadingElement | null>(null);
-  const titleId = useId();
-  const subId = useId();
+  const keyRef = useRef<HTMLButtonElement | null>(null);
+  const night = useNightTheme();
+  const phone = useIsMobile();
   // "Here" tapped where the removal can't be put back: whose, the toggle to
   // hand focus back to, and the toggle's own send.
   const [askOff, setAskOff] = useState<{ name: string; opener: HTMLButtonElement; go: () => void } | null>(null);
@@ -11587,6 +11621,8 @@ export function AttendeesModal({
           }
           return;
         }
+        const viewer: unknown = r.data.viewer_id;
+        setSelfId(typeof viewer === "string" ? viewer : null);
         setLists({
           going: attendeeRows(r.data.going),
           interested: attendeeRows(r.data.interested),
@@ -11606,36 +11642,18 @@ export function AttendeesModal({
     };
   }, [load]);
 
-  // Focus moves into the list on open (its title, so a screen reader starts
-  // at "Who's going") and back to the opener on close, when nothing else has
-  // taken it by then (the club page's Past events hands it back itself).
-  // The opener is kept in a ref, never re-read once inside: in dev React
-  // runs this effect twice, and the second run would find the title.
-  const returnFocusRef = useRef<HTMLElement | null>(null);
-  useEffect(() => {
+  // The opener, kept to hand focus back on a phone once the sheet has gone
+  // (a computer's DesktopDialog does its own), as the New event and New post
+  // sheets do. Read at the first render, before the sheet's own effects
+  // move focus into it.
+  const [opener] = useState<HTMLElement | null>(() => {
+    if (typeof document === "undefined") return null;
     const active = document.activeElement;
-    if (active instanceof HTMLElement && active !== document.body && !panelRef.current?.contains(active)) {
-      returnFocusRef.current = active;
-    }
-    titleRef.current?.focus({ preventScroll: true });
-    return () => {
-      const back = returnFocusRef.current;
-      const lost = document.activeElement === null || document.activeElement === document.body;
-      if (lost && back?.isConnected) back.focus({ preventScroll: true });
-    };
-  }, []);
-
-  // Escape closes the list, unless one of its confirms is open: Escape there
-  // is that confirm's "Keep" (ConfirmDialog handles it and marks it handled).
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || confirmClear || askOff) return;
-      e.preventDefault();
-      onClose();
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [confirmClear, askOff, onClose]);
+    return active instanceof HTMLElement && active !== document.body ? active : null;
+  });
+  const returnFocus = useCallback(() => {
+    if (opener?.isConnected) opener.focus({ preventScroll: true });
+  }, [opener]);
 
   const checkin = lists?.checkin ?? null;
   // "Mark as here" runs from an hour before the start to a day after the end.
@@ -11724,8 +11742,9 @@ export function AttendeesModal({
           }
         : prev,
     );
-    // "Clear check-ins" goes with the count; Close is the next control.
-    closeRef.current?.focus();
+    // "Clear check-ins" goes with the count; the key ("Message all") is the
+    // next control when there is one (else the sheet keeps focus itself).
+    keyRef.current?.focus();
   };
 
   const messageOne = async (handle: string | null) => {
@@ -11740,7 +11759,7 @@ export function AttendeesModal({
       if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
       window.location.href = `/messages?channel=${data.channel_id}`;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not start chat");
+      setError(e instanceof Error ? e.message : "Couldn't start the chat.");
     }
   };
 
@@ -11768,7 +11787,7 @@ export function AttendeesModal({
       if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
       window.location.href = `/messages?channel=${data.channel_id}`;
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Could not create group chat");
+      setError(e instanceof Error ? e.message : "Couldn't start the group chat.");
     } finally {
       setBusy(false);
     }
@@ -11794,227 +11813,256 @@ export function AttendeesModal({
     : null;
   const here = { eventId, canMark, onChange: setHere, offConfirm };
 
-  // Portalled: the card that opens this (EventCard) paints on MouseSpotlight's
-  // tilt layer, whose transform, backdrop filter and overflow would otherwise
-  // trap this fixed overlay inside the card on a desktop pointer.
-  if (typeof document === "undefined") return null;
+  const title = attendeesTitle(
+    ended ?? (checkin !== null && now > 0 ? now >= Date.parse(checkin.ends_at) : null),
+  );
 
-  return createPortal(
-    <div
-      role="presentation"
-      onClick={onClose}
-      onPointerMove={(e) => e.stopPropagation()}
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: ATTENDEES_Z,
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 20,
+  // Every way out (the X, the scrim, a drag, Escape): with an ask up it is
+  // the ask's keep, and the sheet stays; otherwise the sheet closes.
+  // On a phone the ask sits at the foot of the list's own scroll box, and its
+  // keep button's autoFocus scrolls the sheet down to it; handing focus back
+  // must bring the "Here" that asked back into view, not leave the officer
+  // at the bottom of a long list.
+  const refocusHere = (opener: HTMLButtonElement) => {
+    if (!opener.isConnected) return;
+    opener.focus({ preventScroll: true });
+    opener.scrollIntoView({ block: "nearest" });
+  };
+  const keepAskOff = () => {
+    if (!askOff) return;
+    const { opener } = askOff;
+    setAskOff(null);
+    refocusHere(opener);
+  };
+  const keepClear = () => {
+    if (clearing) return;
+    setConfirmClear(false);
+    clearRef.current?.focus();
+  };
+  const requestClose = () => {
+    if (askOff) keepAskOff();
+    else if (confirmClear) keepClear();
+    else onClose();
+  };
+
+  // The asks sit in the sheet, in the keys' place (a dialog over a vaul
+  // sheet can't be pressed). The "Here" that asked takes focus back and is
+  // scrolled back into view (refocusHere).
+  const ask = askOff ? (
+    // "Here" where the removal can't be put back: the card's words for a
+    // closed check-in (CHECKIN_COPY.removeConfirm), after the person's name.
+    // The send is the toggle's own optimistic one, so this closes at once
+    // and is never busy. Focus goes back to the toggle first, so it can pass
+    // to the next person as a mark does.
+    <SheetAsk
+      phone={phone}
+      message={`${askOff.name}: ${CHECKIN_COPY.removeConfirm}`}
+      keepLabel={CHECKIN_COPY.removeKeep}
+      doLabel={CHECKIN_COPY.removeYes}
+      busyLabel={CHECKIN_COPY.removeYes}
+      busy={false}
+      onKeep={keepAskOff}
+      onDo={() => {
+        const { opener, go } = askOff;
+        setAskOff(null);
+        refocusHere(opener);
+        go();
       }}
+    />
+  ) : confirmClear ? (
+    <SheetAsk
+      phone={phone}
+      message={clearConfirmLine(eventTitle)}
+      keepLabel={CHECKIN_COPY.keepThem}
+      doLabel={CHECKIN_COPY.clearAll}
+      busyLabel={CHECKIN_COPY.clearing}
+      busy={clearing}
+      onKeep={keepClear}
+      onDo={() => void clearAll()}
+    />
+  ) : null;
+
+  const showClear = checkin !== null && checkin.count > 0;
+  const showKey = goingCount >= 2;
+  const clearButton = showClear ? (
+    <button
+      ref={clearRef}
+      type="button"
+      onClick={() => setConfirmClear(true)}
+      className={vbButton({ variant: "danger", block: phone })}
+      style={phone ? undefined : { marginRight: "auto" }}
     >
-      {/* Motion pass (Oct 18): tint fades in, the panel (the frosted surface
-          itself) fades and settles from 0.97. Enter only. */}
-      <ModalScrim tint="rgba(8,6,12,0.55)" />
-      {/* The dialog is the panel, not the backdrop, so its name is the
-          title. Tab stays inside it; the confirms are their own dialogs
-          (portalled, so their keys never count here). */}
-      <motion.div
-        ref={panelRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={subId}
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (e.key !== "Tab" || e.defaultPrevented) return;
-          const panel = panelRef.current;
-          if (!panel || !(e.target instanceof Node) || !panel.contains(e.target)) return;
-          const stops = Array.from(
-            panel.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])'),
-          ).filter((el) => el.tabIndex >= 0 && el.getClientRects().length > 0);
-          const first = stops[0];
-          const last = stops[stops.length - 1];
-          if (!first || !last) return;
-          const active = document.activeElement;
-          const atStart = active === first || active === panel || active === titleRef.current;
-          if (e.shiftKey ? atStart : active === last) {
-            e.preventDefault();
-            (e.shiftKey ? last : first).focus();
-          }
-        }}
-        {...MODAL_PANEL_ENTER_FADE}
-        // Positioned so it paints over the scrim layers once it settles.
-        style={{
-          ...eventModalSurface,
-          position: "relative",
-          maxWidth: 520,
-          maxHeight: "82vh",
-          overflow: "auto",
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "flex-start",
-            justifyContent: "space-between",
-            gap: 12,
-          }}
+      {CHECKIN_COPY.clearAll}
+    </button>
+  ) : null;
+  const keyButton = showKey ? (
+    <button
+      ref={keyRef}
+      type="button"
+      onClick={messageAll}
+      disabled={busy}
+      aria-busy={busy || undefined}
+      className={vbButton({ variant: "primary", block: phone })}
+    >
+      {busy ? "Starting…" : `Message all (${goingCount})`}
+    </button>
+  ) : null;
+  const keys =
+    showClear || showKey ? (
+      phone ? (
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          {keyButton}
+          {clearButton}
+        </div>
+      ) : (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 8, width: "100%" }}>
+          {clearButton}
+          {keyButton}
+        </div>
+      )
+    ) : null;
+  const footer = ask ?? keys;
+
+  const body = (
+    <div
+      className={night ? undefined : "vibe-att-light"}
+      style={{ display: "flex", flexDirection: "column", gap: 16, paddingTop: phone ? 4 : 0 }}
+    >
+      {night ? null : <style>{ATTENDEES_LIGHT_CSS}</style>}
+      <p style={{ margin: 0, fontSize: 14, lineHeight: "20px", color: "var(--ink-2)", overflowWrap: "anywhere" }}>
+        {eventTitle}
+      </p>
+      {error ? (
+        <p role="alert" style={{ margin: 0, fontSize: 13, lineHeight: "18px", fontWeight: 600, color: "var(--error-ink)" }}>
+          {error}
+        </p>
+      ) : null}
+      {split && parts ? (
+        <>
+          {/* Headings count the rows shown, never checkin.count: a
+              restricted student's check-in is counted but not listed. */}
+          <AttendeeList
+            heading={`${CHECKIN_COPY.checkedInHeading} · ${parts.checkedIn.length}`}
+            rows={parts.checkedIn}
+            onMessage={messageOne}
+            accent={ATTENDEE_GREEN}
+            here={here}
+            selfId={selfId}
+          />
+          <AttendeeList
+            heading={`${CHECKIN_COPY.goingNotInHeading} · ${parts.goingNotIn.length}`}
+            rows={parts.goingNotIn}
+            onMessage={messageOne}
+            accent={ATTENDEE_AMBER}
+            here={here}
+            selfId={selfId}
+          />
+          <AttendeeList
+            heading={`${CHECKIN_COPY.interestedHeading} · ${parts.interestedNotIn.length}`}
+            rows={parts.interestedNotIn}
+            onMessage={messageOne}
+            accent="var(--ink-muted)"
+            here={here}
+            selfId={selfId}
+          />
+        </>
+      ) : (
+        <>
+          <AttendeeList heading={`Going · ${goingCount}`} rows={going} onMessage={messageOne} accent={ATTENDEE_GREEN} selfId={selfId} />
+          <AttendeeList heading={`Interested · ${interestedCount}`} rows={interested} onMessage={messageOne} accent={ATTENDEE_AMBER} selfId={selfId} />
+        </>
+      )}
+    </div>
+  );
+
+  // The card sheet (Dec 9, 2026; it was the old purple glass): the New
+  // event sheet's frame on a phone (vaul, `var(--paper)`, the tab bar
+  // hidden), DesktopDialog on a computer. Both portal to <body>; the wrapper
+  // keeps pointer moves and clicks from bubbling (through the portal, in
+  // React's tree) to the EventCard behind, whose MouseSpotlight would tilt.
+  return (
+    <div style={{ display: "contents" }} onPointerMove={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+      {phone ? (
+        <NewEventFrame
+          title={title}
+          night={night}
+          phone
+          busy={clearing}
+          onRequestClose={requestClose}
+          onReturnFocus={returnFocus}
+          footer={footer}
         >
-          <div>
-            {/* Focused on open (tabIndex -1: never a Tab stop). */}
-            <h2
-              ref={titleRef}
-              id={titleId}
-              tabIndex={-1}
-              style={{ margin: 0, outline: "none", fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 18, color: "#fff" }}
-            >
-              Who&apos;s going
-            </h2>
-            <div id={subId} style={{ fontFamily: "DM Sans, sans-serif", fontSize: 12, color: "rgba(255,255,255,0.55)", marginTop: 2 }}>
-              {eventTitle}
-            </div>
-          </div>
-          {goingCount >= 2 ? (
-            <button
-              type="button"
-              onClick={messageAll}
-              disabled={busy}
-              aria-busy={busy || undefined}
-              className={rowKeyClass}
-              style={{ flexShrink: 0 }}
-            >
-              {busy ? "Creating…" : `Message all (${goingCount})`}
-            </button>
-          ) : null}
-        </div>
+          {body}
+        </NewEventFrame>
+      ) : (
+        <DesktopDialog title={title} onClose={requestClose} width={520} busy={clearing} ownsHistory={false} footer={footer ?? undefined}>
+          {body}
+        </DesktopDialog>
+      )}
+    </div>
+  );
+}
 
-        {error ? (
-          <div
-            style={{
-              fontFamily: "DM Sans, sans-serif",
-              fontSize: 12,
-              color: "#FFB1A8",
-              background: "rgba(196,43,28,0.18)",
-              padding: "6px 10px",
-              borderRadius: 8,
-            }}
-          >
-            {error}
-          </div>
-        ) : null}
+/** The list's two accents (the dots by each heading; HereToggle's green tick). */
+const ATTENDEE_GREEN = "#5BD18C";
+const ATTENDEE_AMBER = "#FFB85A";
 
-        {split && parts ? (
-          <>
-            {/* Headings count the rows shown, never checkin.count: a
-                restricted student's check-in is counted but not listed. */}
-            <AttendeeList
-              heading={`${CHECKIN_COPY.checkedInHeading} · ${parts.checkedIn.length}`}
-              rows={parts.checkedIn}
-              onMessage={messageOne}
-              accent="#5BD18C"
-              here={here}
-            />
-            <AttendeeList
-              heading={`${CHECKIN_COPY.goingNotInHeading} · ${parts.goingNotIn.length}`}
-              rows={parts.goingNotIn}
-              onMessage={messageOne}
-              accent="#FFB85A"
-              here={here}
-            />
-            <AttendeeList
-              heading={`${CHECKIN_COPY.interestedHeading} · ${parts.interestedNotIn.length}`}
-              rows={parts.interestedNotIn}
-              onMessage={messageOne}
-              accent="rgba(255,255,255,0.55)"
-              here={here}
-            />
-          </>
-        ) : (
-          <>
-            <AttendeeList
-              heading={`Going · ${goingCount}`}
-              rows={going}
-              onMessage={messageOne}
-              accent="#5BD18C"
-            />
-            <AttendeeList
-              heading={`Interested · ${interestedCount}`}
-              rows={interested}
-              onMessage={messageOne}
-              accent="#FFB85A"
-            />
-          </>
-        )}
-
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap", marginTop: 4 }}>
-          {checkin && checkin.count > 0 ? (
-            <button
-              ref={clearRef}
-              type="button"
-              aria-haspopup="dialog"
-              onClick={() => setConfirmClear(true)}
-              className={rowDangerClass}
-            >
-              {CHECKIN_COPY.clearAll}
-            </button>
-          ) : null}
-          <button
-            ref={closeRef}
-            type="button"
-            onClick={onClose}
-            className={rowLineClass}
-          >
-            Close
-          </button>
-        </div>
-        {/* Inside the panel, so a tap in the confirm never reaches this
-            modal's backdrop (the panel stops the click). */}
-        {confirmClear ? (
-          <ConfirmDialog
-            message={clearConfirmLine(eventTitle)}
-            confirmLabel={CHECKIN_COPY.clearAll}
-            busyLabel={CHECKIN_COPY.clearing}
-            cancelLabel={CHECKIN_COPY.keepThem}
-            busy={clearing}
-            onConfirm={() => void clearAll()}
-            onCancel={() => {
-              setConfirmClear(false);
-              clearRef.current?.focus();
-            }}
-            zIndex={ATTENDEES_CONFIRM_Z}
-          />
-        ) : null}
-        {/* "Here" where the removal can't be put back. The card's words for
-            a closed check-in (CHECKIN_COPY.removeConfirm), after the
-            person's name. The send is the toggle's own optimistic one, so
-            this closes at once and is never busy. Focus goes back to the
-            toggle first, so it can pass to the next person as a mark does. */}
-        {askOff ? (
-          <ConfirmDialog
-            message={`${askOff.name}: ${CHECKIN_COPY.removeConfirm}`}
-            confirmLabel={CHECKIN_COPY.removeYes}
-            busyLabel={CHECKIN_COPY.removeYes}
-            cancelLabel={CHECKIN_COPY.removeKeep}
-            busy={false}
-            onConfirm={() => {
-              const { opener, go } = askOff;
-              setAskOff(null);
-              opener.focus({ preventScroll: true });
-              go();
-            }}
-            onCancel={() => {
-              const { opener } = askOff;
-              setAskOff(null);
-              opener.focus({ preventScroll: true });
-            }}
-            zIndex={ATTENDEES_CONFIRM_Z}
-          />
-        ) : null}
-      </motion.div>
-    </div>,
-    document.body,
+/**
+ * An ask inside the attendee sheet, in the keys' place: one sentence, the
+ * keep (focused first) and the destructive one, DiscardPostAsk's shape.
+ */
+function SheetAsk({
+  phone,
+  message,
+  keepLabel,
+  doLabel,
+  busyLabel,
+  busy,
+  onKeep,
+  onDo,
+}: {
+  phone: boolean;
+  message: string;
+  keepLabel: string;
+  doLabel: string;
+  busyLabel: string;
+  busy: boolean;
+  onKeep: () => void;
+  onDo: () => void;
+}) {
+  const id = useId();
+  return (
+    <div role="alertdialog" aria-labelledby={id} style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%" }}>
+      <p id={id} style={{ margin: 0, fontSize: 16, fontWeight: 700, lineHeight: "22px", color: "var(--charcoal)", overflowWrap: "anywhere" }}>
+        {message}
+      </p>
+      <div
+        style={
+          phone
+            ? { display: "flex", flexDirection: "column", gap: 10 }
+            : { display: "flex", justifyContent: "flex-end", gap: 8, flexWrap: "wrap" }
+        }
+      >
+        <button
+          type="button"
+          autoFocus
+          onClick={onKeep}
+          disabled={busy}
+          className={vbButton({ variant: phone ? "primary" : "secondary", block: phone })}
+        >
+          {keepLabel}
+        </button>
+        <button
+          type="button"
+          onClick={onDo}
+          disabled={busy}
+          aria-busy={busy || undefined}
+          className={vbButton({ variant: "danger", block: phone })}
+        >
+          {busy ? busyLabel : doLabel}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -12024,11 +12072,14 @@ function AttendeeList({
   onMessage,
   accent,
   here,
+  selfId,
 }: {
   heading: string;
   rows: Attendee[] | null;
   onMessage: (handle: string | null) => void;
   accent: string;
+  /** The signed-in viewer (R20): their own row has no Message button. */
+  selfId?: string | null;
   /** Event check-in (contract 4.2): each row gets "Mark as here" / "Here".
    *  `canMark` is the mark window; walk-ins (no RSVP) can only be taken off.
    *  `offConfirm` says, per row, when taking it off must ask first. */
@@ -12043,22 +12094,16 @@ function AttendeeList({
     // `data-here-list`: one section, so a HereToggle can hand focus to the
     // next person's toggle in it when its own row moves away.
     <div data-here-list={here ? "" : undefined} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-      <div
-        style={{
-          fontFamily: "DM Sans, sans-serif",
-          fontSize: 11,
-          fontWeight: 700,
-          letterSpacing: 0.4,
-          textTransform: "uppercase",
-          color: accent,
-        }}
-      >
+      {/* A plain heading with its colour as a dot: the green and amber
+          read on dark glass, not as words on Light's paper. */}
+      <h3 style={{ margin: 0, display: "flex", alignItems: "center", gap: 8, fontSize: 14, lineHeight: "20px", fontWeight: 700, color: "var(--charcoal)" }}>
+        <span aria-hidden style={{ width: 8, height: 8, borderRadius: 999, background: accent, flexShrink: 0 }} />
         {heading}
-      </div>
+      </h3>
       {rows === null ? (
-        <div style={{ fontSize: 12, color: "rgba(255,255,255,0.55)" }}>Loading…</div>
+        <div style={{ fontSize: 13, color: "var(--ink-muted)" }}>Loading…</div>
       ) : rows.length === 0 ? (
-        <div style={{ fontSize: 12, color: "rgba(255,255,255,0.55)" }}>Nobody yet.</div>
+        <div style={{ fontSize: 13, color: "var(--ink-muted)" }}>Nobody yet.</div>
       ) : (
         rows.map((a) => {
           const name = a.user.name || a.user.handle || "Member";
@@ -12069,24 +12114,31 @@ function AttendeeList({
             .map((s) => s[0])
             .join("")
             .toUpperCase();
-          const sub = [a.user.major, a.user.year ? String(a.user.year) : null]
-            .filter(Boolean)
-            .join(" · ");
+          // "Year 3", as everywhere else (UserCard, the profile chip); a
+          // number past 10 is a class year, said as it is.
+          const year = a.user.year ? (a.user.year <= 10 ? `Year ${a.user.year}` : String(a.user.year)) : null;
+          const sub = [a.user.major, year].filter(Boolean).join(" · ");
+          const isSelf = !!selfId && a.user.id === selfId;
           return (
             <div
               key={a.user.id}
               style={{
                 display: "flex",
                 alignItems: "center",
-                // With "Mark as here" the buttons move under the name when
-                // the row is narrow (a 375 px phone): the name is how an
-                // officer finds someone at the door, so it never gets
-                // under 120 px (it had about 60).
+                // One line per person (N6, then F2, Dec 10, 2026): the name
+                // and the buttons always share the line, so every row is
+                // the same height. The name has no minimum width (flex
+                // "1 1 0"): it takes what the buttons leave and ellipsizes.
+                // At 375 px the row is 343 wide, so beside "Mark as here"
+                // (120) + "Message" (90) the name gets 79 px, beside "Here"
+                // (77) + "Message" about 122, and beside "Mark as here" alone 177.
+                // The wrap is only a safety valve for a phone too narrow for
+                // the avatar and the buttons themselves.
                 flexWrap: here ? "wrap" : undefined,
-                columnGap: 10,
+                columnGap: 8,
                 rowGap: 6,
                 padding: "6px 0",
-                borderBottom: "1px solid rgba(255,255,255,0.06)",
+                borderBottom: "1px solid var(--hairline)",
               }}
             >
               <div
@@ -12096,12 +12148,12 @@ function AttendeeList({
                   borderRadius: 999,
                   background: a.user.avatar_url
                     ? `url(${a.user.avatar_url}) center/cover`
-                    : "rgba(255,255,255,0.10)",
-                  color: "#fff",
+                    : "rgba(var(--scrim-rgb),0.08)",
+                  color: "var(--charcoal)",
                   display: "flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  fontFamily: "Fraunces, serif",
+                  fontFamily: "var(--font-display)",
                   fontWeight: 800,
                   fontSize: 11,
                   flexShrink: 0,
@@ -12109,13 +12161,12 @@ function AttendeeList({
               >
                 {!a.user.avatar_url ? initials : null}
               </div>
-              <div style={{ flex: "1 1 120px", minWidth: 0 }}>
+              <div style={{ flex: "1 1 0", minWidth: 0 }}>
                 <div
                   style={{
-                    fontFamily: "DM Sans, sans-serif",
-                    fontSize: 13,
+                    fontSize: 14,
                     fontWeight: 600,
-                    color: "#fff",
+                    color: "var(--charcoal)",
                     overflow: "hidden",
                     textOverflow: "ellipsis",
                     whiteSpace: "nowrap",
@@ -12126,9 +12177,12 @@ function AttendeeList({
                 {sub ? (
                   <div
                     style={{
-                      fontFamily: "DM Sans, sans-serif",
-                      fontSize: 11,
-                      color: "rgba(255,255,255,0.55)",
+                      fontSize: 12,
+                      color: "var(--ink-muted)",
+                      // One line, like the name, so rows stay one height.
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
                     }}
                   >
                     {sub}
@@ -12137,7 +12191,7 @@ function AttendeeList({
               </div>
               {/* One group, so on a narrow row both buttons wrap together
                   and sit at the right, where they are on a wide one. */}
-              <div style={{ display: "flex", alignItems: "center", gap: 10, marginLeft: "auto", flexShrink: 0 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto", flexShrink: 0 }}>
                 {here ? (
                   <HereToggle
                     eventId={here.eventId}
@@ -12149,15 +12203,19 @@ function AttendeeList({
                     confirmOff={here.offConfirm?.(name, a)}
                   />
                 ) : null}
-                <button
-                  type="button"
-                  onClick={() => onMessage(a.user.handle)}
-                  disabled={!a.user.handle}
-                  className={rowLineClass}
-                  style={{ flexShrink: 0 }}
-                >
-                  Message
-                </button>
+                {/* Never on your own row (R20, Dec 10, 2026): a chat with
+                    yourself is refused, so the button was a dead end. */}
+                {isSelf ? null : (
+                  <button
+                    type="button"
+                    onClick={() => onMessage(a.user.handle)}
+                    disabled={!a.user.handle}
+                    className={vbButton({ variant: "secondary", size: "sm" })}
+                    style={{ flexShrink: 0 }}
+                  >
+                    Message
+                  </button>
+                )}
               </div>
             </div>
           );
@@ -12181,33 +12239,6 @@ type CreateEventModalProps = NewEventSheetProps;
 export function CreateEventModal(props: CreateEventModalProps) {
   return <NewEventSheet {...props} />;
 }
-
-// Dark-glass surface that matches the Events scene (midnight backdrop) so
-// the modal feels like a panel inside the scene rather than a popup from
-// nowhere. Mirrors the OttoPanel + GlassCard treatment used elsewhere.
-const eventModalSurface: React.CSSProperties = {
-  width: "100%",
-  // Bumped from 480 → 560 because the two datetime-local inputs need
-  // ~220px each (date + time + calendar icon) and were getting visually
-  // cramped against the 480 cap. Keeps the panel comfortable but still
-  // modal-sized on desktop; flex/grid below handles narrower viewports.
-  maxWidth: 560,
-  background:
-    "linear-gradient(180deg, rgba(46,42,90,0.72) 0%, rgba(20,18,42,0.78) 100%)",
-  backdropFilter: "blur(32px) saturate(180%)",
-  WebkitBackdropFilter: "blur(32px) saturate(180%)",
-  border: "1px solid rgba(255,255,255,0.12)",
-  borderRadius: 20,
-  padding: 22,
-  boxShadow: [
-    "inset 0 1px 0 rgba(255,255,255,0.18)",
-    "inset 0 -1px 0 rgba(0,0,0,0.18)",
-    "0 24px 80px rgba(0,0,0,0.5)",
-  ].join(", "),
-  display: "flex",
-  flexDirection: "column",
-  gap: 12,
-};
 
 // ── The Clubs tab on a computer (direction D, Dec 8 2026) ──────────────────
 // components/campus/clubs/ClubsTab.tsx draws it (the phone mounts the same
@@ -12392,11 +12423,12 @@ function OrgsTabBody({ onStartClub }: { onStartClub: () => void }) {
   // "pick" with no reason, and anchorless: no `#event-<id>`, and it never
   // opens from the Events tab's opened event.
   const renderWalkInEvent = useCallback(
-    (ev: CampusEvent) => (
+    // `reason`: "Fits <kind>" from the student's own picks, else null.
+    (ev: CampusEvent, reason: string | null) => (
       <EventCard
         ev={ev}
         variant="pick"
-        reason={null}
+        reason={reason}
         anchorless
         onMutate={keepWalkInRow}
         onRemoved={dropEvent}
@@ -12880,8 +12912,8 @@ export function MapTabBody() {
     >
       <SceneHeader
         eyebrow={campusEyebrow("Campus", campusLabel)}
-        title="Find your people"
-        subtitle="Majors grouped by school, plus a club center — laid out by how close you already are. Search to jump, or wheel to zoom."
+        title="Find your people."
+        subtitle="Majors grouped by school, plus a club center, laid out by how close you already are. Search to jump, or wheel to zoom."
         tone="dark"
       />
 
@@ -13331,9 +13363,16 @@ function Starfield() {
   // Each call multiplies the index by a different odd prime so the six
   // values per star don't correlate visibly.
   const stars = useMemo(() => {
+    // An integer hash (R15, Dec 10, 2026): Math.sin's last bit differs
+    // between Node and the browser for some of these arguments, so the old
+    // sin-based values didn't hydrate. Math.imul and shifts are exact in
+    // every engine, and a 32-bit integer over 2^32 is an exact double.
     const frac = (i: number, salt: number) => {
-      const x = Math.sin(i * salt + salt * 13) * 10000;
-      return x - Math.floor(x);
+      let h = Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(salt, 0x85ebca6b);
+      h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+      h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+      h ^= h >>> 16;
+      return (h >>> 0) / 4294967296;
     };
     return Array.from({ length: 60 }, (_, i) => {
       const sizePick = frac(i, 17);
@@ -13341,9 +13380,9 @@ function Starfield() {
         left: `${(frac(i, 31) * 100).toFixed(2)}%`,
         top: `${(frac(i, 53) * 100).toFixed(2)}%`,
         size: sizePick < 0.85 ? 1 : 2,
-        delay: frac(i, 71) * 4,
-        duration: 3 + frac(i, 97) * 4,
-        alpha: 0.3 + frac(i, 113) * 0.5,
+        delay: Number((frac(i, 71) * 4).toFixed(2)),
+        duration: Number((3 + frac(i, 97) * 4).toFixed(2)),
+        alpha: Number((0.3 + frac(i, 113) * 0.5).toFixed(3)),
       };
     });
   }, []);

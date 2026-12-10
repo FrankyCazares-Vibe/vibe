@@ -83,33 +83,15 @@ function boot(overrides: Partial<OnboardingBoot> = {}): OnboardingBoot {
 
 // ── campusOptionsForSystem ───────────────────────────────────────────────
 
-test("campus options: shared communities come first, for both systems", () => {
+test("campus options (Dec 9): IU picks Indianapolis or Bloomington; Purdue gets Indianapolis only", () => {
+  assert.deepEqual(campusOptionsForSystem("iu").map((o) => o.id), ["indianapolis", "iu-bloomington"]);
+  assert.deepEqual(campusOptionsForSystem("purdue").map((o) => o.id), ["indianapolis"]);
   for (const system of ["iu", "purdue"] as const) {
-    const options = campusOptionsForSystem(system);
-    assert.equal(options[0].id, "indianapolis");
-    assert.equal(options[1].id, "fort-wayne");
-    assert.equal(options[0].shared, true);
-    assert.equal(options[1].shared, true);
-    assert.equal(options.filter((o) => o.shared).length, 2);
+    const ids = campusOptionsForSystem(system).map((o) => o.id);
+    for (const hidden of ["fort-wayne", "purdue-west-lafayette", "purdue-northwest", "iu-kokomo"]) {
+      assert.ok(!ids.includes(hidden), `${system} must not offer ${hidden}`);
+    }
   }
-});
-
-test("campus options: only the viewer's own university's campuses", () => {
-  const iu = campusOptionsForSystem("iu").map((o) => o.id);
-  const purdue = campusOptionsForSystem("purdue").map((o) => o.id);
-
-  assert.ok(iu.includes("iu-bloomington"));
-  assert.ok(!iu.includes("purdue-west-lafayette"));
-  assert.ok(!iu.includes("purdue-northwest"));
-
-  assert.ok(purdue.includes("purdue-west-lafayette"));
-  assert.ok(!purdue.includes("iu-bloomington"));
-
-  // The shared communities are the whole overlap.
-  assert.deepEqual(
-    iu.filter((id) => purdue.includes(id)),
-    ["indianapolis", "fort-wayne"],
-  );
 });
 
 test("campus options: the shared sub-line names the OTHER university", () => {
@@ -124,10 +106,6 @@ test("campus options: the shared sub-line names the OTHER university", () => {
     purdueIndy.sharedWith,
     "Purdue Indianapolis · one community with IU Indianapolis (formerly IUPUI)",
   );
-
-  // "formerly IUPUI" is said once, in the picker, and only for Indianapolis.
-  const fortWayne = campusOptionsForSystem("iu")[1];
-  assert.equal(fortWayne.sharedWith, "IU Fort Wayne · one community with Purdue Fort Wayne");
 });
 
 test("campus options: a single-system campus has no shared copy", () => {
@@ -139,11 +117,11 @@ test("campus options: a single-system campus has no shared copy", () => {
   assert.equal(bloomington.name, "IU Bloomington");
 });
 
-test("campus options: only Indianapolis is open at launch", () => {
-  for (const system of ["iu", "purdue"] as const) {
-    const open = campusOptionsForSystem(system).filter((o) => o.isOpen).map((o) => o.id);
-    assert.deepEqual(open, ["indianapolis"]);
-  }
+test("campus options: every listed campus is open (Bloomington since Dec 10, 2026)", () => {
+  const openIds = (system: "iu" | "purdue") =>
+    campusOptionsForSystem(system).filter((o) => o.isOpen).map((o) => o.id);
+  assert.deepEqual(openIds("iu"), ["indianapolis", "iu-bloomington"]);
+  assert.deepEqual(openIds("purdue"), ["indianapolis"]);
 });
 
 test("campus options: no system allows nothing", () => {
@@ -154,30 +132,25 @@ test("campus options: no system allows nothing", () => {
 
 // ── preselectCampusId ────────────────────────────────────────────────────
 
-test("preselect: only @pfw.edu / @pnw.edu point at one campus", () => {
-  assert.equal(preselectCampusId("a@pfw.edu", "purdue"), "fort-wayne");
-  assert.equal(preselectCampusId("a@mail.pnw.edu", "purdue"), "purdue-northwest");
-  // The addresses that prove a system but not a campus preselect nothing.
+test("preselect (Dec 9): a Purdue student's one campus comes already chosen", () => {
+  for (const email of ["a@purdue.edu", "a@pfw.edu", "a@pnw.edu", "", null, undefined, 42]) {
+    assert.equal(preselectCampusId(email, "purdue"), "indianapolis", String(email));
+  }
+});
+
+test("preselect: an IU student with two choices gets nothing preselected", () => {
   assert.equal(preselectCampusId("a@iu.edu", "iu"), null);
-  assert.equal(preselectCampusId("a@purdue.edu", "purdue"), null);
-});
-
-test("preselect: never offers a campus outside the stamped system", () => {
-  // Purdue Northwest isn't in IU's allowed set, so a mismatched row gets
-  // nothing rather than a campus the DB trigger would reject.
+  // Fort Wayne and Purdue Northwest are hidden, so their addresses point nowhere.
+  assert.equal(preselectCampusId("a@pfw.edu", "iu"), null);
   assert.equal(preselectCampusId("a@pnw.edu", "iu"), null);
-  // Fort Wayne is shared, so it stays valid for either system.
-  assert.equal(preselectCampusId("a@pfw.edu", "iu"), "fort-wayne");
 });
 
-test("preselect: no email, no system, junk → null", () => {
+test("preselect: no system, or an IU address with no email → null", () => {
   assert.equal(preselectCampusId("a@pfw.edu", null), null);
-  assert.equal(preselectCampusId("", "purdue"), null);
-  assert.equal(preselectCampusId("   ", "purdue"), null);
-  assert.equal(preselectCampusId(null, "purdue"), null);
-  assert.equal(preselectCampusId(undefined, "purdue"), null);
-  assert.equal(preselectCampusId(42, "purdue"), null);
-  assert.equal(preselectCampusId("not-an-email", "purdue"), null);
+  assert.equal(preselectCampusId("a@purdue.edu", "harvard" as never), null);
+  assert.equal(preselectCampusId("", "iu"), null);
+  assert.equal(preselectCampusId(null, "iu"), null);
+  assert.equal(preselectCampusId("not-an-email", "iu"), null);
 });
 
 // ── jsonForScriptTag ─────────────────────────────────────────────────────

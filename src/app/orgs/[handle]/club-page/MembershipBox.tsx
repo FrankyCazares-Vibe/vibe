@@ -1,36 +1,35 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import type { CSSProperties, JSX } from "react";
+import type { CSSProperties, JSX, ReactNode } from "react";
 
 import { CLUB_PAGE_LOOK, OrgControlButton, useOrgControl, type ControlLook } from "@/components/orgs/OrgJoinControl";
-import { ORG_COPY, membershipBoxView, type OrgRelation } from "@/lib/orgs/join-copy";
+import { membershipBoxView, type OrgAction, type OrgRelation } from "@/lib/orgs/join-copy";
 
 /**
- * The club page's Membership box (Franky, Oct 22, 2026: "I don't want people
- * to confuse following for request to join"). It sits under the Follow /
- * Share row for anyone who isn't a member: one plain line for where they
- * stand ("Officers approve new members. Asking also follows the club.",
- * "Request sent. An officer will look at it.", "Not this time. You can ask
- * again on Nov 5."…) and the one thing they can do about it. Members and
- * officers see no box; the words and the actions are `membershipBoxView`'s
- * (`join-copy.ts`), tested there.
+ * The club page's button row and its one line (Franky, Oct 22, 2026: "I
+ * don't want people to confuse following for request to join"; restyled
+ * Dec 9, 2026, cohesion 2.4, after the SAE officer's walk).
  *
- * THE INVITE LIVES HERE NOW. "<Name> invited you to join." with Accept and
- * Decline, and the expiry under it, so the page needs no separate invite
- * banner and no second pair of buttons (the row above only follows).
+ * ONE ROW, ONE KEY. The way in (Join, Request to join, Accept, Verify, Sign
+ * in) leads the row as the page's one primary button, Follow sits beside it
+ * as the line, then Share page: the Clubs tab's order, and no more full-width
+ * Follow fighting a small Join in a card under it. Under the row, one plain
+ * line says where they stand ("Anyone at IU or Purdue can join.", "Request
+ * sent. An officer will look at it.") with any second action (Cancel
+ * request, Decline) beside it. A member gets a status line, not a giant
+ * locked "Member ✓" button; leaving stays in the ⋯ menu.
  *
- * The taps are `useOrgControl`'s, the same doors, refusals and kept answers
- * as every other club control, plus Cancel request (DELETE /join with
- * `{cancel_request: true}`). Each one refreshes the server render, so the
- * row's Follow catches up with a request that followed, or a cancel that
- * dropped the follow asking made.
+ * The words and actions are `membershipBoxView`'s and `orgFollowSlot`'s
+ * (`join-copy.ts`, tested there): `follow` is the page's
+ * OrgProfileJoinButton, which steps down to the line whenever the box has
+ * a key of its own. The taps are `useOrgControl`'s, the same doors as every
+ * other club control; each one refreshes the server render, so the row's
+ * Follow catches up with a request that followed.
  *
- * Theme tokens throughout: the page is a night island, so they resolve to
- * Night's values on the club's dark backdrop in either app theme.
+ * Theme tokens throughout: the page is a night island.
  */
 
-/** The live invite, from what the page already read. */
 export type MembershipBoxInvite = {
   /** `ctx.pendingInvite.id`: Decline needs it. */
   id: string;
@@ -41,22 +40,43 @@ export type MembershipBoxInvite = {
 };
 
 export type MembershipBoxProps = {
-  /**
-   * The page's `relation`, with `askAgainAt` set from the decision when the
-   * state is `declined`. Null (the membership read failed) renders nothing:
-   * the row's "Couldn't load your membership" already says so.
-   */
-  relation: OrgRelation | null;
+  /** The page's `relation` (never null here: the page draws its failure row instead). */
+  relation: OrgRelation;
   /** The invite when `relation.state` is `invited`, else null. */
   invite: MembershipBoxInvite | null;
+  /** The follow control (OrgProfileJoinButton). */
+  follow: ReactNode;
+  /** Share page's square, or null on a hidden club. */
+  share: ReactNode;
 };
 
-export function MembershipBox({ relation, invite }: MembershipBoxProps): JSX.Element | null {
-  if (!relation || relation.state === "member" || relation.state === "hidden") return null;
-  return <Box relation={relation} invite={invite} />;
+/** "You're a member." under a member's row. */
+export const MEMBER_LINE = "You're a member.";
+
+export function MembershipBox({ relation, invite, follow, share }: MembershipBoxProps): JSX.Element {
+  if (relation.state === "member") {
+    return (
+      <div className="vibe-club-actions" style={{ alignItems: "center" }}>
+        <p style={memberStyle}>
+          <CheckGlyph />
+          <span>{MEMBER_LINE}</span>
+        </p>
+        {share}
+      </div>
+    );
+  }
+  if (relation.state === "hidden") {
+    return (
+      <div className="vibe-club-actions">
+        <div className="vibe-club-join">{follow}</div>
+        {share}
+      </div>
+    );
+  }
+  return <Row relation={relation} invite={invite} follow={follow} share={share} />;
 }
 
-function Box({ relation, invite }: { relation: OrgRelation; invite: MembershipBoxInvite | null }) {
+function Row({ relation, invite, follow, share }: MembershipBoxProps) {
   const router = useRouter();
   const { rel, gone, busyKey, press, offered } = useOrgControl({
     relation,
@@ -68,95 +88,96 @@ function Box({ relation, invite }: { relation: OrgRelation; invite: MembershipBo
     rel,
     invite ? { inviterFirstName: invite.inviterFirstName, expiresAt: invite.expiresAt } : null,
   );
-  // A tap that made them a member: the refresh takes the box away.
-  if (!view) return null;
-  const actions = offered(view.actions);
+  const actions = view ? offered(view.actions) : [];
+  // join-copy gives at most one filled action: it leads the row.
+  const key = actions.find((a) => a.tone === "filled") ?? null;
+  const rest = actions.filter((a) => a !== key);
+
+  const button = (a: OrgAction, k: string, fill: "equal" | "none") => (
+    <OrgControlButton
+      key={k}
+      action={a}
+      palette={LOOK}
+      busy={busyKey === k}
+      locked={gone || busyKey !== null}
+      fill={fill}
+      onPress={() => void press(a, k)}
+    />
+  );
 
   return (
-    <section aria-label={ORG_COPY.membership.title} style={boxStyle}>
-      <div style={{ flex: "1 1 240px", minWidth: 0 }}>
-        <p style={eyebrowStyle}>{ORG_COPY.membership.title}</p>
-        {/* Polite, so "Request sent…" is read out after the tap. */}
-        <div aria-live="polite">
-          <p style={lineStyle}>{view.line}</p>
-          {view.sub ? <p style={subStyle}>{view.sub}</p> : null}
-        </div>
+    <>
+      <div className="vibe-club-actions">
+        {key ? <div style={{ display: "flex", minWidth: 0 }}>{button(key, "box-key", "equal")}</div> : null}
+        {/* Signed out, the follow slot is a second door to the same sign-in
+            page as the key: one row, one key (cohesion 2.4). */}
+        {relation.state !== "signed_out" ? <div className="vibe-club-join">{follow}</div> : null}
+        {share}
       </div>
-      {actions.length > 0 ? (
-        <div style={actionsStyle}>
-          {actions.map((a, i) => {
-            const key = `box-${i}`;
-            return (
-              <OrgControlButton
-                key={key}
-                action={a}
-                palette={BOX}
-                busy={busyKey === key}
-                locked={gone || busyKey !== null}
-                fill="none"
-                onPress={() => void press(a, key)}
-              />
-            );
-          })}
+      {/* Polite, so "Request sent…" is read out after the tap. A tap that
+          made them a member: the refresh brings the member's row. */}
+      {view ? (
+        <div aria-live="polite" style={lineRowStyle}>
+          <div style={{ flex: "1 1 200px", minWidth: 0 }}>
+            <p style={lineStyle}>{view.line}</p>
+            {view.sub ? <p style={subStyle}>{view.sub}</p> : null}
+          </div>
+          {rest.length > 0 ? (
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              {rest.map((a, i) => button({ ...a, tone: "quiet" }, `box-${i}`, "none"))}
+            </div>
+          ) : null}
         </div>
       ) : null}
-    </section>
+    </>
+  );
+}
+
+function CheckGlyph() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden style={{ flexShrink: 0 }}>
+      <circle cx="8" cy="8" r="6.75" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M5.2 8.2l1.9 1.9 3.7-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
 // ── Looks ───────────────────────────────────────────────────────────────────
 
-const boxStyle: CSSProperties = {
+const memberStyle: CSSProperties = {
+  margin: 0,
+  minHeight: 44,
+  display: "flex",
+  alignItems: "center",
+  gap: 8,
+  fontSize: 14,
+  fontWeight: 600,
+  color: "var(--ink-2)",
+};
+
+const lineRowStyle: CSSProperties = {
   display: "flex",
   flexWrap: "wrap",
   alignItems: "center",
-  gap: "10px 14px",
-  marginTop: 12,
-  padding: "12px 14px",
-  borderRadius: 14,
-  border: "1px solid rgba(var(--scrim-rgb),0.14)",
-  background: "rgba(var(--scrim-rgb),0.06)",
-  color: "var(--charcoal)",
-  fontFamily: "DM Sans, sans-serif",
-};
-
-const eyebrowStyle: CSSProperties = {
-  margin: 0,
-  fontSize: 10.5,
-  fontWeight: 700,
-  letterSpacing: "0.16em",
-  textTransform: "uppercase",
-  color: "var(--ink-muted)",
+  gap: "6px 12px",
+  marginTop: 10,
 };
 
 const lineStyle: CSSProperties = {
-  margin: "3px 0 0",
-  fontSize: 14,
-  fontWeight: 600,
-  lineHeight: 1.4,
-  color: "var(--charcoal)",
+  margin: 0,
+  fontSize: 13.5,
+  lineHeight: "19px",
+  color: "var(--ink-2)",
   overflowWrap: "anywhere",
 };
 
 const subStyle: CSSProperties = {
   margin: "2px 0 0",
   fontSize: 12.5,
-  lineHeight: 1.4,
+  lineHeight: "17px",
   color: "var(--ink-muted)",
 };
 
-// Under 240px of line plus the buttons, they wrap to their own line, left
-// aligned: the phone shape, with no media query.
-const actionsStyle: CSSProperties = {
-  display: "flex",
-  flexWrap: "wrap",
-  alignItems: "center",
-  gap: 8,
-};
+/** The club page's look (OrgJoinControl.tsx), with this line's own fine print. */
+const LOOK: ControlLook = { ...CLUB_PAGE_LOOK, sub: subStyle };
 
-/**
- * The one way in is the key (the shared set's primary, Dec 2, 2026; no
- * coral at rest), the rest its line; the Follow above steps down. The club
- * page's look (OrgJoinControl.tsx), with this box's own fine print.
- */
-const BOX: ControlLook = { ...CLUB_PAGE_LOOK, sub: subStyle };

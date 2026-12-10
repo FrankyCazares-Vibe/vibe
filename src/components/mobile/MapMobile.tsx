@@ -14,6 +14,7 @@ import {
 import { type VibeResult, vibeRequest } from "@/lib/feedback/request";
 import { IU_SCHOOLS, schoolForMajorIn } from "@/lib/iu/majors";
 import { PURDUE_INDIANAPOLIS_SCHOOLS } from "@/lib/iu/majors-purdue-indianapolis";
+import { bubbleLabelFit } from "@/lib/campus/map-label";
 
 /**
  * Mobile-native campus social map.
@@ -109,12 +110,19 @@ type ZoneRow = {
 
 // ---------- Layout helpers ----------
 
-const BUBBLE_MIN = 28;
+// The smallest bubble (one student) has room for one whole word of up to
+// 11 letters at 9.5px or more, even with the 2px signal ring
+// ("Mathematics", "Management", "Photography"), so small campuses don't
+// fill up with short forms (F2, Dec 10, 2026; was 28, which cut them to
+// "Expl." and "Undec.", then 33, which still cut "Mgmt." and "Math").
+// map-label.test.ts sweeps every one-word major at this size.
+const BUBBLE_MIN = 36.5;
 const BUBBLE_MAX = 48;
 // "You are here" keep-out — bubbles can't crowd the avatar. Pulled all
 // the way in (92 → 60 → 38) so the closest zones sit right next to the
 // "you" node on a phone screen.
 const YOU_KEEPOUT = 38;
+
 
 function bubbleR(total: number): number {
   return BUBBLE_MIN + Math.min(BUBBLE_MAX - BUBBLE_MIN, total * 0.4);
@@ -141,7 +149,12 @@ type Layout = {
 
 const HALO_SCHOOLS = [...IU_SCHOOLS, ...PURDUE_INDIANAPOLIS_SCHOOLS];
 
-function computeLayout(data: MapSummary | null): Layout | null {
+/** The map pane's size, so the bubbles can be kept inside it (F2). */
+type PaneSize = { w: number; h: number };
+/** Air between a bubble and the pane's edge. */
+const PANE_EDGE = 6;
+
+function computeLayout(data: MapSummary | null, pane: PaneSize | null): Layout | null {
   if (!data || !data.majors) return null;
 
   // Bucket majors by school (IU and Purdue share the Indianapolis map).
@@ -175,19 +188,33 @@ function computeLayout(data: MapSummary | null): Layout | null {
   // tight; collision relaxation still keeps individual bubbles apart.
   const PAD_BETWEEN = 8;
   const clusterRadii = active.map((s) => clusterRadiusOf(grouped.get(s.id)!));
-  const maxClusterR = clusterRadii.reduce((a, b) => Math.max(a, b), 0);
 
-  // Anchor distance from center: large enough to fit the biggest
-  // cluster outside the "you" keep-out, AND large enough that every
-  // consecutive neighbor pair has room for their clusters + padding.
-  let anchorR = YOU_KEEPOUT + maxClusterR;
+  // Each school's anchor distance from the center: just far enough to keep
+  // its own cluster outside the "you" keep-out, then pushed out until every
+  // consecutive neighbor pair has room for both clusters + padding. (F2,
+  // Dec 10, 2026: was the biggest cluster's distance for every school,
+  // which sent a one-bubble school past the edge of a 375px phone once
+  // the smallest bubble grew to fit a whole word.)
+  const anchorRs = clusterRadii.map((c) => YOU_KEEPOUT + c);
   const sinHalf = Math.sin(wedgeRad / 2);
-  if (sinHalf > 0.0001) {
-    for (let i = 0; i < active.length; i++) {
-      const n = (i + 1) % active.length;
-      const needed =
-        (clusterRadii[i]! + clusterRadii[n]! + PAD_BETWEEN) / (2 * sinHalf);
-      if (needed > anchorR) anchorR = needed;
+  if (active.length > 1 && sinHalf > 0.0001) {
+    const cosWedge = Math.cos(wedgeRad);
+    for (let pass = 0; pass < 40; pass++) {
+      let grew = false;
+      for (let i = 0; i < active.length; i++) {
+        const n = (i + 1) % active.length;
+        const ri = anchorRs[i]!;
+        const rn = anchorRs[n]!;
+        const d = Math.sqrt(ri * ri + rn * rn - 2 * ri * rn * cosWedge);
+        const needed = clusterRadii[i]! + clusterRadii[n]! + PAD_BETWEEN;
+        if (d < needed - 0.01) {
+          const step = (needed - d) / (2 * sinHalf);
+          anchorRs[i] = ri + step;
+          anchorRs[n] = rn + step;
+          grew = true;
+        }
+      }
+      if (!grew) break;
     }
   }
 
@@ -195,8 +222,8 @@ function computeLayout(data: MapSummary | null): Layout | null {
   active.forEach((school, i) => {
     const angleDeg = i * wedgeDeg + wedgeDeg / 2 - 90; // start at top
     const a = (angleDeg * Math.PI) / 180;
-    const ax = Math.cos(a) * anchorR;
-    const ay = Math.sin(a) * anchorR;
+    const ax = Math.cos(a) * anchorRs[i]!;
+    const ay = Math.sin(a) * anchorRs[i]!;
     schools.set(school.id, { id: school.id, ax, ay, clusterR: clusterRadii[i]! });
 
     const majors = grouped.get(school.id)!;
@@ -224,8 +251,27 @@ function computeLayout(data: MapSummary | null): Layout | null {
   // Collision relaxation — same idea as desktop but fewer iterations
   // since the mobile bubble set is smaller and we have less screen.
   // Tight node padding so bubbles can sit shoulder-to-shoulder.
+  // F2 (Dec 10, 2026): with the pane's size known, the pane's edges are
+  // walls too, so a campus of one-member bubbles opens inside a 375px
+  // phone instead of spilling a few px past it. If the walls leave two
+  // bubbles overlapping (too many to fit), lay out again without them:
+  // the map pans, an overlap can't be read.
+  const start = new Map(Array.from(positions, ([k, p]) => [k, { ...p }]));
+  const walled = relax(positions, pane);
+  if (pane && !walled) {
+    for (const [k, p] of start) positions.set(k, p);
+    relax(positions, null);
+  }
+
+  return { majors: positions, schools };
+}
+
+/** Pushes bubbles apart, out of the "you" keep-out and (with `pane`) inside its edges. True when nothing overlaps. */
+function relax(positions: Map<string, Pos>, pane: PaneSize | null): boolean {
   const entries = Array.from(positions.entries());
   const NODE_PAD = 4;
+  const halfW = pane ? pane.w / 2 - PANE_EDGE : 0;
+  const halfH = pane ? pane.h / 2 - PANE_EDGE : 0;
   for (let iter = 0; iter < 60; iter++) {
     let moved = false;
     for (let i = 0; i < entries.length; i++) {
@@ -261,10 +307,31 @@ function computeLayout(data: MapSummary | null): Layout | null {
         moved = true;
       }
     }
+    // The pane's edges (only where a bubble can fit between them).
+    if (pane) {
+      for (const [, node] of entries) {
+        const limX = halfW - node.r;
+        const limY = halfH - node.r;
+        if (limX > 0 && Math.abs(node.x) > limX) {
+          node.x = Math.sign(node.x) * limX;
+          moved = true;
+        }
+        if (limY > 0 && Math.abs(node.y) > limY) {
+          node.y = Math.sign(node.y) * limY;
+          moved = true;
+        }
+      }
+    }
     if (!moved) break;
   }
-
-  return { majors: positions, schools };
+  for (let i = 0; i < entries.length; i++) {
+    for (let j = i + 1; j < entries.length; j++) {
+      const a = entries[i]![1];
+      const b = entries[j]![1];
+      if (Math.hypot(b.x - a.x, b.y - a.y) < a.r + b.r - 0.5) return false;
+    }
+  }
+  return true;
 }
 
 // ---------- Component ----------
@@ -329,7 +396,22 @@ export function MapMobile({
     };
   }, [loadKey, mapUrl]);
 
-  const layout = useMemo(() => computeLayout(data), [data]);
+  // The pane's size (whole px), so the layout keeps the bubbles inside it.
+  const [pane, setPane] = useState<PaneSize | null>(null);
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const measure = () => {
+      const w = Math.round(el.clientWidth);
+      const h = Math.round(el.clientHeight);
+      setPane((p) => (w > 0 && h > 0 && (p?.w !== w || p?.h !== h) ? { w, h } : p));
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const layout = useMemo(() => computeLayout(data, pane), [data, pane]);
   const hasData = !!data?.ok && (data.majors?.length ?? 0) > 0;
   const noSchool = !!data?.ok && data.reason === "no_school";
   const campusId = data?.campus_id ?? null;
@@ -676,12 +758,13 @@ function MajorBubble({
 }) {
   const school = schoolForMajorIn(campusId, null, major.name);
   const hasSignal = major.connected > 0 || major.mutuals > 0;
+  const label = bubbleLabelFit(major.name, r, hasSignal ? 2 : 1);
 
   return (
     <button
       type="button"
       onClick={onTap}
-      aria-label={`${major.name} — ${major.total} students`}
+      aria-label={`${major.name} — ${major.total} ${major.total === 1 ? "student" : "students"}`}
       style={{
         position: "absolute",
         left: x - r,
@@ -708,24 +791,29 @@ function MajorBubble({
         fontFamily: "DM Sans, sans-serif",
       }}
     >
-      <div
-        style={{
-          fontSize: Math.max(9, Math.min(11, r * 0.18)),
-          fontWeight: 800,
-          letterSpacing: "-0.01em",
-          textAlign: "center",
-          lineHeight: 1.1,
-          maxWidth: r * 1.7,
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          display: "-webkit-box",
-          WebkitLineClamp: 2,
-          WebkitBoxOrient: "vertical",
-          wordBreak: "break-word",
-        }}
-      >
-        {major.name}
-      </div>
+      {label.text ? (
+        // aria-hidden: the button's aria-label says the full name, so a
+        // short form ("Mech. Eng.") is never read out.
+        <div
+          aria-hidden
+          style={{
+            fontSize: label.fontSize,
+            fontWeight: 800,
+            letterSpacing: "-0.01em",
+            textAlign: "center",
+            lineHeight: 1.1,
+            maxWidth: label.width,
+          }}
+        >
+          {/* bubbleLabelFit chose the size and the break against the circle;
+              each line is drawn as measured, never re-wrapped by the browser. */}
+          {label.lines.map((line, i) => (
+            <div key={i} style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {line}
+            </div>
+          ))}
+        </div>
+      ) : null}
       <div
         style={{
           marginTop: 2,

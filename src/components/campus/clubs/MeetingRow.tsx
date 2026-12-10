@@ -23,6 +23,8 @@ import { ClubSeal } from "@/components/marks/ClubSeal";
 import { OrgJoinControl } from "@/components/orgs/OrgJoinControl";
 import type { OrgControlChange, OrgDisplayState, OrgRelation } from "@/lib/orgs/join-copy";
 
+import { fitsLine } from "@/components/campus/events/for-you-view";
+
 import { clubHref } from "./ClubRow";
 import { CLUBS_COPY } from "./clubs-copy";
 import type { ClubsLayout } from "./ClubsViewSwitch";
@@ -40,6 +42,8 @@ export type MeetingRowProps = {
 export function MeetingRow({ layout, row, relation, onChange }: MeetingRowProps): ReactElement {
   const { club } = row;
   const rest = [row.time, row.place].filter((p) => p !== "");
+  // "Fits <kind>" from the viewer's own picks (Dec 10, 2026), as event rows say it.
+  const why = fitsLine(row.fit);
   return (
     <article className="cl-row" aria-label={CLUBS_COPY.meetingSpoken(club.name, row.meta)} data-walk-in="meeting">
       <span className="cl-row-mark">
@@ -57,6 +61,7 @@ export function MeetingRow({ layout, row, relation, onChange }: MeetingRowProps)
           <span className="cl-row-day">{row.day}</span>
           {rest.length > 0 ? `${CLUBS_COPY.sep}${rest.join(CLUBS_COPY.sep)}` : null}
         </p>
+        {why ? <p className="cl-row-why">{why}</p> : null}
       </div>
       <div className="cl-row-actions">
         <OrgJoinControl

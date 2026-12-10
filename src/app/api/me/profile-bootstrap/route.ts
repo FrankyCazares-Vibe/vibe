@@ -4,7 +4,9 @@ import { getCountsFor } from "@/lib/connections/queries";
 import { M1_USER_COLUMNS, isMissingColumnError } from "@/lib/db/missing-column";
 import { termsRequiredResponse } from "@/lib/legal/require-terms";
 import { hasRecordedConsent } from "@/lib/legal/terms";
+import { interestsRequired } from "@/lib/onboarding/finish";
 import { showSchoolCheckRow } from "@/lib/profile/badge-marks";
+import { clubKindsOf, type ClubKind } from "@/lib/profile/club-kinds";
 import { buildVibeUserV1FromProfile } from "@/lib/profile/build-vibe-user-v1";
 import { normalizeProfileView } from "@/lib/profile/normalize-profile-view";
 import {
@@ -156,6 +158,30 @@ export async function GET() {
     /* treat as nothing saved */
   }
 
+  // "What are you into?" club kinds (20261210100000): OWNER ONLY, read with
+  // the service role for this user alone and returned to them alone (the
+  // public bootstrap never carries them). `interestKinds` is null when the
+  // read failed or the column isn't there yet, so a client can tell "not
+  // answered" ([]) from "unknown" and keep the Finish your profile card away
+  // on a bad read. `interestsRequired` is true for accounts made from the
+  // day the screen shipped (they answered in onboarding); the card is for
+  // the others.
+  let interestKinds: ClubKind[] | null = null;
+  let interestsRequiredForMe = false;
+  try {
+    const { data: kindsRow, error: kindsErr } = await service
+      .from("users")
+      .select("interest_kinds,created_at")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (!kindsErr && kindsRow) {
+      interestKinds = clubKindsOf((kindsRow as { interest_kinds?: unknown }).interest_kinds);
+      interestsRequiredForMe = interestsRequired((kindsRow as { created_at?: unknown }).created_at);
+    }
+  } catch {
+    /* column may not exist yet; leave null */
+  }
+
   const profile = normalizeProfileView(row as Record<string, unknown>);
   const vibeUser = buildVibeUserV1FromProfile(profile, { appShell: true });
   const schoolCheckRow = showSchoolCheckRow({ schoolVerified: profile.school_verified, ottoSettings });
@@ -206,5 +232,7 @@ export async function GET() {
     termsAccepted,
     termsVersion,
     showSchoolCheckRow: schoolCheckRow,
+    interestKinds,
+    interestsRequired: interestsRequiredForMe,
   });
 }

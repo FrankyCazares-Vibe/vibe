@@ -23,6 +23,8 @@ export const PROFILE_AS_CLUB_KEY = "vibe.profile-as-club.v1";
 export const PROFILE_AS_CLUB_EVENT = "vibe:profile-as-club";
 /** Same-tab: a fresh clubs-you-run answer landed (the sheet refreshed). */
 export const CLUBS_YOU_RUN_EVENT = "vibe:clubs-you-run";
+/** Same-tab: the clubs I run changed (a club started, a club checked); readers ask again. */
+export const CLUBS_YOU_RUN_STALE_EVENT = "vibe:clubs-you-run-stale";
 export const CLUBS_YOU_RUN_CACHE_MS = 2 * 60 * 1000;
 
 export type SwitchedClub = { handle: string; name: string; logo_url: string | null };
@@ -207,6 +209,8 @@ let memo: CacheEntry | null = null;
 /** Bumped on every clear, so an answer already on its way can't refill it. */
 let cacheGen = 0;
 let inflight: Promise<LoadResult> | null = null;
+/** The cacheGen the request on its way was asked under. */
+let inflightGen = -1;
 
 type LoadResult = { ok: true; clubs: ClubYouRun[] } | { ok: false };
 
@@ -242,6 +246,19 @@ export function clearClubsYouRunCache(): void {
   cacheGen += 1;
 }
 
+/**
+ * The clubs I run changed under this page (Start a club answered, or the
+ * club page saw its club come back checked): forget the cache, so the next
+ * reader asks the route, and tell the readers already on screen to ask now.
+ * Without the second half the Post as / Plus menus kept "not checked" (no
+ * events) for up to two minutes after the check, and the desktop "Your
+ * clubs" row kept the old list wherever readClubsYouRunLast was shown.
+ */
+export function markClubsYouRunStale(): void {
+  clearClubsYouRunCache();
+  emit(CLUBS_YOU_RUN_STALE_EVENT);
+}
+
 const LOAD_FAILED = "Couldn't load your clubs.";
 
 /**
@@ -255,9 +272,12 @@ export function loadClubsYouRun(force: boolean): Promise<LoadResult> {
     const cached = readClubsYouRunCache();
     if (cached) return Promise.resolve({ ok: true, clubs: cached });
   }
-  if (inflight) return inflight;
+  // Shared only while it was asked after the last clear: one asked before
+  // it (before the new club existed, before the check) answers the old list.
+  if (inflight && inflightGen === cacheGen) return inflight;
   const gen = cacheGen;
-  inflight = (async (): Promise<LoadResult> => {
+  inflightGen = gen;
+  const asked = (async (): Promise<LoadResult> => {
     const r = await vibeRequest<unknown>("/api/me/clubs-you-run", { cache: "no-store", failure: LOAD_FAILED, quiet: true });
     if (!r.ok) {
       if (r.status !== 401) return { ok: false };
@@ -273,9 +293,10 @@ export function loadClubsYouRun(force: boolean): Promise<LoadResult> {
     }
     return { ok: true, clubs };
   })().finally(() => {
-    inflight = null;
+    if (inflight === asked) inflight = null;
   });
-  return inflight;
+  inflight = asked;
+  return asked;
 }
 
 export type ClubsYouRunState = {
@@ -337,6 +358,14 @@ export function useClubsYouRun(enabled: boolean): ClubsYouRunState {
   }, [enabled]);
 
   const again = useCallback(() => setAsk((a) => ({ n: a.n + 1, force: true })), []);
+
+  // The clubs changed under this page (markClubsYouRunStale): ask the route
+  // again. Every reader asks at once; loadClubsYouRun shares the one request.
+  useEffect(() => {
+    if (!enabled) return;
+    window.addEventListener(CLUBS_YOU_RUN_STALE_EVENT, again);
+    return () => window.removeEventListener(CLUBS_YOU_RUN_STALE_EVENT, again);
+  }, [enabled, again]);
   const shown = enabled ? held : IDLE;
   return { status: shown.status, clubs: shown.clubs, retry: again, refresh: again };
 }

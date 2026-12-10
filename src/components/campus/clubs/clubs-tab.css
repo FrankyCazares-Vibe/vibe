@@ -370,6 +370,15 @@
 }
 
 /* "Weekly meeting" under a walk-in meeting's club name. */
+/* "Fits <kind>" on a weekly-meeting walk-in: the event rows' reason line (.ev-row-why). */
+.cl-row-why {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--gold-ink);
+}
+
 .cl-row-title {
   margin: 0;
   font-size: 14px;

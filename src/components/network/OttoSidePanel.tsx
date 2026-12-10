@@ -23,6 +23,7 @@ import { readSwitchedClub } from "@/lib/orgs/club-switch";
 import { clearAllArg, noticeIdOf, useUndoClear, type UndoToast } from "@/lib/otto/clear-notifications";
 import type { DeskItem } from "@/lib/otto/desk";
 import { moreLine, PANEL_READY_MAX, panelClubParam, panelDesk, panelLinks } from "@/lib/otto/panel-desk";
+import { BADGE_REFRESH_EVENT } from "@/lib/pwa/badge";
 import { countOpen } from "@/lib/usage/touch-client";
 
 import { OttoSidePanelLegacy } from "./OttoSidePanelLegacy";
@@ -135,12 +136,14 @@ async function markSeen(): Promise<void> {
     failure: "Couldn't load your activity counts.",
   });
   if (!c.ok || !((c.data.unread ?? 0) > 0)) return;
-  await vibeRequest("/api/me/notifications/mark-read", {
+  const done = await vibeRequest("/api/me/notifications/mark-read", {
     method: "POST",
     json: { all: true },
     quiet: true,
     failure: "Couldn't mark your notifications read.",
   });
+  // The Otto dot and the app icon re-read at once (src/lib/pwa/badge.ts).
+  if (done.ok) window.dispatchEvent(new Event(BADGE_REFRESH_EVENT));
 }
 
 function OttoDeskPanel({ open, onClose, messages, id, flagKnown }: Omit<OttoSidePanelProps, "deskOn"> & { flagKnown: boolean }) {

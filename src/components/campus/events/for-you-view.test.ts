@@ -215,3 +215,87 @@ test("with the relations read loading or failed, yours is empty and every kept e
   assert.equal(V.LOADING_RELATIONS.status, "loading");
   assert.equal(V.FAILED_RELATIONS.status, "failed");
 });
+
+// ── Club kinds (Dec 10, 2026): matches first in "More from clubs" ──────────
+
+const tagged = (club: Club, tags: string[]) => ({ tags, ...club });
+function kev(id: string, club: Club, tags: string[], inHours: number): CampusEvent {
+  const e = ev(id, club, inHours);
+  return { ...e, org: { ...e.org!, ...tagged(club, tags) } } as CampusEvent;
+}
+const GAME: Club = { id: "org-game", name: "Game Dev Club" };
+const RUN: Club = { id: "org-run", name: "Run Club" };
+
+test("kinds: clubs that fit the viewer's picks come first in more, soonest within each group", () => {
+  const events = [
+    kev("chess-soon", STRANGER_CLUB, ["just-for-fun"], 1),
+    kev("run-late", RUN, ["sports-fitness"], 30),
+    kev("game-mid", GAME, ["gaming-tech", "arts-music"], 10),
+    kev("run-early", RUN, ["sports-fitness"], 5),
+  ];
+  const m = V.splitForYou(events, rel([], []), NOW, { viewerKinds: ["sports-fitness", "arts-music"] });
+  assert.deepEqual(ids(m.more), ["run-early", "game-mid", "run-late", "chess-soon"]);
+  assert.deepEqual(m.more.map((p) => p.fit), ["sports-fitness", "arts-music", "sports-fitness", null]);
+  assert.deepEqual(m.more.map((p) => V.reasonText(p)), ["Fits Sports & fitness", "Fits Arts & music", "Fits Sports & fitness", null]);
+});
+
+test("kinds: without viewer picks the order is soonest first, with no fit and no reason", () => {
+  const events = [kev("run", RUN, ["sports-fitness"], 9), kev("chess", STRANGER_CLUB, ["just-for-fun"], 2)];
+  for (const kinds of [undefined, {}, { viewerKinds: [] }, { viewerKinds: null }]) {
+    const m = V.splitForYou(events, rel([], []), NOW, kinds);
+    assert.deepEqual(ids(m.more), ["chess", "run"]);
+    assert.ok(m.more.every((p) => !p.fit && V.reasonText(p) === null));
+  }
+});
+
+test("kinds: Your clubs keep their own reason and order; a fit never moves an event between lists", () => {
+  const events = [kev("mine", MEMBER_CLUB, ["sports-fitness"], 4), kev("fol", FOLLOW_CLUB, ["sports-fitness"], 2), kev("run", RUN, ["sports-fitness"], 1)];
+  const m = V.splitForYou(events, READY, NOW, { viewerKinds: ["sports-fitness"] });
+  assert.deepEqual(ids(m.yours), ["mine", "fol"]);
+  assert.deepEqual(m.yours.map((p) => V.reasonText(p)), ["Your club", "You follow Climbing Club"]);
+  assert.deepEqual(ids(m.more), ["run"]);
+  assert.equal(allIds(m).length, events.length);
+});
+
+test("kinds: old non-kind tags never match, and a lookup (the directory) wins over the event's tags", () => {
+  const events = [kev("old", RUN, ["running", "5k"], 1), kev("look", GAME, [], 3)];
+  const m = V.splitForYou(events, rel([], []), NOW, {
+    viewerKinds: ["gaming-tech", "sports-fitness"],
+    kindsOf: (id) => (id === GAME.id ? ["gaming-tech"] : undefined),
+  });
+  assert.deepEqual(ids(m.more), ["look", "old"]);
+  assert.equal(V.reasonText(m.more[0]), "Fits Gaming & tech");
+  assert.equal(m.more[1].fit, null);
+  assert.equal(V.fitsLine("not-a-kind"), null);
+  assert.deepEqual(V.rowKindsOf({ tags: ["arts-music", "x", "faith", "arts-music"] }), ["faith", "arts-music"]);
+  assert.deepEqual(V.rowKindsOf(null), []);
+});
+
+test("kinds: the fit names only a kind the viewer picked, first in list order", () => {
+  assert.equal(V.fitOf(["arts-music", "faith"], ["faith", "arts-music"]), "faith");
+  assert.equal(V.fitOf(["arts-music"], ["faith", "gaming-tech"]), null);
+  assert.equal(V.fitOf(undefined, ["faith"]), null);
+});
+
+test("defaultView: a new student with no picks but a fitting event opens on For you", () => {
+  assert.equal(V.defaultView({ ready: true, yoursCount: 0, fitsCount: 2 }), "for-you");
+  assert.equal(V.defaultView({ ready: true, yoursCount: 0, fitsCount: 0 }), "all");
+  assert.equal(V.defaultView({ ready: false, yoursCount: 0, fitsCount: 2 }), null);
+  const m = V.splitForYou([kev("run", RUN, ["sports-fitness"], 2), kev("chess", STRANGER_CLUB, [], 3)], rel([], []), NOW, { viewerKinds: ["sports-fitness"] });
+  assert.deepEqual(V.forYouCounts(m), { yoursCount: 0, fitsCount: 1 });
+  assert.equal(V.defaultView({ ready: true, ...V.forYouCounts(m) }), "for-you");
+});
+
+test("kinds: an event shaped as GET /api/events sends it (org.kinds, no tags) still fits", () => {
+  const e = ev("run-api", RUN, 2);
+  const apiShaped = { ...e, org: { ...e.org!, kinds: ["sports-fitness"] } } as CampusEvent;
+  assert.equal("tags" in apiShaped.org!, false);
+  const m = V.splitForYou([apiShaped, ev("chess", STRANGER_CLUB, 1)], rel([], []), NOW, { viewerKinds: ["sports-fitness"] });
+  assert.deepEqual(ids(m.more), ["run-api", "chess"]);
+  assert.equal(m.more[0].fit, "sports-fitness");
+  assert.equal(V.reasonText(m.more[0]), "Fits Sports & fitness");
+  assert.deepEqual(V.forYouCounts(m), { yoursCount: 0, fitsCount: 1 });
+  // `kinds` wins when it is a list; raw `tags` is the fallback.
+  assert.deepEqual(V.rowKindsOf({ kinds: ["faith"], tags: ["arts-music"] }), ["faith"]);
+  assert.deepEqual(V.rowKindsOf({ kinds: null, tags: ["arts-music"] }), ["arts-music"]);
+});

@@ -49,7 +49,10 @@ const TIMEOUT_MS = 60_000;
 const USER_AGENT = "vibe-check-pwa/1 (scripts/check-pwa.mjs)";
 
 // Keep in step with src/app/manifest.ts (plan R1, R2 and critic-w1 item 12).
+// The manifest is Night since Dec 9, 2026 (cohesion 3.5); the static pages
+// still paste cream into their own theme-color.
 const CREAM = "#FAF7F2";
+const NIGHT = "#0C0B0B";
 const EXPECTED_MANIFEST = {
   id: "/",
   name: "Vibe",
@@ -284,7 +287,7 @@ async function checkManifest() {
   }
   for (const key of ["background_color", "theme_color"]) {
     const have = manifest[key];
-    check(`manifest ${key} is ${CREAM}`, sameText(have, CREAM), `got ${JSON.stringify(have)}`);
+    check(`manifest ${key} is ${NIGHT}`, sameText(have, NIGHT), `got ${JSON.stringify(have)}`);
   }
   // Plan R1 leaves it out, so the installed app turns with the device.
   check("manifest has no orientation", !("orientation" in manifest), `got ${JSON.stringify(manifest.orientation)}`);
@@ -492,7 +495,8 @@ async function checkHomePage() {
     ["mobile-web-app-capable", "yes"],
     ["apple-mobile-web-app-capable", "yes"],
     ["apple-mobile-web-app-title", "Vibe"],
-    ["apple-mobile-web-app-status-bar-style", "default"],
+    // black-translucent since Dec 9, 2026 (src/app/layout.tsx).
+    ["apple-mobile-web-app-status-bar-style", "black-translucent"],
   ];
   for (const [name, want] of metas) {
     const have = metaContent(body, name);

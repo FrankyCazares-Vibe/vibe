@@ -22,6 +22,7 @@ import { nativeShare } from "@/lib/native/bridge";
 import { vbButton } from "@/components/ui/vibe-button";
 import { appShellOnClient } from "@/lib/native/detect";
 
+import { AskVerifyButton } from "./AskVerifyButton";
 import { lineStyle, quietStyle } from "./club-tool-styles";
 
 type LinkView = {
@@ -76,11 +77,19 @@ export function MembersLinkPanel({
   handle,
   clubName,
   onChange,
+  askVerify = false,
 }: {
   handle: string;
   clubName: string;
   /** After the link is made: the setup list re-reads its steps. */
   onChange?: () => void;
+  /**
+   * Under "needs to be checked by Vibe", the "Ask Vibe to verify" button
+   * (Dec 10, 2026, walk R16). For a club no setup link made: its setup page
+   * and tools panel are this panel alone. The setup list leaves it off, it
+   * has the button under its first-event step already.
+   */
+  askVerify?: boolean;
 }) {
   const api = `/api/orgs/${encodeURIComponent(handle)}/members-link`;
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -127,7 +136,12 @@ export function MembersLinkPanel({
   } else if (!answer) {
     body = <p style={quietStyle}>Loading the link…</p>;
   } else if (!answer.checked) {
-    body = <p style={lineStyle}>Your club needs to be checked by Vibe before it gets a members&rsquo; link.</p>;
+    body = (
+      <>
+        <p style={lineStyle}>Your club needs to be checked by Vibe before it gets a members&rsquo; link.</p>
+        {askVerify ? <AskVerifyButton slug={handle} /> : null}
+      </>
+    );
   } else if (!answer.link) {
     body = (
       <button

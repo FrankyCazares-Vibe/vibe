@@ -17,6 +17,8 @@ import {
   EARLIER_DAYS,
   buildDesk,
   chooseActingClub,
+  chooseOpeningDesk,
+  youWaitingCount,
   type DeskClub,
   type DeskClubEvent,
   type DeskClubFacts,
@@ -95,7 +97,7 @@ export type DeskLoadArgs = {
   userId: string;
   /** People in a block pair with the person (their requests stay hidden, as on Club tools). */
   blocked: ReadonlySet<string>;
-  /** `?club=`: a handle, "me" for the person's own desk, or null for the first club. */
+  /** `?club=`: a handle, "me" for the person's own desk, or null to open where the most waits. */
   clubParam: string | null;
   route: DeskRouteFacts;
   now: Date;
@@ -326,15 +328,15 @@ async function loadClubFacts(args: DeskLoadArgs, club: RunClub): Promise<Ok<Desk
   if (orgRes.error || !orgRes.data) return fail("club", orgRes.error ?? "missing");
   const org = orgRes.data as { id: string; owner_id: unknown; audience: unknown; logo_url: string | null; banner_url: string | null; description: string | null };
 
+  // New members (R30, Dec 10): never the person who started the club (their
+  // owner row lands with the club) and never the officer reading. The member
+  // count above them still counts everyone.
+  let joinsQuery = service.from("org_members").select("joined_at").eq("org_id", club.orgId).neq("user_id", userId);
+  if (isUuid(org.owner_id) && org.owner_id !== userId) joinsQuery = joinsQuery.neq("user_id", org.owner_id);
+
   const [membersRes, joinsRes, requests, events, postsRes, draftsRes, setup] = await Promise.all([
     service.from("org_members").select("id", { count: "exact", head: true }).eq("org_id", club.orgId),
-    service
-      .from("org_members")
-      .select("joined_at")
-      .eq("org_id", club.orgId)
-      .gte("joined_at", since)
-      .order("joined_at", { ascending: false })
-      .limit(JOINS_MAX),
+    joinsQuery.gte("joined_at", since).order("joined_at", { ascending: false }).limit(JOINS_MAX),
     loadRequests(service, supabase, club, org, blocked),
     loadClubEvents(supabase, club.orgId, nowMs),
     supabase
@@ -384,6 +386,54 @@ async function loadClubFacts(args: DeskLoadArgs, club: RunClub): Promise<Ok<Desk
       joins: ((joinsRes.data ?? []) as { joined_at: string }[]).map((j) => j.joined_at),
     },
   };
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A filter value the uuid column will take (a bad one would fail the whole read). */
+function isUuid(v: unknown): v is string {
+  return typeof v === "string" && UUID_RE.test(v);
+}
+
+/**
+ * What waits on each club the person runs, for choosing the desk Otto opens
+ * on (R30): pending join requests (block pairs left out, as on the desk) and
+ * the person's own drafts for the club. Two reads for all the clubs. A failed
+ * read counts nothing: the choice is a convenience, never worth failing the
+ * desk over (the first club opens, as before).
+ */
+async function loadWaitingByClub(args: DeskLoadArgs, clubs: readonly RunClub[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const ids = clubs.map((c) => c.orgId);
+  if (ids.length === 0) return out;
+  const add = (orgId: unknown) => {
+    if (typeof orgId === "string") out.set(orgId, (out.get(orgId) ?? 0) + 1);
+  };
+  const [requestsRes, draftsRes] = await Promise.all([
+    args.service
+      .from("org_join_requests")
+      .select("org_id, user_id")
+      .in("org_id", ids)
+      .eq("status", "pending")
+      .limit(RUN_MAX * REQUESTS_MAX),
+    args.supabase
+      .from("posts")
+      .select("org_id")
+      .eq("user_id", args.userId)
+      .eq("status", "draft")
+      .in("org_id", ids)
+      .is("removed_at", null)
+      .gte("created_at", draftsSince(args.now.getTime()))
+      .limit(RUN_MAX * DRAFTS_MAX),
+  ]);
+  if (requestsRes.error) console.error("[otto desk waiting requests]", requestsRes.error);
+  else {
+    for (const r of (requestsRes.data ?? []) as { org_id: unknown; user_id: unknown }[]) {
+      if (typeof r.user_id === "string" && !args.blocked.has(r.user_id)) add(r.org_id);
+    }
+  }
+  if (draftsRes.error) console.error("[otto desk waiting drafts]", draftsRes.error);
+  else for (const d of (draftsRes.data ?? []) as { org_id: unknown }[]) add(d.org_id);
+  return out;
 }
 
 /** The oldest a draft may be and still show (DRAFT_MAX_DAYS). */
@@ -505,8 +555,10 @@ async function loadMyFacts(args: DeskLoadArgs): Promise<Ok<MyFacts> | Fail> {
 
 /**
  * The whole desk for the signed-in person. An officer acts as the club `?club=`
- * names (or their first club); "me", or nobody who runs a club, gets the
- * student desk with their clubs still listed for the Acting as switch.
+ * names; with none named, the club with the most waiting, else their own desk
+ * when something waits there, else their first club (chooseOpeningDesk, R30);
+ * "me", or nobody who runs a club, gets the student desk with their clubs
+ * still listed for the Acting as switch.
  */
 export async function loadDesk(args: DeskLoadArgs): Promise<{ ok: true; desk: DeskModel } | { ok: false }> {
   const clubsRes = await loadClubsYouRun(args.service, args.userId);
@@ -516,22 +568,33 @@ export async function loadDesk(args: DeskLoadArgs): Promise<{ ok: true; desk: De
     void _r;
     return c;
   });
-  const chosen = chooseActingClub(clubs, args.clubParam);
+  // Personal drafts are read on both desks: the You desk shows them, and a
+  // club desk counts them as waiting "on your own desk".
+  let early: Ok<DeskDraft[]> | Fail | null = null;
+  let chosen: DeskClub | null;
+  if ((args.clubParam ?? "").trim() !== "" || runClubs.length === 0) {
+    chosen = chooseActingClub(clubs, args.clubParam);
+  } else {
+    // No desk named: open where the most waits (R30), not simply the first club.
+    const [waiting, myDrafts] = await Promise.all([loadWaitingByClub(args, runClubs), loadMyDrafts(args)]);
+    if (!myDrafts.ok) return { ok: false };
+    early = myDrafts;
+    chosen = chooseOpeningDesk(clubs, waiting, youWaitingCount({ ...args.route, drafts: myDrafts.value }, args.now));
+  }
   const acting = chosen ? (runClubs.find((c) => c.orgId === chosen.orgId) ?? null) : null;
+  const draftsRead = (): Promise<Ok<DeskDraft[]> | Fail> => (early ? Promise.resolve(early) : loadMyDrafts(args));
 
   const empty: MyFacts = { going: [], checkedIn: [], rsvpsMade: [] };
   let club: DeskClubFacts | null = null;
   let mine = empty;
-  // Personal drafts are read on both desks: the You desk shows them, and a
-  // club desk counts them as waiting "on your own desk".
   let drafts: DeskDraft[] = [];
   if (acting) {
-    const [facts, myDrafts] = await Promise.all([loadClubFacts(args, acting), loadMyDrafts(args)]);
+    const [facts, myDrafts] = await Promise.all([loadClubFacts(args, acting), draftsRead()]);
     if (!facts.ok || !myDrafts.ok) return { ok: false };
     club = facts.value;
     drafts = myDrafts.value;
   } else {
-    const [facts, myDrafts] = await Promise.all([loadMyFacts(args), loadMyDrafts(args)]);
+    const [facts, myDrafts] = await Promise.all([loadMyFacts(args), draftsRead()]);
     if (!facts.ok || !myDrafts.ok) return { ok: false };
     mine = facts.value;
     drafts = myDrafts.value;

@@ -28,7 +28,7 @@
 import type { SchoolSystem } from "../iu/campuses";
 import {
   allowedCampusId,
-  isCampusAllowed,
+  campusInSystemId,
   isSchoolSystem,
   legacyLabel,
   SCHOOL_SYSTEMS,
@@ -439,7 +439,9 @@ export function schoolSystemPatch(
   const patch: SchoolSystemPatch = { school_system: next };
   if (prev === next || (prev === null && campus === null)) return patch;
 
-  const keep = campus !== null && isCampusAllowed(campus, next);
+  // Any campus of the new university, listed or not (Dec 9: existing data
+  // stays), so a shared campus the app no longer lists isn't cleared here.
+  const keep = campus !== null && campusInSystemId(campus, next) !== null;
   if (campus !== null && !keep) patch.campus_id = null;
   if (prev !== null) patch.school = legacyLabel(keep ? campus : null, next);
   return patch;

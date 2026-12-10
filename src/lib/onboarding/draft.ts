@@ -12,7 +12,12 @@
  * RESTORE ORDER (§3.3): the server prefill is the base, this draft overrides
  * the TYPED fields, and the server wins for saved facts (claimed handle,
  * avatar, memberships, follows). {@link onboardingStartStep} picks the step to
- * open on.
+ * open on. Since Dec 10 (walk R7) a draft behind the server
+ * ({@link isDraftBehindServer}) is dropped whole, and an empty draft value
+ * never overrides a saved one ({@link draftTextOver}, {@link draftListOver}),
+ * and a draft parked past a field's step never overrides it ({@link draftFieldWins}).
+ * A draft that trails the server but holds unsaved typing (a value where the
+ * saved one is blank) is kept and only fills blanks (walk N1).
  *
  * STORAGE CONTRACT, shared with the desktop page (public/html/onboarding.html
  * mirrors it in plain JS: same origin, same key, same schema; change both
@@ -52,16 +57,27 @@ export const ONBOARDING_DRAFT_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 /** Debounce for {@link createDraftSaver} (plan §3.3). */
 export const ONBOARDING_DRAFT_SAVE_DELAY_MS = 300;
 
-/** The six screens (plan §3.1), 1-based, in order. */
+/**
+ * The screens (plan §3.1), 1-based, in order: "What are you into?" is 4 since
+ * Dec 10, 2026, and the school email step (8) comes last for unconfirmed
+ * accounts. Same numbers as PHONE_STEPS (onb-into.ts) and onboarding.html.
+ */
 export const ONBOARDING_STEPS = Object.freeze({
   hello: 1,
   campus: 2,
   profile: 3,
-  photo: 4,
-  clubs: 5,
-  people: 6,
+  into: 4,
+  photo: 5,
+  clubs: 6,
+  people: 7,
+  schoolEmail: 8,
 } as const);
-export const ONBOARDING_TOTAL_STEPS = 6;
+/**
+ * The draft keeps steps up to People (7). The school email step is never a
+ * draft step: a reload there opens People, whose Continue asks the server
+ * again (the phone also reopens it from its school-email-wait record).
+ */
+export const ONBOARDING_TOTAL_STEPS = 7;
 
 /** A draft stamped further in the future than this is treated as corrupt (it would never expire). */
 const FUTURE_SKEW_MS = 24 * 60 * 60 * 1000;
@@ -400,10 +416,40 @@ export function flushDraftOnHide(saver: Pick<DraftSaver, "flush">): () => void {
 }
 
 /**
+ * What the server already holds, for the start step and the draft rules.
+ *   - `campusConfirmed`: `campus_set_at` is set (a backfilled `campus_id`
+ *     alone is not a saved campus).
+ *   - `hasRealHandle`: the handle isn't the trigger's `u<hex>` placeholder.
+ *   - `hasSavedName`: the prefill's name is not empty. The prefill already
+ *     turns the trigger's starter name ("Member", or the email's prefix) into
+ *     "", so that counts as no name (walk F1, Dec 10).
+ */
+export type OnboardingSavedProgress = {
+  campusId?: string | null;
+  campusConfirmed?: boolean;
+  hasRealHandle?: boolean;
+  hasSavedName?: boolean;
+};
+
+/**
+ * {@link OnboardingSavedProgress.hasSavedName} from the prefill: its name is
+ * not empty. The prefill already blanks the starter "Member" (and the email
+ * prefix), so those count as no name. Same rule in public/html/onboarding.html.
+ */
+export function hasSavedName(prefill: { name?: unknown } | null | undefined): boolean {
+  return !!prefill && typeof prefill.name === "string" && prefill.name.trim() !== "";
+}
+
+/**
  * The step to open on (plan §3.3): the draft's step (never past its
- * `maxStep`) when there is a draft; otherwise the photo step when a campus
- * and a real handle are already saved, the profile step when only a campus
- * is, and the hello step for a fresh start.
+ * `maxStep`) when there is a draft; otherwise the "What are you into?" step
+ * (4) when a campus, a real handle AND a name are already saved, the profile
+ * step when only a campus is, and the hello step for a fresh start.
+ *
+ * The name is required too (walk F1, Dec 10): since the "join first"
+ * sign-up every new account has a real handle before the profile step, so
+ * the handle alone no longer shows that step was saved. Without the name a
+ * second browser skipped Profile and was sent back to it at Finish.
  *
  * A campus counts as saved only when it is CONFIRMED (`campus_set_at` set,
  * `buildOnboardingPrefill().campusConfirmed`): a backfilled `campus_id` was a
@@ -411,11 +457,11 @@ export function flushDraftOnHide(saver: Pick<DraftSaver, "flush">): () => void {
  */
 export function onboardingStartStep(
   draft: Pick<OnboardingDraft, "step" | "maxStep"> | null | undefined,
-  saved: { campusId?: string | null; campusConfirmed?: boolean; hasRealHandle?: boolean },
+  saved: OnboardingSavedProgress,
 ): number {
   if (draft) return Math.min(draft.step, draft.maxStep);
   const campusSaved = Boolean(saved.campusId) && saved.campusConfirmed === true;
-  if (campusSaved && saved.hasRealHandle) return ONBOARDING_STEPS.photo;
+  if (campusSaved && saved.hasRealHandle && saved.hasSavedName) return ONBOARDING_STEPS.into;
   if (campusSaved) return ONBOARDING_STEPS.profile;
   return ONBOARDING_STEPS.hello;
 }
@@ -459,16 +505,145 @@ export function typedDraftFields(
  *   - Past the campus screen with no CONFIRMED campus saved → the campus
  *     screen (2), unless the university is known to be missing
  *     (`systemKnown === false`), where there is no campus to pick.
- *   - Past the profile screen with no claimed handle → the profile screen (3).
+ *   - Past the profile screen with no claimed handle or no saved name → the
+ *     profile screen (3).
  * With no draft this equals {@link onboardingStartStep}.
  */
 export function onboardingResumeStep(
   draft: Pick<OnboardingDraft, "step" | "maxStep"> | null | undefined,
-  saved: { campusId?: string | null; campusConfirmed?: boolean; hasRealHandle?: boolean; systemKnown?: boolean },
+  saved: OnboardingSavedProgress & { systemKnown?: boolean },
 ): number {
   let s = onboardingStartStep(draft, saved);
   const campusSaved = !!saved.campusId && saved.campusConfirmed === true;
   if (saved.systemKnown !== false && s > ONBOARDING_STEPS.campus && !campusSaved) s = ONBOARDING_STEPS.campus;
-  if (s > ONBOARDING_STEPS.profile && !saved.hasRealHandle) s = ONBOARDING_STEPS.profile;
+  if (s > ONBOARDING_STEPS.profile && !(saved.hasRealHandle && saved.hasSavedName)) s = ONBOARDING_STEPS.profile;
   return s;
+}
+
+/**
+ * A draft that is BEHIND the server: it never reached the step the saved
+ * answers already resume at (walk R7, Dec 10). The case: someone starts in
+ * one browser, finishes the early steps in another, and comes back to the
+ * first within the 14 days. That old draft ({step: 1, name: ""}) must not
+ * reopen Hello with an empty name, or a Continue that would blank the saved
+ * major. Callers drop it (and remove its key) before the restore.
+ *
+ * Measured against {@link onboardingStartStep} with no draft: 4 once a
+ * confirmed campus, a real handle and a name are saved, 3 with the campus
+ * but no name (every new account has its handle from sign-up).
+ * With `savedFields`, a trailing draft that holds unsaved typing (it fills a
+ * saved blank, {@link draftFillsSavedBlank}) is not behind (walk N1): it is
+ * kept, opens its own step, and only fills blanks.
+ * Same rule in public/html/onboarding.html (the storage contract above).
+ */
+export function isDraftBehindServer(
+  draft: (Pick<OnboardingDraft, "maxStep"> & { fields?: OnboardingDraftFields }) | null | undefined,
+  saved: OnboardingSavedProgress,
+  savedFields?: Partial<Record<OnboardingProfileTextKey, string>> | null,
+): boolean {
+  if (!draft || !draftTrailsServer(draft, saved)) return false;
+  // Unsaved typing from this browser is never "behind" (walk N1, Dec 10).
+  return !(savedFields && draftFillsSavedBlank(draft.fields, savedFields));
+}
+
+/**
+ * The draft never reached the step the saved answers resume at
+ * (`maxStep` < {@link onboardingStartStep} with no draft). Alone this doesn't
+ * drop it: see {@link isDraftBehindServer}.
+ */
+export function draftTrailsServer(
+  draft: Partial<Pick<OnboardingDraft, "step" | "maxStep">> | null | undefined,
+  saved: OnboardingSavedProgress,
+): boolean {
+  if (!draft) return false;
+  const reached = typeof draft.maxStep === "number" ? draft.maxStep : draft.step;
+  return typeof reached === "number" && reached < onboardingStartStep(null, saved);
+}
+
+/**
+ * The profile step's typed keys a restore can bring back over the server
+ * (the handle and campus aren't: the server wins for a claimed handle and a
+ * confirmed campus). Same list in public/html/onboarding.html.
+ */
+export const ONBOARDING_PROFILE_TEXT_KEYS = Object.freeze([
+  "name",
+  "bio",
+  "major",
+  "department",
+  "year",
+  "interests",
+  "skills",
+] as const);
+export type OnboardingProfileTextKey = (typeof ONBOARDING_PROFILE_TEXT_KEYS)[number];
+
+/**
+ * True when the draft holds typing the server doesn't have: a profile value
+ * that says something where the saved one is blank (walk N1, Dec 10). Once
+ * a name is saved the server alone resumes at step 4 (a second device may
+ * have saved it); a draft parked on step 3 there still holds typing worth
+ * keeping when it fills a blank, such as an unsaved major. A draft
+ * value where the server already has one is stale, not unsaved: the saved one
+ * wins ({@link draftFieldWins} with `saved`). `savedFields` is the prefill in
+ * the draft's own text form (year "1".."5", interests joined).
+ */
+export function draftFillsSavedBlank(
+  fields: OnboardingDraftFields | null | undefined,
+  savedFields: Partial<Record<OnboardingProfileTextKey, string>>,
+): boolean {
+  const d = typedDraftFields(fields);
+  return ONBOARDING_PROFILE_TEXT_KEYS.some((key) => {
+    const typed = d[key];
+    const had = savedFields[key];
+    return typeof typed === "string" && typed.trim() !== "" && !(typeof had === "string" && had.trim() !== "");
+  });
+}
+
+/**
+ * One text field of the restore: the draft's value when it says something,
+ * else the saved one. An empty draft value never blanks a saved answer (walk
+ * R7's backstop): the draft only carries what this browser typed and didn't
+ * save, and a blank there is far more often "never typed here" than "cleared
+ * on purpose".
+ */
+export function draftTextOver(draft: string | undefined, saved: string, draftWins = true): string {
+  const hasDraft = draft !== undefined && draft.trim() !== "";
+  if (!hasDraft) return saved;
+  return draftWins || saved.trim() === "" ? draft : saved;
+}
+
+/** The same rule for a list (Here for, the club kinds): an empty draft list never hides saved picks. */
+export function draftListOver(
+  draft: readonly string[] | undefined,
+  saved: readonly string[],
+  draftWins = true,
+): string[] {
+  const hasDraft = draft !== undefined && draft.length > 0;
+  if (!hasDraft) return [...saved];
+  return draftWins || saved.length === 0 ? [...draft] : [...saved];
+}
+
+/**
+ * Whether the draft's value for a field on `fieldStep` may beat a saved,
+ * non-empty one (the third argument of {@link draftTextOver} and
+ * {@link draftListOver}). Only while the draft sits ON or BEFORE that step:
+ * leaving the profile step forward saves its fields, and leaving "What are
+ * you into?" forward saves the picks (Continue does it, and so does the
+ * forward history guard), so a draft parked past the step holds nothing
+ * unsaved there. Past it, the server wins and the draft only fills what the
+ * server lacks. The case: a draft left at step 5 in one browser while a
+ * second device changed the major; the old major must not come back and be
+ * written over the newer one at Finish (walk R7 review, Dec 10).
+ *
+ * With `saved`, a draft that trails the server ({@link draftTrailsServer},
+ * kept only because it fills blanks, walk N1) never wins either: it fills
+ * what the server lacks and the saved answers stand.
+ * Same rule in public/html/onboarding.html (the storage contract above).
+ */
+export function draftFieldWins(
+  draft: (Pick<OnboardingDraft, "step"> & Partial<Pick<OnboardingDraft, "maxStep">>) | null | undefined,
+  fieldStep: number,
+  saved?: OnboardingSavedProgress | null,
+): boolean {
+  if (!draft || draft.step > fieldStep) return false;
+  return !(saved && draftTrailsServer(draft, saved));
 }

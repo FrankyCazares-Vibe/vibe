@@ -79,8 +79,12 @@
 .dk-row+.dk-row,.dk-done+.dk-done{border-top:1px solid var(--hairline)}
 .dk-row-ic{width:40px;height:40px;flex:none;border-radius:12px;background:var(--otto-raise);color:var(--ink-2);display:flex;align-items:center;justify-content:center}
 .dk-row-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
-.dk-row-tx b{font:600 16px/1.25 var(--font-body);color:var(--charcoal);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dk-row-tx span{font-size:14px;line-height:1.3;color:var(--ink-2);font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dk-row-tx b{font:600 16px/1.25 var(--font-body);color:var(--charcoal)}
+.dk-row-tx span{font-size:14px;line-height:1.3;color:var(--ink-2);font-variant-numeric:tabular-nums}
+/* Each line wraps to two before it is cut (R23, Dec 10): on a phone one line cut "W5 Notice Lab gave y…" and a change
+   notice's new time. Direct children only, so a name link inside the title stays inline. A folded row stays one line */
+.dk-row-tx>b,.dk-row-tx>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.dk-draft.mini .dk-row-tx>b,.dk-draft.mini .dk-row-tx>span{display:block;-webkit-line-clamp:unset;line-clamp:none;white-space:nowrap;text-overflow:ellipsis}
 .dk-row-go{width:44px;height:44px;flex:none;border:0;border-radius:50%;background:none;color:var(--ink-2);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .dk-row-go:active{background:var(--otto-raise)}
 .dk-row-day{flex:none;padding-right:10px;font-size:14px;color:var(--ink-2);font-variant-numeric:tabular-nums}

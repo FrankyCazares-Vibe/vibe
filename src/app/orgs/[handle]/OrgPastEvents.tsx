@@ -7,6 +7,7 @@ import { vbButton } from "@/components/ui/vibe-button";
 import { CHECKIN_COPY, CHECKIN_ERRORS, checkinCountLine } from "@/lib/events/event-checkin";
 import { vibeRequest } from "@/lib/feedback/request";
 
+import { SectionHead } from "./club-page/ClubHeader";
 import { LinkedFlash, LinkedFocusStyle, useLinkedEvent, useLinkedEventParam } from "./linked-event";
 
 /**
@@ -76,12 +77,11 @@ export function OrgPastEvents({ orgId, orgHandle }: { orgId: string; orgHandle: 
   const headingId = `org-${orgHandle}-past-events`;
   return (
     <section aria-labelledby={headingId} style={sectionStyle}>
-      <h2 id={headingId} style={headingStyle}>
-        {CHECKIN_COPY.pastHeading}
-      </h2>
+      {/* The house heading with its period (Dec 9, 2026, cohesion 2.2). */}
+      <SectionHead id={headingId} title={`${CHECKIN_COPY.pastHeading}.`} />
       {linkedId ? <LinkedFocusStyle /> : null}
       <ul style={listStyle}>
-        {events.map((ev) => {
+        {events.map((ev, i) => {
           const countLine = checkinCountLine(ev.checked_in_count, true, ev.viewer_can_manage);
           return (
             <li
@@ -91,11 +91,11 @@ export function OrgPastEvents({ orgId, orgHandle }: { orgId: string; orgHandle: 
               tabIndex={ev.id === linkedId ? -1 : undefined}
               // No `outline: none` (Oct 19, 2026 repair): LinkedFocusStyle
               // keeps the focus mark after the flash fades.
-              style={{ ...rowStyle, position: "relative" }}
+              style={{ ...rowStyle, ...(i > 0 ? ruleStyle : null), position: "relative" }}
             >
               {/* Wider than the row: its text starts at the row's own edge. */}
               {ev.id === linkedId ? <LinkedFlash radius={10} inset="-2px -10px" /> : null}
-              <EventIconTile ev={ev} size={32} />
+              <EventIconTile ev={ev} size={40} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={titleStyle}>{ev.title}</div>
                 <div style={dateStyle}>{pastEventDate(ev.starts_at)}</div>
@@ -125,6 +125,7 @@ export function OrgPastEvents({ orgId, orgHandle }: { orgId: string; orgHandle: 
         <AttendeesModal
           eventId={open.id}
           eventTitle={open.title}
+          ended
           onClose={() => {
             setOpen(null);
             openerRef.current?.focus();
@@ -144,30 +145,15 @@ function pastEventDate(iso: string): string {
   return d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" });
 }
 
-// ── Styles: the club page's dark values (OrgEventsSection.tsx:99-130) ───────
+// ── Styles: theme tokens, the Events tab's rows on hairlines (Dec 9, 2026) ──
 
 const sectionStyle: React.CSSProperties = {
-  marginTop: 16,
-  padding: "clamp(12px, 3.6vw, 16px)",
-  borderRadius: 16,
-  background: "rgba(255,255,255,0.04)",
-  border: "1px solid rgba(255,255,255,0.1)",
-  boxShadow: "inset 0 1px 0 rgba(255,255,255,0.14)",
-};
-
-/** The "Upcoming events" label's look, as a real heading. */
-const headingStyle: React.CSSProperties = {
-  margin: "0 0 10px",
-  fontSize: 10.5,
-  fontWeight: 700,
-  letterSpacing: "0.16em",
-  textTransform: "uppercase",
-  color: "rgba(255,255,255,0.55)",
+  marginTop: 12,
 };
 
 const listStyle: React.CSSProperties = {
   listStyle: "none",
-  margin: 0,
+  margin: "6px 0 0",
   padding: 0,
   display: "flex",
   flexDirection: "column",
@@ -177,29 +163,33 @@ const rowStyle: React.CSSProperties = {
   display: "flex",
   alignItems: "center",
   gap: 12,
-  padding: "10px 0",
-  borderTop: "1px solid rgba(255,255,255,0.06)",
+  minHeight: 44,
+  padding: "12px 0",
 };
 
+/** Every row but the first draws the hairline above it. */
+const ruleStyle: React.CSSProperties = { borderTop: "1px solid var(--hairline)" };
+
 const titleStyle: React.CSSProperties = {
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 14,
-  fontWeight: 600,
-  color: "#fff",
+  fontFamily: "var(--font-display)",
+  fontSize: 16,
+  fontWeight: 800,
+  lineHeight: "20px",
+  color: "var(--charcoal)",
   overflowWrap: "anywhere",
 };
 
 const dateStyle: React.CSSProperties = {
   marginTop: 2,
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 12,
-  color: "rgba(255,255,255,0.6)",
+  fontSize: 13,
+  lineHeight: "18px",
+  color: "var(--ink-2)",
 };
 
 const countStyle: React.CSSProperties = {
   marginTop: 2,
-  fontFamily: "DM Sans, sans-serif",
-  fontSize: 12,
+  fontSize: 12.5,
   fontWeight: 600,
-  color: "rgba(255,255,255,0.85)",
+  lineHeight: "17px",
+  color: "var(--ink-2)",
 };

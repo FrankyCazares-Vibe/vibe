@@ -15,8 +15,9 @@
  * - An iPhone or Android BROWSER TAB → "Get the app", only once that store's
  *   listing URL is set (B3), and only while this device isn't getting
  *   notifications some other way (status `off`, or `needs-install` on an
- *   iPhone). One message per platform (B4): an Android tab never gets the
- *   web-push ask; Settings keeps its own switch.
+ *   iPhone). One message per platform (B4): once a listing exists, a tab
+ *   gets "Get the app" and never the web-push ask; Settings keeps its own
+ *   switch. Before that, see AT THE RIGHT MOMENTS below.
  * - In-app browsers (Instagram, TikTok…) show nothing yet (B3). On Android
  *   those land in "android-other" together with Edge, Opera, Firefox and
  *   plain web views, which the platform can't tell apart, so no Android
@@ -24,8 +25,23 @@
  * - `hidden` hides everything (W2): during the dark launch only founders on
  *   the allowlist ever see an ask.
  *
+ * AT THE RIGHT MOMENTS (Dec 9, 2026; plan Wave 4A, overriding B1/B4 where
+ * they differ). Two more placements, "join" (just joined or asked to join a
+ * club) and "going" (just tapped Going). They only ever show after a tap
+ * (requestPushMoment → PushMomentHost), never on a page load. There:
+ * - an Android Chrome or Samsung TAB with status `off` is offered push
+ *   directly (web push works there without installing) until the Play
+ *   listing exists; same for the DM line after a first DM;
+ * - an iPhone Safari (or other iPhone browser) TAB with `needs-install`
+ *   gets the Home Screen coach ONCE per device (`vibe_home_screen_coach_v1`
+ *   = "1" the first time it shows): needsInstallView's steps, a "Got it"
+ *   and no prompt (iPhone web push only works from the Home Screen app).
+ * Otto and Campus keep their rules: no tab ask until a listing exists.
+ *
  * "NOT NOW" (B5): Otto and Campus snooze for 14 days, each on its own, in
- * `vibe_push_ask_v1` = `{otto?, campus?}` (epoch ms). The DM ask shows once
+ * `vibe_push_ask_v1` = `{otto?, campus?, moment?}` (epoch ms); "join" and
+ * "going" share the one `moment` snooze, so a Not now at one isn't asked
+ * again a minute later at the other. The DM ask shows once
  * per device: `vibe_first_dm_ask_v1` = "1" the first time it shows. Storage
  * that can't be read or written means no ask at all (the component's job).
  *
@@ -37,7 +53,10 @@ import type { AppShell } from "@/lib/native/detect";
 import type { DevicePushStatus, TurnOnResult } from "@/lib/pwa/device-push";
 import type { Platform } from "@/lib/pwa/display-mode";
 
-export type AskPlacement = "otto" | "campus" | "dm";
+export type AskPlacement = "otto" | "campus" | "dm" | "join" | "going";
+
+/** The placements that follow a tap (Dec 9): they share one snooze. */
+export type MomentPlacement = "join" | "going";
 
 export type PushAskInput = {
   placement: AskPlacement;
@@ -53,6 +72,8 @@ export type PushAskInput = {
   snoozedAt: number | null;
   /** The DM ask has already shown on this device. */
   dmShown: boolean;
+  /** The iPhone Home Screen coach has already shown on this device. */
+  coachShown: boolean;
   /** storeUrlFor(platform) from src/lib/native/store-links.ts. */
   storeUrl: string | null;
   now: number;
@@ -61,10 +82,13 @@ export type PushAskInput = {
 export type PushAskView =
   | { kind: "none" }
   | { kind: "push"; title: string; body: string; cta: string }
-  | { kind: "get-app"; title: string; body: string; href: string };
+  | { kind: "get-app"; title: string; body: string; href: string }
+  | { kind: "coach"; title: string; body: string; cta: string };
 
 export const PUSH_ASK_KEY = "vibe_push_ask_v1";
 export const FIRST_DM_ASK_KEY = "vibe_first_dm_ask_v1";
+/** The iPhone Home Screen coach: "1" once it has shown on this device. */
+export const HOME_SCREEN_COACH_KEY = "vibe_home_screen_coach_v1";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** "Not now" on Otto or Campus hides that ask for 14 days (B5). */
@@ -83,6 +107,16 @@ export const ASK_COPY = {
   },
   // One line and a button (the composer is right below it).
   dm: { title: "Know when they reply", body: "" },
+  join: {
+    title: "Know when your club posts",
+    body: "Turn on notifications for new events, Board posts and messages.",
+  },
+  going: {
+    title: "Know if plans change",
+    body: "Turn on notifications and we'll tell you if the event moves or is cancelled.",
+  },
+  coach: { title: "Add Vibe to your Home Screen to get notifications" },
+  gotIt: "Got it",
   getApp: {
     title: "Vibe is better in the app",
     body: "Messages and club news on your lock screen.",
@@ -118,30 +152,66 @@ function getAppTab(p: Platform): boolean {
   );
 }
 
+/** Android tabs that get web push without installing (Dec 9): Chrome and Samsung only. */
+function androidPushTab(p: Platform): boolean {
+  return p === "android-chrome" || p === "android-samsung";
+}
+
+/** iPhone tabs that can add Vibe to the Home Screen (no in-app browsers). */
+function iosCoachTab(p: Platform): p is "ios-safari" | "ios-other-browser" {
+  return p === "ios-safari" || p === "ios-other-browser";
+}
+
+export function isMoment(placement: AskPlacement): placement is MomentPlacement {
+  return placement === "join" || placement === "going";
+}
+
+/**
+ * The Home Screen steps for an iPhone tab: the same words as the Settings
+ * card's needsInstallView (src/components/settings/notifications-card-view.ts;
+ * the test pins them together). Safari has the Share sheet; any other iPhone
+ * browser is sent to Safari first.
+ */
+export function homeScreenSteps(platform: "ios-safari" | "ios-other-browser"): string {
+  return platform === "ios-safari"
+    ? "Tap Share, then Add to Home Screen, and open Vibe from there."
+    : "Open this page in Safari, tap Share, then Add to Home Screen, and open Vibe from there.";
+}
+
 /** Within 14 days of "Not now". A time far off either way (a clock change) doesn't count. */
 export function isSnoozed(snoozedAt: number | null, now: number): boolean {
   if (snoozedAt === null || !Number.isFinite(snoozedAt) || !Number.isFinite(now)) return false;
   return Math.abs(now - snoozedAt) < SNOOZE_MS;
 }
 
+/** No store listing for this tab yet ("" counts as none). */
+function noListing(storeUrl: string | null): boolean {
+  return storeUrl === null || storeUrl === "";
+}
+
 /**
  * Could any ask ever show here, whatever the device status and storage say?
- * The store app, the installed web app on a phone, or a phone browser tab
- * with that store's listing URL. False while the platform is unknown. The
- * component skips the device read entirely when it's false (a computer, an
- * in-app browser, an iPhone tab before the App Store listing exists).
+ * The store app, the installed web app on a phone, a phone browser tab with
+ * that store's listing URL, or (Dec 9) at a moment with no listing yet: an
+ * Android Chrome / Samsung tab (join, going, dm) or an iPhone tab (join,
+ * going). False while the platform is unknown. The component skips the
+ * device read entirely when it's false (a computer, an in-app browser, an
+ * iPhone tab on Otto or Campus before the App Store listing exists).
  */
 export function askPossible(
   input: Pick<PushAskInput, "placement" | "shell" | "standalone" | "platform" | "storeUrl">,
 ): boolean {
-  const { shell, standalone, platform } = input;
+  const { placement, shell, standalone, platform } = input;
   if (platform === null) return false;
   if (shell !== null) return true;
   if (standalone) return isPhoneBrowser(platform);
-  return getAppTab(platform) && input.storeUrl !== null && input.storeUrl !== "";
+  if (!getAppTab(platform)) return false;
+  if (!noListing(input.storeUrl)) return true;
+  if (androidPushTab(platform)) return isMoment(placement) || placement === "dm";
+  return iosCoachTab(platform) && isMoment(placement);
 }
 
-/** What the ask shows here and now (B1–B5). Never more than askPossible allows (tested). */
+/** What the ask shows here and now (B1–B5, Dec 9). Never more than askPossible allows (tested). */
 export function pushAskView(input: PushAskInput): PushAskView {
   const { placement, shell, standalone, platform, status } = input;
   // Hydrating, or the device read hasn't answered: nothing yet (B2, W2).
@@ -150,20 +220,40 @@ export function pushAskView(input: PushAskInput): PushAskView {
 
   // The store app, or the installed web app on a phone: the push ask (B2).
   if (shell !== null || (standalone && isPhoneBrowser(platform))) {
-    if (status.kind !== "off") return NONE;
-    const copy = ASK_COPY[placement];
-    return { kind: "push", title: copy.title, body: copy.body, cta: ASK_COPY.turnOn };
+    return status.kind === "off" ? pushView(placement) : NONE;
+  }
+  if (standalone || !getAppTab(platform)) return NONE;
+
+  // A phone browser tab with no listing yet (Dec 9): push on Android, the
+  // Home Screen coach once on an iPhone, and only at the moments.
+  if (noListing(input.storeUrl)) {
+    if (androidPushTab(platform)) {
+      if (!isMoment(placement) && placement !== "dm") return NONE;
+      return status.kind === "off" ? pushView(placement) : NONE;
+    }
+    if (!iosCoachTab(platform) || !isMoment(placement) || input.coachShown) return NONE;
+    if (status.kind !== "needs-install") return NONE;
+    return {
+      kind: "coach",
+      title: ASK_COPY.coach.title,
+      body: homeScreenSteps(platform),
+      cta: ASK_COPY.gotIt,
+    };
   }
 
   // A phone browser tab: "Get the app", once the listing exists (B3, B4).
-  if (standalone || !getAppTab(platform) || !input.storeUrl) return NONE;
   if (status.kind !== "off" && status.kind !== "needs-install") return NONE;
   return {
     kind: "get-app",
     title: ASK_COPY.getApp.title,
     body: ASK_COPY.getApp.body,
-    href: input.storeUrl,
+    href: input.storeUrl as string,
   };
+}
+
+function pushView(placement: AskPlacement): PushAskView {
+  const copy = ASK_COPY[placement];
+  return { kind: "push", title: copy.title, body: copy.body, cta: ASK_COPY.turnOn };
 }
 
 // ── After the tap (B6) ──────────────────────────────────────────────────────
@@ -210,7 +300,14 @@ function unsupportedLine(why: "browser" | "app-update" | "app-build", platform: 
 
 // ── Storage values (the component does the try/catch) ───────────────────────
 
-export type AskSnoozes = { otto?: number; campus?: number };
+export type AskSnoozes = { otto?: number; campus?: number; moment?: number };
+
+/** Which snooze a placement reads and writes; the DM ask has none (it shows once). */
+type SnoozeSlot = keyof AskSnoozes;
+function snoozeSlot(placement: AskPlacement): SnoozeSlot | null {
+  if (placement === "dm") return null;
+  return isMoment(placement) ? "moment" : placement;
+}
 
 /** `vibe_push_ask_v1` as read; anything unreadable counts as no snooze. */
 export function parseSnoozes(raw: string | null): AskSnoozes {
@@ -223,7 +320,7 @@ export function parseSnoozes(raw: string | null): AskSnoozes {
   }
   if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
   const out: AskSnoozes = {};
-  for (const key of ["otto", "campus"] as const) {
+  for (const key of ["otto", "campus", "moment"] as const) {
     const v = (parsed as Record<string, unknown>)[key];
     if (typeof v === "number" && Number.isFinite(v) && v > 0) out[key] = v;
   }
@@ -232,16 +329,49 @@ export function parseSnoozes(raw: string | null): AskSnoozes {
 
 /** The snooze for one placement; the DM ask has none (it shows once). */
 export function snoozedAtFor(raw: string | null, placement: AskPlacement): number | null {
-  if (placement === "dm") return null;
-  return parseSnoozes(raw)[placement] ?? null;
+  const slot = snoozeSlot(placement);
+  return slot === null ? null : (parseSnoozes(raw)[slot] ?? null);
 }
 
-/** The value to store after "Not now" at `placement`, keeping the other one. */
-export function withSnooze(raw: string | null, placement: "otto" | "campus", now: number): string {
-  return JSON.stringify({ ...parseSnoozes(raw), [placement]: now });
+/** The value to store after "Not now" at `placement`, keeping the others. */
+export function withSnooze(raw: string | null, placement: Exclude<AskPlacement, "dm">, now: number): string {
+  const slot = snoozeSlot(placement) ?? "moment";
+  return JSON.stringify({ ...parseSnoozes(raw), [slot]: now });
 }
 
 /** `vibe_first_dm_ask_v1` says the DM ask already showed on this device. */
 export function dmShownFrom(raw: string | null): boolean {
   return raw === "1";
+}
+
+/** `vibe_home_screen_coach_v1` says the iPhone coach already showed on this device. */
+export function coachShownFrom(raw: string | null): boolean {
+  return raw === "1";
+}
+
+// ── Moments (Dec 9) ─────────────────────────────────────────────────────────
+
+/**
+ * The window event a tap sends when it's a good moment to ask (a join, a
+ * Going). PushMomentHost (PushAsk.tsx, mounted once in the root layout)
+ * listens for it and shows the ask as a card over the page. A tap is the
+ * only sender, so a moment ask never shows on a page load.
+ */
+export const PUSH_MOMENT_EVENT = "vibe:push-moment";
+
+/** Is this event detail a moment placement? (The host ignores anything else.) */
+export function momentFrom(detail: unknown): MomentPlacement | null {
+  if (typeof detail !== "object" || detail === null) return null;
+  const placement = (detail as { placement?: unknown }).placement;
+  return placement === "join" || placement === "going" ? placement : null;
+}
+
+/** Ask at a moment. Client only; does nothing on the server, never throws. */
+export function requestPushMoment(placement: MomentPlacement): void {
+  try {
+    if (typeof window === "undefined") return;
+    window.dispatchEvent(new CustomEvent(PUSH_MOMENT_EVENT, { detail: { placement } }));
+  } catch {
+    // An ask must never break the tap that sent it.
+  }
 }

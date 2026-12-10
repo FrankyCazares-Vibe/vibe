@@ -18,6 +18,9 @@ import type { Platform } from "@/lib/pwa/display-mode";
 
 const specifier = "./push-ask-view.ts";
 const m = (await import(specifier)) as typeof import("./push-ask-view");
+// The Settings card's rules: type-only imports too, so no resolve hook.
+const cardSpecifier = "../settings/notifications-card-view.ts";
+const cardView = (await import(cardSpecifier)) as typeof import("../settings/notifications-card-view");
 
 const NOW = Date.UTC(2026, 8, 25, 12);
 const DAY = 24 * 60 * 60 * 1000;
@@ -35,7 +38,9 @@ const ALL_STATUSES: DevicePushStatus[] = [
   { kind: "off" },
   { kind: "on" },
 ];
-const PLACEMENTS = ["otto", "campus", "dm"] as const;
+const PLACEMENTS = ["otto", "campus", "dm", "join", "going"] as const;
+const MOMENTS = ["join", "going"] as const;
+const NEEDS_INSTALL: DevicePushStatus = { kind: "needs-install" };
 
 type Input = Parameters<typeof m.pushAskView>[0];
 
@@ -48,6 +53,7 @@ function input(over: Partial<Input>): Input {
     status: OFF,
     snoozedAt: null,
     dmShown: false,
+    coachShown: false,
     storeUrl: null,
     now: NOW,
     ...over,
@@ -109,20 +115,63 @@ test("an iPhone tab: Get the app only with the App Store URL, never the prompt (
         body: "Messages and club news on your lock screen.",
         href: APP_STORE,
       });
-      // No listing yet: nothing at all (not the Home Screen steps; Settings has those).
-      assert.equal(kindOf({ platform, placement, status: { kind: "needs-install" }, storeUrl: null }), "none");
+      // No listing yet: nothing on Otto, Campus or the DM line; the Home
+      // Screen coach only at a moment (Dec 9, the next test).
+      const want = placement === "join" || placement === "going" ? "coach" : "none";
+      assert.equal(kindOf({ platform, placement, status: NEEDS_INSTALL, storeUrl: null }), want, placement);
     }
   }
 });
 
-test("an Android tab: Get the app once the Play URL is set, never the web-push ask (B4)", () => {
+test("an iPhone tab at a moment: the Home Screen coach, once, with Settings' steps (Dec 9)", () => {
+  for (const platform of ["ios-safari", "ios-other-browser"] as const) {
+    for (const placement of MOMENTS) {
+      const view = m.pushAskView(input({ platform, placement, status: NEEDS_INSTALL }));
+      assert.deepEqual(view, {
+        kind: "coach",
+        title: "Add Vibe to your Home Screen to get notifications",
+        body: m.homeScreenSteps(platform),
+        cta: "Got it",
+      });
+      // The same steps as the Settings card, word for word.
+      const settings = cardView.needsInstallView({ platform, storeUrl: null }).text;
+      assert.ok(settings.endsWith(` ${m.homeScreenSteps(platform)}`), `${platform}: ${settings}`);
+      // Once per device.
+      assert.equal(kindOf({ platform, placement, status: NEEDS_INSTALL, coachShown: true }), "none");
+      // Only for needs-install (hidden = the dark launch, W2).
+      for (const status of ALL_STATUSES) {
+        if (status.kind === "needs-install") continue;
+        assert.equal(kindOf({ platform, placement, status }), "none", `${platform} ${status.kind}`);
+      }
+      // A moment snooze holds it too.
+      assert.equal(kindOf({ platform, placement, status: NEEDS_INSTALL, snoozedAt: NOW - DAY }), "none");
+    }
+  }
+  assert.match(m.homeScreenSteps("ios-safari"), /^Tap Share, then Add to Home Screen/);
+  assert.match(m.homeScreenSteps("ios-other-browser"), /^Open this page in Safari/);
+  // coachShown means nothing to the push ask.
+  assert.equal(kindOf({ shell: "ios-app", platform: "ios-app", placement: "join", coachShown: true }), "push");
+});
+
+test("an Android tab: push directly at the moments and the DM line until the Play URL is set (Dec 9)", () => {
   for (const platform of ["android-chrome", "android-samsung"] as const) {
     for (const status of ALL_STATUSES) {
-      const want = status.kind === "off" || status.kind === "needs-install" ? "get-app" : "none";
-      assert.equal(kindOf({ platform, status, storeUrl: PLAY }), want, `${platform} ${status.kind}`);
-      // Until the listing exists: nothing, whatever the status (Settings keeps its switch).
-      assert.equal(kindOf({ platform, status, storeUrl: null }), "none");
+      // Once the listing exists: Get the app, never the web-push ask (B4).
+      const getApp = status.kind === "off" || status.kind === "needs-install" ? "get-app" : "none";
+      assert.equal(kindOf({ platform, status, storeUrl: PLAY }), getApp, `${platform} ${status.kind}`);
+      for (const placement of PLACEMENTS) {
+        const at = placement === "otto" || placement === "campus" ? "none" : status.kind === "off" ? "push" : "none";
+        assert.equal(kindOf({ platform, placement, status, storeUrl: null }), at, `${platform} ${placement} ${status.kind}`);
+      }
     }
+    assert.deepEqual(m.pushAskView(input({ platform, placement: "join" })), {
+      kind: "push",
+      title: "Know when your club posts",
+      body: "Turn on notifications for new events, Board posts and messages.",
+      cta: "Turn on",
+    });
+    // The DM line still shows once.
+    assert.equal(kindOf({ platform, placement: "dm", dmShown: true }), "none");
   }
 });
 
@@ -139,10 +188,14 @@ test("hidden (the dark launch) hides every ask everywhere (W2)", () => {
   }
 });
 
-test("in-app browsers show nothing yet (B3)", () => {
+test("in-app browsers show nothing yet (B3), not even at a moment", () => {
   for (const status of ALL_STATUSES) {
-    assert.equal(kindOf({ platform: "ios-in-app", status, storeUrl: APP_STORE }), "none");
-    assert.equal(kindOf({ platform: "android-other", status, storeUrl: PLAY }), "none");
+    for (const placement of PLACEMENTS) {
+      for (const storeUrl of [null, APP_STORE, PLAY]) {
+        assert.equal(kindOf({ platform: "ios-in-app", placement, status, storeUrl }), "none");
+        assert.equal(kindOf({ platform: "android-other", placement, status, storeUrl }), "none");
+      }
+    }
   }
 });
 
@@ -160,6 +213,22 @@ test("Otto and Campus snooze for 14 days each (B5)", () => {
     // dmShown means nothing here.
     assert.equal(kindOf({ ...app, placement, dmShown: true }), "push");
   }
+});
+
+test("join and going share one 14-day snooze (Dec 9)", () => {
+  const app = { shell: "android-app" as const, platform: "android-app" as const };
+  for (const placement of MOMENTS) {
+    assert.equal(kindOf({ ...app, placement, snoozedAt: NOW - DAY }), "none");
+    assert.equal(kindOf({ ...app, placement, snoozedAt: NOW - 15 * DAY }), "push");
+  }
+  // "Not now" at join is read back at going, and leaves Otto and Campus alone.
+  const raw = m.withSnooze(null, "join", NOW);
+  assert.deepEqual(JSON.parse(raw), { moment: NOW });
+  assert.equal(m.snoozedAtFor(raw, "going"), NOW);
+  assert.equal(m.snoozedAtFor(raw, "join"), NOW);
+  assert.equal(m.snoozedAtFor(raw, "otto"), null);
+  assert.equal(m.snoozedAtFor(raw, "campus"), null);
+  assert.deepEqual(JSON.parse(m.withSnooze(raw, "otto", NOW + 1)), { moment: NOW, otto: NOW + 1 });
 });
 
 test("a snooze stamped far off in either direction (a clock change) doesn't stick", () => {
@@ -196,6 +265,17 @@ test("the copy for each placement (plan §8.7 E1)", () => {
     body: "Know when someone messages you or your clubs post.",
     cta: "Turn on",
   });
+  assert.deepEqual(m.pushAskView(input({ ...app, placement: "going" })), {
+    kind: "push",
+    title: "Know if plans change",
+    body: "Turn on notifications and we'll tell you if the event moves or is cancelled.",
+    cta: "Turn on",
+  });
+  // No reminders promised: their scheduler isn't built yet.
+  for (const placement of PLACEMENTS) {
+    const v = m.pushAskView(input({ ...app, placement }));
+    assert.ok(v.kind === "push" && !/remind/i.test(`${v.title} ${v.body}`), placement);
+  }
 });
 
 test("after the tap: thanks, blocked and can't all show a line, then go (B6)", () => {
@@ -247,9 +327,10 @@ test("storage: the snooze record reads leniently and keeps the other placement",
   assert.deepEqual(m.parseSnoozes("[1,2]"), {});
   assert.deepEqual(m.parseSnoozes("null"), {});
   assert.deepEqual(m.parseSnoozes(JSON.stringify({ otto: "1", campus: -5, dm: NOW })), {});
-  assert.deepEqual(m.parseSnoozes(JSON.stringify({ otto: NOW, campus: NOW - DAY })), {
+  assert.deepEqual(m.parseSnoozes(JSON.stringify({ otto: NOW, campus: NOW - DAY, moment: NOW - 2 })), {
     otto: NOW,
     campus: NOW - DAY,
+    moment: NOW - 2,
   });
 
   const one = m.withSnooze(null, "otto", NOW);
@@ -272,6 +353,11 @@ test("storage: the DM key is shown only on exactly \"1\"; key names are fixed", 
   // leave-device-clean.ts removes these two at sign-out (plan §8.2): same names.
   assert.equal(m.PUSH_ASK_KEY, "vibe_push_ask_v1");
   assert.equal(m.FIRST_DM_ASK_KEY, "vibe_first_dm_ask_v1");
+  // A device fact (it's on this phone's Home Screen or not): kept at sign-out.
+  assert.equal(m.HOME_SCREEN_COACH_KEY, "vibe_home_screen_coach_v1");
+  assert.equal(m.coachShownFrom("1"), true);
+  assert.equal(m.coachShownFrom(null), false);
+  assert.equal(m.coachShownFrom("yes"), false);
   assert.equal(m.SNOOZE_MS, 14 * DAY);
 });
 
@@ -297,6 +383,47 @@ test("askPossible: no device read where no ask can ever show", () => {
   assert.equal(m.askPossible({ ...base, platform: "ios-safari", standalone: true }), true);
   assert.equal(m.askPossible({ ...base, platform: "android-chrome", storeUrl: PLAY }), true);
   assert.equal(m.askPossible({ ...base, platform: "ios-other-browser", storeUrl: APP_STORE }), true);
+  // Dec 9: a phone tab with no listing, at a moment (and the DM line on Android).
+  for (const placement of MOMENTS) {
+    for (const platform of ["android-chrome", "android-samsung", "ios-safari", "ios-other-browser"] as const) {
+      assert.equal(m.askPossible({ ...base, placement, platform }), true, `${platform} ${placement}`);
+    }
+    assert.equal(m.askPossible({ ...base, placement, platform: "ios-in-app" }), false);
+    assert.equal(m.askPossible({ ...base, placement, platform: "android-other" }), false);
+    assert.equal(m.askPossible({ ...base, placement, platform: "desktop-chromium" }), false);
+  }
+  assert.equal(m.askPossible({ ...base, placement: "dm", platform: "android-chrome" }), true);
+  assert.equal(m.askPossible({ ...base, placement: "dm", platform: "ios-safari" }), false);
+  assert.equal(m.askPossible({ ...base, placement: "campus", platform: "android-samsung" }), false);
+});
+
+test("moments: only a tap sends one, and the host reads only join and going", () => {
+  assert.equal(m.PUSH_MOMENT_EVENT, "vibe:push-moment");
+  assert.equal(m.momentFrom({ placement: "join" }), "join");
+  assert.equal(m.momentFrom({ placement: "going" }), "going");
+  for (const bad of [null, undefined, "join", {}, { placement: "otto" }, { placement: "dm" }, [{ placement: "join" }]]) {
+    assert.equal(m.momentFrom(bad), null, JSON.stringify(bad));
+  }
+  assert.equal(m.isMoment("join"), true);
+  assert.equal(m.isMoment("campus"), false);
+  // No window under node: a no-op, never a throw.
+  assert.doesNotThrow(() => m.requestPushMoment("join"));
+});
+
+test("requestPushMoment sends the event the host listens for", () => {
+  const sent: Event[] = [];
+  const g = globalThis as unknown as { window?: unknown };
+  const before = g.window;
+  g.window = { dispatchEvent: (e: Event) => (sent.push(e), true) };
+  try {
+    m.requestPushMoment("going");
+  } finally {
+    if (before === undefined) delete g.window;
+    else g.window = before;
+  }
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].type, "vibe:push-moment");
+  assert.equal(m.momentFrom((sent[0] as CustomEvent).detail), "going");
 });
 
 test("pushAskView never shows an ask askPossible rules out", () => {

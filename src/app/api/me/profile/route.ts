@@ -27,6 +27,8 @@ import { isNameRuleRefusal, nameNotAllowedResponse, newNameRefused } from "@/lib
 import { contentBlockedResponse, requireNotRestricted } from "@/lib/moderation/access";
 import { blockedProfileField } from "@/lib/moderation/profile-filter";
 import { checkText } from "@/lib/moderation/text-filter";
+import { isMissingColumnError } from "@/lib/db/missing-column";
+import { parseInterestKindsBody, type ClubKind } from "@/lib/profile/club-kinds";
 import { parseLookingForBody } from "@/lib/profile/looking-for";
 import { keepStoredClubs, layoutSaveLacksClubs, sanitizeProfileLayout } from "@/lib/profile/profile-layout";
 import { normalizeResumeRef } from "@/lib/profile/resume-doc-url";
@@ -339,6 +341,20 @@ export async function PATCH(req: Request) {
   const lookingFor = parseLookingForBody(body.looking_for);
   if (Array.isArray(lookingFor)) patch.looking_for = lookingFor;
 
+  // "What are you into?" club kinds (Dec 10, 2026): the Finish your profile
+  // card and Settings save them here. OWNER ONLY (20261210100000: no browser
+  // role may read or write the column), fixed ids, so an unknown id is a 400
+  // rather than a silent drop; `null` clears. Written in the same statement as
+  // the plain profile fields below, but added after their closed-list check,
+  // so self-write-columns.ts stays the list of plain profile fields.
+  const interestKinds = parseInterestKindsBody(body.interest_kinds);
+  if (interestKinds === "invalid") {
+    return NextResponse.json(
+      { ok: false, code: "interest_kinds_invalid", error: "Pick from the list." },
+      { status: 400 },
+    );
+  }
+
   // Resume refs: own-bucket proxy paths (`/api/resume/<key>`, key owner
   // must be this user) or external http(s) links. Anything else is 400.
   if ("resume_url" in body) {
@@ -378,7 +394,8 @@ export async function PATCH(req: Request) {
     Object.keys(mediaPatch).length === 0 &&
     coverThemePatch === undefined &&
     !handleTouched &&
-    !campusTouched
+    !campusTouched &&
+    interestKinds === undefined
   ) {
     return NextResponse.json({ ok: false, error: "No valid fields to update" }, { status: 400 });
   }
@@ -416,7 +433,15 @@ export async function PATCH(req: Request) {
     }
   }
 
-  if (Object.keys(writePatch).length > 0) {
+  // The interest kinds (club kinds the student picked) ride in the SAME statement (added after the closed-list
+  // check, which stays the list of plain profile fields), so a refused save
+  // (photo gone, name rule, database error) stores none of them, and a
+  // database before 20261210100000 refuses the whole statement with nothing
+  // written.
+  let savedInterestKinds: ClubKind[] | undefined;
+  const dbPatch: Record<string, unknown> =
+    interestKinds !== undefined ? { ...writePatch, interest_kinds: interestKinds } : writePatch;
+  if (Object.keys(dbPatch).length > 0) {
     const bad = unexpectedSelfWriteKeys(writePatch);
     if (bad.length > 0) {
       console.error("[me/profile PATCH] unexpected columns", bad);
@@ -424,14 +449,21 @@ export async function PATCH(req: Request) {
     }
     const { error: upErr } = await createSupabaseServiceClient()
       .from("users")
-      .update(writePatch)
+      .update(dbPatch)
       .eq("id", user.id);
     if (upErr) {
       // The database's copy of the name rule, if a name got past the check.
       if (isNameRuleRefusal(upErr)) return nameNotAllowedResponse();
+      if (interestKinds !== undefined && isMissingColumnError(upErr, ["interest_kinds"])) {
+        return NextResponse.json(
+          { ok: false, code: "interests_not_ready", error: "This isn't available yet. Try again soon." },
+          { status: 503 },
+        );
+      }
       console.error("[me/profile PATCH]", upErr);
       return NextResponse.json({ ok: false, error: "Could not save profile" }, { status: 500 });
     }
+    if (interestKinds !== undefined) savedInterestKinds = interestKinds;
   }
 
   // Campus, its 45-day stamp and the dual-written legacy label go together in
@@ -455,7 +487,8 @@ export async function PATCH(req: Request) {
   // campus-only body has nothing else to report, so the rule's own status is
   // the answer.
   const campusError = campusDecision.kind === "reject" ? campusDecision.rejection : null;
-  const wroteOtherFields = Object.keys(writePatch).length > 0 || handleTouched;
+  const wroteOtherFields =
+    Object.keys(writePatch).length > 0 || handleTouched || savedInterestKinds !== undefined;
   if (campusError && !wroteOtherFields) {
     return NextResponse.json(
       {
@@ -484,8 +517,17 @@ export async function PATCH(req: Request) {
     .eq("id", user.id)
     .single();
 
+  // The owner's own kinds go back only as what this save wrote (the echo's
+  // select stays as it was, so it never depends on the new column).
+  const kindsEcho = savedInterestKinds !== undefined ? { interest_kinds: savedInterestKinds } : {};
+
   if (selErr || !row) {
-    return NextResponse.json({ ok: true, profile: null, ...(campusError ? { campusError } : {}) });
+    return NextResponse.json({
+      ok: true,
+      profile: null,
+      ...kindsEcho,
+      ...(campusError ? { campusError } : {}),
+    });
   }
 
   // The saved row is the proof: retire only own photo/cover files the row
@@ -503,6 +545,7 @@ export async function PATCH(req: Request) {
   return NextResponse.json({
     ok: true,
     profile: row,
+    ...kindsEcho,
     ...(campusError ? { campusError } : {}),
   });
 }

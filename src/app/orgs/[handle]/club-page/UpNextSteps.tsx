@@ -244,6 +244,7 @@ export function UpNextSteps({
         <AttendeesModal
           eventId={ev.id}
           eventTitle={ev.title}
+          ended={Date.parse(ev.ends_at) <= Date.now()}
           onClose={() => {
             close();
             // A mark, a removal or a clear may have changed "N came".

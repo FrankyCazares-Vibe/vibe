@@ -213,3 +213,45 @@ test("the clubs cache: page memory only, fresh for two minutes, emptied by a sig
   assert.equal(m.readClubsYouRunCache(), null, "a switch asks again");
   m.setSwitchedClub(null);
 });
+
+test("stale (a club started or checked): the cache and the last answer go, readers are told, an older ask isn't shared", async () => {
+  const g = globalThis as unknown as { __answer: unknown; __asked: number };
+  const row = (verified: boolean) => ({
+    org_id: "a",
+    handle: "sae",
+    name: "SAE",
+    logo_url: null,
+    role: "owner",
+    title: null,
+    requests: 0,
+    verified,
+  });
+  g.__asked = 0;
+  g.__answer = { ok: true, status: 200, data: { ok: true, clubs: [row(false)] } };
+  await m.loadClubsYouRun(true);
+  assert.ok(m.readClubsYouRunCache());
+  events.length = 0;
+  m.markClubsYouRunStale();
+  assert.equal(m.readClubsYouRunCache(), null, "the fresh cache goes");
+  assert.equal(m.readClubsYouRunLast(), null, "so does the last answer");
+  assert.deepEqual(events, [m.CLUBS_YOU_RUN_STALE_EVENT], "readers on screen hear it");
+
+  // An ask already out (sent before the check) answers the old list; a
+  // reader asking after the clear gets its own request, not that one.
+  let release: (v: unknown) => void = () => {};
+  g.__answer = new Promise((res) => {
+    release = res;
+  });
+  g.__asked = 0;
+  const before = m.loadClubsYouRun(true);
+  m.markClubsYouRunStale();
+  g.__answer = { ok: true, status: 200, data: { ok: true, clubs: [row(true)] } };
+  const after = await m.loadClubsYouRun(true);
+  assert.equal(g.__asked, 2, "the reader after the clear asked again");
+  assert.equal(after.ok && after.clubs[0].verified, true);
+  release({ ok: true, status: 200, data: { ok: true, clubs: [row(false)] } });
+  const old = await before;
+  assert.equal(old.ok && old.clubs[0].verified, false);
+  assert.equal(m.readClubsYouRunCache()?.[0].verified, true, "the older answer never overwrites the newer cache");
+  m.clearClubsYouRunCache();
+});

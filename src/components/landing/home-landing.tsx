@@ -41,7 +41,7 @@ type Kind = "clubs" | "events" | "people";
 const KINDS: Record<Kind, { eyebrow: string; title: string; body: string; rgb: string; still: Still; moment: MomentId }> = {
   clubs: {
     eyebrow: "Clubs", title: "Find your clubs.", body: "Follow the ones you’re curious about, join the ones you love, and keep up with their posts and chats in one place.", rgb: "255,92,53", moment: "evening",
-    still: { stem: "still-orgs", fig: "Orgs", alt: "The Orgs tab in Vibe: North Hall, Tower Floor 3 and Finance Club, each with a Following, Join or Request button." },
+    still: { stem: "still-orgs", fig: "Clubs", alt: "The Clubs tab in Vibe: North Hall, Tower Floor 3 and Finance Club, each with a Following, Join or Request button." },
   },
   events: {
     eyebrow: "Events", title: "See what’s on.", body: "What your clubs have on this week, in one place. RSVP in a tap so you never miss it.", rgb: "246,196,104", moment: "afternoon",
@@ -320,7 +320,7 @@ export function HomeLanding({ signupOpen }: { signupOpen: boolean }) {
                 <p>We’re opening Vibe in waves. Join the waitlist with your school email, and we’ll send you an access code when it’s your turn.</p>
                 <div className="vln-door-ways">
                   <a href={doorCta.href} data-warp-trigger className="vln-btn">{doorCta.label}</a>
-                  <a href={SIGNUP_HREF} data-warp-trigger className="vln-textlink">Got an access code? Create your account</a>
+                  <a href={SIGNUP_HREF} data-warp-trigger className="vln-textlink">Sign up</a>
                 </div>
               </>
             )}

@@ -19,6 +19,11 @@
  * - A club's cancelled-event notice is from the club: it never names the
  *   officer who cancelled, and it names the club and the event only when
  *   the club may be named and previews are on.
+ * - The Dec 9, 2026 club kinds (a role, a verify, a Board post, an event
+ *   added or changed, a reminder) follow the same two rules: from the club,
+ *   never a person; the club and the event's title only when the club may be
+ *   named and previews are on. An event's date and time always show, and
+ *   never as "tomorrow" or "in an hour" (a push can land late).
  * - A shared post reads "shared a post", a photo "sent a photo". Never the
  *   shared post's text, never the picture.
  * - Titles are at most 60 characters and never empty; bodies at most 100.
@@ -43,7 +48,7 @@
 import { createHash } from "node:crypto";
 
 import { checkText } from "../moderation/text-filter";
-import { eventShortDate } from "./event-notice";
+import { CAMPUS_TIME_ZONE, eventShortDate, eventWhenText } from "./event-notice";
 import type { FcmMessage } from "./types";
 
 // ── Kinds and the message ───────────────────────────────────────────────────
@@ -55,7 +60,17 @@ import type { FcmMessage } from "./types";
  * owner or officer: "<name> asked to join <club>", Oct 22, 2026) has no
  * switch of its own either: it rides the "Club invites" one (SHARED_SWITCH).
  */
-export type PushKind = SwitchablePushKind | "event_cancelled" | "org_join_request";
+export type PushKind =
+  | SwitchablePushKind
+  | "event_cancelled"
+  | "org_join_request"
+  // Dec 9, 2026 (migration 20261209120000): always on, or riding a shared switch.
+  | "event_changed"
+  | "event_reminder_day"
+  | "event_reminder_hour"
+  | "org_role_given"
+  | "org_verified"
+  | "org_verify_asked";
 
 /** The kinds a student can switch off in Settings → Notifications. */
 export type SwitchablePushKind =
@@ -67,7 +82,14 @@ export type SwitchablePushKind =
   | "org_request_approved"
   | "dm"
   | "group_message"
-  | "message_request";
+  | "message_request"
+  // Dec 9, 2026. `event_reminder` and `club_role` are switches, not
+  // notification types: each covers kinds listed in SHARED_SWITCH.
+  | "event_new"
+  | "board_post"
+  | "event_reminder"
+  | "club_role"
+  | "repost";
 
 /**
  * The kinds a student can switch off, which is every kind but the always-on
@@ -86,14 +108,21 @@ export const PUSH_KINDS: readonly SwitchablePushKind[] = [
   "dm",
   "group_message",
   "message_request",
+  "event_new",
+  "board_post",
+  "event_reminder",
+  "club_role",
+  "repost",
 ];
 
 /**
  * Kinds that push whatever the student's switches say. A cancelled event the
  * student RSVP'd to is a notice they need, like a receipt: switching it off
- * would only mean walking to an event that isn't happening.
+ * would only mean walking to an event that isn't happening. A changed one
+ * (Dec 9, 2026: a new day, time or place) is the same receipt: without it
+ * they walk to the old place.
  */
-export const ALWAYS_ON_PUSH_KINDS: readonly PushKind[] = ["event_cancelled"];
+export const ALWAYS_ON_PUSH_KINDS: readonly PushKind[] = ["event_cancelled", "event_changed"];
 
 /**
  * Kinds that obey ANOTHER kind's Settings switch instead of having their own.
@@ -111,6 +140,15 @@ export const ALWAYS_ON_PUSH_KINDS: readonly PushKind[] = ["event_cancelled"];
  */
 export const SHARED_SWITCH: Readonly<Partial<Record<PushKind, SwitchablePushKind>>> = Object.freeze({
   org_join_request: "org_invite",
+  // Dec 9, 2026: "Event reminders" covers the day-before and hour-before
+  // reminders; "Your clubs: approvals and roles" covers being made an
+  // officer, a club you run being verified, and (founders only) a club
+  // asking to be verified.
+  event_reminder_day: "event_reminder",
+  event_reminder_hour: "event_reminder",
+  org_role_given: "club_role",
+  org_verified: "club_role",
+  org_verify_asked: "club_role",
 });
 
 /** The Settings switch that decides `kind`: its own, or the one it shares. */
@@ -258,6 +296,24 @@ export type PushEvent =
       eventTitle: string | null;
       eventStartsAt: string | null;
     }
+  | {
+      // Dec 9, 2026: from the club (or Vibe), no actor at all. A verify
+      // request goes to the founders only.
+      kind: "org_role_given" | "org_verified" | "org_verify_asked" | "board_post";
+      orgId: string;
+      club: PushClub;
+    }
+  | {
+      // Dec 9, 2026: about one event that still exists, from its club. `club`
+      // is null for an event no club runs. Title and start are the row's copy
+      // (a changed event's NEW start).
+      kind: "event_new" | "event_changed" | "event_reminder_day" | "event_reminder_hour";
+      eventId: string;
+      club: PushClub | null;
+      eventTitle: string | null;
+      eventStartsAt: string | null;
+    }
+  | { kind: "repost"; actor: PushActor; postId: string }
   | { kind: "dm"; actor: PushActor; channelId: string; messageId: string; content: PushChatContent }
   | {
       kind: "group_message";
@@ -350,9 +406,17 @@ const threadPath = (channelId: string) => `/messages?channel=${encodeURIComponen
 // Club rows open the club; without its handle the Orgs tab is the closest place.
 const clubPath = (handle: string | null) =>
   handle ? `/orgs/${encodeURIComponent(handle)}` : "/campus?tab=orgs";
+// An event opens on its club's page (clubEventPath's shape), else the Events tab.
+const eventPath = (handle: string | null, eventId: string) =>
+  handle
+    ? `/orgs/${encodeURIComponent(handle)}?event=${encodeURIComponent(eventId)}`
+    : `/campus?tab=events&event=${encodeURIComponent(eventId)}`;
 // A join request opens where it's answered: Club tools > Join requests.
 const joinRequestsPath = (handle: string | null) =>
   handle ? `/orgs/${encodeURIComponent(handle)}/tools/requests` : "/campus?tab=orgs";
+// A Board post opens the club on its Board tab (R24): the page opens on Posts unless asked.
+const boardPath = (handle: string | null) =>
+  handle ? `/orgs/${encodeURIComponent(handle)}?tab=board` : "/campus?tab=orgs";
 
 /**
  * A chat message in a few words. The sender's own text when previews allow
@@ -481,6 +545,45 @@ export function buildPushMessage(event: PushEvent, ctx: PushBuildContext): PushM
         tag: `event_cancelled:${event.noticeId}`,
       };
       break;
+    case "repost":
+      m = { ...base, title: name, body: "Reposted your post", url: url(postPath(event.postId)), tag: `repost:${event.postId}` };
+      break;
+    case "org_role_given":
+    case "org_verified":
+    case "org_verify_asked":
+    case "board_post": {
+      // From the club: the invite naming rule, and never a person.
+      const club = ctx.previews && clubMayBeNamed(event.club) ? previewText(event.club.name, 50) : null;
+      const words = clubKindWords(event.kind, club);
+      m = {
+        ...base,
+        title: words.title,
+        body: words.body,
+        url: url(
+          event.kind === "org_verify_asked"
+            ? "/admin?tab=clubs"
+            : event.kind === "board_post"
+              ? boardPath(event.club.handle)
+              : clubPath(event.club.handle),
+        ),
+        // One line per club that updates: a busy Board is one notification.
+        tag: `${event.kind}:${event.orgId}`,
+      };
+      break;
+    }
+    case "event_new":
+    case "event_changed":
+    case "event_reminder_day":
+    case "event_reminder_hour":
+      m = {
+        ...base,
+        title: EVENT_KIND_TITLE[event.kind],
+        body: eventKindBody(event, ctx.previews),
+        url: url(eventPath(event.club?.handle ?? null, event.eventId)),
+        // Several edits to one event replace each other on the phone.
+        tag: `${event.kind}:${event.eventId}`,
+      };
+      break;
     case "dm":
       m = {
         ...base,
@@ -543,6 +646,91 @@ function cancelledBody(event: Extract<PushEvent, { kind: "event_cancelled" }>, p
   return `${prefix}${title ?? "an event"}${tail}`;
 }
 
+/**
+ * A club notice's lock-screen words (Dec 9, 2026). `club` is the club's
+ * name only when it may be named and previews are on; otherwise a line that
+ * names no club. The recipients already know which club it is: officers for
+ * a role or a verify, members for a Board post, founders for a request.
+ */
+function clubKindWords(
+  kind: "org_role_given" | "org_verified" | "org_verify_asked" | "board_post",
+  club: string | null,
+): { title: string; body: string } {
+  switch (kind) {
+    case "org_role_given":
+      // Officer or a first title (Dec 10, 2026): words that fit both.
+      return { title: "New role", body: club ? `${club} gave you a new role` : "One of your clubs gave you a new role" };
+    case "org_verified":
+      return { title: "Club verified", body: club ? `Vibe verified ${club}` : "Vibe verified your club" };
+    case "org_verify_asked":
+      return { title: "Verify request", body: club ? `${club} asked to be verified` : "A club asked to be verified" };
+    case "board_post":
+      return { title: "New on the Board", body: club ? `${club} posted on the Board` : "One of your clubs posted on the Board" };
+  }
+}
+
+const EVENT_KIND_TITLE = {
+  event_new: "New event",
+  event_changed: "Event changed",
+  event_reminder_day: "Coming up",
+  event_reminder_hour: "Starting soon",
+} as const;
+
+/** "7:00 PM" in campus time, or null for a missing or bad date. */
+export function campusClockText(iso: string | null | undefined): string | null {
+  if (typeof iso !== "string" || iso === "") return null;
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return null;
+  return d.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: CAMPUS_TIME_ZONE });
+}
+
+/**
+ * An event notice's body. The club and the event's title only when the club
+ * may be named and previews are on (the cancelled rule: an event's title can
+ * say as much as its club's name). The date and time are always shown: they
+ * are the point, and they name nobody. Never "tomorrow" or "in an hour": a
+ * push can land late, so it says when.
+ */
+function eventKindBody(
+  event: Extract<PushEvent, { kind: "event_new" | "event_changed" | "event_reminder_day" | "event_reminder_hour" }>,
+  previews: boolean,
+): string {
+  const named = previews && clubMayBeNamed(event.club);
+  const club = named && event.club ? previewText(event.club.name, 40) : null;
+  const clock = campusClockText(event.eventStartsAt);
+  const when = event.kind === "event_reminder_hour" ? clock : eventWhenText(event.eventStartsAt);
+  const fit = (prefix: string, suffix: string) => {
+    const room = BODY_MAX - Array.from(prefix).length - Array.from(suffix).length;
+    return named && room >= 10 ? previewText(event.eventTitle, room) : null;
+  };
+  switch (event.kind) {
+    case "event_new": {
+      const tail = when ? ` (${when})` : "";
+      const prefix = club ? `${club}: ` : "";
+      const title = club ? fit(prefix, tail) : null;
+      return club ? `${prefix}${title ?? "a new event"}${tail}` : `One of your clubs added an event${tail}`;
+    }
+    case "event_changed": {
+      // The notice can't tell which moved (R27, Dec 10): never "(now <when>)",
+      // which reads as a new time after a place-only change.
+      const tail = when ? ` (${when})` : "";
+      const prefix = club ? `${club} changed the time or place of ` : "";
+      const title = club ? fit(prefix, tail) : null;
+      return club ? `${prefix}${title ?? "an event"}${tail}` : `An event you RSVP'd to changed its time or place${tail}`;
+    }
+    case "event_reminder_day": {
+      const tail = when ? ` · ${when}` : "";
+      const title = fit("", tail);
+      return `${title ?? "An event you're going to"}${tail}`;
+    }
+    case "event_reminder_hour": {
+      const tail = when ? ` starts at ${when}` : " starts soon";
+      const title = fit("", tail);
+      return `${title ?? "An event you're going to"}${tail}`;
+    }
+  }
+}
+
 /** A whole, non-negative count, or null. Never a negative, never NaN. */
 function validBadge(badge: number | null | undefined): number | null {
   return typeof badge === "number" && Number.isInteger(badge) && badge >= 0 ? badge : null;
@@ -560,9 +748,12 @@ export function deliveryFor(kind: PushKind): PushDelivery {
   if (kind === "dm" || kind === "group_message" || kind === "message_request") {
     return { ttlSec: 86_400, urgency: "high" };
   }
-  if (kind === "like" || kind === "follow") return { ttlSec: 3_600, urgency: "low" };
+  if (kind === "like" || kind === "follow" || kind === "repost") return { ttlSec: 3_600, urgency: "low" };
   // The event may be hours away and the student on their way: wake the phone.
-  if (kind === "event_cancelled") return { ttlSec: 86_400, urgency: "high" };
+  if (kind === "event_cancelled" || kind === "event_changed") return { ttlSec: 86_400, urgency: "high" };
+  // An hour's notice is worthless an hour late; a day's notice keeps 6 hours.
+  if (kind === "event_reminder_hour") return { ttlSec: 3_600, urgency: "high" };
+  if (kind === "event_reminder_day") return { ttlSec: 21_600, urgency: "normal" };
   return { ttlSec: 86_400, urgency: "normal" };
 }
 

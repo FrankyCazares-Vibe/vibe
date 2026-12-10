@@ -27,12 +27,13 @@
  * A pick in the select never changes the mode by itself: the mode comes from
  * the saved row. Once onboarding is done, any campus save starts the 45-day
  * rule, so a pick is only staged and the card asks first
- * ({@link campusPickStep}: "Switch to Fort Wayne?"). Before onboarding is
+ * ({@link campusPickStep}: "Switch to Bloomington?"). Before onboarding is
  * done the rule can't bite yet, so a pick saves straight away.
  *
- * The campus is chosen within the account's university
- * (`campusesForSystem`). Indianapolis is ONE community for IU and Purdue
- * students, listed first for both.
+ * The campus is chosen within the account's university, from the listed
+ * campuses only (`listedCampusesForSystem`, Dec 9): IU students pick
+ * Indianapolis or Bloomington, Purdue students have Indianapolis. Indianapolis
+ * is ONE community for IU and Purdue students, listed first for both.
  *
  * THE 45-DAY RULE mirrors the server (`campusChangeDecision` in
  * onboarding-prefill.ts): once onboarding is done, a stamped campus can't
@@ -47,8 +48,8 @@ import {
   allowedCampusId,
   campusPickerSub,
   campusRowById,
-  campusesForSystem,
   isSchoolSystem,
+  listedCampusesForSystem,
   type SchoolSystem,
 } from "@/lib/iu/campuses";
 import { CAMPUS_CHANGE_COOLDOWN_DAYS, CAMPUS_CHANGE_COOLDOWN_MS } from "@/lib/profile/onboarding-prefill";
@@ -173,9 +174,10 @@ export function settingsCampusCardView(
     };
   }
 
-  const options = campusesForSystem(system).map((c) => ({ id: c.id, label: campusOptionLabel(c) }));
-  // Only a campus in this university's set can be the value: anything else
-  // would leave the select showing an option the student never picked.
+  const options = listedCampusesForSystem(system).map((c) => ({ id: c.id, label: campusOptionLabel(c) }));
+  // Only an offered campus can be the value (`allowedCampusId` = this
+  // university's listed set): anything else would leave the select showing
+  // an option the student never picked. A row on a hidden campus asks again.
   const value = allowedCampusId(i.campusId, system) ?? "";
   const row = value ? campusRowById(value) : null;
 

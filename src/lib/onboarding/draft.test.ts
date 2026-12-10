@@ -42,11 +42,20 @@ registerHooks({
 const {
   ONBOARDING_DRAFT_FIELD_KEYS,
   ONBOARDING_DRAFT_KEY_PREFIX,
+  ONBOARDING_PROFILE_TEXT_KEYS,
   ONBOARDING_DRAFT_SAVE_DELAY_MS,
   ONBOARDING_DRAFT_TTL_MS,
+  ONBOARDING_STEPS,
   clearDraft,
   createDraftSaver,
+  draftFieldWins,
+  draftFillsSavedBlank,
+  draftListOver,
+  draftTextOver,
+  draftTrailsServer,
   flushDraftOnHide,
+  hasSavedName,
+  isDraftBehindServer,
   loadDraft,
   onboardingDraftKey,
   onboardingResumeStep,
@@ -155,7 +164,7 @@ test("unreadable drafts load as null and are removed", () => {
     "[]",
     JSON.stringify({ v: 2, step: 2, maxStep: 2, fields: {}, at: T0 }),
     JSON.stringify({ v: 1, step: 0, maxStep: 2, fields: {}, at: T0 }),
-    JSON.stringify({ v: 1, step: 7, maxStep: 7, fields: {}, at: T0 }),
+    JSON.stringify({ v: 1, step: 8, maxStep: 8, fields: {}, at: T0 }),
     JSON.stringify({ v: 1, step: 2.5, maxStep: 3, fields: {}, at: T0 }),
     JSON.stringify({ v: 1, step: 2, maxStep: 2, fields: [], at: T0 }),
     JSON.stringify({ v: 1, step: 2, maxStep: 2, fields: {}, at: "yesterday" }),
@@ -298,14 +307,40 @@ test("flushDraftOnHide is a safe no-op outside the browser", () => {
   assert.equal(flushed, 0);
 });
 
-test("start step: draft wins (capped at maxStep); else confirmed campus + handle", () => {
+test("start step: draft wins (capped at maxStep); else confirmed campus + handle + name", () => {
   const confirmed = { campusId: "indianapolis", campusConfirmed: true };
   assert.equal(onboardingStartStep({ step: 5, maxStep: 5 }, { campusId: null }), 5);
   assert.equal(onboardingStartStep({ step: 5, maxStep: 3 }, confirmed), 3);
-  assert.equal(onboardingStartStep(null, { ...confirmed, hasRealHandle: true }), 4);
+  assert.equal(onboardingStartStep(null, { ...confirmed, hasRealHandle: true, hasSavedName: true }), 4);
   assert.equal(onboardingStartStep(null, { ...confirmed, hasRealHandle: false }), 3);
+  assert.equal(onboardingStartStep(null, { ...confirmed, hasRealHandle: false, hasSavedName: true }), 3);
   assert.equal(onboardingStartStep(null, { campusId: null, hasRealHandle: true }), 1);
   assert.equal(onboardingStartStep(undefined, {}), 1);
+});
+
+test("start step (walk F1): a real handle with no saved name opens Profile, not step 4", () => {
+  // Every new account has its handle from sign-up; the name is still the
+  // starter "Member", which the prefill turns into "".
+  const newAccount = { campusId: "indianapolis", campusConfirmed: true, hasRealHandle: true };
+  assert.equal(onboardingStartStep(null, newAccount), ONBOARDING_STEPS.profile);
+  assert.equal(onboardingStartStep(null, { ...newAccount, hasSavedName: false }), ONBOARDING_STEPS.profile);
+  assert.equal(onboardingResumeStep(null, newAccount), ONBOARDING_STEPS.profile);
+  assert.equal(onboardingStartStep(null, { ...newAccount, hasSavedName: true }), ONBOARDING_STEPS.into);
+  // A draft past Profile with no name saved is pulled back to it.
+  assert.equal(onboardingResumeStep({ step: 5, maxStep: 5 }, newAccount), ONBOARDING_STEPS.profile);
+  assert.equal(onboardingResumeStep({ step: 5, maxStep: 5 }, { ...newAccount, hasSavedName: true }), 5);
+  // Never pulled forward: a draft on Hello or the campus screen stays there.
+  assert.equal(onboardingResumeStep({ step: 1, maxStep: 3 }, newAccount), 1);
+});
+
+test("hasSavedName: a name that says something; the prefill's blanked starter name is none", () => {
+  assert.equal(hasSavedName({ name: "Walk Tester" }), true);
+  assert.equal(hasSavedName({ name: "" }), false);
+  assert.equal(hasSavedName({ name: "   " }), false);
+  assert.equal(hasSavedName({}), false);
+  assert.equal(hasSavedName({ name: 7 }), false);
+  assert.equal(hasSavedName(null), false);
+  assert.equal(hasSavedName(undefined), false);
 });
 
 test("start step: a backfilled (unconfirmed) campus doesn't skip the campus screen", () => {
@@ -327,11 +362,12 @@ test("resume step: the draft's step, pulled back to an unsaved campus or handle"
   assert.equal(
     onboardingResumeStep(
       { step: 6, maxStep: 6 },
-      { campusId: "indianapolis", campusConfirmed: true, hasRealHandle: true },
+      { campusId: "indianapolis", campusConfirmed: true, hasRealHandle: true, hasSavedName: true },
     ),
     6,
   );
-  assert.equal(onboardingResumeStep({ step: 4, maxStep: 4 }, { systemKnown: false, hasRealHandle: true }), 4);
+  assert.equal(onboardingResumeStep({ step: 4, maxStep: 4 }, { systemKnown: false, hasRealHandle: true, hasSavedName: true }), 4);
+  assert.equal(onboardingResumeStep({ step: 4, maxStep: 4 }, { systemKnown: false, hasRealHandle: true }), 3);
   assert.equal(onboardingResumeStep({ step: 4, maxStep: 4 }, { systemKnown: false }), 3);
   assert.equal(
     onboardingResumeStep(
@@ -354,13 +390,15 @@ test("resume step: with no draft it equals the start step, for every saved combi
   for (const campusId of [null, "indianapolis"]) {
     for (const campusConfirmed of [true, false, undefined]) {
       for (const hasRealHandle of [true, false]) {
-        for (const systemKnown of [true, false, undefined]) {
-          const saved = { campusId, campusConfirmed, hasRealHandle, systemKnown };
-          assert.equal(
-            onboardingResumeStep(null, saved),
-            onboardingStartStep(null, saved),
-            JSON.stringify(saved),
-          );
+        for (const hasSavedName of [true, false, undefined]) {
+          for (const systemKnown of [true, false, undefined]) {
+            const saved = { campusId, campusConfirmed, hasRealHandle, hasSavedName, systemKnown };
+            assert.equal(
+              onboardingResumeStep(null, saved),
+              onboardingStartStep(null, saved),
+              JSON.stringify(saved),
+            );
+          }
         }
       }
     }
@@ -411,4 +449,159 @@ test("typedDraftFields: a saveDraft → loadDraft round trip of all ten keys com
   assert.ok(loaded);
   assert.deepEqual(typedDraftFields(loaded.fields), fields);
   assert.deepEqual(Object.keys(typedDraftFields(loaded.fields)), [...ONBOARDING_DRAFT_FIELD_KEYS]);
+});
+
+// ── Walk R7 (Dec 10): an old draft must not override saved answers ──────────
+
+test("stale draft: one that never reached the server's resume step is behind it", () => {
+  const savedAll = { campusId: "indianapolis", campusConfirmed: true, hasRealHandle: true, hasSavedName: true };
+  const savedCampus = { campusId: "indianapolis", campusConfirmed: true, hasRealHandle: false };
+  const fresh = { campusId: null, campusConfirmed: false, hasRealHandle: false };
+  // The walk's case: the first browser's {step 1, maxStep 1} after another
+  // browser saved campus and handle.
+  assert.equal(isDraftBehindServer({ maxStep: 1 }, savedAll), true);
+  assert.equal(isDraftBehindServer({ maxStep: 3 }, savedAll), true);
+  assert.equal(isDraftBehindServer({ maxStep: 4 }, savedAll), false, "reached step 4: this browser's own place");
+  assert.equal(isDraftBehindServer({ maxStep: 6 }, savedAll), false);
+  assert.equal(isDraftBehindServer({ maxStep: 2 }, savedCampus), true);
+  assert.equal(isDraftBehindServer({ maxStep: 3 }, savedCampus), false);
+  assert.equal(isDraftBehindServer({ maxStep: 1 }, fresh), false, "nothing saved: never behind");
+  assert.equal(isDraftBehindServer(null, savedAll), false);
+  // An unconfirmed (backfilled) campus is not progress.
+  assert.equal(isDraftBehindServer({ maxStep: 1 }, { campusId: "indianapolis", campusConfirmed: false, hasRealHandle: true }), false);
+});
+
+test("stale draft: dropped, the restore resumes at 4 with the saved name and major", () => {
+  const storage = memoryStorage();
+  const opts = { storage, now: at(T0) };
+  saveDraft(USER, { step: 1, maxStep: 1, fields: { name: "", major: "", interest_kinds: [] } }, opts);
+  const saved = { campusId: "indianapolis", campusConfirmed: true, hasRealHandle: true, hasSavedName: true };
+  const loaded = loadDraft(USER, opts);
+  assert.ok(loaded);
+  const stale = isDraftBehindServer(loaded, saved);
+  assert.equal(stale, true);
+  if (stale) clearDraft(USER, opts);
+  const draft = stale ? null : loaded;
+  assert.equal(storage.map.size, 0, "its key is removed, so it can't renew itself");
+  assert.equal(onboardingResumeStep(draft, saved), 4);
+  const d = typedDraftFields(draft ? draft.fields : null);
+  assert.equal(draftTextOver(d.name, "Walk Tester"), "Walk Tester");
+  assert.equal(draftTextOver(d.major, "Undecided"), "Undecided");
+});
+
+test("backstop: an empty draft value never blanks a saved one; a typed one still wins", () => {
+  assert.equal(draftTextOver("", "Walk Tester"), "Walk Tester");
+  assert.equal(draftTextOver("   ", "Informatics"), "Informatics");
+  assert.equal(draftTextOver(undefined, "Informatics"), "Informatics");
+  assert.equal(draftTextOver("Nursing", "Informatics"), "Nursing");
+  assert.equal(draftTextOver("", ""), "");
+  assert.deepEqual(draftListOver([], ["faith", "gaming-tech"]), ["faith", "gaming-tech"]);
+  assert.deepEqual(draftListOver(undefined, ["faith"]), ["faith"]);
+  assert.deepEqual(draftListOver(["arts-music"], ["faith"]), ["arts-music"]);
+  assert.deepEqual(draftListOver([], []), []);
+});
+
+test("a draft parked past a step never beats the server there; at or before it, typing still wins", () => {
+  const P = ONBOARDING_STEPS.profile;
+  const I = ONBOARDING_STEPS.into;
+  // Parked at step 5 with an old major; a second device saved a newer one.
+  const parked = { step: 5, maxStep: 5 };
+  const saved = { campusId: "indianapolis", campusConfirmed: true, hasRealHandle: true, hasSavedName: true };
+  assert.equal(isDraftBehindServer(parked, saved), false, "not behind: the field rule is what protects the save");
+  assert.equal(draftFieldWins(parked, P), false);
+  assert.equal(draftTextOver("Biology", "Chemistry", draftFieldWins(parked, P)), "Chemistry");
+  assert.equal(draftFieldWins(parked, I), false);
+  assert.deepEqual(draftListOver(["faith"], ["arts-music"], draftFieldWins(parked, I)), ["arts-music"]);
+  // Past the step, the draft still fills what the server lacks.
+  assert.equal(draftTextOver("Biology", "", false), "Biology");
+  assert.deepEqual(draftListOver(["faith"], [], false), ["faith"]);
+  assert.equal(draftTextOver("", "Chemistry", false), "Chemistry");
+  // On the profile step with unsaved typing: the typing wins.
+  const typing = { step: 3, maxStep: 5 };
+  assert.equal(draftFieldWins(typing, P), true);
+  assert.equal(draftTextOver("Nursing", "Informatics", draftFieldWins(typing, P)), "Nursing");
+  // On step 4: the profile is saved (server wins), the picks may not be (draft wins).
+  const onInto = { step: 4, maxStep: 4 };
+  assert.equal(draftFieldWins(onInto, P), false);
+  assert.equal(draftFieldWins(onInto, I), true);
+  assert.equal(draftFieldWins(null, P), false, "no draft: nothing to win");
+});
+
+// ── Walk N1 (Dec 10): a reload on the profile step keeps the typing ─────────
+
+// A new account: a real handle from sign-up and a confirmed campus, but no
+// name or major saved yet, so the saved answers alone resume at Profile (3,
+// walk F1). NAMED: a name was saved (maybe on another device), so they
+// resume at step 4.
+const NEW_ACCOUNT = { campusId: "indianapolis", campusConfirmed: true, hasRealHandle: true };
+const NAMED = { ...NEW_ACCOUNT, hasSavedName: true };
+const BLANK = { name: "", bio: "", major: "", department: "", year: "", interests: "", skills: "" };
+
+test("N1: a step-3 draft with unsaved typing is kept; the restore opens step 3 with it", () => {
+  const storage = memoryStorage();
+  const opts = { storage, now: at(T0) };
+  saveDraft(USER, { step: 3, maxStep: 3, fields: { name: "Typed Name", major: "Typed Major" } }, opts);
+  const loaded = loadDraft(USER, opts);
+  assert.ok(loaded);
+  // No name saved: the server also starts on 3, so the draft doesn't trail (F1).
+  assert.equal(draftTrailsServer(loaded, NEW_ACCOUNT), false);
+  assert.equal(isDraftBehindServer(loaded, NEW_ACCOUNT, BLANK), false);
+  assert.equal(onboardingResumeStep(loaded, NEW_ACCOUNT), 3);
+  const d = typedDraftFields(loaded.fields);
+  const wins = draftFieldWins(loaded, ONBOARDING_STEPS.profile, NEW_ACCOUNT);
+  assert.equal(draftTextOver(d.name, BLANK.name, wins), "Typed Name");
+  assert.equal(draftTextOver(d.major, BLANK.major, wins), "Typed Major");
+  assert.equal(storage.map.size, 1, "the draft stays");
+  // Even an empty step-3 draft is not behind while no name is saved.
+  assert.equal(isDraftBehindServer({ maxStep: 3, fields: {} }, NEW_ACCOUNT, BLANK), false);
+});
+
+test("N1 with a name saved elsewhere: a step-3 draft trails, is kept for an unsaved major, and opens on 3", () => {
+  const saved = { ...BLANK, name: "Saved Elsewhere" };
+  const draft = { step: 3, maxStep: 3, fields: { name: "Typed Name", major: "Typed Major" } };
+  assert.equal(draftTrailsServer(draft, NAMED), true, "it trails the server's own start step");
+  assert.equal(isDraftBehindServer(draft, NAMED, saved), false, "but it holds typing the server lacks");
+  assert.equal(onboardingResumeStep(draft, NAMED), 3);
+  const wins = draftFieldWins(draft, ONBOARDING_STEPS.profile, NAMED);
+  assert.equal(draftTextOver("Typed Name", saved.name, wins), "Saved Elsewhere", "the server wins");
+  assert.equal(draftTextOver("Typed Major", saved.major, wins), "Typed Major", "the typing fills the blank");
+});
+
+test("N1 keeps R7: an empty or stale trailing draft is still behind, and a kept one only fills blanks", () => {
+  const named = { ...BLANK, name: "Walk Tester" };
+  // R7's case: the old empty draft from before another browser went on.
+  assert.equal(isDraftBehindServer({ maxStep: 1, fields: { name: "", major: "" } }, NAMED, named), true);
+  // Whitespace and "" year say nothing.
+  assert.equal(isDraftBehindServer({ maxStep: 3, fields: { name: "  ", year: "" } }, NAMED, named), true);
+  // Stale: the other device saved a name; this draft's older name is not unsaved typing.
+  const other = { ...BLANK, name: "Saved Elsewhere", major: "Chemistry" };
+  assert.equal(isDraftBehindServer({ maxStep: 3, fields: { name: "Old Name", major: "Biology" } }, NAMED, other), true);
+  // One blank filled keeps it, but the saved answers stand where they exist.
+  const mixed = { step: 3, maxStep: 3, fields: { name: "Old Name", bio: "New bio" } };
+  assert.equal(isDraftBehindServer(mixed, NAMED, other), false);
+  const wins = draftFieldWins(mixed, ONBOARDING_STEPS.profile, NAMED);
+  assert.equal(wins, false, "a kept trailing draft never beats a saved value");
+  assert.equal(draftTextOver("Old Name", other.name, wins), "Saved Elsewhere");
+  assert.equal(draftTextOver("New bio", other.bio, wins), "New bio");
+  // Without savedFields the old rule holds, so a caller that can't say is safe.
+  assert.equal(isDraftBehindServer({ maxStep: 3, fields: { name: "Typed" } }, NAMED), true);
+  // A draft that doesn't trail is never behind, and keeps winning on its own step.
+  assert.equal(isDraftBehindServer({ maxStep: 4, fields: {} }, NAMED, named), false);
+  assert.equal(draftFieldWins({ step: 3, maxStep: 5 }, ONBOARDING_STEPS.profile, NAMED), true);
+  assert.equal(draftFieldWins({ step: 3, maxStep: 5 }, ONBOARDING_STEPS.profile), true);
+  assert.equal(draftFieldWins(null, ONBOARDING_STEPS.profile, NAMED), false);
+  // With no name saved, a Hello-only draft still trails a confirmed campus (start 3).
+  assert.equal(isDraftBehindServer({ maxStep: 1, fields: {} }, NEW_ACCOUNT, BLANK), true);
+});
+
+test("N1: what counts as unsaved typing", () => {
+  assert.deepEqual([...ONBOARDING_PROFILE_TEXT_KEYS], ["name", "bio", "major", "department", "year", "interests", "skills"]);
+  assert.equal(draftFillsSavedBlank({ year: "2" }, BLANK), true);
+  assert.equal(draftFillsSavedBlank({ year: "2" }, { ...BLANK, year: "3" }), false);
+  assert.equal(draftFillsSavedBlank({ interests: "climbing" }, BLANK), true);
+  // The handle and the campus never count: the server wins for both.
+  assert.equal(draftFillsSavedBlank({ handle: "typed_handle", campus_id: "bloomington" }, BLANK), false);
+  assert.equal(draftFillsSavedBlank({ year: 2 as unknown as string }, BLANK), false, "a malformed value is ignored");
+  assert.equal(draftFillsSavedBlank(null, BLANK), false);
+  assert.equal(draftFillsSavedBlank({ major: "Nursing" }, {}), true, "a missing saved key is blank");
 });

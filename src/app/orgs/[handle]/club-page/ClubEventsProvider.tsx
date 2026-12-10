@@ -11,6 +11,8 @@ import {
   type ReactNode,
 } from "react";
 
+import { usePathname, useSearchParams } from "next/navigation";
+
 import type { CampusEvent } from "@/app/campus/campus-home";
 import { asLoadFailure, type LoadFailure } from "@/components/feedback/LoadFailed";
 import { vibeRequest } from "@/lib/feedback/request";
@@ -44,6 +46,14 @@ type ClubEvents = {
   rsvpAtHomeOnly: boolean;
 };
 
+/** The tab's line for a visitor who isn't signed in, with Sign in back to `here` (failure-copy.ts's 401 action). */
+export function signedOutFailure(here: string): LoadFailure {
+  return {
+    message: "Sign in to see this club's events.",
+    action: { label: "Sign in", href: `/auth/login?next=${encodeURIComponent(here || "/")}` },
+  };
+}
+
 const ClubEventsContext = createContext<ClubEvents | null>(null);
 
 export function useClubEvents(): ClubEvents {
@@ -65,16 +75,24 @@ export function useClubEvents(): ClubEvents {
  * saved Edit page, a post or event from the + sheet) renders the page again
  * with a new one, and the list is read again, quietly. The + sheet can also
  * fire `CLUB_EVENTS_CHANGED_EVENT` (club-events-signal.ts).
+ *
+ * SIGNED OUT (Dec 10, 2026, walk R22): the server page already knows, and
+ * the events route answers every signed-out read 401. So nothing is asked:
+ * the tab says "Sign in to see this club's events." with Sign in at once,
+ * the line the 401 used to bring, and no failed request is logged.
  */
 export function ClubEventsProvider({
   orgId,
   rsvpAtHomeOnly,
   renderKey,
+  signedIn,
   children,
 }: {
   orgId: string;
   rsvpAtHomeOnly: boolean;
   renderKey: number;
+  /** False for a signed-out visitor: no read, the sign-in line instead. */
+  signedIn: boolean;
   children: ReactNode;
 }) {
   const [events, setEvents] = useState<CampusEvent[] | null>(null);
@@ -89,6 +107,13 @@ export function ClubEventsProvider({
   // it too: a read already out predates the change and would put the old
   // card back.
   const seqRef = useRef(0);
+  // Signed out: the line and Sign in the 401 would bring, back to this page.
+  const pathname = usePathname();
+  const search = useSearchParams().toString();
+  const signedOutErr = useMemo<LoadFailure | null>(
+    () => (signedIn ? null : signedOutFailure(`${pathname}${search ? `?${search}` : ""}`)),
+    [signedIn, pathname, search],
+  );
 
   const bumpOther = useCallback((from: EventsSurface) => {
     setRev((r) => (from === "upnext" ? { ...r, list: r.list + 1 } : { ...r, upnext: r.upnext + 1 }));
@@ -96,6 +121,7 @@ export function ClubEventsProvider({
 
   const read = useCallback(
     async (from: EventsSurface | "background") => {
+      if (!signedIn) return;
       const seq = ++seqRef.current;
       const quiet = from === "background";
       const r = await vibeRequest<{ events?: CampusEvent[] }>(listUrl, {
@@ -112,11 +138,12 @@ export function ClubEventsProvider({
         toast({ message: "Couldn't refresh events. Try again.", tone: "error" });
       }
     },
-    [listUrl, bumpOther],
+    [listUrl, bumpOther, signedIn],
   );
 
   // The first read (and Retry's). Quiet: the failure is drawn in the tab.
   useEffect(() => {
+    if (!signedIn) return;
     let cancelled = false;
     (async () => {
       const r = await vibeRequest<{ events?: CampusEvent[] }>(listUrl, {
@@ -139,7 +166,7 @@ export function ClubEventsProvider({
     return () => {
       cancelled = true;
     };
-  }, [listUrl, loadKey]);
+  }, [listUrl, loadKey, signedIn]);
 
   // A new server render (router.refresh): read again, quietly.
   const seenKey = useRef(renderKey);
@@ -162,8 +189,9 @@ export function ClubEventsProvider({
   const value = useMemo<ClubEvents>(
     () => ({
       events,
-      loadErr,
+      loadErr: signedOutErr ?? loadErr,
       retry: () => {
+        if (signedOutErr) return;
         setLoadErr(null);
         setLoadKey((k) => k + 1);
       },
@@ -188,7 +216,7 @@ export function ClubEventsProvider({
       rev,
       rsvpAtHomeOnly,
     }),
-    [events, loadErr, read, rev, rsvpAtHomeOnly, bumpOther],
+    [events, loadErr, signedOutErr, read, rev, rsvpAtHomeOnly, bumpOther],
   );
 
   return <ClubEventsContext.Provider value={value}>{children}</ClubEventsContext.Provider>;

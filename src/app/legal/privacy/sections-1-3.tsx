@@ -90,9 +90,10 @@ export function Sections1To3() {
         away, and we send no code. You then set up a profile. You sign in with
         your @username and password (<Sec to="3a">section 3a</Sec>). We keep
         the school email you typed as a private note (
-        <Sec to="3a">section 3a</Sec>). It does not verify you. To verify, open{" "}
-        <PageLink href="/settings">Settings</PageLink> later, and we email a
-        code to the school email you give there.
+        <Sec to="3a">section 3a</Sec>). It does not verify you. To verify,
+        type your school email at the last step of setting up, and we email a
+        code to it. You can skip that step and verify later in{" "}
+        <PageLink href="/settings">Settings</PageLink>.
       </LegalP>
       <LegalP>
         <strong>Access codes and club links.</strong> While we let people in
@@ -151,8 +152,10 @@ export function Sections1To3() {
         <strong>Before you verify.</strong> An account made with the quick
         sign-up can use Vibe before it verifies a school email. Like a verified
         account, it can post, comment, message, join and follow clubs, read a
-        club&apos;s Board as a follower and show up in search. It cannot open
-        other people&apos;s résumés until it verifies (
+        club&apos;s Board as a follower and show up in search. To start a
+        club, or to be made a club&apos;s owner or officer, it verifies first.
+        Résumés are switched off for now, so no account can open one,
+        verified or not (
         <Sec to="5c">section 5c</Sec>). An account made any other way verifies
         a school email before it can use Vibe. Verifying does not hide anything
         from other accounts. An account that has not verified can still read
@@ -256,8 +259,14 @@ export function Sections1To3() {
           <Sec to="5b">section 5b</Sec>);
         </li>
         <li>
+          your experience, skills and &ldquo;Working on&rdquo;. These are
+          switched off for now: we keep them, but they are not shown to anyone
+          (<Sec to="5a">section 5a</Sec>);
+        </li>
+        <li>
           up to three résumé or portfolio documents. Each is a file or an
-          outside link;
+          outside link. Résumés are switched off for now: we keep yours, but no
+          one can open them (<Sec to="5c">section 5c</Sec>);
         </li>
         <li>
           the redaction bars you draw on them. These are black bars that cover
@@ -270,7 +279,14 @@ export function Sections1To3() {
           which of your clubs show on your profile, in what order, and whether
           the title a club gave you shows (<Sec to="9">section 9</Sec>);
         </li>
-        <li>your &ldquo;What are you here for?&rdquo; answers.</li>
+        <li>
+          your answers to &ldquo;What are you into?&rdquo;, asked when you set
+          up or on your campus page: what you are here for, and the kinds of
+          clubs you picked (such as Sports
+          &amp; fitness). Only you can see them (<Sec to="5g">section 5g</Sec>),
+          and you can change them in{" "}
+          <PageLink href="/settings">Settings</PageLink>.
+        </li>
       </LegalUL>
 
       <SubH3 n="3c" />

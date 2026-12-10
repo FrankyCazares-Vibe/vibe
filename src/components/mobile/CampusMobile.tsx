@@ -18,6 +18,7 @@ import {
 } from "@/app/campus/campus-home";
 import { VIBE_BLOOM_HOST, VibeBloom } from "@/components/bloom/VibeBloom";
 import { CampusBrowsePicker } from "@/components/campus/CampusBrowsePicker";
+import FinishProfileCard from "@/components/campus/FinishProfileCard";
 import type { ClubsSearch } from "@/components/campus/clubs/AllClubs";
 import { clubRowsFrom } from "@/components/campus/clubs/all-clubs";
 import { ClubsTab } from "@/components/campus/clubs/ClubsTab";
@@ -88,6 +89,7 @@ import { type BackdropKey, legacyChatWallpaper } from "@/lib/orgs/backdrops";
 import { audienceChip, policyChip } from "@/lib/orgs/join-copy";
 import type { JoinPolicy, OrgAudience } from "@/lib/orgs/join-state";
 import { useClubsYouRun } from "@/lib/orgs/club-switch";
+import { CLUBS_AWAY_MS, isDue } from "@/app/orgs/[handle]/club-page/verified-watch";
 import { blockableAuthor, postSpeaker } from "@/lib/posts/club-voice";
 import type { EditedPost } from "@/lib/posts/edit";
 import { postAsChoice, postAsFabLabel, type PostAsClubRow } from "@/lib/posts/post-as";
@@ -670,6 +672,14 @@ export function CampusMobile() {
   // under a moving finger jumped both half-visible panes. Until then the
   // strip's pill follows the drag (previewTab).
   const [previewTab, setPreviewTab] = useState<Tab | null>(null);
+  // R11 (Dec 10, 2026): a pane that is neither open nor being swiped in
+  // keeps only what fits under the tab strip, so the pager (and the page's
+  // one scroll) is as tall as the pane on screen, not the Feed. The cap is
+  // the map's own height (MapMobile: calc(100dvh - 220px)), so the Map tab
+  // has no blank under it, and a pane swiped in still fills the screen
+  // above the tab bar.
+  const paneFor = (t: Tab, base: React.CSSProperties = paneStyle): React.CSSProperties =>
+    t === tab || t === previewTab ? base : { ...base, maxHeight: "calc(100dvh - 220px)", overflow: "hidden" };
   const settleTimerRef = useRef(0);
   const commitPager = (el: HTMLDivElement, order: readonly Tab[]) => {
     if (isProgrammaticScrollRef.current) return;
@@ -821,7 +831,9 @@ export function CampusMobile() {
   // Unfollow reloads nothing; the tab repaints its own row.
   const orgsSeqRef = useRef(0);
   const orgsLoadedRef = useRef({ discover: false, following: false, invites: false });
-  const refetchOrgs = useCallback(async (mode: "first" | "refresh") => {
+  // "quiet" is the come-back reload (below): no toasts, and a failure keeps
+  // the lists on screen without an error, as a "refresh" does.
+  const refetchOrgs = useCallback(async (mode: "first" | "refresh" | "quiet") => {
     const seq = ++orgsSeqRef.current;
     // `filter=discover` is the club directory; without it the route
     // defaults to "mine", so every student who has not joined an org yet
@@ -914,6 +926,39 @@ export function CampusMobile() {
     orgsSeqRef.current += 1;
     orgsRequestedRef.current = null;
   }, [discoverUrl]);
+  // Back after a while (B4, Dec 9, 2026): the lists load once per campus,
+  // so a club started or checked while the student was elsewhere stayed out
+  // until a reload (an open phone app can sit for days). When the Clubs tab
+  // comes back on screen after CLUBS_AWAY_MS or more off it (another tab of
+  // this page, or the app in the background), the lists reload quietly, and
+  // the student's own clubs with them. Only once this campus's first load
+  // was asked for: before that, the effect below loads. Declared before it,
+  // so a campus change (ref reset above) never loads twice.
+  const clubsAwayAtRef = useRef<number | null>(null);
+  useEffect(() => {
+    const onScreen = () => tab === "orgs" && document.visibilityState === "visible";
+    // `relations`: a tab switch has already re-read the student's own clubs
+    // (relationsKey, set during render); coming back to the app hasn't.
+    const cameBack = (relations: boolean) => {
+      const awayAt = clubsAwayAtRef.current;
+      clubsAwayAtRef.current = null;
+      if (orgsRequestedRef.current !== discoverUrl || !isDue(awayAt, Date.now(), CLUBS_AWAY_MS)) return;
+      if (relations) setRelationsKey((n) => n + 1);
+      void refetchOrgs("quiet");
+    };
+    if (onScreen()) cameBack(false);
+    const onVisibility = () => {
+      if (tab !== "orgs") return;
+      if (document.visibilityState === "visible") cameBack(true);
+      else if (clubsAwayAtRef.current === null) clubsAwayAtRef.current = Date.now();
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      // Leaving the Clubs tab (or this campus) starts the clock.
+      if (tab === "orgs" && clubsAwayAtRef.current === null) clubsAwayAtRef.current = Date.now();
+    };
+  }, [tab, discoverUrl, refetchOrgs]);
   useEffect(() => {
     if (tab !== "orgs" || orgsRequestedRef.current === discoverUrl) return;
     orgsRequestedRef.current = discoverUrl;
@@ -1193,6 +1238,10 @@ export function CampusMobile() {
       <div hidden={tab === "map" || isVisiting}>
         <CampusConfirmBanner onVisibleChange={onConfirmBannerVisible} />
         <PushAsk placement="campus" suppressed={pushAskSuppressed} />
+        {/* Finish your profile (Dec 10): a one-time card for accounts made
+            before onboarding asked "What are you into?"; nothing (no
+            height) once answered or closed. */}
+        <FinishProfileCard style={{ margin: "10px 16px 0" }} />
       </div>
       {isVisiting && tab !== "map" ? (
         <VisitingBanner
@@ -1254,9 +1303,14 @@ export function CampusMobile() {
           msOverflowStyle: "none",
           WebkitOverflowScrolling: "touch",
           width: "100%",
+          // Each pane is its own height (R11, Dec 10, 2026): stretched, every
+          // tab was as tall as the Feed and Events, Clubs and Map scrolled
+          // into a long blank. With `paneFor`, the panes off screen don't set
+          // the pager's height either.
+          alignItems: "flex-start",
         }}
       >
-        <section style={paneStyle}>
+        <section style={paneFor("feed")}>
           {/* "Your clubs" (Oct 24 2026): each club's newest Board line, the
               desktop's left panel as one sideways band. Above Tonight, in
               the order the tour names them; gone under a tag filter, like
@@ -1321,7 +1375,7 @@ export function CampusMobile() {
             visitingName={visitingName}
           />
         </section>
-        <section style={paneStyle}>
+        <section style={paneFor("events")}>
           {/* Direction E (Dec 8 2026): "For you | All events · N" over one
               view at a time, so a club event's `#event-<id>` row is drawn
               once. EventsPane holds the load failure and the skeleton. */}
@@ -1354,7 +1408,7 @@ export function CampusMobile() {
             visitingName={visitingName}
           />
         </section>
-        <section style={paneStyle}>
+        <section style={paneFor("orgs")}>
           {/* Direction D (Dec 8 2026): "For you | All clubs · N". The lists
               load when this tab first opens; the events, the clock and the
               student's own clubs are the Events tab's (no new reads). A
@@ -1387,11 +1441,11 @@ export function CampusMobile() {
             events={tonightClubs}
             relations={clubRelations}
             now={eventsNow}
-            renderWalkInEvent={(ev) => (
+            renderWalkInEvent={(ev, reason) => (
               <EventCard
                 ev={ev}
                 variant="pick"
-                reason={null}
+                reason={reason}
                 anchorless
                 {...clubEventHandlers}
                 visiting={visitingName !== null}
@@ -1402,7 +1456,7 @@ export function CampusMobile() {
           />
         </section>
         {(chatV2 === true ? tab !== "chat" : !chatInOrder) ? null : (
-          <section style={paneStyle}>
+          <section style={paneFor("chat")}>
             {/* Keyed so a club joined on the Orgs tab remounts it, and it
                 reloads its own club list. Stays while visiting: it lists the
                 student's own clubs, not the campus on screen. Gated by the
@@ -1414,7 +1468,7 @@ export function CampusMobile() {
           </section>
         )}
         {mapHidden ? null : (
-          <section style={mapPaneStyle}>
+          <section style={paneFor("map", mapPaneStyle)}>
             {/* Keyed by its campus, so another campus starts a fresh map
                 (no pan, zoom or open zone carried over). Bare at home. */}
             <MapPane
@@ -1440,7 +1494,18 @@ export function CampusMobile() {
       ) : null}
 
       {/* Start a club: the sheet; the form goes to the new club's page. */}
-      {startClubOpen && !isVisiting ? <StartClubForm variant="sheet" onClose={() => setStartClubOpen(false)} /> : null}
+      {startClubOpen && !isVisiting ? (
+        <StartClubForm
+          variant="sheet"
+          onClose={() => setStartClubOpen(false)}
+          // The new club isn't in the lists yet: the next time the Clubs tab
+          // opens on this page, it loads them as new (the form itself has
+          // cleared the cached club lists and goes to the club's page).
+          onCreated={() => {
+            orgsRequestedRef.current = null;
+          }}
+        />
+      ) : null}
 
       {/* "Post as." — only for someone who runs a club (see postAs above). */}
       {postAsOpen && postAs.kind === "post-as" ? (

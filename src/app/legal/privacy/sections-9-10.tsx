@@ -10,8 +10,10 @@ export function Sections9To10() {
       <SectionH2 n={9} />
       <LegalP>
         <strong>See and change.</strong> You can edit your profile, and hide
-        six parts of it: bio, experience, skills, &ldquo;Working on&rdquo;,
-        résumé and your Clubs section. Your name, handle, photos, tagline, location line, website
+        two parts of it: your bio and your Clubs section. Experience, skills,
+        &ldquo;Working on&rdquo; and résumés are switched off for now and not
+        shown to anyone (<Sec to="5a">sections 5a</Sec> and{" "}
+        <Sec to="5c">5c</Sec>). Your name, handle, photos, tagline, location line, website
         link, interest tags, major, year, campus, the green &ldquo;School email
         confirmed&rdquo; ring, three counts
         (followers, following and connections) and posts cannot be hidden.
@@ -198,8 +200,12 @@ export function Sections9To10() {
           </strong>{" "}
           such as titles you gave and followers you removed, with your name
           taken off. Your lines in a club&apos;s Club log stay until their year
-          is up, and read &ldquo;A former officer&rdquo; (
-          <Sec to="5f">section 5f</Sec>). A club you owned stays, with no owner.
+          is up, and read &ldquo;A former officer&rdquo;{" "}
+          (<Sec to="5f">section 5f</Sec>). While you&apos;re the only owner of a
+          club with other people in it, you can&apos;t delete your account. A
+          club you own with nobody else in it is deleted with your account,
+          unless the Vibe team has hidden it for review: then it stays, with
+          no owner.
         </li>
         <li>
           <strong>Our email log,</strong> without the scrambled code or your
@@ -292,8 +298,8 @@ export function Sections9To10() {
       </LegalP>
       <LegalP>
         <strong>One more gap.</strong> A signed-in person who types a school
-        email at the &ldquo;verify your campus&rdquo; step is told if that
-        address is already on another account. They are also told if it cannot
+        email at the &ldquo;verify your campus&rdquo; step, or at the last step
+        of setting up, is told if that address is already on another account. They are also told if it cannot
         be used on Vibe, which means a suspension or ban. They are not told
         whose account it is. Each account gets three tries an hour.
       </LegalP>

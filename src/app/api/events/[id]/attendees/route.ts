@@ -205,6 +205,8 @@ export async function GET(_req: Request, ctx: RouteContext) {
 
   const state = stateRes.error ? undefined : parseCheckinStateRows(stateRes.data).get(id);
   const event = ev as { starts_at: string; ends_at: string };
+  // `viewer_id` (R20, Dec 10, 2026): who asked, so the sheet leaves the
+  // Message button off their own row. Their own id only, never anyone else's.
   const body: AttendeesResponse = {
     ok: true,
     going,
@@ -217,6 +219,7 @@ export async function GET(_req: Request, ctx: RouteContext) {
       starts_at: event.starts_at,
       ends_at: event.ends_at,
     },
+    viewer_id: user.id,
   };
   return json(body);
 }

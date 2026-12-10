@@ -34,20 +34,31 @@ const B = "22222222-2222-4222-8222-222222222222";
 /** ICU may put a narrow no-break space before AM/PM; compare on plain spaces. */
 const plain = (s: string | null) => (s === null ? null : s.replace(/\s/g, " "));
 
-test("only event_cancelled is a club notice", () => {
-  assert.equal(isClubNotice("event_cancelled"), true);
-  for (const t of ["org_invite", "org_request_approved", "follow", "mention", "", null, undefined, 3]) {
+/** The club notices: the cancelled event, plus the Dec 9 kinds (20261209120000). */
+const CLUB_KINDS = [
+  "event_cancelled",
+  "org_role_given",
+  "org_verified",
+  "org_verify_asked",
+  "event_changed",
+  "event_new",
+  "board_post",
+  "event_reminder_day",
+  "event_reminder_hour",
+];
+const CLUB_IN = CLUB_KINDS.map((t) => `"${t}"`).join(",");
+
+test("the club notices are the cancelled event and the Dec 9 club kinds; person kinds are not", () => {
+  for (const t of CLUB_KINDS) assert.equal(isClubNotice(t), true, t);
+  for (const t of ["org_invite", "org_request_approved", "org_join_request", "repost", "follow", "mention", "", null, undefined, 3]) {
     assert.equal(isClubNotice(t), false, String(t));
   }
 });
 
 test("the filter keeps club notices and drops everyone hidden, quoted", () => {
-  assert.equal(
-    visibleActorFilter([A, B]),
-    `type.in.("event_cancelled"),actor_id.not.in.("${A}","${B}")`,
-  );
+  assert.equal(visibleActorFilter([A, B]), `type.in.(${CLUB_IN}),actor_id.not.in.("${A}","${B}")`);
   // A malformed id can't close the quote or the list.
-  assert.equal(visibleActorFilter(['x"),or(y']), 'type.in.("event_cancelled"),actor_id.not.in.("x),or(y")');
+  assert.equal(visibleActorFilter(['x"),or(y']), `type.in.(${CLUB_IN}),actor_id.not.in.("x),or(y")`);
 });
 
 test("dates are campus time, whatever zone the machine runs in", () => {
@@ -114,6 +125,29 @@ test("club notices gain the event and lose the officer; other rows are untouched
   assert.deepEqual(calls, [{ table: "notifications", select: "id,event_title,event_starts_at", ids: ["n1"] }]);
   assert.deepEqual(out[0], { id: "n1", type: "event_cancelled", actor: null, event_title: "Game Night", event_starts_at: STARTS });
   assert.deepEqual(out[1], { id: "n2", type: "like", actor: OFFICER, event_title: null, event_starts_at: null });
+});
+
+test("an event kind also gains its event_id; a page with one asks for the column", async () => {
+  const rows: Row[] = [
+    { id: "n1", type: "event_cancelled", actor: OFFICER },
+    { id: "n3", type: "event_new", actor: OFFICER },
+    { id: "n4", type: "org_verified", actor: OFFICER },
+  ];
+  const { client, calls } = fakeClient({
+    data: [
+      { id: "n1", event_title: "Game Night", event_starts_at: STARTS, event_id: null },
+      { id: "n3", event_title: "Trivia", event_starts_at: STARTS, event_id: "e3" },
+      { id: "n4", event_title: null, event_starts_at: null, event_id: null },
+    ],
+    error: null,
+  });
+  const out = await withEventNotices(client, rows);
+  assert.deepEqual(calls, [
+    { table: "notifications", select: "id,event_title,event_starts_at,event_id", ids: ["n1", "n3", "n4"] },
+  ]);
+  assert.deepEqual(out[0], { id: "n1", type: "event_cancelled", actor: null, event_title: "Game Night", event_starts_at: STARTS });
+  assert.deepEqual(out[1], { id: "n3", type: "event_new", actor: null, event_title: "Trivia", event_starts_at: STARTS, event_id: "e3" });
+  assert.deepEqual(out[2], { id: "n4", type: "org_verified", actor: null, event_title: null, event_starts_at: null });
 });
 
 test("no club notice on the page, no second read (a database behind is never asked)", async () => {

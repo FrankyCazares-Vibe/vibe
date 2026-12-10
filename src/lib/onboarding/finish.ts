@@ -30,11 +30,99 @@ import {
   legacyLabel,
   type SchoolSystem,
 } from "@/lib/iu/campuses";
+import { clubKindsOf, parseInterestKindsBody, type ClubKind } from "@/lib/profile/club-kinds";
+import { LOOKING_FOR_MIN, lookingForForDisplay, type LookingFor } from "@/lib/profile/looking-for";
 import {
   ONBOARDING_STEP_ERROR_COPY,
   isTriggerDefaultHandle,
   isTriggerDefaultName,
 } from "@/lib/profile/onboarding-prefill";
+
+// ── "What are you into?" (Franky, Dec 9, 2026) ───────────────────────────
+//
+// A REQUIRED onboarding screen for NEW accounts only: at least one "Here
+// for" (`users.looking_for`) and at least one club kind
+// (`users.interest_kinds`, owner only, migration 20261210100000). An account
+// created before the cutoff is never held to it: it gets a one-time "Finish
+// your profile" card on /campus instead, and is never sent back through
+// onboarding. The server enforces it twice: on the step that saves the
+// answers (POST /api/me/onboarding-step {step:"interests"}) and at Finish and
+// Skip (`finishDecision`, when the row carries `created_at`).
+
+/**
+ * Accounts created at or after this instant must answer (the day the screen
+ * ships: midnight, Dec 10, 2026, Indianapolis time, UTC-5 in December).
+ */
+export const INTERESTS_REQUIRED_FROM = "2026-12-10T05:00:00.000Z";
+const INTERESTS_REQUIRED_FROM_MS = Date.parse(INTERESTS_REQUIRED_FROM);
+
+/**
+ * True when an account made at `createdAt` must answer "What are you into?".
+ * Anything that isn't a readable timestamp is false: a missing or broken
+ * `created_at` never locks anyone out of finishing.
+ */
+export function interestsRequired(createdAt: unknown): boolean {
+  if (typeof createdAt !== "string" || !createdAt.trim()) return false;
+  const ms = Date.parse(createdAt);
+  return Number.isFinite(ms) && ms >= INTERESTS_REQUIRED_FROM_MS;
+}
+
+/**
+ * The extra `public.users` columns the Finish route must select for the rule
+ * above (append to its column list). Without them the rule is skipped.
+ */
+export const FINISH_INTEREST_COLUMNS = "created_at,looking_for,interest_kinds";
+
+export type InterestsErrorCode =
+  | "looking_for_required"
+  | "looking_for_invalid"
+  | "interest_kinds_required"
+  | "interest_kinds_invalid";
+
+/** Student-facing copy for the interests rules (step and Finish). */
+export const INTERESTS_ERROR_COPY: Readonly<Record<InterestsErrorCode, string>> = Object.freeze({
+  looking_for_required: "Pick at least one thing you're here for.",
+  looking_for_invalid: "Pick from the list.",
+  interest_kinds_required: "Pick at least one kind of club.",
+  interest_kinds_invalid: "Pick from the list.",
+});
+
+export type InterestsStep =
+  | { ok: true; patch: { looking_for: LookingFor[]; interest_kinds: ClubKind[] } }
+  | {
+      ok: false;
+      code: InterestsErrorCode;
+      field: "looking_for" | "interest_kinds";
+      error: string;
+    };
+
+/**
+ * Validate `{step:"interests", looking_for, interest_kinds}`. Both keys must
+ * be arrays (the screen always sends both); `looking_for` keeps only known
+ * tokens (the old "showing-work" stays valid), `interest_kinds` refuses any
+ * unknown id. A NEW account (see {@link interestsRequired}) needs at least
+ * one of each; an older account may save either empty. Pure.
+ */
+export function sanitizeInterestsStep(
+  body: Record<string, unknown>,
+  createdAt: unknown,
+): InterestsStep {
+  const refuse = (code: InterestsErrorCode, field: "looking_for" | "interest_kinds"): InterestsStep => ({
+    ok: false,
+    code,
+    field,
+    error: INTERESTS_ERROR_COPY[code],
+  });
+  if (!Array.isArray(body.looking_for)) return refuse("looking_for_invalid", "looking_for");
+  const lookingFor = lookingForForDisplay(body.looking_for);
+  const kinds = Array.isArray(body.interest_kinds) ? parseInterestKindsBody(body.interest_kinds) : "invalid";
+  if (kinds === "invalid" || kinds === undefined) return refuse("interest_kinds_invalid", "interest_kinds");
+  if (interestsRequired(createdAt)) {
+    if (lookingFor.length < LOOKING_FOR_MIN) return refuse("looking_for_required", "looking_for");
+    if (kinds.length < 1) return refuse("interest_kinds_required", "interest_kinds");
+  }
+  return { ok: true, patch: { looking_for: lookingFor, interest_kinds: kinds } };
+}
 
 /**
  * Where both branches send the student after onboarding (plan §3.4).
@@ -56,7 +144,9 @@ export type FinishErrorCode =
   | "handle_required"
   | "campus_required"
   | "campus_invalid"
-  | "otto_answers_required";
+  | "otto_answers_required"
+  | "looking_for_required"
+  | "interest_kinds_required";
 
 /**
  * Student-facing copy. The shared codes reuse the step route's table so a
@@ -70,6 +160,8 @@ export const FINISH_ERROR_COPY: Readonly<Record<FinishErrorCode, string>> = Obje
   campus_required: "Pick your campus to continue.",
   campus_invalid: ONBOARDING_STEP_ERROR_COPY.campus_invalid,
   otto_answers_required: "Couldn't finish setting up.",
+  looking_for_required: INTERESTS_ERROR_COPY.looking_for_required,
+  interest_kinds_required: INTERESTS_ERROR_COPY.interest_kinds_required,
 });
 
 /** The `public.users` columns {@link finishDecision} reads. */
@@ -82,7 +174,13 @@ export type FinishRow = {
   handle?: unknown;
   email?: unknown;
   handle_changed_at?: unknown;
+  /** Read only when the route selects {@link FINISH_INTEREST_COLUMNS}. */
+  created_at?: unknown;
+  looking_for?: unknown;
+  interest_kinds?: unknown;
 };
+
+export type FinishField = "name" | "handle" | "campus_id" | "otto_answers" | "looking_for" | "interest_kinds";
 
 export type FinishInput = {
   row: FinishRow | null | undefined;
@@ -105,15 +203,11 @@ export type FinishDecision =
       ok: false;
       status: number;
       code: FinishErrorCode;
-      field?: "name" | "handle" | "campus_id" | "otto_answers";
+      field?: FinishField;
       error: string;
     };
 
-function fail(
-  status: number,
-  code: FinishErrorCode,
-  field?: "name" | "handle" | "campus_id" | "otto_answers",
-): FinishDecision {
+function fail(status: number, code: FinishErrorCode, field?: FinishField): FinishDecision {
   return field
     ? { ok: false, status, code, field, error: FINISH_ERROR_COPY[code] }
     : { ok: false, status, code, error: FINISH_ERROR_COPY[code] };
@@ -146,6 +240,17 @@ export function finishDecision(input: FinishInput): FinishDecision {
   if (!input.skip) {
     if (!campusId) return fail(400, "campus_required", "campus_id");
     if (!isCampusAllowed(campusId, system)) return fail(400, "campus_invalid", "campus_id");
+  }
+
+  // "What are you into?" — new accounts only, on Finish AND Skip (the screen
+  // is required; a client gets the field and sends the student back to it).
+  if (interestsRequired(row.created_at)) {
+    if (lookingForForDisplay(row.looking_for).length < LOOKING_FOR_MIN) {
+      return fail(400, "looking_for_required", "looking_for");
+    }
+    if (clubKindsOf(row.interest_kinds).length < 1) {
+      return fail(400, "interest_kinds_required", "interest_kinds");
+    }
   }
 
   return { ok: true, stampHandleChangedAt: text(row.handle_changed_at) === "" };

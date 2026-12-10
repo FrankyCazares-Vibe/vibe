@@ -524,6 +524,61 @@ test("Otto saw: notifications in today's words, a cancelled event as its own kin
   assert.equal(m.saw[2].title, "Something new on your account");
 });
 
+test("Otto saw: the Dec 9 kinds speak from the club, link nobody, and open the right place", () => {
+  // Fri Nov 13 2026, 7:00 PM on campus (EST, UTC-5).
+  const START = "2026-11-14T00:00:00Z";
+  const notice = (id: string, type: string, over: Record<string, unknown> = {}) => ({
+    id, type, createdAt: at(-H), actorName: "Riley Park", actorHandle: "riley",
+    orgName: "Chess", orgHandle: "chess", postId: null, eventTitle: null, eventStartsAt: null, ...over,
+  });
+  const m = D.buildDesk(
+    studentInput({
+      notifications: [
+        notice("n1", "org_role_given"),
+        notice("n2", "org_verified"),
+        notice("n3", "org_verify_asked"),
+        notice("n4", "board_post"),
+        notice("n5", "event_new", { eventTitle: "Blitz night", eventStartsAt: START, eventId: "e5" }),
+        notice("n6", "event_changed", { eventTitle: "Blitz night", eventStartsAt: START }),
+        notice("n7", "event_reminder_hour", { eventTitle: "Blitz night", eventStartsAt: START, eventId: "e7", orgName: null, orgHandle: null }),
+        notice("n8", "repost", { postId: "p8" }),
+      ],
+    }),
+    NOW,
+  );
+  const plain = (t: string | undefined) => t?.replace(/\s/g, " ");
+  assert.deepEqual(m.saw.map((i) => i.title), [
+    "You have a new role",
+    "Verified by Vibe",
+    "Asked to be verified",
+    "New on the Board",
+    "Blitz night",
+    "Blitz night",
+    "Blitz night",
+    "Riley reposted your post",
+  ]);
+  // What happened leads; the club name is the detail, so a long name is what gets cut.
+  assert.deepEqual(m.saw.slice(0, 4).map((i) => plain(i.detail)), ["Chess", "Chess", "Chess", "Chess"]);
+  assert.deepEqual(m.saw.slice(4, 7).map((i) => plain(i.detail)), [
+    "New event · Fri, Nov 13, 7:00 PM · Chess",
+    "New time or place · Fri, Nov 13, 7:00 PM · Chess",
+    "Reminder · Fri, Nov 13, 7:00 PM",
+  ]);
+  assert.deepEqual(m.saw.map((i) => i.href), [
+    "/orgs/chess",
+    "/orgs/chess",
+    "/admin?tab=clubs",
+    "/orgs/chess?tab=board",
+    "/orgs/chess?event=e5",
+    "/orgs/chess",
+    "/campus?tab=events&event=e7",
+    "/posts/p8",
+  ]);
+  // From the club: nobody is named or linked. A repost is a person's.
+  assert.deepEqual(m.saw.map((i) => Boolean(i.actor)), [false, false, false, false, false, false, false, true]);
+  for (const t of strings(m)) for (const bad of DISHONEST) assert.doesNotMatch(t, bad, `"${t}"`);
+});
+
 // ── Walk fixes (Nov 11) ────────────────────────────────────────────────────
 
 const personal = {
@@ -631,4 +686,58 @@ test("names: every actor's name opens its row's title, and only profiles are lin
   }
   assert.equal(D.deskActor("Someone liked your post", "Someone", "x").actor, undefined);
   assert.deepEqual(D.deskActor("@kay followed you", "@kay", "kay").actor, { name: "@kay", href: "/profile/kay" });
+});
+
+// ── Dec 10, 2026 walk fixes (R29, R30) ──────────────────────────────────────
+
+test("R29: a club's posts read 'Posted', never 'on the Board' (the Board is a chat room)", () => {
+  const m = D.buildDesk(officerInput({ posts: [{ id: "p1", excerpt: "Dues are free this term.", createdAt: at(-2 * H) }] }), NOW);
+  const post = m.done.find((i) => i.id === "post:p1");
+  assert.equal(post?.detail, "Posted");
+  for (const i of [...m.done, ...m.earlier]) assert.doesNotMatch(i.detail ?? "", /Board/, i.id);
+});
+
+test("R30: with no desk named, Otto opens where the most waits", () => {
+  const clubs = [CLUB, CLUB_2];
+  const none = new Map<string, number>();
+  // Requests or drafts waiting at the second club: that one, not the first by name.
+  assert.equal(D.chooseOpeningDesk(clubs, new Map([["org-2", 1]]), 0)?.handle, "chess");
+  assert.equal(D.chooseOpeningDesk(clubs, new Map([["org-1", 2], ["org-2", 3]]), 0)?.handle, "chess");
+  // A tie keeps the clubs' own order (owner rows first, then by name).
+  assert.equal(D.chooseOpeningDesk(clubs, new Map([["org-1", 2], ["org-2", 2]]), 0)?.handle, "canalrun");
+  // Nothing at any club, something on their own desk: their own desk.
+  assert.equal(D.chooseOpeningDesk(clubs, none, 1), null);
+  assert.equal(D.chooseOpeningDesk(clubs, new Map([["org-1", 0]]), 2), null);
+  // A club with people waiting on an answer outranks a busier own desk.
+  assert.equal(D.chooseOpeningDesk(clubs, new Map([["org-1", 1]]), 4)?.handle, "canalrun");
+  // Nothing anywhere: the first club, as before. No clubs: the own desk.
+  assert.equal(D.chooseOpeningDesk(clubs, none, 0)?.handle, "canalrun");
+  assert.equal(D.chooseOpeningDesk([], new Map([["org-1", 3]]), 0), null);
+  // A count for a club they don't run, or a bad number, never picks.
+  assert.equal(D.chooseOpeningDesk(clubs, new Map([["org-9", 5], ["org-2", Number.NaN]]), 0)?.handle, "canalrun");
+});
+
+test("R30: youWaitingCount is the You desk's own Ready pile", () => {
+  assert.equal(D.youWaitingCount({ unreadDms: 0, followers: [], reminders: [], drafts: [] }, NOW), 0);
+  const n = D.youWaitingCount(
+    {
+      unreadDms: 2,
+      followers: [{ id: "u1", name: "Maya", handle: "maya", followedAt: at(-H) }],
+      reminders: [{ id: "r1", title: "Book the room", remindAt: null }],
+      drafts: [{ id: "d1", excerpt: "Hi", createdAt: at(-H) }],
+    },
+    NOW,
+  );
+  assert.equal(n, 4);
+  assert.equal(n, D.buildDesk(studentInput({ unreadDms: 2, followers: [{ id: "u1", name: "Maya", handle: "maya", followedAt: at(-H) }], reminders: [{ id: "r1", title: "Book the room", remindAt: null }], drafts: [{ id: "d1", excerpt: "Hi", createdAt: at(-H) }] }), NOW).ready.length);
+});
+
+test("R31: the corner's spoken name counts only what is above zero", () => {
+  assert.equal(D.ottoCornerLabel(false, 0, 1, true), "Open Otto · 1 unread chat");
+  assert.equal(D.ottoCornerLabel(false, 2, 0, true), "Open Otto · 2 new");
+  assert.equal(D.ottoCornerLabel(false, 2, 3, true), "Open Otto · 2 new, 3 unread chats");
+  assert.equal(D.ottoCornerLabel(false, 0, 0, true), "Open Otto and Messages");
+  assert.equal(D.ottoCornerLabel(false, 0, 0, false), "Open Otto");
+  assert.equal(D.ottoCornerLabel(true, 4, 4, true), "Close Otto");
+  for (const [n, c] of [[0, 1], [0, 0], [0, 5]]) assert.doesNotMatch(D.ottoCornerLabel(false, n, c, true), /\b0 new\b/);
 });

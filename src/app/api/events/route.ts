@@ -1,3 +1,4 @@
+import { clubKindsOf, type ClubKind } from "@/lib/profile/club-kinds";
 import { NextResponse } from "next/server";
 
 import { checkRemovedPicture } from "@/app/api/admin/images/_lib/removed-picture-store";
@@ -17,6 +18,7 @@ import {
 } from "@/lib/events/event-item";
 import { checkEventFields, readEventFields } from "@/lib/events/validate";
 import { recordClubLog } from "@/lib/club-log/record";
+import { audienceForEvent, sendClubNotice } from "@/lib/notify/club-notice";
 import { contentBlockedResponse, requireCanPublish } from "@/lib/moderation/access";
 import { isUuid } from "@/lib/pgrest";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
@@ -52,7 +54,13 @@ const MAX_HIDDEN_ORGS = 1000;
 // PATCH /api/events/[id] (which answers with one item of this list).
 type EventRow = EventListRow;
 /** Org attribution, resolved with the service role (see the GET docblock). */
-type OrgCard = EventOrgCard;
+/**
+ * The event's club, plus its public kinds (Dec 10, 2026; known ids read from
+ * `orgs.tags`, src/lib/profile/club-kinds.ts), so For you's "More from clubs"
+ * can put clubs matching the viewer's OWN picks first. Comes back on each
+ * item as `org.tags` (raw) and `org.kinds` (known ids).
+ */
+type OrgCard = EventOrgCard & { tags: string[]; kinds: ClubKind[] };
 
 /** The error shape the org routes speak; events now carry a `code` too. */
 function fail(status: number, code: string, error: string) {
@@ -386,13 +394,17 @@ async function listEvents(req: Request): Promise<Response> {
   if (orgIdsToName.length > 0) {
     const { data: orgCards, error: orgCardErr } = await service
       .from("orgs")
-      .select("id,handle,name,logo_url,verified")
+      .select("id,handle,name,logo_url,verified,tags")
       .in("id", orgIdsToName);
     if (orgCardErr) {
       console.error("[events GET org attribution]", orgCardErr);
       return failed();
     }
-    for (const row of (orgCards as OrgCard[] | null) ?? []) orgById.set(row.id, row);
+    for (const row of (orgCards as Array<EventOrgCard & { tags?: unknown }> | null) ?? []) {
+      // `tags` raw (as GET /api/orgs rows carry it), `kinds` the known ids.
+      const tags = Array.isArray(row.tags) ? row.tags.filter((t): t is string => typeof t === "string") : [];
+      orgById.set(row.id, { ...row, tags, kinds: clubKindsOf(tags) });
+    }
   }
 
   const eventIds = rows.map((r) => r.id);
@@ -679,6 +691,21 @@ export async function POST(req: Request) {
     kind: "event_posted",
     subjectId: saved.id,
     detail: { title: saved.title ?? fields.title },
+  });
+
+  // The new-event notice (Dec 9, 2026, plan 4D): an "Everyone" event to the
+  // club's members and followers, a "Members only" one to its members;
+  // never the officer, a muted club, a blocked pair or a restricted account;
+  // one push a day per club per person, shared with Board posts
+  // (src/lib/notify/club-notice.ts). Awaited, never throws, only logged.
+  await sendClubNotice(service, {
+    kind: "event_new",
+    orgId,
+    authorId: user.id,
+    audience: audienceForEvent(fields.visibility),
+    eventId: saved.id,
+    eventTitle: saved.title ?? fields.title,
+    eventStartsAt: saved.starts_at ?? fields.starts_at,
   });
 
   return NextResponse.json({

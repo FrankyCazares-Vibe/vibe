@@ -70,13 +70,15 @@ test("nobody else spells the address out, and no email carries it", () => {
       .filter((file) => /outlook\.cloud\.microsoft|outlook\.office(?:365)?\.com|https?:\/\/outlook\./i.test(readFileSync(file, "utf8")))
       .map((file) => file.slice(file.indexOf("/src/") + 5));
   assert.deepEqual(using("./"), ["lib/auth/junk-help.ts"]);
-  // The one copy outside src/: profile setup's desktop page, once.
+  // The copies outside src/: profile setup's desktop page, twice (the Purdue
+  // switch and, since Dec 9, the school email step; the same block both times,
+  // onboarding-into-drift.test.ts).
   const pages = new URL("../public/html/", SRC);
   const copies = readdirSync(pages)
     .filter((name) => /\.(?:html|js)$/.test(name))
     .map((name) => [name, readFileSync(new URL(name, pages), "utf8").split(/https?:\/\/outlook\./i).length - 1] as const)
     .filter(([, n]) => n > 0);
-  assert.deepEqual(copies, [["onboarding.html", 1]]);
+  assert.deepEqual(copies, [["onboarding.html", 2]]);
   for (const name of readdirSync(new URL("../supabase/templates/", SRC))) {
     const html = readFileSync(new URL(`../supabase/templates/${name}`, SRC), "utf8");
     assert.doesNotMatch(html, /outlook\.(?:office|cloud)/i, name);
@@ -224,9 +226,19 @@ test("profile setup's Purdue step, desktop: exactly the same words, link and ste
   ];
   // The whole block: so no live region, click handler or anything else.
   assert.deepEqual(block.trim().split("\n").map((line) => line.trim()), expected);
+  // The school email step (Dec 9) carries the same block, line for line;
+  // there are exactly these two.
+  const OPEN = '<div class="onb-junk">';
+  const blocks: string[] = [];
+  for (let at = PAGE.indexOf(OPEN); at >= 0; at = PAGE.indexOf(OPEN, at + OPEN.length)) {
+    blocks.push(PAGE.slice(at, PAGE.indexOf("</div>", at) + "</div>".length));
+  }
+  assert.equal(blocks.length, 2, "the Purdue switch and the school email step");
+  for (const one of blocks) assert.deepEqual(one.split("\n").map((line) => line.trim()), expected);
   // Nothing else on the page touches it, so no script can add to the link.
-  const rest = PAGE_CSS.reduce((html, css) => html.replace(css, ""), PAGE.replace(block, ""));
-  assert.ok(rest.length < PAGE.length - block.length, "the styles came out");
+  const withoutBlocks = blocks.reduce((html, one) => html.replace(one, ""), PAGE);
+  const rest = PAGE_CSS.reduce((html, css) => html.replace(css, ""), withoutBlocks);
+  assert.ok(rest.length < withoutBlocks.length, "the styles came out");
   assert.doesNotMatch(rest, /onb-junk|outlook/i);
 });
 

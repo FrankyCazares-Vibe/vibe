@@ -378,12 +378,12 @@ test("(i2) the clubs empty state has a no-campus body (critic M7)", () => {
   const c = ONB_COPY.clubs;
   assert.equal(
     c.emptyBodyNoCampus,
-    "“you could be the first. clubs can be started from vibe on a computer, and they'll show up for everyone here.”",
+    "“you could be the first. start one from the Clubs tab and it'll show up for everyone here.”",
   );
   assert.equal(fillCampus(c.emptyBody, null, c.emptyBodyNoCampus), c.emptyBodyNoCampus);
   assert.equal(
     fillCampus(c.emptyBody, "Indianapolis", c.emptyBodyNoCampus),
-    "“you could be the first. clubs can be started from vibe on a computer, and they'll show up for everyone at Indianapolis.”",
+    "“you could be the first. start one from the Clubs tab and it'll show up for everyone at Indianapolis.”",
   );
   assert.equal(fillCampus(c.sparse, null, c.sparseNoCampus), c.sparseNoCampus);
 });

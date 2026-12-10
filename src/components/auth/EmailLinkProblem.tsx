@@ -294,8 +294,8 @@ export function EnterCodeCard({ email }: { email?: string | null }): JSX.Element
 /**
  * After "Not you? Sign out": no account here any more, so point at their own.
  * Sign in leads: whoever opened a confirmation link already has an account.
- * Sign-up is a quiet second line, and while sign-up is closed (or still
- * being asked) it speaks to someone holding an access code.
+ * Sign-up is a quiet second line: "New to Vibe? Sign up" while sign-up is
+ * open, a bare "Sign up" while it is closed (or still being asked).
  */
 function SignedOutCard(): JSX.Element {
   const signupOpen = useSignupOpen();
@@ -328,7 +328,7 @@ function SignedOutCard(): JSX.Element {
             href="/auth/signup"
             style={{ color: "inherit", textDecoration: "underline", textUnderlineOffset: 3 }}
           >
-            Got an access code? Create your account
+            Sign up
           </Link>
         )}
       </p>

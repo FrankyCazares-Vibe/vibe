@@ -33,7 +33,9 @@ function freezeDeep<T extends object>(value: T): T {
 export const ONB_COPY = freezeDeep({
   header: {
     back: "Back",
-    progress: "{n} of 6",
+    // Dec 10: seven counted steps. The school email screen, for accounts that
+    // haven't confirmed one, comes after them and keeps the 7.
+    progress: "{n} of 7",
     skip: "Skip",
     replay: "REPLAY MODE",
   },
@@ -43,16 +45,18 @@ export const ONB_COPY = freezeDeep({
     // shows no one nearby).
     intro:
       "“i keep an eye on campus: what's on tonight, which clubs are meeting, who's here. a few quick things and it's yours.”",
-    note: "about two minutes: your campus, your name, a photo, then your clubs and people",
+    note: "about three minutes: your campus, your name, what you're into, a photo, then your clubs and people",
     cta: "Let's go →",
   },
   campus: {
     title: "which campus is yours?",
     ottoIu:
       "“your school email says IU. pick your campus. Indianapolis is shared with Purdue students.”",
+    // Dec 9: Purdue students have Indianapolis only, already chosen.
     ottoPurdue:
-      "“your school email says Purdue. pick your campus. Indianapolis is shared with IU students.”",
+      "“your school email says Purdue. your campus is Indianapolis, shared with IU students.”",
     note: "Your school email shows you're at {system}. You can move to another {system} campus later in Settings.",
+    noteSingle: "Your school email shows you're at {system}.",
     fromEmailTag: "from your school email",
     notOpen: "not open yet",
     required: "Pick your campus to continue.",
@@ -85,11 +89,10 @@ export const ONB_COPY = freezeDeep({
       handle: "Handle (required)",
       bio: "Bio (optional)",
       major: "Major (optional)",
+      undecided: "Undecided",
       department: "Department / school (optional)",
       year: "Year (optional)",
       interests: "Interests & projects (optional)",
-      skills: "Skills (optional)",
-      lookingFor: "What are you here for? (optional)",
     },
     majorHintList: "From the {label} list, or type your own",
     majorHintFree: "Type your major",
@@ -129,11 +132,12 @@ export const ONB_COPY = freezeDeep({
     sparseNoCampus:
       "Clubs are just getting started here. Follow the ones you like to get their updates and events.",
     emptyTitle: "no clubs here yet",
+    // Dec 9: Start a club works on the phone too (the Clubs tab).
     emptyBody:
-      "“you could be the first. clubs can be started from vibe on a computer, and they'll show up for everyone at {campus}.”",
+      "“you could be the first. start one from the Clubs tab and it'll show up for everyone at {campus}.”",
     // Critic M7: the no-campus fallback, so nobody invents a literal later.
     emptyBodyNoCampus:
-      "“you could be the first. clubs can be started from vibe on a computer, and they'll show up for everyone here.”",
+      "“you could be the first. start one from the Clubs tab and it'll show up for everyone here.”",
     loadFailed: "Couldn't load clubs.",
     continue: "Continue →",
     skipForNow: "Skip for now",
@@ -166,6 +170,54 @@ export const ONB_COPY = freezeDeep({
     finish: "Finish →",
     finishing: "Saving…",
     finishFailed: "Couldn't finish setting up.",
+    // Before the school email step (accounts that haven't confirmed one).
+    continue: "Continue →",
+  },
+  // Dec 9 (Franky): required for new accounts, after the profile. The answers
+  // are private: only the student sees them (users.interest_kinds, looking_for).
+  into: {
+    title: "what are you into?",
+    sub: "“pick what fits. i'll use it to put the right clubs and events first. only you can see these.”",
+    hereFor: "Here for",
+    hereForHint: "pick at least one",
+    kinds: "Clubs you'd try",
+    kindsPick: "Pick at least one.",
+    kindsMore: "Pick a few more if they fit. Three or more works best.",
+    kindsGood: "Nice, that's plenty to start with.",
+    missing: "Pick at least one in each group to continue.",
+    saveFailed: "Couldn't save your picks.",
+    continue: "Continue →",
+    saving: "Saving…",
+  },
+  // Dec 9 (Franky): the last screen, only for an account whose school email
+  // isn't confirmed. No address is filled in for them (the Dec 1 design). The
+  // Junk help is src/lib/auth/junk-help.ts, word for word, never copied here.
+  schoolEmail: {
+    title: "confirm your school email",
+    sub: "“it puts the check on your profile, and you'll need it to run a club.”",
+    label: "Your school email",
+    placeholder: "you@iu.edu",
+    placeholderPurdue: "you@purdue.edu",
+    notSchool: "Use your school email.",
+    send: "Send my code",
+    sending: "Sending…",
+    sendFailed: "Couldn't send the code.",
+    sent: "We sent a code to your school email. Type it below.",
+    haveCodeNote: "Type the code you already have. This doesn't send a new email.",
+    haveCode: "I already have a code",
+    codeLabel: "8-digit code",
+    confirm: "Confirm",
+    confirming: "Confirming…",
+    confirmFailed: "Couldn't check that code.",
+    resend: "Send a new code",
+    resendIn: "Send a new code in {n}s",
+    different: "Use a different email",
+    skip: "Haven't got it? Skip for now",
+    // When no code went out (the send failed, the address was refused) or the
+    // student said they already have one: no "Haven't got it?".
+    skipNoCode: "Skip for now",
+    later: "You can confirm it later in Settings.",
+    done: "Your school email is confirmed.",
   },
   skip: {
     title: "Skip the rest?",

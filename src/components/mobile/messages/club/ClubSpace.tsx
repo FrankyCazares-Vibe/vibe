@@ -6,14 +6,16 @@ import { Drawer } from "vaul";
 
 import { asLoadFailure, LoadFailed, type LoadFailure } from "@/components/feedback/LoadFailed";
 import { spaceEntryAfterLayer, spaceEntryNamesLayer } from "@/lib/chat/layer-stack";
-import type { RoomKind, SpaceAnswer, SpaceRoom, ThreadMessagesResponse } from "@/lib/chat/types";
+import type { InboxResponse, RoomKind, SpaceAnswer, SpaceRoom, ThreadMessagesResponse } from "@/lib/chat/types";
 import { useHideTabBar } from "@/lib/chat/use-hide-tabbar";
 import { clearLayersInto, clearLayersThen, isLayerPop } from "@/lib/chat/use-layer-history";
 import { ROOM_FULL_READ_EVERY, ROOM_POLL_MS, useRoomPoll } from "@/lib/chat/use-room-poll";
 import { vibeRequest, type VibeResult } from "@/lib/feedback/request";
+import { toast } from "@/lib/feedback/toast";
 
 import { clubGradient } from "../avatar";
 import { initialsOf } from "../format";
+import { isMuted } from "../home/home-rules";
 import { chatRefusalLine, toastSendFailure } from "../send-failure";
 import { vaulOverlayStyle, visuallyHiddenStyle } from "../sheet-styles";
 import { useNightTheme } from "../theme";
@@ -21,6 +23,7 @@ import { FONT, palette, SERIF } from "../v2-tokens";
 import { BoardStrip } from "./BoardStrip";
 import { BoardView } from "./BoardView";
 import { ClubEmpty } from "./ClubEmpty";
+import { runClubMuteToggle } from "./club-mute-toggle";
 import { EventChat } from "./EventChat";
 import { FollowerBoard } from "./FollowerBoard";
 import { countWord, followerHatLine, isEmptyRoom, isFollower, isOfficer, roleWord } from "./helpers";
@@ -46,7 +49,7 @@ import { UpNext } from "./UpNext";
  *   follows); `initialRoomKind === "event"` → the space on its Lounge with
  *   `EventChat` on top (11.6).
  * - Layout: the 52px header + safe area (Back, the 40px avatar, the name,
- *   `Your hat: … · N members`, the club-page link), Up next, the chips, the
+ *   `Your title: … · N members`, the club-page link), Up next, the chips, the
  *   Board strip (every room but the Board), the room (BoardView / RoomThread),
  *   the composer (RoomComposer: nothing while `viewer` is null).
  * - History (2.3): a chip tap `replaceState`s the room's id at the current
@@ -554,9 +557,10 @@ export function ClubSpace({ orgHandle, initialRoomId, initialRoomKind, initialPa
  * The 11.3 header, 52px + `env(safe-area-inset-top)`: Back (44px circle,
  * `aria-label="Back to Messages"`), the 40px club avatar (the logo, or
  * initials on `clubGradient`), the `<h1>` name 20px/800 Fraunces on one line,
- * `Your hat: … · N members`, and the club-page link (`aria-label="Open
+ * `Your title: … · N members`, and the club-page link (`aria-label="Open
  * <club>'s page"` → `/orgs/<handle>`; 14.15). Bars and discs while the space
- * read is out. Mockup chrome from `W0_Club:15-27` (MK:0.2).
+ * read is out. Mockup chrome from `W0_Club:15-27` (MK:0.2). Since Dec 9,
+ * 2026 a member also gets the bell before the page link (`useClubMute`).
  */
 function ClubHeader({ night, onClose, orgHandle, space }: { night: boolean; onClose: () => void; orgHandle: string; space: SpaceAnswer | null }) {
   const t = palette(night);
@@ -578,6 +582,8 @@ function ClubHeader({ night, onClose, orgHandle, space }: { night: boolean; onCl
     WebkitTapHighlightColor: "transparent",
   };
   const org = space?.org ?? null;
+  // A member's bell (Dec 9, 2026): null for a follower and until the mute is read.
+  const mute = useClubMute(space);
   return (
     <header style={{ flexShrink: 0, boxSizing: "border-box", height: "calc(52px + env(safe-area-inset-top, 0px))", padding: "calc(env(safe-area-inset-top, 0px) + 4px) 10px 0 10px", display: "flex", alignItems: "center", gap: 8 }}>
       <button type="button" aria-label="Back to Messages" onClick={onClose} style={circle}>
@@ -600,7 +606,7 @@ function ClubHeader({ night, onClose, orgHandle, space }: { night: boolean; onCl
                 followerHatLine(org.member_count)
               ) : (
                 <>
-                  {`Your hat: ${roleWord(space.viewer.role)}`}
+                  {`Your title: ${roleWord(space.viewer.role)}`}
                   {typeof org.member_count === "number" ? <span style={{ color: t.muted }}>{` · ${countWord(org.member_count, "member")}`}</span> : null}
                 </>
               )}
@@ -613,6 +619,7 @@ function ClubHeader({ night, onClose, orgHandle, space }: { night: boolean; onCl
           </>
         )}
       </div>
+      {org && mute ? <ClubMuteButton mute={mute} clubName={org.name} style={{ ...circle, color: mute.muted ? t.ink : t.secondary }} /> : null}
       {org ? (
         <Link href={`/orgs/${encodeURIComponent(orgHandle)}`} aria-label={`Open ${org.name}'s page`} style={circle}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M7 17L17 7M9 7h8v8" /></svg>
@@ -621,6 +628,100 @@ function ClubHeader({ night, onClose, orgHandle, space }: { night: boolean; onCl
         <span aria-hidden="true" style={{ width: 44, height: 44, flexShrink: 0, borderRadius: 999, background: SKELETON_DISC }} />
       )}
     </header>
+  );
+}
+
+// ── Mute this club (Dec 9, 2026; plan Wave 4, batch 4E) ─────────────────────
+
+const MUTED_LINE = "Club muted. Changes and cancels to your events still come through.";
+const UNMUTED_LINE = "Club unmuted.";
+
+export type ClubMute = { muted: boolean; busy: boolean; toggle: () => void };
+
+/**
+ * A MEMBER's club mute, for the club header on the phone (here) and on
+ * desktop (`ClubPane`). It is the existing chat mute on the member's LOUNGE
+ * row (`POST`/`DELETE /api/me/threads/<id>/mute`, no body = until unmuted),
+ * the row the Messages home already reads as the club's mute, so the list
+ * and the unread number go quiet with it. The Board row follows it so the
+ * app icon's count does too; an unmute clears the Board FIRST and the Lounge
+ * only after it, so a failed Board request leaves the bell saying muted
+ * (`club-mute-toggle.ts`). `isClubMuted` in
+ * `src/lib/notify/club-mute.ts` reads the same rows: a muted club gets no
+ * new-event or Board pushes, but changes and cancels still come through.
+ *
+ * The space answer doesn't carry the mute, so it is read once from
+ * `GET /api/me/inbox` (the club's `muted_until`). Null until that answers,
+ * and for a follower (no room row to mute: the club page's menu is theirs).
+ */
+export function useClubMute(space: SpaceAnswer | null): ClubMute | null {
+  const orgId = space?.org.id ?? null;
+  const member = !!space && space.viewer.role !== null;
+  const loungeId = member ? space.rooms.find((r) => r.kind === "lounge")?.id ?? null : null;
+  const boardId = member ? space.rooms.find((r) => r.kind === "board")?.id ?? null : null;
+  const [state, setState] = useState<{ orgId: string; muted: boolean } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    if (!orgId || !loungeId) return;
+    let live = true;
+    void vibeRequest<InboxResponse>("/api/me/inbox", { cache: "no-store", quiet: true, failure: "Couldn't load your clubs." }).then((r) => {
+      if (!live) return;
+      const club = r.ok && Array.isArray(r.data.clubs) ? r.data.clubs.find((c) => c.org.id === orgId) : undefined;
+      // A failed read shows "Mute": a second mute is harmless.
+      setState({ orgId, muted: club ? isMuted(club.muted_until, new Date()) : false });
+    });
+    return () => {
+      live = false;
+    };
+  }, [orgId, loungeId]);
+
+  const muted = state && state.orgId === orgId ? state.muted : null;
+
+  const toggle = useCallback(() => {
+    if (!orgId || !loungeId || busy || muted === null) return;
+    const next = !muted;
+    setBusy(true);
+    const send = (id: string, quiet: boolean) =>
+      vibeRequest(`/api/me/threads/${encodeURIComponent(id)}/mute`, {
+        method: next ? "POST" : "DELETE",
+        ...(next ? { json: {} } : {}),
+        quiet,
+        failure: next ? "Couldn't mute this club." : "Couldn't unmute this club.",
+      });
+    // Unmute clears the Board before the Lounge, so the bell never says
+    // "unmuted" while a Board row still mutes the pushes (club-mute-toggle.ts).
+    void runClubMuteToggle(muted, loungeId, boardId, send).then((r) => {
+      setState({ orgId, muted: r.muted });
+      if (r.ok) toast({ message: r.muted ? MUTED_LINE : UNMUTED_LINE, tone: "info" });
+      setBusy(false);
+    });
+  }, [orgId, loungeId, boardId, busy, muted]);
+
+  if (!member || !loungeId || muted === null) return null;
+  return { muted, busy, toggle };
+}
+
+/** The bell (a slash through it while muted). The header passes its own round style. */
+export function ClubMuteButton({ mute, clubName, style, className }: { mute: ClubMute; clubName: string; style: React.CSSProperties; className?: string }) {
+  return (
+    <button
+      type="button"
+      className={className}
+      aria-label={`Mute ${clubName}`}
+      aria-pressed={mute.muted}
+      title={mute.muted ? "Unmute this club" : "Mute this club"}
+      aria-busy={mute.busy || undefined}
+      disabled={mute.busy}
+      onClick={mute.toggle}
+      style={{ ...style, opacity: mute.busy ? 0.6 : 1 }}
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z" />
+        <path d="M10 21h4" />
+        {mute.muted ? <path d="M4 4l16 16" /> : null}
+      </svg>
+    </button>
   );
 }
 

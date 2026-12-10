@@ -6,8 +6,9 @@
  * Run with:
  *   node --test --experimental-strip-types src/lib/profile/hidden-fields.test.ts
  *
- * The module under test has only `import type`, so it loads through a dynamic
- * import of its ".ts" path (the `profile-layout.test.ts` pattern). The
+ * The module under test loads through a dynamic import of its ".ts" path; its
+ * one value import (./career-off, extensionless) resolves through the hook
+ * below (the `build-vibe-user-v1.test.ts` pattern). The
  * routes that apply these rules import "server-only" and the Supabase
  * clients, so they are pinned as TEXT at the bottom (the
  * `self-write-columns.test.ts` pattern).
@@ -15,7 +16,24 @@
 
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import * as nodeModule from "node:module";
 import { test } from "node:test";
+
+type NextResolve = (specifier: string, context?: unknown) => unknown;
+const { registerHooks } = nodeModule as unknown as {
+  registerHooks?: (hooks: { resolve: (s: string, c: unknown, n: NextResolve) => unknown }) => void;
+};
+if (typeof registerHooks !== "function") throw new Error("hidden-fields.test.ts needs Node >= 22.15 (module.registerHooks)");
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    try {
+      return nextResolve(specifier, context);
+    } catch (err) {
+      if (specifier.startsWith(".") && !/\.[cm]?[jt]sx?$/.test(specifier)) return nextResolve(`${specifier}.ts`, context);
+      throw err;
+    }
+  },
+});
 
 const specifier = "./hidden-fields.ts";
 const {
@@ -65,9 +83,13 @@ test("the owner gets the very same profile back, hidden list and all", () => {
   assert.deepEqual(p.profile_layout.hidden, ["bio", "resume"]);
 });
 
+// The tests up to the résumé rule pin the layout's own hiding with careers ON
+// (`careersOff: false`); the careers-off tests come after them.
+const ON = { careersOff: false } as const;
+
 test("a visitor of a profile that hides nothing gets every field, and an empty hidden list", () => {
   const p = profile();
-  const out = blankHiddenWidgets(p, { isOwner: false });
+  const out = blankHiddenWidgets(p, { isOwner: false, ...ON });
   assert.deepEqual(out, p);
   assert.notEqual(out, p);
 });
@@ -75,7 +97,7 @@ test("a visitor of a profile that hides nothing gets every field, and an empty h
 test("each hidden widget blanks exactly its own fields; order and bioSide stay", () => {
   for (const id of Object.keys(BLANKS) as Hidden[]) {
     const p = profile([id]);
-    const out = blankHiddenWidgets(p, { isOwner: false });
+    const out = blankHiddenWidgets(p, { isOwner: false, ...ON });
     const expected = {
       ...profile([id]),
       ...BLANKS[id],
@@ -87,7 +109,7 @@ test("each hidden widget blanks exactly its own fields; order and bioSide stay",
 
 test("never a hidden widget in the list next to its data: the pair ships together", () => {
   const all: Hidden[] = ["bio", "experience", "skills", "working_on", "resume"];
-  const out = blankHiddenWidgets(profile(all), { isOwner: false });
+  const out = blankHiddenWidgets(profile(all), { isOwner: false, ...ON });
   assert.deepEqual(out.profile_layout.hidden, []);
   for (const id of all) {
     for (const [k, v] of Object.entries(BLANKS[id])) {
@@ -102,7 +124,7 @@ test("never a hidden widget in the list next to its data: the pair ships togethe
 test("the input is never changed, and the copy owns its order array", () => {
   const p = profile(["bio", "skills", "resume"]);
   const before = JSON.stringify(p);
-  const out = blankHiddenWidgets(p, { isOwner: false });
+  const out = blankHiddenWidgets(p, { isOwner: false, ...ON });
   assert.equal(JSON.stringify(p), before);
   out.profile_layout.order.reverse();
   assert.deepEqual(p.profile_layout.order, [...ORDER]);
@@ -122,15 +144,59 @@ test("stripResumeKeys empties the three résumé keys on a copy; hasResume reads
 });
 
 test("résumé rule: the owner always; anyone else only verified, owner unrestricted, not hidden", () => {
-  const base = { isOwner: false, viewerVerified: true, ownerRestricted: false, layoutHidesResume: false };
+  const base = { isOwner: false, viewerVerified: true, ownerRestricted: false, layoutHidesResume: false, ...ON };
   assert.equal(resumeVisibleToViewer(base), true);
   assert.equal(resumeVisibleToViewer({ ...base, viewerVerified: false }), false);
   assert.equal(resumeVisibleToViewer({ ...base, ownerRestricted: true }), false);
   assert.equal(resumeVisibleToViewer({ ...base, layoutHidesResume: true }), false);
   assert.equal(
-    resumeVisibleToViewer({ isOwner: true, viewerVerified: false, ownerRestricted: true, layoutHidesResume: true }),
+    resumeVisibleToViewer({ isOwner: true, viewerVerified: false, ownerRestricted: true, layoutHidesResume: true, ...ON }),
     true,
   );
+});
+
+// Careers off (Dec 9, 2026, career-off.ts).
+const CAREER_BLANKS = { ...BLANKS.experience, ...BLANKS.skills, ...BLANKS.working_on, ...BLANKS.resume };
+
+test("careers off: a visitor never gets experience, skills, working on or the résumé, hidden or not", () => {
+  for (const hidden of [[], ["bio"], ["experience", "resume"]] as Hidden[][]) {
+    const p = profile(hidden);
+    const out = blankHiddenWidgets(p, { isOwner: false, careersOff: true });
+    const expected = {
+      ...p,
+      ...CAREER_BLANKS,
+      ...(hidden.includes("bio") ? BLANKS.bio : {}),
+      profile_layout: { v: 1, order: [...ORDER], hidden: [], bioSide: true },
+    };
+    assert.deepEqual(out, expected, `hidden=${hidden.join(",")}`);
+  }
+});
+
+test("careers off: the owner's copy keeps every field, so a save never writes them away", () => {
+  const p = profile();
+  assert.equal(blankHiddenWidgets(p, { isOwner: true, careersOff: true }), p);
+  assert.deepEqual(p.skills, ["sql", "figma"]);
+  assert.equal(p.resume_url, "/api/resume/u1/resume-1.pdf");
+});
+
+test("careers off: no one passes the résumé rule, the owner included", () => {
+  const open = { viewerVerified: true, ownerRestricted: false, layoutHidesResume: false, careersOff: true };
+  assert.equal(resumeVisibleToViewer({ ...open, isOwner: false }), false);
+  assert.equal(resumeVisibleToViewer({ ...open, isOwner: true }), false);
+});
+
+test("the defaults follow the switch: CAREERS_OFF is on today", async () => {
+  const { CAREERS_OFF } = (await import("./career-off.ts" as string)) as typeof import("./career-off");
+  assert.equal(CAREERS_OFF, true);
+  const out = blankHiddenWidgets(profile(), { isOwner: false });
+  assert.deepEqual(out.skills, []);
+  assert.deepEqual(out.work_experience, []);
+  assert.deepEqual(out.current_on, []);
+  assert.equal(hasResume(out), false);
+  assert.equal(out.bio, "Line one\nline two", "the bio is not a career part");
+  const base = { viewerVerified: true, ownerRestricted: false, layoutHidesResume: false };
+  assert.equal(resumeVisibleToViewer({ ...base, isOwner: true }), false);
+  assert.equal(resumeVisibleToViewer({ ...base, isOwner: false }), false);
 });
 
 test("profile preview description: tagline, else a visible bio, else the name line", () => {

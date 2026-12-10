@@ -119,7 +119,7 @@ test("every other key is unchanged by P1 (S67 wave 2 adds profileLayout, always 
     "website",
   ]);
   assert.equal(vibeUser.headline, "Biology · Year 2");
-  assert.equal(vibeUser.tagline, "Hello there");
+  assert.equal(vibeUser.tagline, "", "no tagline typed: no quote made from the bio (R14)");
   assert.deepEqual(vibeUser.vibeTags, [{ label: "film", color: "coral" }]);
 });
 
@@ -181,11 +181,13 @@ test("profileLayout: the default when the row has none, the sanitized whole docu
 // S67 security wave 2, A1: a non-owner's profile is blanked BEFORE the build.
 const { blankHiddenWidgets } = await import("./hidden-fields");
 
-test("a hidden bio never reaches a visitor, not even as the tagline the builder derives from it", () => {
+test("a hidden bio never reaches a visitor, not even as a tagline", () => {
   const stored = row({ tagline: "", profile_layout: { hidden: ["bio", "skills"] } });
-  // The owner: bio kept, and the empty tagline still falls back to it.
+  // The owner: bio kept, and an empty tagline stays empty (R14, Dec 10,
+  // 2026: no quote made from the bio, which the Bio card already shows).
   const owner = buildVibeUserV1FromProfile(blankHiddenWidgets(normalizeProfileView(stored), { isOwner: true }));
-  assert.equal(owner.tagline, "Hello there");
+  assert.equal(owner.tagline, "");
+  assert.equal(owner.bio, "Hello there");
   assert.deepEqual((owner.profileLayout as { hidden: string[] }).hidden, ["bio", "skills"]);
   // A visitor: no bio, no bio-derived tagline, no skills, and no hidden list.
   const visitor = buildVibeUserV1FromProfile(blankHiddenWidgets(normalizeProfileView(stored), { isOwner: false }));
@@ -195,6 +197,14 @@ test("a hidden bio never reaches a visitor, not even as the tagline the builder 
   assert.deepEqual((visitor.profileLayout as { hidden: string[] }).hidden, []);
   assert.equal(JSON.stringify(visitor).includes("Hello there"), false);
   assert.equal(JSON.stringify(visitor).includes("sql"), false);
+});
+
+test("the bio shows once: an empty tagline is never filled from the bio (R14)", () => {
+  const u = buildVibeUserV1FromProfile(normalizeProfileView(row({ tagline: "  " })));
+  assert.equal(u.tagline, "");
+  assert.equal(u.bio, "Hello there");
+  const typed = buildVibeUserV1FromProfile(normalizeProfileView(row({ tagline: " Here for the study groups. " })));
+  assert.equal(typed.tagline, "Here for the study groups.");
 });
 
 test("a hidden résumé, experience and working-on ship no keys to a visitor", () => {
@@ -212,4 +222,30 @@ test("a hidden résumé, experience and working-on ship no keys to a visitor", (
   const owner = buildVibeUserV1FromProfile(normalizeProfileView(stored));
   assert.equal(Object.hasOwn(owner, "currentlyOn"), true);
   assert.equal(Object.hasOwn(owner, "_workOrderManual"), true);
+});
+
+// Dec 9, B9: with no major and no year the chips read "IU Bloomington" twice
+// (the headline fell back to the campus, and so did the location).
+test("no major and no year: the headline is empty, the campus shows once, as the location", () => {
+  const at = (extra: Record<string, unknown>) =>
+    buildVibeUserV1FromProfile(normalizeProfileView(row({ major: null, year: null, ...extra })));
+  const u = at({ school_system: "iu", campus_id: "iu-bloomington" });
+  assert.equal(u.headline, "");
+  assert.equal(u.location, "IU Bloomington");
+  // A year alone, or a major alone, is still a headline.
+  assert.equal(at({ year: 1, school_system: "iu", campus_id: "iu-bloomington" }).headline, "Year 1");
+  assert.equal(at({ major: "Biology", school_system: "iu", campus_id: "iu-bloomington" }).headline, "Biology");
+  // A legacy stored headline that is only the school is dropped; any other is kept.
+  assert.equal(at({ headline: "iu bloomington ", school_system: "iu", campus_id: "iu-bloomington" }).headline, "");
+  assert.equal(at({ headline: "Film nerd", school_system: "iu", campus_id: "iu-bloomington" }).headline, "Film nerd");
+  // Also under a custom location, and after a campus switch (the old school).
+  assert.equal(
+    at({ headline: "IU Bloomington", location_text: "Bloomington, IN", school_system: "iu", campus_id: "iu-bloomington" }).headline,
+    "",
+  );
+  assert.equal(at({ headline: "IU Bloomington", school_system: "iu", campus_id: "indianapolis" }).headline, "");
+  // No campus at all: both chips stay empty, nothing invented.
+  const none = at({ school_system: null, campus_id: null });
+  assert.equal(none.headline, "");
+  assert.equal(none.location, "");
 });

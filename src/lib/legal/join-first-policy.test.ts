@@ -127,6 +127,8 @@ const OLD = [
   // sign-in ID, so Support doesn't promise it to every account.
   "only when no other account holds the same email",
   "Log in with your @username, or with an email you've confirmed on Vibe",
+  // Careers off (Dec 9, 2026): no profile button takes a résumé off now.
+  "When you take a résumé file off your profile, we try to delete it.",
 ] as const;
 
 test("no public page still says everyone verified, or that sign-up always sends a code", () => {
@@ -175,7 +177,9 @@ const SECTIONS: ReadonlyArray<{
       "Apart from the test accounts below, only that code verifies an account. Typing a school email at sign-up does not.",
       "An account made with the quick sign-up can use Vibe before it verifies a school email.",
       "Like a verified account, it can post, comment, message, join and follow clubs, read a club's Board as a follower and show up in search.",
-      "It cannot open other people's résumés until it verifies",
+      // Careers off (Dec 9, 2026, src/lib/profile/career-off.ts).
+      "Résumés are switched off for now, so no account can open one, verified or not",
+      "To start a club, or to be made a club's owner or officer, it verifies first.",
       "An account made any other way verifies a school email before it can use Vibe.",
       "The limits on new accounts and on message requests are the same for every account, verified or not",
     ],
@@ -207,17 +211,37 @@ const SECTIONS: ReadonlyArray<{
     says: ["Search finds accounts that finished setting up, verified or not, across both universities."],
   },
   {
-    // Unchanged on purpose: opening a résumé still needs the check.
+    // Careers off (Dec 9, 2026): no one opens a résumé today. The rule for
+    // when they come back is unchanged on purpose, and still needs the check.
     name: "section 5c",
     md: ["\n### 5c. ", "\n### 5d. "],
     page: ["sections-4-5-a.tsx", '<SubH3 n="5c" />', '<SubH3 n="5d" />'],
-    says: ["they are signed in with a verified school email;"],
+    says: [
+      "Résumés are switched off for now. We keep your files and any bars you drew on them, but no one can open them, you included.",
+      "If we turn them back on, another person will be able to open your résumé only if all four of these are true:",
+      "they are signed in with a verified school email;",
+    ],
+  },
+  {
+    // Careers off (Dec 9, 2026): the résumé controls are hidden, so section 8
+    // sends a student who wants a file gone to the help address instead.
+    name: "section 8 (deleting one thing)",
+    md: ["\n## 8. ", "\n## 9. "],
+    page: ["sections-6-8-delete.tsx", "<strong>Deleting one thing.</strong>", "<strong>What Vibe does not delete yet"],
+    says: [
+      "Résumés are switched off for now, so your profile has no button to take one off",
+      "To have a résumé file deleted, write to",
+      "from your sign-in email, and we try to delete it.",
+    ],
   },
   {
     name: "section 9",
     md: ["\n## 9. ", "\n## 10. "],
     page: ["sections-9-10.tsx", "<SectionH2 n={9} />", "<SectionH2 n={10} />"],
     says: [
+      // Careers off (Dec 9, 2026).
+      "hide two parts of it: your bio and your Clubs section.",
+      "and résumés are switched off for now and not shown to anyone",
       "shows your sign-in and school emails, never a sign-in ID.",
       "your email addresses, any school email typed at the quick sign-up, your profile and your proof of agreement;",
     ],
@@ -269,6 +293,10 @@ test("both copies say the same about the Board and the email row of the section 
       name,
     );
     assert.ok(copy.includes("Not shown: any email address or sign-in ID, résumés,"), name);
+    // Careers off (Dec 9, 2026): 5a and 3b say the career parts are kept, not shown.
+    assert.ok(copy.includes('Experience, skills and "Working on" are switched off for now: we keep them, but they are not shown to anyone, you included.'), name);
+    assert.ok(copy.includes('your experience, skills and "Working on". These are switched off for now: we keep them, but they are not shown to anyone'), name);
+    assert.ok(!copy.includes("hide six parts"), name);
   }
 });
 
@@ -521,7 +549,7 @@ test("the yearly school check-in never reaches an account with a sign-in ID", as
 
 // Section 2 and 5: who can do what. The quick sign-up turns on open_access;
 // the Board, search and the people lists accept the check OR open_access;
-// résumés still read the check alone (5c).
+// résumés still read the check alone (5c), behind the careers-off 404.
 test("access follows the words: Board and search with or without the check, résumés with it", async () => {
   const start = plain(readRoot("src/app/api/auth/start/route.ts"));
   assert.match(start, /open_access: true/);
@@ -537,6 +565,52 @@ test("access follows the words: Board and search with or without the check, rés
   const resume = readRoot("src/app/api/resume/[...path]/route.ts");
   assert.ok(resume.includes("school_verified"), "résumés read the check (5c)");
   assert.ok(!/open_access|hasVibeAccess|VIBE_ACCESS_FILTER/.test(resume), "résumés changed: update 5c and section 2 first");
+  // Careers off: the route refuses everyone before it reads anything, as 5c
+  // and section 2 now say. Turning careers back on changes those words first.
+  const off = plain(readRoot("src/lib/profile/career-off.ts"));
+  assert.ok(off.includes("export const CAREERS_OFF: boolean = true;"), "careers back on: update 2, 3b, 5a, 5c, the section 5 table and 9 first");
+  const get = resume.indexOf("export async function GET(");
+  const refuse = resume.indexOf("if (CAREERS_OFF) {", get);
+  assert.ok(get > 0 && refuse > get && refuse < resume.indexOf("await ctx.params", get), "the careers-off 404 comes first");
+});
+
+// Section 2, D8 (Franky, Dec 6, 2026): "To start a club, or to be made a
+// club's owner or officer, it verifies first." The three ways in read the
+// emailed-code check alone, never open_access, and answer 409 with the code
+// the screens know. Only the caller's own email gets the link to confirm it.
+test("owners and officers verify first: starting a club, a setup link and being made an officer", async () => {
+  const path = "../orgs/join-copy.ts";
+  const { hasConfirmedSchoolEmail, schoolConfirmRefusal, SCHOOL_CONFIRM_CODE, SCHOOL_CONFIRM_HREF } = (await import(path)) as typeof import("../orgs/join-copy");
+  const joinFirst = { school_verified: false, open_access: true };
+  const both = { school_verified: true, open_access: true };
+  assert.equal(hasConfirmedSchoolEmail(both), true);
+  assert.equal(hasConfirmedSchoolEmail(joinFirst), false, "join first is not enough");
+  assert.equal(hasConfirmedSchoolEmail(null), false);
+  assert.equal(hasConfirmedSchoolEmail({ school_verified: "true" }), false, "only a real true");
+  for (const at of ["startClub", "setupLink"] as const) {
+    const body = schoolConfirmRefusal(at);
+    assert.equal(body.code, SCHOOL_CONFIRM_CODE);
+    assert.equal(body.href, SCHOOL_CONFIRM_HREF);
+    assert.equal(body.link, "Confirm your school email");
+    assert.match(body.error, /^Confirm your school email/);
+  }
+  const officer = schoolConfirmRefusal("officer");
+  assert.equal(officer.href, undefined, "the owner can't confirm someone else's email");
+  assert.match(officer.error, /confirm their school email/);
+
+  const routes = {
+    start: plain(readRoot("src/app/api/orgs/route.ts")),
+    setup: plain(readRoot("src/app/api/club-links/redeem/route.ts")),
+    officer: plain(readRoot("src/app/api/orgs/[slug]/members/[userId]/route.ts")),
+  };
+  assert.match(routes.start, /if \(!hasConfirmedSchoolEmail\(viewerRow\)\) \{ return NextResponse\.json\(schoolConfirmRefusal\("startClub"\), \{ status: 409 \}\);/);
+  assert.match(routes.setup, /link\.kind === "setup" && clubLinkState\(link\) === "live"/, "only a live setup link asks");
+  assert.match(routes.setup, /schoolConfirmRefusal\("setupLink"\), \{ status: 409 \}/);
+  assert.match(routes.officer, /if \(role === "admin" && target\.role === "member"\) \{ const confirmed = await targetConfirmed/);
+  assert.match(routes.officer, /schoolConfirmRefusal\("officer"\), \{ status: 409 \}/);
+  for (const [name, src] of Object.entries(routes)) {
+    assert.ok(src.includes('.select("school_verified') || src.includes("school_verified, open_access"), `${name} reads the check`);
+  }
 });
 
 // Section 13: "With the quick sign-up there is no email to confirm then, so we

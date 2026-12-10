@@ -33,6 +33,50 @@ import { createSupabaseServiceClient } from "@/lib/supabase/service";
 
 const SETTINGS_LIMIT = { limit: 120, windowSec: 600 };
 
+/** The three words a stored `otto_settings.theme` may hold. */
+const THEMES: ReadonlySet<string> = new Set(["light", "dark", "system"]);
+
+/**
+ * GET /api/me/otto/settings (Dec 10, B10)
+ * Answer: `{ok: true, theme}`, theme "light" | "dark" | "system" or null when
+ * the account never picked (or the stored value isn't one of the three).
+ * 401 signed out.
+ *
+ * The account's own Light / Night / Auto pick, read back to its owner only,
+ * so a new device can take it (ThemeSync, src/lib/theme/account-theme.ts:
+ * once per tab session, and only when the device has no pick of its own).
+ * Nothing else in `otto_settings` is sent: the theme is all the read is for.
+ * `private, no-store`: one person's answer, never kept by a shared cache.
+ */
+export async function GET() {
+  const supabase = await createSupabaseServerClient();
+  const {
+    data: { user },
+    error: authErr,
+  } = await supabase.auth.getUser();
+  if (authErr || !user) {
+    return NextResponse.json({ ok: false, error: "Unauthorized" }, { status: 401, headers: NO_STORE });
+  }
+  // otto_settings is private (no RLS read): the service role, scoped to the
+  // signed-in user's own id, as PATCH reads it.
+  const service = createSupabaseServiceClient();
+  const { data, error } = await service.from("users").select("otto_settings").eq("id", user.id).maybeSingle();
+  if (error) {
+    console.error("[otto/settings GET read]", error.code ?? "failed");
+    return NextResponse.json({ ok: false, error: "Could not load settings" }, { status: 500, headers: NO_STORE });
+  }
+  return NextResponse.json({ ok: true, theme: storedTheme(data?.otto_settings) }, { headers: NO_STORE });
+}
+
+const NO_STORE = { "Cache-Control": "private, no-store" };
+
+/** The stored pick, or null for anything that isn't one of the three words. */
+function storedTheme(blob: unknown): string | null {
+  if (typeof blob !== "object" || blob === null || Array.isArray(blob)) return null;
+  const t = (blob as Record<string, unknown>).theme;
+  return typeof t === "string" && THEMES.has(t) ? t : null;
+}
+
 export async function PATCH(req: Request) {
   const supabase = await createSupabaseServerClient();
   const {

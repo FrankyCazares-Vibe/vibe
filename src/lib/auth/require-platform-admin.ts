@@ -159,7 +159,10 @@ export type ModerationAction =
   | "waitlist_invite"
   | "waitlist_add"
   | "waitlist_remove"
-  | "waitlist_reveal";
+  | "waitlist_reveal"
+  // A founder renames a club's handle (migration 20261209120000; target type
+  // 'org', meta the old and new handle).
+  | "org_handle_change";
 
 export type ModerationLogEntry = {
   actorId: string;

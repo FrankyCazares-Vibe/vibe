@@ -46,6 +46,43 @@ async function headCount(label: string, query: () => HeadQuery): Promise<number 
   }
 }
 
+/** The roles that run a club (join-state.ts SETTINGS_ROLES, kept here so the test loads no more). */
+const STAFF_ROLES = ["owner", "admin"] as const;
+
+/**
+ * The club's owner and officers, or null when the read failed. Their own
+ * follows are not news to them: joining follows a club by itself (the
+ * `org_members_imply_follow` trigger), so a club's founder used to read
+ * "+1 follower this week" on day one (Dec 10, 2026, walk R18).
+ */
+async function loadStaffIds(service: SupabaseClient, orgId: string): Promise<string[] | null> {
+  try {
+    const { data, error } = await service
+      .from("org_members")
+      .select("user_id")
+      .eq("org_id", orgId)
+      .in("role", [...STAFF_ROLES]);
+    if (error) {
+      console.error("[orgs/officer-counts staff]", error);
+      return null;
+    }
+    if (!Array.isArray(data)) return null;
+    return (data as { user_id?: unknown }[])
+      .map((r) => r.user_id)
+      .filter((id): id is string => typeof id === "string");
+  } catch (err) {
+    console.error("[orgs/officer-counts staff]", err);
+    return null;
+  }
+}
+
+/** The `not user_id in (...)` list: uuids only, each once, never anything else sent. */
+export function excludedIdList(...groups: Iterable<string>[]): string[] {
+  const all = new Set<string>();
+  for (const g of groups) for (const id of g) all.add(id);
+  return [...all].filter(isUuid);
+}
+
 /**
  * Two head-count reads with the service client; each null when its read
  * failed. `excludeUserIds` (optional) leaves people out of both counts: pass
@@ -54,6 +91,10 @@ async function headCount(label: string, query: () => HeadQuery): Promise<number 
  * from them (the requests and followers routes' BLOCKS rule), which would tell
  * them someone who blocked them asked or followed. Ids that aren't uuids are
  * dropped, never sent.
+ *
+ * The new-followers count also leaves out the club's own owner and officers
+ * (walk R18): their follow came with running the club. If that read fails,
+ * the count is null (no line), never one that counts them.
  */
 export async function loadOfficerCounts(
   service: SupabaseClient,
@@ -61,7 +102,7 @@ export async function loadOfficerCounts(
   nowMs: number,
   excludeUserIds?: Iterable<string>,
 ): Promise<OfficerCounts> {
-  const excluded = [...new Set(excludeUserIds ?? [])].filter(isUuid);
+  const excluded = excludedIdList(excludeUserIds ?? []);
   const pending = headCount("pending", () => {
     let q = service
       .from("org_join_requests")
@@ -73,14 +114,18 @@ export async function loadOfficerCounts(
   });
   const since = Number.isFinite(nowMs) ? new Date(nowMs - NEW_FOLLOWER_WINDOW_MS).toISOString() : null;
   const followers = since
-    ? headCount("followers", () => {
-        let q = service
-          .from("org_followers")
-          .select("id", { count: "exact", head: true })
-          .eq("org_id", orgId)
-          .gte("first_followed_at", since);
-        if (excluded.length > 0) q = q.not("user_id", "in", `(${excluded.join(",")})`);
-        return q;
+    ? loadStaffIds(service, orgId).then((staff) => {
+        if (staff === null) return null;
+        const left = excludedIdList(excluded, staff);
+        return headCount("followers", () => {
+          let q = service
+            .from("org_followers")
+            .select("id", { count: "exact", head: true })
+            .eq("org_id", orgId)
+            .gte("first_followed_at", since);
+          if (left.length > 0) q = q.not("user_id", "in", `(${left.join(",")})`);
+          return q;
+        });
       })
     : Promise.resolve(null);
   const [pendingRequests, newFollowersThisWeek] = await Promise.all([pending, followers]);

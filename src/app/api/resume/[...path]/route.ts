@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { getActiveRestriction } from "@/lib/moderation/access";
+import { CAREERS_OFF } from "@/lib/profile/career-off";
 import { resumeVisibleToViewer } from "@/lib/profile/hidden-fields";
 import { sanitizeProfileLayout } from "@/lib/profile/profile-layout";
 import {
@@ -143,6 +144,8 @@ async function nonOwnerResumeGate(
  *      bar that covers no listed document answers 503 "being updated" for
  *      EVERY hosted document until the owner's next save repairs the bars.
  *
+ * While CAREERS_OFF is on, every request is that 404, the owner's too.
+ *
  * Every failure is a 404 (no distinction between missing / removed /
  * blocked) except auth (401), rate limit (429), signing errors (500) and
  * a document that could not be prepared or is out of step (503). A browser
@@ -157,6 +160,14 @@ async function nonOwnerResumeGate(
  * copy; the flag changes nothing for them. `?json=1` works with it.
  */
 export async function GET(req: Request, ctx: RouteContext) {
+  // Careers off (Dec 9, 2026, src/lib/profile/career-off.ts): no résumé
+  // opens for anyone, its owner included, until careers come back. The same
+  // uniform 404 as every other refusal, before any read, so it says nothing
+  // about whether a key exists. The files are kept.
+  if (CAREERS_OFF) {
+    return NextResponse.json({ ok: false, error: "Not found" }, { status: 404, headers: NO_STORE });
+  }
+
   const { path } = await ctx.params;
   const key = Array.isArray(path) ? path.join("/") : "";
   if (!RESUME_KEY_RE.test(key)) {

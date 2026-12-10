@@ -19,7 +19,7 @@ import { COLORS, fieldErrorStyle, inputStyle } from "./onb-theme";
 /**
  * The phone onboarding's pinned header (wave plan
  * `handoffs/2026-09-16-wave-plan-follow-onboarding-edit.md` §9 B12 item 6):
- * Back, the logo, "{n} of 6", and Skip, on every step.
+ * Back, the logo, "{n} of 7", and Skip, on every step.
  *
  * Sticky at the top of the page. That only holds because the shell
  * (`OnboardingMobile`) is not a scroll container: its old `overflow: hidden`
@@ -32,6 +32,10 @@ import { COLORS, fieldErrorStyle, inputStyle } from "./onb-theme";
  * step 1 left "Pick your campus" and no club creation); the "⋯" below stays
  * the way out there. Replay saves nothing and its Skip only leaves, so it
  * keeps Skip on every step. Both are disabled while the parent is saving.
+ * The parent may decide Skip itself (`skipOffered`, from headerSkipOffered in
+ * onb-into.ts): since Dec 10 a new account sees no Skip until its "What are
+ * you into?" answers can go with it, because the server refuses the skip
+ * before that (walk R5).
  *
  * The "⋯" at the end opens the account sheet (Sign out, Delete account), so
  * nobody has to finish onboarding to leave, or to take their account off
@@ -43,14 +47,16 @@ export function OnbHeader(p: {
   total: number;
   /** Replay (`?replay=1`): Skip shows on every step. */
   replay?: boolean;
+  /** Whether Skip is offered here; when left out, steps 3 on (and replay). */
+  skipOffered?: boolean;
   backDisabled: boolean;
   skipDisabled: boolean;
   onBack: () => void;
   onSkip: () => void;
 }): JSX.Element {
-  // `total` is part of the contract; the copy ("{n} of 6") already carries it.
+  // `total` is part of the contract; the copy ("{n} of 7") already carries it.
   const { step, backDisabled, skipDisabled, onBack, onSkip } = p;
-  const skipHidden = step <= 2 && !p.replay;
+  const skipHidden = p.skipOffered === undefined ? step <= 2 && !p.replay : !p.skipOffered;
   const copy = ONB_COPY.header;
   const progress = copy.progress.replace("{n}", String(step));
   const [accountOpen, setAccountOpen] = useState(false);
@@ -262,7 +268,7 @@ const topBarStyle: CSSProperties = {
   top: 0,
   zIndex: 5,
   display: "grid",
-  // Back, logo, "{n} of 6", Skip, and the 44 px "⋯".
+  // Back, logo, "{n} of 7", Skip, and the 44 px "⋯".
   gridTemplateColumns: "44px 1fr auto auto 44px",
   alignItems: "center",
   gap: 8,

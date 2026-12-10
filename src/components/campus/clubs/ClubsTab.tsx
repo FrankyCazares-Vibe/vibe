@@ -40,6 +40,7 @@ import { CLUBS_TAB_IDS, CLUBS_VIEW_PANEL_ID, ClubsViewSwitch, type ClubsView } f
 import { ForYouClubs, YourClubsAside, type RowChangeFrom } from "./ForYouClubs";
 import type { ClubInviteRow, ClubListRow, ClubLocal, ClubRelations, OrgChange } from "./types";
 import { buildWalkIns, clubsOnThisWeek, nextEventDays } from "./walk-ins";
+import { useViewerKinds } from "../use-viewer-kinds";
 
 import "./clubs-tab.css";
 
@@ -73,8 +74,8 @@ export type ClubsTabProps = {
   relations: ClubRelations;
   /** Campus clock ms (useCampusNow); 0 = not hydrated, walk-ins stay loading. */
   now: number;
-  /** EventCard variant "pick", reason null, anchorless. */
-  renderWalkInEvent: (ev: CampusEvent) => ReactNode;
+  /** EventCard variant "pick", anchorless; `reason` is "Fits <kind>" from the viewer's own picks, else null. */
+  renderWalkInEvent: (ev: CampusEvent, reason: string | null) => ReactNode;
   onStartClub: () => void;
   search: ClubsSearch;
   /**
@@ -128,7 +129,10 @@ export function ClubsTab(props: ClubsTabProps): ReactElement {
   // A failed directory read still lets the event walk-ins show (no meeting
   // rows then), never a skeleton that waits forever.
   const walkInClubs = directory ?? (errors.directory ? [] : null);
-  const walkIns = buildWalkIns({ events, clubs: walkInClubs, relations, now, local: localRel, pinned });
+  // The student's own kinds (owner-only read): clubs that fit them walk in
+  // first, with "Fits <kind>". Empty until read (or on a failed read).
+  const { kinds: viewerKinds } = useViewerKinds();
+  const walkIns = buildWalkIns({ events, clubs: walkInClubs, relations, now, local: localRel, pinned, viewerKinds });
   const allCount = directory ? directory.length : null;
 
   // The default view, once everything For you needs has answered.

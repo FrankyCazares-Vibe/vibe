@@ -1,5 +1,7 @@
 import type { MetadataRoute } from "next";
 
+import { THEME_META_COLORS } from "@/lib/theme/theme";
+
 /**
  * The installable app's manifest. Next serves it at /manifest.webmanifest and
  * links it from every React page because this file exists, which is why the
@@ -20,8 +22,14 @@ import type { MetadataRoute } from "next";
  * /html pages stay inside the app window. Anything narrower would show
  * browser chrome, or leave the app, on every gate hop.
  *
- * Cream for both colours: the Android splash then matches the first screen a
- * signed-in student sees, and theme_color matches the layout's themeColor.
+ * Night for both colours (Dec 9, 2026; plan Wave 4A, cohesion 3.5). A
+ * manifest has one colour each, with no light/dark pair that browsers
+ * honour, and the app follows the phone (Auto, the default) with Night
+ * everywhere, so the near-black Night paper (THEME_META_COLORS.dark, the
+ * layout's dark theme-color) is the closer match for the splash and the
+ * first frame. It was cream, which flashed a cream splash and bar before
+ * every Night page. Once a page loads, its own theme-color tag (the
+ * layout's light/dark pair, then ThemeSync) takes over the bar.
  *
  * `launch_handler` reuses the open window when a link or a notification
  * launches the app, instead of stacking a second one. Chromium and Samsung
@@ -40,7 +48,7 @@ import type { MetadataRoute } from "next";
  * updates icons at all.
  */
 
-const CREAM = "#FAF7F2";
+const NIGHT = THEME_META_COLORS.dark;
 
 // Launcher shortcuts show on a long-press of the Android icon and a
 // right-click of the desktop taskbar one. Each carries the 192 icon so the
@@ -59,8 +67,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/campus",
     scope: "/",
     display: "standalone",
-    background_color: CREAM,
-    theme_color: CREAM,
+    background_color: NIGHT,
+    theme_color: NIGHT,
     launch_handler: { client_mode: ["navigate-existing", "auto"] },
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
