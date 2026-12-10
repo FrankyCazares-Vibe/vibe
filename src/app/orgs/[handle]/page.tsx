@@ -378,8 +378,10 @@ export default async function OrgProfilePage({ params }: Params) {
   }
 
   const lastMs = orgRaw.last_activity_at ? Date.parse(orgRaw.last_activity_at) : null;
+  // Only the club's officers are ever told it is dormant (C12; walk R17,
+  // Dec 10, 2026): everyone else's page never carries the flag at all.
   const dormant =
-    !orgRaw.verified && lastMs !== null && nowMs - lastMs > DORMANT_MS;
+    officerView && !orgRaw.verified && lastMs !== null && nowMs - lastMs > DORMANT_MS;
 
   const orgHandle = orgRaw.handle as string;
   const org: OrgProfile = {
@@ -670,7 +672,8 @@ export default async function OrgProfilePage({ params }: Params) {
               switcher={officerRole ? <SwitchChevron /> : null}
               moreAboutUs={
                 <MoreAboutUs reportable={reportable}>
-                  <AboutDetails org={org} />
+                  {/* Officers only, as the header's chip (walk R17). */}
+                  <AboutDetails org={org} showDormant={!!officerRole} />
                 </MoreAboutUs>
               }
             />
@@ -745,7 +748,8 @@ export default async function OrgProfilePage({ params }: Params) {
             <VerifiedWatch handle={org.handle} verified={org.verified} isOfficer={!!officerRole} />
 
             {/* Up next and the Events tab read one list, fetched once. */}
-            <ClubEventsProvider orgId={org.id} rsvpAtHomeOnly={visiting} renderKey={nowMs}>
+            {/* Signed out, no events read at all (walk R22): the route would answer 401. */}
+            <ClubEventsProvider orgId={org.id} rsvpAtHomeOnly={visiting} renderKey={nowMs} signedIn={!!user}>
               {/* The club's id and handle, so the officers' past read runs
                   even with nothing coming up: a thank-you is still owed the
                   morning after the club's only event (integration, Oct 23,
@@ -785,7 +789,8 @@ export default async function OrgProfilePage({ params }: Params) {
                     {/* Event check-in (Oct 19 2026, contract 4.6): events that
                         ended in the last 30 days, "N were there" and the
                         officers' "Who came". Draws nothing when there are none. */}
-                    <OrgPastEvents orgId={org.id} orgHandle={org.handle} />
+                    {/* Signed out it would only meet a 401 and draw nothing (walk R22). */}
+                    {user ? <OrgPastEvents orgId={org.id} orgHandle={org.handle} /> : null}
                   </>
                 }
                 board={

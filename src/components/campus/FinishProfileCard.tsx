@@ -20,7 +20,7 @@ import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { CLUB_KINDS } from "@/lib/profile/club-kinds";
 
-import { forgetViewerKinds } from "./use-viewer-kinds";
+import { setViewerKinds } from "./use-viewer-kinds";
 
 import {
   answersToSave,
@@ -170,9 +170,13 @@ export function InterestsSheet({
     });
     setSaving(false);
     if (r.ok) {
-      // For you reads the kinds once per page (use-viewer-kinds.ts): read them again next time.
-      forgetViewerKinds();
-      onSaved({ hereFor: body.looking_for, kinds: body.interest_kinds });
+      // For you's lists are already mounted (use-viewer-kinds.ts): hand them
+      // the saved kinds (the server's echo, else what was sent) so they
+      // re-rank now, not on the next reload.
+      const echoed = (r.data as { interest_kinds?: unknown } | undefined)?.interest_kinds;
+      const kinds = Array.isArray(echoed) ? echoed.filter((k): k is string => typeof k === "string") : body.interest_kinds;
+      setViewerKinds(kinds);
+      onSaved({ hereFor: body.looking_for, kinds });
     } else setError(r.message);
   };
 

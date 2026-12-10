@@ -197,6 +197,7 @@ export const ONB_COPY = freezeDeep({
     sub: "“it puts the check on your profile, and you'll need it to run a club.”",
     label: "Your school email",
     placeholder: "you@iu.edu",
+    placeholderPurdue: "you@purdue.edu",
     notSchool: "Use your school email.",
     send: "Send my code",
     sending: "Sending…",
@@ -212,6 +213,9 @@ export const ONB_COPY = freezeDeep({
     resendIn: "Send a new code in {n}s",
     different: "Use a different email",
     skip: "Haven't got it? Skip for now",
+    // When no code went out (the send failed, the address was refused) or the
+    // student said they already have one: no "Haven't got it?".
+    skipNoCode: "Skip for now",
     later: "You can confirm it later in Settings.",
     done: "Your school email is confirmed.",
   },

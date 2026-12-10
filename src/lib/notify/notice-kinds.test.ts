@@ -84,9 +84,14 @@ test("words: club kinds name the club, event kinds lead with the event", () => {
   assert.equal(K.clubNoticeWords({ ...f, type: "board_post" })?.title, "Chess posted on the Board");
   const added = K.clubNoticeWords({ ...f, type: "event_new" });
   assert.equal(added?.title, "Blitz night");
-  assert.equal(plain(added?.detail), "New event · Chess · Fri, Nov 13, 7:00 PM");
+  assert.equal(plain(added?.detail), "New event · Fri, Nov 13, 7:00 PM · Chess");
   assert.equal(plain(added?.line), "Chess added Blitz night · Fri, Nov 13, 7:00 PM");
-  assert.equal(plain(K.clubNoticeWords({ ...f, type: "event_changed" })?.line), "Chess changed Blitz night · Fri, Nov 13, 7:00 PM");
+  // R27: a change notice can't tell the time from the place, so it never reads as a new time.
+  const changed = K.clubNoticeWords({ ...f, type: "event_changed" });
+  assert.equal(plain(changed?.line), "Chess changed the time or place of Blitz night · Fri, Nov 13, 7:00 PM");
+  assert.equal(plain(changed?.detail), "New time or place · Fri, Nov 13, 7:00 PM · Chess");
+  assert.equal(K.clubNoticeVerb("event_changed")?.verb, "changed the time or place of");
+  for (const t of [changed?.title, changed?.detail, changed?.line]) assert.doesNotMatch(t ?? "", /\bnow\b/, String(t));
   assert.equal(plain(K.clubNoticeWords({ ...f, type: "event_reminder_day" })?.line), "Reminder: Blitz night · Fri, Nov 13, 7:00 PM");
   // A club that couldn't be read, an event that lost its title.
   assert.equal(K.clubNoticeWords({ type: "org_verified" })?.line, "Vibe verified A club");
@@ -114,6 +119,10 @@ test("taps: the event on its club's page, else the club, else the Events tab", (
   assert.equal(K.noticeKindHref({ type: "event_reminder_hour" }), "/campus?tab=events");
   assert.equal(K.noticeKindHref({ type: "org_role_given", orgHandle: "chess" }), "/orgs/chess");
   assert.equal(K.noticeKindHref({ type: "board_post" }), "/campus?tab=orgs");
+  // R24: a Board post opens the club on its Board tab, not Posts.
+  assert.equal(K.noticeKindHref({ type: "board_post", orgHandle: "chess" }), "/orgs/chess?tab=board");
+  assert.equal(K.noticeKindHref({ type: "board_post", orgHandle: "a b" }), "/orgs/a%20b?tab=board");
+  assert.equal(K.noticeKindHref({ type: "org_verified", orgHandle: "chess" }), "/orgs/chess");
   assert.equal(K.noticeKindHref({ type: "org_verify_asked", orgHandle: "chess" }), "/admin?tab=clubs");
   assert.equal(K.noticeKindHref({ type: "repost", postId: "p1" }), "/posts/p1");
   assert.equal(K.noticeKindHref({ type: "repost" }), null);

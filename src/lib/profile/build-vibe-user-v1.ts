@@ -19,14 +19,6 @@ type ProfileForVibeUser = ProfileView & Partial<ProfileCampusColumns>;
 
 const TAG_COLORS = ["coral", "purple", "sky", "gold", "mint", "lavender"] as const;
 
-function taglineFromBio(bio: string): string {
-  const t = bio.trim();
-  if (!t) return "";
-  const first = (t.split(/\n/)[0] ?? "").trim();
-  if (first.length <= 220) return first;
-  return `${first.slice(0, 217)}…`;
-}
-
 /**
  * The user's campus, or "" when they never picked one (or the stored value
  * names no campus in their university). Derived from `campus_id` +
@@ -70,7 +62,10 @@ export function buildVibeUserV1FromProfile(
     color: TAG_COLORS[i % TAG_COLORS.length],
   }));
 
-  const tagline = profile.tagline.trim() || taglineFromBio(profile.bio);
+  // Only a tagline the student typed (R14, Dec 10, 2026). It used to fall
+  // back to the bio's first line, so a one-line bio showed twice: as the
+  // quote under the handle and again in the Bio card.
+  const tagline = profile.tagline.trim();
   // Headline is now always derived from major + year (the chip format
   // the user agreed on). The stored users.headline column is only used
   // as a final fallback for legacy users who had a custom headline set

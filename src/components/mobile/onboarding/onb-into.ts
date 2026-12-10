@@ -104,6 +104,31 @@ export function isIntoRefusal(code: string | null | undefined): boolean {
   return /^(into|interests?|interest_kinds|looking_for|here_for|kinds?)_(required|invalid|missing)$/.test(code);
 }
 
+/**
+ * Is the header's Skip offered on this step (walk R5, Dec 10)? Never offer a
+ * skip the server will refuse:
+ *   - replay saves nothing, so its Skip only leaves: always offered;
+ *   - steps 1 and 2: no, nobody finishes without a campus;
+ *   - a new account (`intoRequired`, finishDecision) can't skip until the
+ *     step-4 answers are on the server, or can be sent with the skip
+ *     (`intoSendable`: step 4 was reached and both groups have a pick, which
+ *     the Skip saves first). Until then the step's Continue is the way on.
+ * A missing name or handle doesn't hide it: the skip sheet asks for those.
+ * `step` is the flow's own number (PHONE_STEPS), not the header's count.
+ */
+export function headerSkipOffered(p: {
+  step: number;
+  replay: boolean;
+  intoRequired: boolean;
+  intoSaved: boolean;
+  intoSendable: boolean;
+}): boolean {
+  if (p.replay) return true;
+  if (p.step <= PHONE_STEPS.campus) return false;
+  if (p.intoRequired && !p.intoSaved && !p.intoSendable) return false;
+  return true;
+}
+
 // ── Follow clubs, sorted by the picks ───────────────────────────────────────
 
 /** Club id → its kinds, from the raw discover rows (`tags`). Rows with no usable id or kinds are left out. */

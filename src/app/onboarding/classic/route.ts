@@ -9,6 +9,7 @@ import { isMissingColumnError } from "@/lib/db/missing-column";
 import { isSchoolSystem, type SchoolSystem } from "@/lib/iu/campuses";
 import { hasRecordedConsent, CONSENT_COLUMNS, type ConsentRow } from "@/lib/legal/terms";
 import { injectOnbBoot, preselectCampusId, type OnboardingBoot } from "@/lib/onboarding/boot";
+import { interestsRequired } from "@/lib/onboarding/finish";
 import { clubKindsOf } from "@/lib/profile/club-kinds";
 import {
   ONBOARDING_PREFILL_CAMPUS_COLUMNS,
@@ -39,6 +40,12 @@ type DesktopBootExtras = {
   schoolEmailConfirmed: boolean;
   /** The person's own saved club kinds (`users.interest_kinds`), known ids only. */
   interestKinds: string[];
+  /**
+   * Must this account answer step 4 before Finish or Skip (finish.ts's
+   * interestsRequired, from `created_at`)? Left out when the read failed: the
+   * page then keeps the rule and asks /api/me/profile-bootstrap itself.
+   */
+  interestsRequired?: boolean;
 };
 
 /**
@@ -125,10 +132,15 @@ export async function GET(request: NextRequest) {
   // (service role); this page is theirs, per-user and no-store, like the
   // `looking_for` already in the prefill. Read on its own so a database
   // without the column (migration 20261210100000 not applied) only loses this.
+  // The same read says whether step 4 is required (R5): an account made
+  // before the screen shipped may Skip without it, so the header Skip shows
+  // at once instead of after a second request.
   let interestKinds: string[] = [];
-  const kinds = await service.from("users").select("interest_kinds").eq("id", user.id).maybeSingle();
+  let intoRequired: boolean | undefined;
+  const kinds = await service.from("users").select("interest_kinds,created_at").eq("id", user.id).maybeSingle();
   if (!kinds.error && kinds.data) {
     interestKinds = clubKindsOf((kinds.data as { interest_kinds?: unknown }).interest_kinds);
+    intoRequired = interestsRequired((kinds.data as { created_at?: unknown }).created_at);
   }
 
   const boot: OnboardingBoot & DesktopBootExtras = {
@@ -141,6 +153,7 @@ export async function GET(request: NextRequest) {
     // the flag goes out, never the address.
     schoolEmailConfirmed: row?.school_verified === true,
     interestKinds,
+    ...(intoRequired === undefined ? {} : { interestsRequired: intoRequired }),
   };
 
   const htmlPath = join(

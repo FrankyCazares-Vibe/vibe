@@ -53,7 +53,8 @@ import {
  * always "not switched", and only a switched bar ever asks about my clubs.
  *
  * The badges (Dec 9, 2026, Franky's call): a coral NUMBER on Messages
- * (unread chats, "99+" past 99) and a plain coral dot on Otto (unread
+ * (unread chats and clubs, "99+" past 99: the same number as the Messages
+ * page's All chip, src/lib/push/badge.ts) and a plain coral dot on Otto (unread
  * activity, no number). Nothing else gets one. Both come from the page's one
  * badge store (src/lib/pwa/badge.ts), which this bar keeps fresh while it is
  * mounted; the server and the first paint show none. They sit over the icon

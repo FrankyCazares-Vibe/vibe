@@ -100,3 +100,10 @@ test("Send a new code waits a minute from the send, and not after 'I already hav
   assert.equal(w.resendSecondsLeft(T0, T0 + 60_000), 0);
   assert.equal(w.resendSecondsLeft(T0, T0, true), 0);
 });
+
+test("Skip for now: after a code went out, and after any send came back, even refused", () => {
+  assert.equal(w.schoolEmailSkipShown(false, false), false, "nothing tried yet: the step asks first");
+  assert.equal(w.schoolEmailSkipShown(true, false), true, "a code went out (or I already have a code)");
+  assert.equal(w.schoolEmailSkipShown(false, true), true, "taken, not allowed, or the send failed");
+  assert.equal(w.schoolEmailSkipShown(true, true), true);
+});

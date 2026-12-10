@@ -9,7 +9,11 @@
  * SELF-CONTAINED: give it the club's handle. It reads its first state from
  * GET /api/orgs/[slug]/verify-request and shows nothing until it knows (or
  * when the viewer isn't staff: the GET answers 403/404 and it stays empty).
- * Mounted on the setup list (SetupList.tsx).
+ * Mounted on the setup list (SetupList.tsx), and (Dec 10, 2026, walk R16)
+ * wherever an unchecked club tells its officers it needs Vibe: the members'
+ * link panel of a club with no setup list (its /setup page and tools panel)
+ * and the officers' Up next line "Events need a verified club." A club
+ * started from the Clubs tab has no setup list, so it had no way to ask.
  */
 import { useEffect, useState } from "react";
 
@@ -23,6 +27,14 @@ type State = "loading" | "hidden" | "ready" | "sending" | "asked" | "asked_today
 type Answer = { verified?: unknown; asked?: unknown; already?: unknown };
 
 const COPY = ORG_COPY.verifyAsk;
+
+/**
+ * More than one of these can be on screen for the same club (desktop: the
+ * tools panel beside the page's Up next line). After a successful ask the
+ * button that asked tells the others, so they all agree.
+ */
+export const VERIFY_ASKED_EVENT = "vibe:verify-asked";
+type AskedDetail = { slug: string; verified: boolean };
 
 export function AskVerifyButton({ slug }: { slug: string }) {
   const [state, setState] = useState<State>("loading");
@@ -40,12 +52,29 @@ export function AskVerifyButton({ slug }: { slug: string }) {
     return () => ctrl.abort();
   }, [api]);
 
+  useEffect(() => {
+    function onAsked(e: Event) {
+      const d = (e as CustomEvent<AskedDetail>).detail;
+      if (!d || d.slug !== slug) return;
+      setState((cur) => {
+        if (cur === "hidden" || cur === "verified") return cur;
+        if (d.verified) return "verified";
+        // The one that asked keeps "asked"; the rest say it was done today.
+        return cur === "asked" ? cur : "asked_today";
+      });
+    }
+    window.addEventListener(VERIFY_ASKED_EVENT, onAsked);
+    return () => window.removeEventListener(VERIFY_ASKED_EVENT, onAsked);
+  }, [slug]);
+
   async function ask() {
     setState("sending");
     const r = await vibeRequest<Answer>(api, { method: "POST", failure: COPY.failed });
     if (!r.ok) return setState("ready");
-    if (r.data.verified === true) return setState("verified");
-    setState(r.data.already === true ? "asked_today" : "asked");
+    const verified = r.data.verified === true;
+    setState(verified ? "verified" : r.data.already === true ? "asked_today" : "asked");
+    const detail: AskedDetail = { slug, verified };
+    window.dispatchEvent(new CustomEvent<AskedDetail>(VERIFY_ASKED_EVENT, { detail }));
   }
 
   if (state === "loading" || state === "hidden") return null;

@@ -576,6 +576,31 @@ function BackdropPicker({
 }
 
 /**
+ * A kind chip's padding, the StepInto.tsx rule: the ✓'s room is in the
+ * padding, half on each side, so an unpicked label sits centred and a pick
+ * never grows the chip. On pick the label slides right by that half
+ * (a transform, no layout change) and the ✓ shows in the left padding.
+ */
+const KIND_TICK_ROOM = 8;
+const KIND_CHIP_PAD_X = 14 + KIND_TICK_ROOM / 2;
+
+/** The ✓ of a picked kind, out of the flow, in the chip's left padding. */
+const kindCheckStyle: CSSProperties = {
+  position: "absolute",
+  left: 6,
+  top: "50%",
+  transform: "translateY(-50%)",
+  fontSize: 11,
+  lineHeight: 1,
+  fontWeight: 700,
+};
+
+/** A kind's label: centred unpicked, slid over by half the ✓'s room on pick. */
+function kindLabelStyle(on: boolean): CSSProperties {
+  return { display: "inline-block", transform: on ? `translateX(${KIND_TICK_ROOM / 2}px)` : "none" };
+}
+
+/**
  * The club's kinds (Dec 10, 2026): 1 or 2 of the fixed list, the same ids
  * students pick at "What are you into?". Public on the club's page. Shared
  * with the club page's Edit page (admin-actions.tsx), so it is drawn in the
@@ -620,23 +645,33 @@ export function ClubKindPicker({
                 else if (!blocked) onChange([...value, k.id]);
               }}
               className="sc-option sc-kind"
+              // A pick never changes the chip's width (Dec 10, 2026, walk
+              // R21: the row used to jump a line). One weight, one border
+              // width (the heavier stroke is an inset shadow), and the ✓
+              // sits in the left padding every chip already has.
               style={{
+                position: "relative",
                 minHeight: 44,
                 boxSizing: "border-box",
-                padding: "0 14px",
+                padding: `0 ${KIND_CHIP_PAD_X}px`,
                 borderRadius: 999,
-                border: on ? "1.5px solid var(--charcoal)" : "1px solid var(--hairline)",
+                border: `1px solid ${on ? "var(--charcoal)" : "var(--hairline)"}`,
+                boxShadow: on ? "inset 0 0 0 0.5px var(--charcoal)" : "none",
                 background: on ? "rgba(var(--scrim-rgb), 0.08)" : "transparent",
                 color: "var(--charcoal)",
                 fontFamily: "inherit",
                 fontSize: 14,
-                fontWeight: on ? 700 : 600,
+                fontWeight: 600,
                 cursor: blocked ? "not-allowed" : "pointer",
                 opacity: blocked ? 0.45 : 1,
               }}
             >
-              {on ? <span aria-hidden="true">✓ </span> : null}
-              {k.label}
+              {on ? (
+                <span aria-hidden="true" style={kindCheckStyle}>
+                  ✓
+                </span>
+              ) : null}
+              <span style={kindLabelStyle(on)}>{k.label}</span>
             </button>
           );
         })}

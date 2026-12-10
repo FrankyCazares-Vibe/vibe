@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState, type CSSProperties, ty
 import { createPortal } from "react-dom";
 import { Drawer } from "vaul";
 
+import { useNightTheme } from "@/components/mobile/messages/theme";
 import { ReportSheet } from "@/components/safety/ReportSheet";
 import { vbButton } from "@/components/ui/vibe-button";
 
@@ -15,9 +16,10 @@ import { usePhone } from "./use-phone";
  * `children`, then "Report this club". A bottom sheet on phones (the page's
  * own 720px), a centred dialog on wider screens.
  *
- * Both are portaled to <body>, outside the page's <main>, so each carries
- * `vibe-night-island` itself: the club page is dark in Light and Night, and
- * its sheet reads the same way.
+ * Both are portaled to <body>, outside the page's <main>. They follow Light
+ * or Night as the page's other dialogs do (Change cover, Who came; Dec 10,
+ * 2026, walk R19): `vibe-night-island` only in Night, cream in Light. The
+ * looks below are theme tokens, so nothing else changes.
  *
  * `reportable` moved here from the old About column (OrgContent), same
  * rules, decided by the server page: null signed out or when the membership
@@ -33,6 +35,7 @@ export function MoreAboutUs({
   children: ReactNode;
 }) {
   const phone = usePhone();
+  const night = useNightTheme();
   const [open, setOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -83,7 +86,7 @@ export function MoreAboutUs({
         >
           <Drawer.Portal>
             <Drawer.Overlay style={overlayStyle} />
-            <Drawer.Content className="vibe-night-island vb-night" style={sheetStyle} aria-describedby={undefined}>
+            <Drawer.Content className={night ? NIGHT_ISLAND : undefined} style={sheetStyle} aria-describedby={undefined}>
               <Drawer.Handle style={handleStyle} />
               <div style={{ maxHeight: "calc(88dvh - 18px)", overflowY: "auto", overscrollBehavior: "contain", padding: "4px 18px 20px" }}>
                 <Drawer.Title style={titleStyle}>More about us</Drawer.Title>
@@ -110,11 +113,15 @@ export function MoreAboutUs({
   );
 }
 
+/** Night's tokens for a portal outside the page's island; Light gets none (the app's cream). */
+const NIGHT_ISLAND = "vibe-night-island vb-night";
+
 /** Desktop: centred over a scrim. Escape and the scrim close it, Tab stays
  *  inside, and it takes focus on open (ReportSheet's ReportModal pattern). */
 function CentredDialog({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
+  const night = useNightTheme();
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -150,7 +157,7 @@ function CentredDialog({ onClose, children }: { onClose: () => void; children: R
 
   if (typeof document === "undefined") return null;
   return createPortal(
-    <div className="vibe-night-island vb-night" style={{ ...overlayStyle, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }} onClick={onClose}>
+    <div className={night ? NIGHT_ISLAND : undefined} style={{ ...overlayStyle, display: "flex", alignItems: "center", justifyContent: "center", padding: 24 }} onClick={onClose}>
       <div
         ref={dialogRef}
         role="dialog"

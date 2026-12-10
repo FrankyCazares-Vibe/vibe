@@ -119,7 +119,7 @@ test("every other key is unchanged by P1 (S67 wave 2 adds profileLayout, always 
     "website",
   ]);
   assert.equal(vibeUser.headline, "Biology · Year 2");
-  assert.equal(vibeUser.tagline, "Hello there");
+  assert.equal(vibeUser.tagline, "", "no tagline typed: no quote made from the bio (R14)");
   assert.deepEqual(vibeUser.vibeTags, [{ label: "film", color: "coral" }]);
 });
 
@@ -181,11 +181,13 @@ test("profileLayout: the default when the row has none, the sanitized whole docu
 // S67 security wave 2, A1: a non-owner's profile is blanked BEFORE the build.
 const { blankHiddenWidgets } = await import("./hidden-fields");
 
-test("a hidden bio never reaches a visitor, not even as the tagline the builder derives from it", () => {
+test("a hidden bio never reaches a visitor, not even as a tagline", () => {
   const stored = row({ tagline: "", profile_layout: { hidden: ["bio", "skills"] } });
-  // The owner: bio kept, and the empty tagline still falls back to it.
+  // The owner: bio kept, and an empty tagline stays empty (R14, Dec 10,
+  // 2026: no quote made from the bio, which the Bio card already shows).
   const owner = buildVibeUserV1FromProfile(blankHiddenWidgets(normalizeProfileView(stored), { isOwner: true }));
-  assert.equal(owner.tagline, "Hello there");
+  assert.equal(owner.tagline, "");
+  assert.equal(owner.bio, "Hello there");
   assert.deepEqual((owner.profileLayout as { hidden: string[] }).hidden, ["bio", "skills"]);
   // A visitor: no bio, no bio-derived tagline, no skills, and no hidden list.
   const visitor = buildVibeUserV1FromProfile(blankHiddenWidgets(normalizeProfileView(stored), { isOwner: false }));
@@ -195,6 +197,14 @@ test("a hidden bio never reaches a visitor, not even as the tagline the builder 
   assert.deepEqual((visitor.profileLayout as { hidden: string[] }).hidden, []);
   assert.equal(JSON.stringify(visitor).includes("Hello there"), false);
   assert.equal(JSON.stringify(visitor).includes("sql"), false);
+});
+
+test("the bio shows once: an empty tagline is never filled from the bio (R14)", () => {
+  const u = buildVibeUserV1FromProfile(normalizeProfileView(row({ tagline: "  " })));
+  assert.equal(u.tagline, "");
+  assert.equal(u.bio, "Hello there");
+  const typed = buildVibeUserV1FromProfile(normalizeProfileView(row({ tagline: " Here for the study groups. " })));
+  assert.equal(typed.tagline, "Here for the study groups.");
 });
 
 test("a hidden résumé, experience and working-on ship no keys to a visitor", () => {

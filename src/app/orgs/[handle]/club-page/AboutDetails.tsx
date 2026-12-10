@@ -9,9 +9,14 @@ import type { ClubPageOrg } from "./types";
  * What "More about us" holds (the club's view, wave 2, C9 item 3), server
  * rendered and handed to the sheet as children: every link, philanthropy,
  * and the club's facts. These were the old About column's cards. Theme
- * tokens: the sheet carries `vibe-night-island`, so they read dark.
+ * tokens: the sheet follows Light or Night (Dec 10, 2026, walk R19), and
+ * these follow it.
+ *
+ * `showDormant` (Dec 10, 2026, walk R17): "Dormant" is for the club's
+ * officers only, as the header's chip is (C12). Everyone else reads
+ * "Community" for an unverified club, however quiet it has been.
  */
-export function AboutDetails({ org }: { org: ClubPageOrg }) {
+export function AboutDetails({ org, showDormant }: { org: ClubPageOrg; showDormant: boolean }) {
   const links = org.links ?? [];
   return (
     <>
@@ -67,13 +72,19 @@ export function AboutDetails({ org }: { org: ClubPageOrg }) {
         </AboutBlock>
       ) : null}
       <AboutBlock title="About">
-        <Facts org={org} />
+        <Facts org={org} showDormant={showDormant} />
       </AboutBlock>
     </>
   );
 }
 
-function Facts({ org }: { org: ClubPageOrg }) {
+/** The Status fact: the seal, else "Dormant" for officers only, else "Community". */
+export function clubStatusLabel(org: Pick<ClubPageOrg, "verified" | "dormant">, showDormant: boolean): string {
+  if (clubHasSeal(org.verified)) return CLUB_SEAL_LABEL;
+  return showDormant && org.dormant ? "Dormant" : "Community";
+}
+
+function Facts({ org, showDormant }: { org: ClubPageOrg; showDormant: boolean }) {
   // `follower_count` already carries this viewer's floor (`headerCount`):
   // no 'Followers' row below 5 unless they run the club (critic C13).
   const whoCanJoin = whoCanJoinFact(org.join_policy);
@@ -84,7 +95,7 @@ function Facts({ org }: { org: ClubPageOrg }) {
       {org.member_count !== null ? <Fact label="Members" value={String(org.member_count)} /> : null}
       {whoCanJoin ? <Fact label="Who can join" value={whoCanJoin} /> : null}
       {openTo ? <Fact label="Open to" value={openTo} /> : null}
-      <Fact label="Status" value={clubHasSeal(org.verified) ? CLUB_SEAL_LABEL : org.dormant ? "Dormant" : "Community"} />
+      <Fact label="Status" value={clubStatusLabel(org, showDormant)} />
       <Fact label="Last activity" value={org.last_activity_at ? fmtDate(org.last_activity_at) : "—"} />
     </div>
   );

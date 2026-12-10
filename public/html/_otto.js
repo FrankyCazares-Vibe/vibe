@@ -1779,7 +1779,7 @@
     org_verify_asked: ['asked to be verified', false],
     board_post: ['posted on the Board', false],
     event_new: ['added', true],
-    event_changed: ['changed', true],
+    event_changed: ['changed the time or place of', true],
     event_reminder_day: ['reminder:', true],
     event_reminder_hour: ['reminder:', true],
   });
@@ -1787,7 +1787,8 @@
 
   // Where a Dec 9 kind opens (noticeKindHref's twin): the event on its club's
   // page, else the club, else the Events tab; Admin > Clubs for a verify
-  // request; the post for a repost. null for every other type.
+  // request; the post for a repost; a Board post on the club's Board tab
+  // (R24, Dec 10). null for every other type.
   function _ottoKindHref(n) {
     const handle = (n.org && n.org.handle) || '';
     const club = handle ? '/orgs/' + encodeURIComponent(handle) : '';
@@ -1798,7 +1799,8 @@
     }
     if (n.type === 'org_verify_asked') return '/admin?tab=clubs';
     if (n.type === 'repost') return n.post_id ? '/posts/' + encodeURIComponent(n.post_id) : null;
-    if (n.type === 'org_role_given' || n.type === 'org_verified' || n.type === 'board_post') {
+    if (n.type === 'board_post') return club ? club + '?tab=board' : '/campus?tab=orgs';
+    if (n.type === 'org_role_given' || n.type === 'org_verified') {
       return club || '/campus?tab=orgs';
     }
     return null;

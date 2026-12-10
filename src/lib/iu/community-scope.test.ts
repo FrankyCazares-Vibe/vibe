@@ -56,12 +56,15 @@ const {
   homeCampusIdFor,
   inPeopleCommunity,
   isDiscoverableAccount,
+  isRealMajor,
+  PLACEHOLDER_MAJORS,
   peopleCommunityOrFilter,
   postInFeedLane,
   scoreFeedRow,
   suggestionReasons,
 } = await import("./community-scope");
 const { resolveScopeV2 } = await import("./campus-scope");
+const { UNDECIDED_MAJOR } = await import("../../components/mobile/onboarding/onb-into");
 const { resolveCampusRequest } = await import("./campus-request");
 
 const TRIGGER_HANDLE = "u0f1e2d3c4b5a69788796a5b4c3d2e1f0";
@@ -174,6 +177,24 @@ test("community: major compares trimmed and non-empty", () => {
   assert.equal(communityTraits({ ...IU_INDY, major: "" }, { ...IU_INDY, major: "" }).sameMajor, false);
   assert.equal(communityTraits({ ...IU_INDY, major: null }, { ...IU_INDY, major: null }).sameMajor, false);
   assert.equal(communityTraits({ ...IU_INDY, major: "CS" }, { ...IU_INDY, major: "cs" }).sameMajor, false);
+});
+
+test("community: two placeholder majors are not the same major (walk R2)", () => {
+  // Onboarding's Undecided pill saves exactly this word.
+  assert.ok(PLACEHOLDER_MAJORS.has(UNDECIDED_MAJOR.toLowerCase()));
+  const undecided = { ...IU_INDY, major: UNDECIDED_MAJOR };
+  assert.equal(communityTraits(undecided, { ...IU_BLOOMINGTON, major: UNDECIDED_MAJOR }).sameMajor, false);
+  assert.equal(communityTraits(undecided, { ...IU_INDY, major: " undecided " }).sameMajor, false);
+  assert.equal(
+    communityTraits({ ...IU_BLOOMINGTON, major: "Undecided / Exploratory" }, { ...IU_BLOOMINGTON, major: "Undecided / Exploratory" }).sameMajor,
+    false,
+  );
+  // Still the same campus: they fall through to the campus signal.
+  assert.equal(communityTraits(undecided, { ...PURDUE_INDY, major: UNDECIDED_MAJOR }).sameCampus, true);
+  assert.equal(isRealMajor("Informatics"), true);
+  assert.equal(isRealMajor("  "), false);
+  assert.equal(isRealMajor(null), false);
+  assert.equal(isRealMajor("UNDECIDED"), false);
 });
 
 test("people pool: allowed-set campuses in, other-system campuses out", () => {

@@ -194,3 +194,102 @@ test("badge, a database without deleted_at: the read is made again without it (n
   const selects = log.filter((l) => l.table === "rpc:chat_latest_per_channel").map((l) => arg(l.calls, "select"));
   assert.deepEqual(selects, ["channel_id, user_id, created_at, deleted_at", "channel_id, user_id, created_at"]);
 });
+
+// ── Clubs (Dec 10, 2026, R10): the tab number is the All chip's number ──────
+
+const OFFICER = "44444444-4444-4444-8444-444444444444";
+type ClubMsg = { channel_id: string; user_id: string; created_at: string; deleted_at?: string | null };
+const room = (channel_id: string, org_id: string, kind: string, extra: Record<string, unknown> = {}) => ({
+  channel_id, created_at: T(1), accepted_at: T(1), last_read_at: T(5), hidden_at: null, muted_until: null,
+  channels: { type: "org_channel", org_id, kind }, ...extra,
+});
+
+function clubWorld(opts: {
+  rooms: ReturnType<typeof room>[];
+  msgs: ClubMsg[];
+  roles?: { org_id: string; user_id: string; role: string }[];
+  rpcError?: unknown;
+}) {
+  return fakeClient((table, calls) => {
+    if (table === "notifications") return { count: 0 };
+    if (table === "channel_members") return { data: opts.rooms };
+    if (table === "org_members") {
+      const orgs = arg(calls, "in", "org_id") as string[];
+      const users = arg(calls, "in", "user_id") as string[];
+      const roles = opts.roles ?? opts.rooms.map((r) => ({ org_id: r.channels.org_id, user_id: ME, role: "member" }));
+      return { data: roles.filter((r) => orgs.includes(r.org_id) && users.includes(r.user_id)) };
+    }
+    if (table === "rpc:chat_latest_per_channel") {
+      if (opts.rpcError) return { error: opts.rpcError };
+      const a = calls[0][1] as { p_channels: string[]; p_per: number };
+      const newest = [...opts.msgs].sort((x, y) => y.created_at.localeCompare(x.created_at));
+      return { data: a.p_channels.flatMap((id) => newest.filter((m) => m.channel_id === id).slice(0, a.p_per)) };
+    }
+    return { data: [] };
+  });
+}
+const clubRooms = (org: string, extra: Record<string, unknown> = {}) => [room(`${org}-board`, org, "board"), room(`${org}-lounge`, org, "lounge", extra)];
+const blockedHidden = (...ids: string[]): Hidden => ({ blocked: new Set(ids), muted: new Set(), ids });
+
+test("badge, clubs: one unread Board post counts one, the same as the All chip (R10)", async () => {
+  const { client, log } = clubWorld({ rooms: clubRooms("org-a"), msgs: [{ channel_id: "org-a-board", user_id: FRIEND, created_at: T(6) }] });
+  assert.deepEqual(await loadBadgeCounts(client, ME, NOBODY_HIDDEN), { ok: true, notifications: 0, messages: 1, total: 1 });
+  const rpc = log.find((l) => l.table === "rpc:chat_latest_per_channel");
+  assert.ok(rpc);
+  assert.deepEqual((rpc.calls[0][1] as { p_channels: string[] }).p_channels, ["org-a-board", "org-a-lounge"]);
+  assert.equal((rpc.calls[0][1] as { p_top_level_only: boolean }).p_top_level_only, true, "replies under a post never count");
+});
+
+test("badge, clubs: a club counts once even when its Board and Lounge are both unread", async () => {
+  const { client } = clubWorld({
+    rooms: clubRooms("org-a"),
+    msgs: [
+      { channel_id: "org-a-board", user_id: FRIEND, created_at: T(6) },
+      { channel_id: "org-a-lounge", user_id: CLASSMATE, created_at: T(7) },
+    ],
+  });
+  assert.equal((await loadBadgeCounts(client, ME, NOBODY_HIDDEN) as { messages: number }).messages, 1);
+});
+
+test("badge, clubs: read, my own, a note, a muted club and a club I hold no role in don't count", async () => {
+  const msgs: ClubMsg[] = [
+    { channel_id: "read-board", user_id: FRIEND, created_at: T(4) }, // before my read mark (T5)
+    { channel_id: "mine-lounge", user_id: ME, created_at: T(6) },
+    { channel_id: "note-board", user_id: FRIEND, created_at: T(6), deleted_at: T(7) },
+    { channel_id: "muted-board", user_id: FRIEND, created_at: T(6) },
+    { channel_id: "left-board", user_id: FRIEND, created_at: T(6) },
+  ];
+  const rooms = [...clubRooms("read"), ...clubRooms("mine"), ...clubRooms("note"), ...clubRooms("muted", { muted_until: "2099-01-01T00:00:00+00:00" }), ...clubRooms("left")];
+  const roles = ["read", "mine", "note", "muted"].map((org_id) => ({ org_id, user_id: ME, role: "member" }));
+  const { client } = clubWorld({ rooms, msgs, roles });
+  assert.deepEqual(await loadBadgeCounts(client, ME, NOBODY_HIDDEN), { ok: true, notifications: 0, messages: 0, total: 0 });
+});
+
+test("badge, clubs: a blocked author is left out, but a blocked officer's Board post still counts", async () => {
+  const lounge = clubWorld({ rooms: clubRooms("org-a"), msgs: [{ channel_id: "org-a-lounge", user_id: FRIEND, created_at: T(6) }] });
+  assert.equal((await loadBadgeCounts(lounge.client, ME, blockedHidden(FRIEND)) as { messages: number }).messages, 0);
+  const board = clubWorld({
+    rooms: clubRooms("org-a"),
+    msgs: [{ channel_id: "org-a-board", user_id: OFFICER, created_at: T(6) }],
+    roles: [{ org_id: "org-a", user_id: ME, role: "member" }, { org_id: "org-a", user_id: OFFICER, role: "owner" }],
+  });
+  assert.equal((await loadBadgeCounts(board.client, ME, blockedHidden(OFFICER)) as { messages: number }).messages, 1);
+});
+
+test("badge, clubs: unread threads and clubs add up; a failed club read is { ok: false }", async () => {
+  const both = fakeClient((table, calls) => {
+    if (table === "notifications") return { count: 2 };
+    if (table === "channel_members") return { data: [member("dm-quiet", "dm"), ...clubRooms("org-a")] };
+    if (table === "org_members") return { data: [{ org_id: "org-a", user_id: ME, role: "member" }] };
+    if (table === "rpc:chat_latest_per_channel") {
+      const a = calls[0][1] as { p_channels: string[] };
+      if (a.p_channels.includes("dm-quiet")) return { data: [{ channel_id: "dm-quiet", user_id: CLASSMATE, created_at: T(10) }] };
+      return { data: [{ channel_id: "org-a-board", user_id: FRIEND, created_at: T(6) }] };
+    }
+    return { data: [] };
+  });
+  assert.deepEqual(await loadBadgeCounts(both.client, ME, NOBODY_HIDDEN), { ok: true, notifications: 2, messages: 2, total: 4 });
+  const boom = { code: "XX000", message: "boom" };
+  const failing = clubWorld({ rooms: clubRooms("org-a"), msgs: [], rpcError: boom });
+  assert.deepEqual(await loadBadgeCounts(failing.client, ME, NOBODY_HIDDEN), { ok: false, error: boom });
+});

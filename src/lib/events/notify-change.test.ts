@@ -88,7 +88,12 @@ const G = globalThis as unknown as Record<string, unknown>;
 const has = (q: Q, m: string, ...args: unknown[]) =>
   q.calls.some((c) => c[0] === m && args.every((a, i) => JSON.stringify(c[i + 1]) === JSON.stringify(a)));
 
-function world(opts: { rsvps: Array<{ user_id: string; status: string }>; recent?: Array<{ user_id: string; created_at: string }> }) {
+function world(opts: {
+  rsvps: Array<{ user_id: string; status: string }>;
+  recent?: Array<{ user_id: string; created_at: string }>;
+  members?: string[];
+  membersFail?: boolean;
+}) {
   const inserts: Array<Array<{ userId: string; type: string; eventStartsAt?: string }>> = [];
   G.__insertNotice = (rows: Array<{ userId: string; type: string }>) => {
     inserts.push(rows);
@@ -97,6 +102,7 @@ function world(opts: { rsvps: Array<{ user_id: string; status: string }>; recent
   const queries: Q[] = [];
   const answer = (q: Q): unknown => {
     if (q.table === "rsvps") return opts.rsvps;
+    if (q.table === "org_members") return (opts.members ?? []).map((user_id) => ({ user_id }));
     if (q.table === "notifications" && has(q, "select", "user_id,created_at")) return opts.recent ?? [];
     if (q.table === "notifications" && q.calls.some((c) => c[0] === "update")) return (opts.recent ?? []).map(() => ({ id: "n" }));
     return [];
@@ -107,7 +113,11 @@ function world(opts: { rsvps: Array<{ user_id: string; status: string }>; recent
       queries.push(q);
       const b: Record<string, unknown> = {
         then: (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) =>
-          Promise.resolve().then(() => ({ data: answer(q), error: null })).then(ok, bad),
+          Promise.resolve()
+            .then(() =>
+              q.table === "org_members" && opts.membersFail ? { data: null, error: { code: "XX" } } : { data: answer(q), error: null },
+            )
+            .then(ok, bad),
       };
       for (const m of METHODS) b[m] = (...args: unknown[]) => (q.calls.push([m, ...args]), b);
       return b;
@@ -140,7 +150,7 @@ test("a moved time: going and interested hear, 'no' and the editor don't; recent
   assert.deepEqual(res, { sent: 1, refreshed: 1, failed: false });
   assert.deepEqual(w.inserts[0].map((r) => [r.userId, r.type, r.eventStartsAt]), [["a", "event_changed", saved.starts_at]]);
   // b's row follows the edit, with no new row (an UPDATE queues no push).
-  const upd = w.queries.find((q) => q.calls.some((c) => c[0] === "update"))!;
+  const upd = w.queries.find((q) => q.calls.some((c) => c[0] === "update") && has(q, "eq", "type", "event_changed"))!;
   assert.ok(has(upd, "update", { event_title: "Rush", event_starts_at: saved.starts_at }));
   assert.ok(has(upd, "in", "user_id", ["b"]));
   // a's older unread change notices for this event come off first.
@@ -155,4 +165,87 @@ test("the switch to Members only tells only the people it took off", async () =>
   assert.equal(res.sent, 1);
   assert.deepEqual(w.inserts[0].map((r) => r.userId), ["x"]);
   assert.equal(w.queries.some((q) => q.table === "rsvps"), false, "no RSVP read when only the switch happened");
+});
+
+// ── Every copy follows the event (R26, Dec 10) ───────────────────────────────
+
+const copyUpdates = (w: { queries: Q[] }) =>
+  w.queries.filter((q) => q.table === "notifications" && has(q, "in", "type", [...M.COPY_NOTICE_TYPES]));
+
+test("copyIsStale: a new start, or a new title read before the write; never an equal instant", () => {
+  assert.equal(M.copyIsStale(BASE, { starts_at: BASE.starts_at, title: "Rush" }), false, "no title read before: only the start counts");
+  assert.equal(M.copyIsStale(BASE, { starts_at: "2026-12-12T18:00:00-05:00", title: "Rush" }), false);
+  assert.equal(M.copyIsStale(BASE, { starts_at: "2026-12-12T23:30:00.000Z", title: "Rush" }), true);
+  assert.equal(M.copyIsStale({ ...BASE, title: "Rush" }, { starts_at: BASE.starts_at, title: "Rush" }), false);
+  assert.equal(M.copyIsStale({ ...BASE, title: "Rush" }, { starts_at: BASE.starts_at, title: "Rush week" }), true);
+});
+
+test("a moved time: the older 'New event' and reminder rows take the new start, for everyone", async () => {
+  const w = world({ rsvps: [{ user_id: "a", status: "going" }] });
+  const saved = { ...SAVED, starts_at: "2026-12-12T23:30:00.000Z" };
+  const res = await M.sendEventChangeNotices(w.client as never, { before: { ...BASE, title: "Rush" }, saved, actorId: "me", droppedIds: [] }, NOW);
+  assert.equal(res.failed, false);
+  const upd = copyUpdates(w);
+  assert.equal(upd.length, 1);
+  assert.ok(has(upd[0], "update", { event_title: "Rush", event_starts_at: saved.starts_at }));
+  assert.ok(has(upd[0], "eq", "event_id", "ev"));
+  assert.deepEqual(M.COPY_NOTICE_TYPES, ["event_new", "event_changed", "event_reminder_day", "event_reminder_hour"]);
+  assert.equal(upd[0].calls.some((c) => c[0] === "in" && c[1] === "user_id"), false, "every reader's row, not only the RSVPs");
+  // The copy is fixed before anyone is told.
+  assert.ok(w.queries.indexOf(upd[0]) < w.queries.findIndex((q) => q.table === "rsvps"));
+});
+
+test("a rename tells nobody, but every earlier notice takes the new title", async () => {
+  const w = world({ rsvps: [{ user_id: "a", status: "going" }] });
+  const res = await M.sendEventChangeNotices(
+    w.client as never,
+    { before: { ...BASE, title: "Rush" }, saved: { ...SAVED, title: "Rush week" }, actorId: "me", droppedIds: [] },
+    NOW,
+  );
+  assert.deepEqual(res, { sent: 0, refreshed: 0, failed: false });
+  assert.equal(w.inserts.length, 0);
+  assert.equal(w.queries.length, 1, "one update, no reads");
+  assert.ok(has(copyUpdates(w)[0], "update", { event_title: "Rush week", event_starts_at: BASE.starts_at }));
+});
+
+test("a place-only move leaves the copy alone (nothing in it changed)", async () => {
+  const w = world({ rsvps: [{ user_id: "a", status: "going" }] });
+  const saved = { ...SAVED, location: "The Annex" };
+  const res = await M.sendEventChangeNotices(w.client as never, { before: { ...BASE, title: "Rush" }, saved, actorId: "me", droppedIds: [] }, NOW);
+  assert.equal(res.sent, 1);
+  assert.equal(copyUpdates(w).length, 0);
+});
+
+test("a Members only event: only the club's current members' rows take the new copy", async () => {
+  // A follower got "New event" while it was open to everyone; then it went
+  // Members only, was renamed and moved. Their old row keeps the old copy.
+  const w = world({ rsvps: [], members: ["m1", "m2"] });
+  const saved = { ...SAVED, visibility: "members", title: "Rush week", starts_at: "2026-12-12T23:30:00.000Z" };
+  const before = { ...BASE, visibility: "members", title: "Rush" };
+  const res = await M.sendEventChangeNotices(w.client as never, { before, saved, actorId: "me", droppedIds: [] }, NOW);
+  assert.equal(res.failed, false);
+  const read = w.queries.find((q) => q.table === "org_members")!;
+  assert.ok(has(read, "eq", "org_id", "org"));
+  const upd = copyUpdates(w);
+  assert.equal(upd.length, 1);
+  assert.ok(has(upd[0], "update", { event_title: "Rush week", event_starts_at: saved.starts_at }));
+  assert.ok(has(upd[0], "in", "user_id", ["m1", "m2"]), "only the members' ids");
+});
+
+test("a Members only event whose member read fails: no copy update at all", async () => {
+  const w = world({ rsvps: [], membersFail: true });
+  const saved = { ...SAVED, visibility: "members", title: "Rush week" };
+  const before = { ...BASE, visibility: "members", title: "Rush" };
+  const res = await M.sendEventChangeNotices(w.client as never, { before, saved, actorId: "me", droppedIds: [] }, NOW);
+  assert.equal(res.failed, true);
+  assert.equal(copyUpdates(w).length, 0, "old copy beats a leak");
+});
+
+test("a Members only event with no members: nobody's copy changes", async () => {
+  const w = world({ rsvps: [], members: [] });
+  const saved = { ...SAVED, visibility: "members", title: "Rush week" };
+  const before = { ...BASE, visibility: "members", title: "Rush" };
+  const res = await M.sendEventChangeNotices(w.client as never, { before, saved, actorId: "me", droppedIds: [] }, NOW);
+  assert.equal(res.failed, false);
+  assert.equal(copyUpdates(w).length, 0);
 });

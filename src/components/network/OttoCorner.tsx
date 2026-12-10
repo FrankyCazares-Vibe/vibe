@@ -6,6 +6,7 @@ import { useMiniMessages } from "@/components/desktop/messages/MiniMessenger";
 import { scaleFrom } from "@/components/otto/otto-motion";
 import { OttoPlanet } from "@/components/otto/planet/OttoPlanet";
 import { vbButton } from "@/components/ui/vibe-button";
+import { ottoCornerLabel } from "@/lib/otto/desk";
 
 import { OttoSidePanel, useOttoDeskFlag } from "./OttoSidePanel";
 import "./otto-corner.css";
@@ -246,15 +247,7 @@ export function OttoCorner() {
       // Opened before /api/me/features answered (at most 4 s): the panel
       // waits for it, and the corner stays pressed meanwhile.
       aria-busy={flagWait || undefined}
-      aria-label={
-        open
-          ? "Close Otto"
-          : unread + chats.unread > 0
-          ? `Open Otto · ${unread} new${chats.unread > 0 ? `, ${chats.unread} unread ${chats.unread === 1 ? "chat" : "chats"}` : ""}`
-          : chats.available
-            ? "Open Otto and Messages"
-            : "Open Otto"
-      }
+      aria-label={ottoCornerLabel(open, unread, chats.unread, chats.available)}
       // The board's corner puck (Nov 10, 2026): 64px, the page's paper,
       // a hairline and the card shadow, so Planet reads in Light and Night.
       // The pop still fires once each time the count ticks up

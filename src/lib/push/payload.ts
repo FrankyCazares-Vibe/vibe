@@ -414,6 +414,9 @@ const eventPath = (handle: string | null, eventId: string) =>
 // A join request opens where it's answered: Club tools > Join requests.
 const joinRequestsPath = (handle: string | null) =>
   handle ? `/orgs/${encodeURIComponent(handle)}/tools/requests` : "/campus?tab=orgs";
+// A Board post opens the club on its Board tab (R24): the page opens on Posts unless asked.
+const boardPath = (handle: string | null) =>
+  handle ? `/orgs/${encodeURIComponent(handle)}?tab=board` : "/campus?tab=orgs";
 
 /**
  * A chat message in a few words. The sender's own text when previews allow
@@ -556,7 +559,13 @@ export function buildPushMessage(event: PushEvent, ctx: PushBuildContext): PushM
         ...base,
         title: words.title,
         body: words.body,
-        url: url(event.kind === "org_verify_asked" ? "/admin?tab=clubs" : clubPath(event.club.handle)),
+        url: url(
+          event.kind === "org_verify_asked"
+            ? "/admin?tab=clubs"
+            : event.kind === "board_post"
+              ? boardPath(event.club.handle)
+              : clubPath(event.club.handle),
+        ),
         // One line per club that updates: a busy Board is one notification.
         tag: `${event.kind}:${event.orgId}`,
       };
@@ -702,10 +711,12 @@ function eventKindBody(
       return club ? `${prefix}${title ?? "a new event"}${tail}` : `One of your clubs added an event${tail}`;
     }
     case "event_changed": {
-      const tail = when ? ` (now ${when})` : "";
-      const prefix = club ? `${club} changed ` : "";
+      // The notice can't tell which moved (R27, Dec 10): never "(now <when>)",
+      // which reads as a new time after a place-only change.
+      const tail = when ? ` (${when})` : "";
+      const prefix = club ? `${club} changed the time or place of ` : "";
       const title = club ? fit(prefix, tail) : null;
-      return club ? `${prefix}${title ?? "an event"}${tail}` : `An event you RSVP'd to changed${tail}`;
+      return club ? `${prefix}${title ?? "an event"}${tail}` : `An event you RSVP'd to changed its time or place${tail}`;
     }
     case "event_reminder_day": {
       const tail = when ? ` · ${when}` : "";

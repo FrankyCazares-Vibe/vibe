@@ -136,9 +136,33 @@ export type CommunityTraits = {
   sameCampus: boolean;
   /** Same university, different (or no) campus. Never true with `sameCampus`. */
   sameSystem: boolean;
-  /** Same non-empty major string. Independent of the campus signals. */
+  /**
+   * Same real major string (not empty, not a placeholder such as
+   * "Undecided"). Independent of the campus signals.
+   */
   sameMajor: boolean;
 };
+
+/**
+ * Majors that say "no major yet", lowercased. Two students who both picked
+ * one share nothing, so it is never a "same major" match (walk R2, Dec 10:
+ * People grouped strangers under Same major because both were Undecided).
+ * "undecided" is onboarding's Undecided pill (UNDECIDED_MAJOR in
+ * onb-into.ts; community-scope.test.ts keeps the two in step), "undecided /
+ * exploratory" is the Bloomington list's first entry.
+ */
+export const PLACEHOLDER_MAJORS: ReadonlySet<string> = new Set([
+  "undecided",
+  "undecided / exploratory",
+  "undeclared",
+  "exploratory",
+]);
+
+/** A major that names a real field of study: not blank, not a placeholder. */
+export function isRealMajor(major: string | null | undefined): boolean {
+  const m = (major ?? "").trim();
+  return m.length > 0 && !PLACEHOLDER_MAJORS.has(m.toLowerCase());
+}
 
 /**
  * Compare a candidate to the viewer. Every signal is false when the viewer's
@@ -159,7 +183,7 @@ export function communityTraits(
   return {
     sameCampus,
     sameSystem,
-    sameMajor: viewerMajor.length > 0 && viewerMajor === candidateMajor,
+    sameMajor: isRealMajor(viewerMajor) && viewerMajor === candidateMajor,
   };
 }
 

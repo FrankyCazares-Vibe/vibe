@@ -4922,8 +4922,9 @@ function bannerPalette(
 }
 
 // The header's stats line ("{n} at Indianapolis · {m} active now", the
-// " · … active now" part only from 5 up) is `campusStatsLine` in
-// src/lib/usage/active-now.ts, where it is tested.
+// " · … active now" part only from 5 up; the phone's short "{n} here ·
+// {m} active") is `campusStatsLine` in src/lib/usage/active-now.ts, where
+// it is tested.
 
 function countOrNull(v: unknown): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
@@ -4989,7 +4990,11 @@ type CampusHeader = {
   monogram: string;
   /** "IU + Purdue · one community" at home, "IU · JUST LOOKING" away. */
   sharedSub: string | null;
+  /** The phone's shorter shared line: "IU + Purdue" (R12). */
+  sharedSubShort: string | null;
   statsLine: string;
+  /** The phone's "{n} here · {m} active now" (R12: the long form cut off at 375px). */
+  statsLineShort: string;
 };
 
 /**
@@ -5070,7 +5075,9 @@ function useCampusHeader(): CampusHeader {
     };
   }, [statsUrl]);
   const statsLine = known ? campusStatsLine(stats, label, campus?.id ?? null) : "";
-  return { campus, known, isVisiting, title, monogram, sharedSub, statsLine };
+  const statsLineShort = known ? campusStatsLine(stats, label, campus?.id ?? null, { short: true }) : "";
+  const sharedSubShort = !isVisiting && sharedSub ? "IU + Purdue" : sharedSub;
+  return { campus, known, isVisiting, title, monogram, sharedSub, sharedSubShort, statsLine, statsLineShort };
 }
 
 export function CampusBanner({
@@ -5094,8 +5101,12 @@ export function CampusBanner({
   // desktop top bar reads the same one); the colours follow the same rule
   // as the desktop top bar, from the viewer's own school (the same cached
   // request useCampusHeader reads).
-  const { campus, known, isVisiting, title, monogram, sharedSub, statsLine } =
-    useCampusHeader();
+  const header = useCampusHeader();
+  const { campus, known, isVisiting, title, monogram } = header;
+  // The phone banner (compactSearch) is narrow: the short lines (R12, Dec 10,
+  // 2026), so "active now" is never cut off at 375px.
+  const sharedSub = compactSearch ? header.sharedSubShort : header.sharedSub;
+  const statsLine = compactSearch ? header.statsLineShort : header.statsLine;
   const { system: viewerSystem } = useViewerCampus();
   const palette = bannerPalette(campus, known, viewerSystem);
   const { lead, follow, seamLine } = palette;
@@ -11564,6 +11575,8 @@ export function AttendeesModal({
   onClose: () => void;
 }) {
   const [lists, setLists] = useState<AttendeeLists | null>(null);
+  // Who is looking (the route's `viewer_id`, R20): their own row has no Message.
+  const [selfId, setSelfId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -11608,6 +11621,8 @@ export function AttendeesModal({
           }
           return;
         }
+        const viewer: unknown = r.data.viewer_id;
+        setSelfId(typeof viewer === "string" ? viewer : null);
         setLists({
           going: attendeeRows(r.data.going),
           interested: attendeeRows(r.data.interested),
@@ -11932,6 +11947,7 @@ export function AttendeesModal({
             onMessage={messageOne}
             accent={ATTENDEE_GREEN}
             here={here}
+            selfId={selfId}
           />
           <AttendeeList
             heading={`${CHECKIN_COPY.goingNotInHeading} · ${parts.goingNotIn.length}`}
@@ -11939,6 +11955,7 @@ export function AttendeesModal({
             onMessage={messageOne}
             accent={ATTENDEE_AMBER}
             here={here}
+            selfId={selfId}
           />
           <AttendeeList
             heading={`${CHECKIN_COPY.interestedHeading} · ${parts.interestedNotIn.length}`}
@@ -11946,12 +11963,13 @@ export function AttendeesModal({
             onMessage={messageOne}
             accent="var(--ink-muted)"
             here={here}
+            selfId={selfId}
           />
         </>
       ) : (
         <>
-          <AttendeeList heading={`Going · ${goingCount}`} rows={going} onMessage={messageOne} accent={ATTENDEE_GREEN} />
-          <AttendeeList heading={`Interested · ${interestedCount}`} rows={interested} onMessage={messageOne} accent={ATTENDEE_AMBER} />
+          <AttendeeList heading={`Going · ${goingCount}`} rows={going} onMessage={messageOne} accent={ATTENDEE_GREEN} selfId={selfId} />
+          <AttendeeList heading={`Interested · ${interestedCount}`} rows={interested} onMessage={messageOne} accent={ATTENDEE_AMBER} selfId={selfId} />
         </>
       )}
     </div>
@@ -12054,11 +12072,14 @@ function AttendeeList({
   onMessage,
   accent,
   here,
+  selfId,
 }: {
   heading: string;
   rows: Attendee[] | null;
   onMessage: (handle: string | null) => void;
   accent: string;
+  /** The signed-in viewer (R20): their own row has no Message button. */
+  selfId?: string | null;
   /** Event check-in (contract 4.2): each row gets "Mark as here" / "Here".
    *  `canMark` is the mark window; walk-ins (no RSVP) can only be taken off.
    *  `offConfirm` says, per row, when taking it off must ask first. */
@@ -12093,9 +12114,11 @@ function AttendeeList({
             .map((s) => s[0])
             .join("")
             .toUpperCase();
-          const sub = [a.user.major, a.user.year ? String(a.user.year) : null]
-            .filter(Boolean)
-            .join(" · ");
+          // "Year 3", as everywhere else (UserCard, the profile chip); a
+          // number past 10 is a class year, said as it is.
+          const year = a.user.year ? (a.user.year <= 10 ? `Year ${a.user.year}` : String(a.user.year)) : null;
+          const sub = [a.user.major, year].filter(Boolean).join(" · ");
+          const isSelf = !!selfId && a.user.id === selfId;
           return (
             <div
               key={a.user.id}
@@ -12166,15 +12189,19 @@ function AttendeeList({
                     confirmOff={here.offConfirm?.(name, a)}
                   />
                 ) : null}
-                <button
-                  type="button"
-                  onClick={() => onMessage(a.user.handle)}
-                  disabled={!a.user.handle}
-                  className={vbButton({ variant: "secondary", size: "sm" })}
-                  style={{ flexShrink: 0 }}
-                >
-                  Message
-                </button>
+                {/* Never on your own row (R20, Dec 10, 2026): a chat with
+                    yourself is refused, so the button was a dead end. */}
+                {isSelf ? null : (
+                  <button
+                    type="button"
+                    onClick={() => onMessage(a.user.handle)}
+                    disabled={!a.user.handle}
+                    className={vbButton({ variant: "secondary", size: "sm" })}
+                    style={{ flexShrink: 0 }}
+                  >
+                    Message
+                  </button>
+                )}
               </div>
             </div>
           );
@@ -13322,9 +13349,16 @@ function Starfield() {
   // Each call multiplies the index by a different odd prime so the six
   // values per star don't correlate visibly.
   const stars = useMemo(() => {
+    // An integer hash (R15, Dec 10, 2026): Math.sin's last bit differs
+    // between Node and the browser for some of these arguments, so the old
+    // sin-based values didn't hydrate. Math.imul and shifts are exact in
+    // every engine, and a 32-bit integer over 2^32 is an exact double.
     const frac = (i: number, salt: number) => {
-      const x = Math.sin(i * salt + salt * 13) * 10000;
-      return x - Math.floor(x);
+      let h = Math.imul(i + 1, 0x9e3779b1) ^ Math.imul(salt, 0x85ebca6b);
+      h = Math.imul(h ^ (h >>> 16), 0x7feb352d);
+      h = Math.imul(h ^ (h >>> 15), 0x846ca68b);
+      h ^= h >>> 16;
+      return (h >>> 0) / 4294967296;
     };
     return Array.from({ length: 60 }, (_, i) => {
       const sizePick = frac(i, 17);
@@ -13332,9 +13366,9 @@ function Starfield() {
         left: `${(frac(i, 31) * 100).toFixed(2)}%`,
         top: `${(frac(i, 53) * 100).toFixed(2)}%`,
         size: sizePick < 0.85 ? 1 : 2,
-        delay: frac(i, 71) * 4,
-        duration: 3 + frac(i, 97) * 4,
-        alpha: 0.3 + frac(i, 113) * 0.5,
+        delay: Number((frac(i, 71) * 4).toFixed(2)),
+        duration: Number((3 + frac(i, 97) * 4).toFixed(2)),
+        alpha: Number((0.3 + frac(i, 113) * 0.5).toFixed(3)),
       };
     });
   }, []);

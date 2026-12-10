@@ -65,13 +65,25 @@ test("the everyone line: '{total} on Vibe', with ' · {m} active now' only from 
   assert.equal(campusStatsLine(null, "Indianapolis", "iu-indianapolis"), "");
 });
 
+test("the phone's short line: 'here' (the title names the campus) and 'active', so it fits 114px (R12)", () => {
+  const short = { short: true };
+  assert.equal(campusStatsLine(stats(), "Indianapolis", "iu-indianapolis", short), "12 here · 6 active");
+  assert.equal(campusStatsLine(stats({ campusActiveNow: 3 }), "Indianapolis", "iu-indianapolis", short), "12 here");
+  assert.equal(campusStatsLine(stats({ campusUsers: 136, campusActiveNow: 18 }), "Indianapolis", "iu-indianapolis", short), "136 here · 18 active");
+  assert.equal(campusStatsLine(stats(), null, null, short), "40 on Vibe · 9 active");
+  assert.equal(campusStatsLine(stats({ campusId: "iu-bloomington" }), "Indianapolis", "iu-indianapolis", short), "40 on Vibe · 9 active");
+  // The long form (the desktop top bar) is unchanged.
+  assert.equal(campusStatsLine(stats(), "Indianapolis", "iu-indianapolis"), "12 at Indianapolis · 6 active now");
+});
+
 test("never '0 active now', nor any count under 5", () => {
   for (let n = 0; n < ACTIVE_NOW_MIN; n += 1) {
     for (const line of [
       campusStatsLine(stats({ campusActiveNow: n, activeNow: n }), "Indianapolis", "iu-indianapolis"),
       campusStatsLine(stats({ campusActiveNow: n, activeNow: n }), null, null),
+      campusStatsLine(stats({ campusActiveNow: n, activeNow: n }), "Indianapolis", "iu-indianapolis", { short: true }),
     ]) {
-      assert.equal(/active now/.test(line), false, line);
+      assert.equal(/active/.test(line), false, line);
     }
   }
 });
@@ -86,6 +98,7 @@ test("the route floors both ways of counting, and the campus header uses the sha
   const home = readRoot("src/app/campus/campus-home.tsx");
   assert.ok(home.includes('import { campusStatsLine, type CampusStats } from "@/lib/usage/active-now";'));
   assert.ok(home.includes("campusStatsLine(stats, label, campus?.id ?? null)"));
+  assert.ok(home.includes("campusStatsLine(stats, label, campus?.id ?? null, { short: true })"));
   // No second place builds the line by hand (a template ending "} active now").
   assert.equal(/\$\{[^}]*\} active now/.test(home), false);
   assert.equal(/bannerStatsLine/.test(home), false);

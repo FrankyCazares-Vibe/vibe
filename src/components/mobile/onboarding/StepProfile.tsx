@@ -114,7 +114,7 @@ export const PROFILE_PLACEHOLDERS = {
 } as const;
 
 export const PROFILE_HINTS = {
-  handle: "how friends find you (7-20, letters/numbers/_)",
+  handle: "how friends find you (7–20 letters, numbers or _)",
   bio: "up to 600 characters",
   interests: "up to 10 items — comma or new-line separated",
 } as const;

@@ -6,11 +6,13 @@ import { JunkHelp } from "@/components/auth/JunkHelp";
 import { vbButton } from "@/components/ui/vibe-button";
 import { offersCodeBox } from "@/lib/auth/school-code-life";
 import { vibeRequest } from "@/lib/feedback/request";
+import type { SchoolSystem } from "@/lib/iu/campuses";
 
 import { ONB_COPY } from "./onb-copy";
 import { fieldErrorStyle, h2Style, hintBelowStyle, inputStyle, labelStyle, subIntroStyle } from "./onb-theme";
 import {
   clearSchoolEmailWait,
+  schoolEmailSkipShown,
   keepSchoolEmailCode,
   readSchoolEmailWait,
   resendSecondsLeft,
@@ -29,9 +31,11 @@ import {
  * waits, the Junk help (JunkHelp, words from src/lib/auth/junk-help.ts) sits
  * above the code box. Nothing here says how fast the email comes.
  *
- * Once a code has been sent (or the student says they already have one),
- * "Haven't got it? Skip for now" finishes onboarding; they can confirm later
- * in Settings. A code that works finishes it too (`onConfirmed`).
+ * Once a code has been sent, "Haven't got it? Skip for now" finishes
+ * onboarding; they can confirm later in Settings. After a send that came back
+ * refused or failed (or "I already have a code"), the same way out shows as
+ * plain "Skip for now" ({@link schoolEmailSkipShown}). A code that works
+ * finishes it too (`onConfirmed`).
  *
  * KEYBOARD. Every action sits right under its field, not in the pinned
  * footer, so on an iPhone the button the student needs is still on screen
@@ -45,6 +49,8 @@ export function StepSchoolEmail(p: {
   /** The account, for what this tab keeps. Not passed in replay. */
   userId?: string;
   replay: boolean;
+  /** The student's university: the field's hint is their own school's address. */
+  system?: SchoolSystem | null;
   /** The parent is saving (Finish): everything holds still. */
   busy: boolean;
   onBusy: (busy: boolean) => void;
@@ -62,6 +68,12 @@ export function StepSchoolEmail(p: {
   const [haveCode, setHaveCode] = useState(kept?.haveCode ?? false);
   const [code, setCode] = useState(kept?.code ?? "");
   const [offerCode, setOfferCode] = useState(false);
+  /**
+   * A send came back from the server, whatever it said. From then on the
+   * step's own Skip shows, so a refused address (taken, not allowed) or a
+   * failed send is never a dead end (walk R6, Dec 10).
+   */
+  const [tried, setTried] = useState(false);
   const [sending, setSending] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,6 +101,7 @@ export function StepSchoolEmail(p: {
 
   const working = sending || verifying || busy;
   const sent = sentTo !== null;
+  const skipShown = schoolEmailSkipShown(sent, tried);
 
   const confirmed = () => {
     clearSchoolEmailWait(userId);
@@ -122,6 +135,7 @@ export function StepSchoolEmail(p: {
     });
     setSending(false);
     onBusy(false);
+    setTried(true);
     if (!r.ok) {
       // A 429 carries its own line in `error` ("No new email was sent…").
       setError(r.error ?? r.message);
@@ -229,7 +243,7 @@ export function StepSchoolEmail(p: {
             autoCorrect="off"
             spellCheck={false}
             enterKeyHint="send"
-            placeholder={copy.placeholder}
+            placeholder={p.system === "purdue" ? copy.placeholderPurdue : copy.placeholder}
             disabled={working || sent}
             aria-invalid={error && !sent ? true : undefined}
             aria-describedby={error && !sent ? "onbSchoolEmailError" : undefined}
@@ -313,13 +327,16 @@ export function StepSchoolEmail(p: {
             <button type="button" className={quiet} disabled={working} onClick={useDifferent}>
               {copy.different}
             </button>
-            <div style={skipBoxStyle}>
-              <button type="button" className={quiet} disabled={working} onClick={onSkip}>
-                {copy.skip}
-              </button>
-              <p style={{ ...hintBelowStyle, marginTop: 0, textAlign: "center" }}>{copy.later}</p>
-            </div>
           </>
+        )}
+
+        {skipShown && (
+          <div style={skipBoxStyle}>
+            <button type="button" className={quiet} disabled={working} onClick={onSkip}>
+              {sent && !haveCode ? copy.skip : copy.skipNoCode}
+            </button>
+            <p style={{ ...hintBelowStyle, marginTop: 0, textAlign: "center" }}>{copy.later}</p>
+          </div>
         )}
       </div>
     </>

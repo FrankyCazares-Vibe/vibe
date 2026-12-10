@@ -1417,10 +1417,10 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
     // Only what the student changed in this edit session goes out. The draft
     // starts from the profile loaded when the page opened, which can be
     // hours old: re-sending an untouched bio or tag list from it would
-    // overwrite a newer edit made on the desktop since. tagline and
-    // location also show a fallback when blank (the bio's first line, the
-    // campus), and re-sending it would store it as if the student had
-    // typed it.
+    // overwrite a newer edit made on the desktop since. location also
+    // shows a fallback when blank (the campus), and re-sending it would
+    // store it as if the student had typed it. (The tagline no longer
+    // falls back to the bio's first line: R14, Dec 10, 2026.)
     const shown = user ? seedDraftFromUser(user) : null;
     const body: Record<string, unknown> = {};
     const changed = (next: string, before: string | undefined) =>
@@ -1477,7 +1477,7 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
           (j && j.error) ? String(j.error) : `HTTP ${r.status}`,
         );
       }
-      // Re-bootstrap so all derived fields (headline, tagline fallback,
+      // Re-bootstrap so all derived fields (headline, location fallback,
       // etc.) come back fresh. Re-use the existing fetch endpoint that
       // initial-mount uses.
       let freshCampus: OwnCampus | null = null;

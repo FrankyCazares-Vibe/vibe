@@ -496,6 +496,8 @@ function titleWorld(viewerRole: string, targetRole: string) {
     if (q.table === "club_log") return { data: null };
     // D8 (Dec 9, 2026): a new officer must have confirmed a school email.
     if (q.table === "users") return { data: [{ school_verified: true }] };
+    // R28 (Dec 10, 2026): no role notice from this club in the last 10 minutes.
+    if (q.table === "notifications") return { data: [] };
     if (q.table === "org_members") {
       const who = q.calls.find((c) => c[0] === "eq" && c[1] === "user_id")?.[2];
       return { data: [{ role: who === ME ? viewerRole : targetRole, title: null }] };
@@ -596,6 +598,7 @@ test("club log: a title that changed is one title_changed line with the new titl
     if (q.table === "org_members" && q.calls.some((c) => c[0] === "update")) return { data: [{ title: "Treasurer" }] };
     if (q.table === "org_members") return { data: [{ role: q.calls.some((c) => c[0] === "eq" && c[2] === ME) ? "owner" : "member", title: "Treasurer" }] };
     if (q.table === "club_log") return { data: null };
+    if (q.table === "notifications") return { data: [] };
     throw new Error(`unexpected read of ${q.table}`);
   });
   assert.equal((await setTitle(PEER, { title: "Treasurer" })).status, 200);

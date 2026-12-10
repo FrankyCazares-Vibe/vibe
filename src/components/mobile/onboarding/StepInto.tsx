@@ -68,8 +68,10 @@ export function StepInto(p: {
                   onClick={() => onLookingFor(togglePick(lookingFor, o.value))}
                   style={chipStyle(on)}
                 >
-                  {on ? <span aria-hidden="true">✓ </span> : null}
-                  {o.label}
+                  <span aria-hidden="true" style={tickStyle(on)}>
+                    ✓
+                  </span>
+                  <span style={chipLabelStyle(on)}>{o.label}</span>
                 </button>
               );
             })}
@@ -91,8 +93,10 @@ export function StepInto(p: {
                   onClick={() => onKinds(togglePick(kinds, k.id))}
                   style={chipStyle(on)}
                 >
-                  {on ? <span aria-hidden="true">✓ </span> : null}
-                  {k.label}
+                  <span aria-hidden="true" style={tickStyle(on)}>
+                    ✓
+                  </span>
+                  <span style={chipLabelStyle(on)}>{k.label}</span>
                 </button>
               );
             })}
@@ -141,10 +145,21 @@ const chipWrapStyle: CSSProperties = {
   gap: 8,
 };
 
+/**
+ * A chip is the same width picked or not, so the rows never re-wrap under the
+ * thumb (walk R1, Dec 10: a "✓ " used to be added on pick, about 16px, and
+ * the chips below jumped a row). The tick's room is in the padding, half on
+ * each side, so an unpicked label sits centred; on pick the tick fades in on
+ * the left and the label slides over by that half. Neither changes layout.
+ */
+const TICK_ROOM = 16;
+const CHIP_PAD_X = 14 + TICK_ROOM / 2;
+
 function chipStyle(on: boolean): CSSProperties {
   return {
+    position: "relative",
     minHeight: 44,
-    padding: "10px 14px",
+    padding: `10px ${CHIP_PAD_X}px`,
     borderRadius: 999,
     background: on ? TAG.bg : COLORS.fieldBg,
     border: `1px solid ${on ? TAG.line : COLORS.fieldBorder}`,
@@ -156,6 +171,26 @@ function chipStyle(on: boolean): CSSProperties {
     textAlign: "left",
     cursor: "pointer",
     transition: "background .15s, border-color .15s, color .15s",
+  };
+}
+
+function tickStyle(on: boolean): CSSProperties {
+  return {
+    position: "absolute",
+    left: 12,
+    top: "50%",
+    transform: "translateY(-50%)",
+    opacity: on ? 1 : 0,
+    transition: "opacity .15s",
+    pointerEvents: "none",
+  };
+}
+
+function chipLabelStyle(on: boolean): CSSProperties {
+  return {
+    display: "inline-block",
+    transform: on ? `translateX(${TICK_ROOM / 2}px)` : "none",
+    transition: "transform .15s",
   };
 }
 

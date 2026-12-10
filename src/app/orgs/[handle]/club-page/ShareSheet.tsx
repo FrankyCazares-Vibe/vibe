@@ -20,13 +20,16 @@
  *
  * The page never mounts it for a hidden club (no page to share). Like the
  * + sheet, the sheet and the dialog are portals on <body>, outside the
- * page's `vibe-night-island`, so each carries the class itself.
+ * page's `vibe-night-island`. They follow Light or Night as the page's
+ * other dialogs do (Dec 10, 2026, walk R19): the island's class in Night
+ * only, cream in Light. Every look below is a theme token.
  */
 import Link from "next/link";
 import { type CSSProperties, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Drawer } from "vaul";
 
+import { useNightTheme } from "@/components/mobile/messages/theme";
 import { copyText } from "@/lib/feedback/request";
 import { getPlugin } from "@/lib/native/bridge";
 import { appShellOnClient } from "@/lib/native/detect";
@@ -160,6 +163,9 @@ function RowFace({ icon, label, sub }: { icon: ReactNode; label: string; sub: st
   );
 }
 
+/** Night's tokens for a portal outside the page's island; Light gets none (the app's cream). */
+const NIGHT_ISLAND = "vibe-night-island vb-night";
+
 /** The phone's bottom sheet, as the + sheet's (PlusSheet.tsx), with its line under the title. */
 function PhoneSheet({
   title,
@@ -172,11 +178,12 @@ function PhoneSheet({
   onClose: () => void;
   children: ReactNode;
 }) {
+  const night = useNightTheme();
   return (
     <Drawer.Root open onOpenChange={(o) => { if (!o) onClose(); }}>
       <Drawer.Portal>
         <Drawer.Overlay style={sheetOverlayStyle} />
-        <Drawer.Content className="vibe-night-island vb-night" style={sheetContentStyle}>
+        <Drawer.Content className={night ? NIGHT_ISLAND : undefined} style={sheetContentStyle}>
           <Drawer.Handle style={sheetHandleStyle} />
           <div style={headerStyle}>
             <Drawer.Title style={titleStyle}>{title}</Drawer.Title>
@@ -207,6 +214,7 @@ function DesktopDialog({
 }) {
   const titleId = useId();
   const subId = useId();
+  const night = useNightTheme();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef(onClose);
@@ -239,7 +247,7 @@ function DesktopDialog({
   return createPortal(
     <div
       ref={rootRef}
-      className="vibe-night-island vb-night"
+      className={night ? NIGHT_ISLAND : undefined}
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
@@ -278,7 +286,7 @@ function CloseButton({ onClose }: { onClose: () => void }) {
   );
 }
 
-// ─── Looks (theme tokens; they read as Night inside vibe-night-island) ────
+// ─── Looks (theme tokens: Night inside vibe-night-island, cream in Light) ────
 
 const SANS = "DM Sans, sans-serif";
 

@@ -401,9 +401,13 @@ input, textarea, [contenteditable="true"] { cursor:text!important; }
 }
 .into-chip:hover { background: rgba(255,255,255,.09); }
 .into-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* Same width picked or not (R1): the tick's slot (10 px + the 6 px gap) is
+   split across the unpicked chip's two sides, so a pick never rewraps the
+   row and the next chip stays under the pointer. */
+.into-chip[aria-pressed="false"] { padding: 10px 24px; }
 .into-chip[aria-pressed="true"] { background: rgba(255,92,53,.14); border-color: var(--accent); color: white; }
-.into-chip-tick { display: none; font-size: 12px; color: var(--onb-tag-ink); }
-.into-chip[aria-pressed="true"] .into-chip-tick { display: inline; }
+.into-chip-tick { display: none; flex: none; width: 10px; text-align: center; font-size: 12px; color: var(--onb-tag-ink); }
+.into-chip[aria-pressed="true"] .into-chip-tick { display: inline-block; }
 .into-chip:disabled { opacity: .5; }
 .into-nudge { font-size: 12px; line-height: 1.45; margin-top: 10px; color: rgba(255,255,255,.55); }
 .into-nudge.good { color: var(--onb-tag-ink); }
@@ -417,6 +421,10 @@ input, textarea, [contenteditable="true"] { cursor:text!important; }
 .email-sent { font-size: 13.5px; line-height: 1.5; color: rgba(255,255,255,.82); overflow-wrap: anywhere; }
 .email-sent strong { color: white; font-weight: 600; }
 .email-code-row { display: flex; flex-direction: column; gap: 8px; }
+/* Send a new code and Use a different email share one line (R8), so the
+   "confirm it later" note stays on a 900 px screen with an error showing. */
+.email-code-links { display: flex; flex-wrap: wrap; align-items: center; column-gap: 20px; }
+.email-code-links .onb-text-btn { margin-top: 0; }
 .email-later { font-size: 12px; line-height: 1.45; color: rgba(255,255,255,.5); }
 
 /* Steps 6–7 — club and people rows */
@@ -816,7 +824,7 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
        /auth/school-email send and check the code. The Junk help is
        src/lib/auth/junk-help.ts word for word (onboarding-into-drift.test.ts
        and junk-help.test.ts compare it), above the code box. "Skip for now"
-       shows once a code has gone out. -->
+       shows once a send has come back, sent or refused (R6). -->
   <section class="onb-step" data-step="8">
     <div class="otto-sm vibe-night-island">
       <span class="m-otto m-planet sk-ember" aria-hidden="true" style="width:76px;height:76px"><i class="m-aura"></i><i class="m-x1"></i><i class="m-body"><i class="m-tex"></i><i class="m-face"><i class="m-eye l"></i><i class="m-eye r"></i></i></i><i class="m-x2"></i><i class="m-x3"></i><i class="m-mark"></i></span>
@@ -842,13 +850,15 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
         <label class="pf-label" for="onbEmailCode" data-copy="schoolEmail.codeLabel"></label>
         <input type="text" id="onbEmailCode" class="pf-input" inputmode="numeric" autocomplete="one-time-code" maxlength="8">
         <button type="button" class="vb-btn vb-btn--primary" id="onbEmailVerify" style="margin-top:8px"></button>
-        <button type="button" class="onb-text-btn" id="onbEmailResend" style="margin-top:4px"></button>
-        <button type="button" class="onb-text-btn" id="onbEmailOther" data-copy="schoolEmail.different" style="margin-top:0"></button>
+        <div class="email-code-links">
+          <button type="button" class="onb-text-btn" id="onbEmailResend"></button>
+          <button type="button" class="onb-text-btn" id="onbEmailOther" data-copy="schoolEmail.different"></button>
+        </div>
       </div>
       <p class="pf-error" id="onbEmailMsg" role="alert" hidden></p>
       <button type="button" class="onb-text-btn" id="onbEmailHave" data-copy="schoolEmail.haveCode" style="margin-top:0" hidden></button>
     </div>
-    <div class="cta-row" id="onbEmailSkipRow" style="margin-top: 22px;" hidden>
+    <div class="cta-row" id="onbEmailSkipRow" style="margin-top: 12px;" hidden>
       <button type="button" class="vb-btn vb-btn--quiet onb-cta" id="onbEmailSkip" data-copy="schoolEmail.skip"></button>
     </div>
     <p class="email-later" id="onbEmailLater" data-copy="schoolEmail.later" hidden></p>
@@ -1109,6 +1119,7 @@ const ONB_COPY = Object.freeze({
     sub: "“it puts the check on your profile, and you'll need it to run a club.”",
     label: "Your school email",
     placeholder: "you@iu.edu",
+    placeholderPurdue: "you@purdue.edu",
     notSchool: "Use your school email.",
     send: "Send my code",
     sending: "Sending…",
@@ -1124,6 +1135,7 @@ const ONB_COPY = Object.freeze({
     resendIn: "Send a new code in {n}s",
     different: "Use a different email",
     skip: "Haven't got it? Skip for now",
+    skipNoCode: "Skip for now",
     later: "You can confirm it later in Settings.",
     done: "Your school email is confirmed.",
   }),
@@ -1344,7 +1356,7 @@ const ONB_LOCAL_COPY = Object.freeze({
   profileSaveFailed: "Couldn't save your profile.",
   handleCheckFailed: "Couldn't check that handle.",
   verified: "Verified by Vibe",
-  hintHandle: "how friends find you (7-20, letters/numbers/_)",
+  hintHandle: "how friends find you (7–20 letters, numbers or _)",
   hintBio: "up to 600 characters",
   hintInterests: "up to 10 items — comma or new-line separated",
   placeholders: Object.freeze({
@@ -2060,6 +2072,44 @@ function onboardingStartStep(draft, saved) {
   return 1;
 }
 
+/**
+ * draft.ts isDraftBehindServer (R7, Dec 10): a draft that never reached the
+ * step the saved answers resume at. It was left in this browser before the
+ * person went on in another one; its empty fields would hide (and on
+ * Continue, clear) the saved answers, so it is dropped whole.
+ */
+function isDraftBehindServer(draft, saved) {
+  if (!draft) return false;
+  return draft.maxStep < onboardingStartStep(null, saved);
+}
+
+/**
+ * draft.ts draftTextOver: the draft's text when it says something, else the
+ * saved one. With draftWins false (draftFieldWins), a saved value wins and
+ * the draft only fills a blank.
+ */
+function draftTextOver(draft, saved, draftWins = true) {
+  const hasDraft = draft !== undefined && draft.trim() !== "";
+  if (!hasDraft) return saved;
+  return draftWins || saved.trim() === "" ? draft : saved;
+}
+
+/** draft.ts draftListOver: an empty draft list never hides saved picks. */
+function draftListOver(draft, saved, draftWins = true) {
+  const hasDraft = draft !== undefined && draft.length > 0;
+  if (!hasDraft) return [...saved];
+  return draftWins || saved.length === 0 ? [...draft] : [...saved];
+}
+
+/**
+ * draft.ts draftFieldWins: the draft beats a saved value only while it sits
+ * on or before that field's step. Leaving a step forward saves it, so a draft
+ * parked past it holds nothing unsaved there (R7 review, Dec 10).
+ */
+function draftFieldWins(draft, fieldStep) {
+  return !!draft && draft.step <= fieldStep;
+}
+
 /** The draft's typed fields: text keys as strings, a valid year, a deduplicated looking_for. */
 function typedDraftFields(fields) {
   const out = {};
@@ -2200,20 +2250,34 @@ function restoreOnboarding(input) {
   const replay = input.replay === true;
   const system = isSchoolSystem(input.system) ? input.system : null;
   const p = input.prefill || {};
-  const draft = replay ? null : input.draft || null;
+  const saved = {
+    campusId: p.campusId,
+    campusConfirmed: p.campusConfirmed,
+    hasRealHandle: p.hasRealHandle,
+    systemKnown: !!system,
+  };
+  const given = replay ? null : input.draft || null;
+  const draft = isDraftBehindServer(given, saved) ? null : given;
   const d = typedDraftFields(draft ? draft.fields : null);
   const base = prefillFields(p);
+  // An empty draft value never hides a saved one (R7): the profile save
+  // sends every key, so an empty field on Continue would clear it. A draft
+  // parked past a step only fills blanks there (draftFieldWins).
+  const profileWins = draftFieldWins(draft, PHONE_STEPS.profile);
+  const intoWins = draftFieldWins(draft, PHONE_STEPS.into);
+  const text = (k) => draftTextOver(d[k], base[k], profileWins);
 
   const fields = {
-    name: d.name ?? base.name,
+    name: text("name"),
     handle: p.hasRealHandle ? base.handle : (d.handle ?? ""),
-    bio: d.bio ?? base.bio,
-    major: d.major ?? base.major,
-    department: d.department ?? base.department,
-    year: d.year ?? base.year,
-    interests: d.interests ?? base.interests,
-    skills: d.skills ?? base.skills,
-    looking_for: (d.looking_for ?? base.looking_for).filter((v) => LOOKING_FOR_VALUES.includes(v)),
+    bio: text("bio"),
+    major: text("major"),
+    department: text("department"),
+    // An empty draft year ("" is a valid draft value) never hides a saved one.
+    year: d.year && (profileWins || !base.year) ? d.year : base.year,
+    interests: text("interests"),
+    skills: text("skills"),
+    looking_for: draftListOver(d.looking_for, base.looking_for, intoWins).filter((v) => LOOKING_FOR_VALUES.includes(v)),
   };
 
   let campusId = "";
@@ -2226,12 +2290,6 @@ function restoreOnboarding(input) {
       "";
   }
 
-  const saved = {
-    campusId: p.campusId,
-    campusConfirmed: p.campusConfirmed,
-    hasRealHandle: p.hasRealHandle,
-    systemKnown: !!system,
-  };
   const step = replay ? 1 : onboardingResumeStep(draft, saved);
   const start = replay ? 1 : onboardingStartStep(draft, saved);
   // Pulled back past an unsaved step: nothing above it is reachable yet.
@@ -2354,6 +2412,25 @@ function intoStepBody(lookingFor, kinds) {
 function isIntoRefusal(code) {
   if (!code) return false;
   return /^(into|interests?|interest_kinds|looking_for|here_for|kinds?)_(required|invalid|missing)$/.test(code);
+}
+
+/**
+ * Is the header's Skip offered on this step (R5, Dec 10)? Replay always
+ * (its Skip only leaves); never on steps 1-2; and for a new account
+ * (`intoRequired`) only once step 4's answers are saved or can be sent with
+ * the skip (`intoSendable`). `step` is PHONE_STEPS' number.
+ */
+function headerSkipOffered(p) {
+  if (p.replay) return true;
+  if (p.step <= PHONE_STEPS.campus) return false;
+  if (p.intoRequired && !p.intoSaved && !p.intoSendable) return false;
+  return true;
+}
+
+// ── school-email-wait.ts ───────────────────────────────────────────────
+/** Step 8's own "Skip for now": once a code went out, or once any send came back (R6). */
+function schoolEmailSkipShown(sent, tried) {
+  return sent || tried;
 }
 
 /** Club id → its kinds, from the raw discover rows (`tags`). Rows with no usable id or kinds are left out. */
@@ -2504,7 +2581,25 @@ function loadStoredDraft() {
   return record;
 }
 
-const ONB_DRAFT = loadStoredDraft();
+/**
+ * The stored draft unless it is behind the server (R7: left here before the
+ * person went on in another browser). A stale one is removed, so it can't
+ * come back on the next visit; the page then starts from the saved answers.
+ */
+function freshStoredDraft() {
+  const record = loadStoredDraft();
+  if (!record) return null;
+  const saved = {
+    campusId: ONB_PREFILL.campusId,
+    campusConfirmed: ONB_PREFILL.campusConfirmed,
+    hasRealHandle: ONB_PREFILL.hasRealHandle,
+  };
+  if (!isDraftBehindServer(record, saved)) return record;
+  try { localStorage.removeItem(draftKey(ONB_USER_ID)); } catch (e) { /* storage blocked */ }
+  return null;
+}
+
+const ONB_DRAFT = freshStoredDraft();
 const ONB_RESTORE = restoreOnboarding({
   replay: IS_REPLAY,
   draft: ONB_DRAFT,
@@ -2521,8 +2616,9 @@ const ONB_RESTORE = restoreOnboarding({
 const ONB_SAVED_KINDS = cleanKinds(ONB_BOOT.interestKinds, isClubKind);
 function restoreInterestKinds() {
   const fields = !IS_REPLAY && ONB_DRAFT ? ONB_DRAFT.fields : null;
-  if (fields && Array.isArray(fields.interest_kinds)) return cleanKinds(fields.interest_kinds, isClubKind);
-  return ONB_SAVED_KINDS.slice();
+  // An empty list in the draft never hides the saved picks (R7).
+  const kept = fields && Array.isArray(fields.interest_kinds) ? cleanKinds(fields.interest_kinds, isClubKind) : undefined;
+  return draftListOver(kept, ONB_SAVED_KINDS, draftFieldWins(fields ? ONB_DRAFT : null, PHONE_STEPS.into));
 }
 const ONB_RESTORED_KINDS = restoreInterestKinds();
 const ONB_SAVED_LOOKING = prefillFields(ONB_PREFILL).looking_for;
@@ -2593,9 +2689,14 @@ function freshClubs() {
 function freshPeople() {
   return { status: 'idle', list: [], failure: null, followed: {}, busy: {}, removed: {} };
 }
-/** Step 8. `sentTo`: the address the last code went to (shown back only as "your school email"). */
+/**
+ * Step 8. `sentTo`: the address the last code went to (shown back only as
+ * "your school email"). `tried`: a send has come back, sent or not, so the
+ * step's own "Skip for now" shows (R6: a taken address or a failed send is
+ * never a dead end).
+ */
 function freshEmail() {
-  return { sending: false, verifying: false, sentTo: null, sentAt: 0, haveCode: false, offerCode: false };
+  return { sending: false, verifying: false, sentTo: null, sentAt: 0, haveCode: false, offerCode: false, tried: false };
 }
 
 function $(id) { return document.getElementById(id); }
@@ -2721,6 +2822,58 @@ function updateProgress() {
   $('progressText').textContent = ONB_COPY.header.progress.replace('{n}', String(at));
 }
 
+/**
+ * New accounts answer "What are you into?" before Finish or Skip works (the
+ * server's finishDecision). An older account is exempt: the boot may say so
+ * (`interestsRequired: false`), and loadIntoRequired asks the owner's own
+ * bootstrap, as the phone does. With no word, the rule holds.
+ */
+let intoRequired = ONB_BOOT.interestsRequired !== false;
+
+/**
+ * Is a Skip offered here (headerSkipOffered, R5)? Never one the server would
+ * refuse: while step 4's answers are required, not saved and not complete,
+ * it waits. Complete but unsaved picks are fine: runSkip saves them first.
+ */
+function skipOfferedNow() {
+  return headerSkipOffered({
+    step: onb.step,
+    replay: IS_REPLAY,
+    intoRequired: intoRequired,
+    intoSaved: onb.intoSaved,
+    intoSendable: onb.maxStep >= PHONE_STEPS.into && intoIsReady(),
+  });
+}
+
+/**
+ * The header's Skip. No skipping past the campus: Skip waits for step 3, Sign
+ * out stands in. Replay saves nothing and its Skip only leaves, so it keeps
+ * Skip throughout. On the school email step its own "Skip for now" (which
+ * completes) shows once a send has been tried (Dec 9), so the header's goes.
+ */
+function renderHeaderSkip() {
+  const n = onb.step;
+  $('onbSkip').hidden = !skipOfferedNow() || n === PHONE_STEPS.schoolEmail;
+}
+
+/**
+ * The phone's read (OnboardingMobile.tsx): /api/me/profile-bootstrap says
+ * whether this account must answer step 4 before a Skip. The classic boot
+ * doesn't carry it, so an older account would lose the header Skip the
+ * server would accept. Once, quietly; any failure keeps the rule. Replay
+ * keeps Skip throughout, so it needn't ask.
+ */
+async function loadIntoRequired() {
+  if (IS_REPLAY || !intoRequired) return;
+  const r = await window.vibeRequest('/api/me/profile-bootstrap', {
+    quiet: true,
+    failure: ONB_COPY.people.finishFailed,
+  });
+  if (!r.ok || !r.data || r.data.interestsRequired !== false) return;
+  intoRequired = false;
+  renderHeaderSkip();
+}
+
 /** Show step `n`. Never focuses anything: focus on step entry scrolls the header away. */
 function showStep(n) {
   onb.step = n;
@@ -2731,11 +2884,7 @@ function showStep(n) {
   if (curStep) { curStep.style.animation = 'none'; curStep.offsetHeight; curStep.style.animation = ''; }
   updateProgress();
   $('onbBack').style.visibility = n <= 1 ? 'hidden' : 'visible';
-  // No skipping past the campus: Skip waits for step 3, Sign out stands in.
-  // Replay saves nothing and its Skip only leaves, so it keeps Skip throughout.
-  // On the school email step its own "Skip for now" (which completes) shows
-  // once a code has gone out (Dec 9), so the header's goes.
-  $('onbSkip').hidden = (n <= 2 && !IS_REPLAY) || n === PHONE_STEPS.schoolEmail;
+  renderHeaderSkip();
   $('onbSignOut').hidden = n > 2 || IS_REPLAY;
   bindCursorHover();
   window.scrollTo({ top: 0 });
@@ -3721,6 +3870,7 @@ function onIntoChanged() {
   if (onb.intoError && intoIsReady()) setIntoError('');
   scheduleDraft();
   renderInto();
+  renderHeaderSkip();
 }
 
 function onPickHereFor(value) {
@@ -3748,6 +3898,7 @@ function postInto() {
 function markIntoSaved() {
   onb.intoSaved = true;
   onb.intoDirty = false;
+  renderHeaderSkip();
 }
 
 /** A refusal about step 4's picks: its line under the chips. */
@@ -4606,6 +4757,15 @@ function setEmailMsg(text) {
   const el = $('onbEmailMsg');
   el.textContent = text || '';
   el.hidden = !text;
+  // The box the line is about names it (the phone's order, R8).
+  const code = $('onbEmailCode');
+  if (text && onb.email.sentTo !== null) code.setAttribute('aria-describedby', 'onbEmailMsg');
+  else code.removeAttribute('aria-describedby');
+}
+
+/** The step's own skip shows once a send has come back (R6), sent or not. */
+function emailCanSkip() {
+  return schoolEmailSkipShown(onb.email.sentTo !== null, onb.email.tried);
 }
 
 function emailResendLeft() {
@@ -4627,7 +4787,14 @@ function renderEmail() {
   send.textContent = e.sending && !sent ? copy.sending : copy.send;
   if (e.sending && !sent) send.setAttribute('aria-busy', 'true'); else send.removeAttribute('aria-busy');
   $('onbEmailInput').disabled = busy;
+  // A Purdue student's hint is a purdue.edu address (R3), the campus step's.
+  $('onbEmailInput').placeholder = onb.system === 'purdue' ? copy.placeholderPurdue : copy.placeholder;
   $('onbEmailCodeRow').hidden = !sent;
+  // One message line: under Confirm once a code is out (R8, the phone's
+  // order), else under Send my code.
+  const msg = $('onbEmailMsg');
+  const msgAfter = sent ? $('onbEmailVerify') : $('onbEmailCodeRow');
+  if (msgAfter.nextElementSibling !== msg) msgAfter.after(msg);
   $('onbEmailSent').hidden = !sent || e.haveCode;
   $('onbEmailHaveNote').hidden = !sent || !e.haveCode;
   const code = $('onbEmailCode');
@@ -4645,9 +4812,12 @@ function renderEmail() {
   const have = $('onbEmailHave');
   have.hidden = sent || !e.offerCode;
   have.disabled = working;
-  // "Haven't got it? Skip for now" only once a code has gone out (Dec 9).
-  $('onbEmailSkipRow').hidden = !sent;
-  $('onbEmailLater').hidden = !sent;
+  // The step's way out shows once a send has come back (R6). "Haven't got
+  // it?" only fits a code that went out; otherwise it is plain "Skip for now".
+  const canSkip = emailCanSkip();
+  $('onbEmailSkipRow').hidden = !canSkip;
+  $('onbEmailLater').hidden = !canSkip;
+  $('onbEmailSkip').textContent = sent && !e.haveCode ? copy.skip : copy.skipNoCode;
   if (left > 0 && onb.step === PHONE_STEPS.schoolEmail) {
     if (!emailTicker) emailTicker = setInterval(renderEmail, 1000);
   } else if (emailTicker) {
@@ -4708,6 +4878,7 @@ async function emailSend() {
     failure: ONB_COPY.schoolEmail.sendFailed,
   });
   setEmailWorking('sending', false);
+  onb.email.tried = true;
   if (r.ok && r.data.alreadyVerified === true) {
     emailDone();
     return;
@@ -4765,7 +4936,8 @@ async function emailVerify() {
 function emailUseOther() {
   if (onb.email.sending || onb.email.verifying) return;
   const typed = onb.email.sentTo || $('onbEmailInput').value;
-  onb.email = freshEmail();
+  // A send already came back, so the way out stays (R6).
+  onb.email = { ...freshEmail(), tried: emailCanSkip() };
   $('onbEmailInput').value = typed;
   $('onbEmailCode').value = '';
   setEmailMsg('');
@@ -4979,7 +5151,8 @@ function renderSkip() {
 }
 
 function openSkip() {
-  if (isBusy() || onb.skipOpen) return;
+  // The logo leads here too: no sheet promising a skip the server refuses (R5).
+  if (isBusy() || onb.skipOpen || !skipOfferedNow()) return;
   // In replay nothing is saved, so what's typed decides the variant.
   const f = readFields();
   const hasIdentity = IS_REPLAY ? !!f.name.trim() && handleAllowed(f.handle, KEEP_HANDLE) : onb.identitySaved;
@@ -5089,13 +5262,13 @@ async function runSkip() {
  * Header logo: replay just leaves; a first run asks first (the app would
  * bounce back here). Before the campus is picked there is nothing to ask:
  * skipping would finish with no campus, so the logo stays put. On the school
- * email step it leaves like "Skip for now", and only once that shows.
+ * email step it leaves like "Skip for now", and only once that shows (R6).
  */
 function leaveViaLogo() {
   if (isBusy()) return;
   if (IS_REPLAY) window.__vibeTopNav('/campus');
-  // Step 8: leaving is "Skip for now" (which completes), once a code went out.
-  else if (onb.step === PHONE_STEPS.schoolEmail) { if (onb.email.sentTo !== null) leaveAfterEmail(); }
+  // Step 8: leaving is "Skip for now" (which completes), once a send came back.
+  else if (onb.step === PHONE_STEPS.schoolEmail) { if (emailCanSkip()) leaveAfterEmail(); }
   else if (onb.step > 2) openSkip();
 }
 
@@ -5297,6 +5470,7 @@ function markTouchDevice() {
   showStep(onb.step);
   paintOttoLook();
   startArrival();
+  void loadIntoRequired();
 })();
 
 /**

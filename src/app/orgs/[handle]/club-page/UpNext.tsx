@@ -7,6 +7,7 @@ import { useCampusNow } from "@/components/campus/tonight/use-campus-now";
 import { CHECKIN_ERRORS } from "@/lib/events/event-checkin";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
+import { AskVerifyButton } from "@/components/orgs/AskVerifyButton";
 import { vbButton } from "@/components/ui/vibe-button";
 
 import { SectionHead } from "./ClubHeader";
@@ -178,14 +179,24 @@ const foldedLineStyle: CSSProperties = {
   textOverflow: "ellipsis",
 };
 
-function NoEventHint({ canPostEvents, landingRef }: { canPostEvents: boolean; landingRef?: Ref<HTMLElement> }) {
-  return (
+function NoEventHint({
+  canPostEvents,
+  handle,
+  landingRef,
+}: {
+  canPostEvents: boolean;
+  /** The club's handle, for "Ask Vibe to verify"; null leaves the button out. */
+  handle: string | null;
+  landingRef?: Ref<HTMLElement>;
+}) {
+  const alone = canPostEvents || !handle;
+  const line = (
     <p
       ref={landingRef as Ref<HTMLParagraphElement> | undefined}
       tabIndex={-1}
       style={{
         outline: "none",
-        margin: "18px 0 0",
+        margin: alone ? "18px 0 0" : 0,
         padding: "12px 14px",
         borderRadius: 14,
         border: "1px dashed var(--hairline)",
@@ -198,6 +209,19 @@ function NoEventHint({ canPostEvents, landingRef }: { canPostEvents: boolean; la
           is off otherwise): review F6. */}
       {canPostEvents ? "No event coming up. Post one with +." : "No event coming up. Events need a verified club."}
     </p>
+  );
+  if (canPostEvents || !handle) return line;
+  // "Ask Vibe to verify" under the line (Dec 10, 2026, walk R16): a club
+  // started from the Clubs tab has no setup list, so this is where its
+  // officers learn they need Vibe. The button reads its own state (asked
+  // today, verified) and draws nothing for anyone the route won't answer.
+  // On desktop the tools panel can show its own button beside this one; an
+  // ask from either moves both (VERIFY_ASKED_EVENT in AskVerifyButton.tsx).
+  return (
+    <div style={{ display: "grid", gap: 10, marginTop: 18 }}>
+      {line}
+      <AskVerifyButton slug={handle} />
+    </div>
   );
 }
 
@@ -280,7 +304,7 @@ function OfficerUpNext({
 
   if (now === 0 || past === null) return null;
   const pick = held ?? pickUpNext({ upcoming: events, past, nowMs: now, latestPostAt, finished });
-  if (!pick) return <NoEventHint canPostEvents={canPostEvents} landingRef={landingRef} />;
+  if (!pick) return <NoEventHint canPostEvents={canPostEvents} handle={orgHandle ?? null} landingRef={landingRef} />;
   const handle = orgHandle ?? pick.event.org?.handle ?? null;
   // Every club event names its club; without one the card has no link to
   // share or page to post on, so the plain card stands in.

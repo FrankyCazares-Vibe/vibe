@@ -44,9 +44,14 @@ const {
   ONBOARDING_DRAFT_KEY_PREFIX,
   ONBOARDING_DRAFT_SAVE_DELAY_MS,
   ONBOARDING_DRAFT_TTL_MS,
+  ONBOARDING_STEPS,
   clearDraft,
   createDraftSaver,
+  draftFieldWins,
+  draftListOver,
+  draftTextOver,
   flushDraftOnHide,
+  isDraftBehindServer,
   loadDraft,
   onboardingDraftKey,
   onboardingResumeStep,
@@ -411,4 +416,80 @@ test("typedDraftFields: a saveDraft → loadDraft round trip of all ten keys com
   assert.ok(loaded);
   assert.deepEqual(typedDraftFields(loaded.fields), fields);
   assert.deepEqual(Object.keys(typedDraftFields(loaded.fields)), [...ONBOARDING_DRAFT_FIELD_KEYS]);
+});
+
+// ── Walk R7 (Dec 10): an old draft must not override saved answers ──────────
+
+test("stale draft: one that never reached the server's resume step is behind it", () => {
+  const savedAll = { campusId: "indianapolis", campusConfirmed: true, hasRealHandle: true };
+  const savedCampus = { campusId: "indianapolis", campusConfirmed: true, hasRealHandle: false };
+  const fresh = { campusId: null, campusConfirmed: false, hasRealHandle: false };
+  // The walk's case: the first browser's {step 1, maxStep 1} after another
+  // browser saved campus and handle.
+  assert.equal(isDraftBehindServer({ maxStep: 1 }, savedAll), true);
+  assert.equal(isDraftBehindServer({ maxStep: 3 }, savedAll), true);
+  assert.equal(isDraftBehindServer({ maxStep: 4 }, savedAll), false, "reached step 4: this browser's own place");
+  assert.equal(isDraftBehindServer({ maxStep: 6 }, savedAll), false);
+  assert.equal(isDraftBehindServer({ maxStep: 2 }, savedCampus), true);
+  assert.equal(isDraftBehindServer({ maxStep: 3 }, savedCampus), false);
+  assert.equal(isDraftBehindServer({ maxStep: 1 }, fresh), false, "nothing saved: never behind");
+  assert.equal(isDraftBehindServer(null, savedAll), false);
+  // An unconfirmed (backfilled) campus is not progress.
+  assert.equal(isDraftBehindServer({ maxStep: 1 }, { campusId: "indianapolis", campusConfirmed: false, hasRealHandle: true }), false);
+});
+
+test("stale draft: dropped, the restore resumes at 4 with the saved name and major", () => {
+  const storage = memoryStorage();
+  const opts = { storage, now: at(T0) };
+  saveDraft(USER, { step: 1, maxStep: 1, fields: { name: "", major: "", interest_kinds: [] } }, opts);
+  const saved = { campusId: "indianapolis", campusConfirmed: true, hasRealHandle: true };
+  const loaded = loadDraft(USER, opts);
+  assert.ok(loaded);
+  const stale = isDraftBehindServer(loaded, saved);
+  assert.equal(stale, true);
+  if (stale) clearDraft(USER, opts);
+  const draft = stale ? null : loaded;
+  assert.equal(storage.map.size, 0, "its key is removed, so it can't renew itself");
+  assert.equal(onboardingResumeStep(draft, saved), 4);
+  const d = typedDraftFields(draft ? draft.fields : null);
+  assert.equal(draftTextOver(d.name, "Walk Tester"), "Walk Tester");
+  assert.equal(draftTextOver(d.major, "Undecided"), "Undecided");
+});
+
+test("backstop: an empty draft value never blanks a saved one; a typed one still wins", () => {
+  assert.equal(draftTextOver("", "Walk Tester"), "Walk Tester");
+  assert.equal(draftTextOver("   ", "Informatics"), "Informatics");
+  assert.equal(draftTextOver(undefined, "Informatics"), "Informatics");
+  assert.equal(draftTextOver("Nursing", "Informatics"), "Nursing");
+  assert.equal(draftTextOver("", ""), "");
+  assert.deepEqual(draftListOver([], ["faith", "gaming-tech"]), ["faith", "gaming-tech"]);
+  assert.deepEqual(draftListOver(undefined, ["faith"]), ["faith"]);
+  assert.deepEqual(draftListOver(["arts-music"], ["faith"]), ["arts-music"]);
+  assert.deepEqual(draftListOver([], []), []);
+});
+
+test("a draft parked past a step never beats the server there; at or before it, typing still wins", () => {
+  const P = ONBOARDING_STEPS.profile;
+  const I = ONBOARDING_STEPS.into;
+  // Parked at step 5 with an old major; a second device saved a newer one.
+  const parked = { step: 5, maxStep: 5 };
+  const saved = { campusId: "indianapolis", campusConfirmed: true, hasRealHandle: true };
+  assert.equal(isDraftBehindServer(parked, saved), false, "not behind: the field rule is what protects the save");
+  assert.equal(draftFieldWins(parked, P), false);
+  assert.equal(draftTextOver("Biology", "Chemistry", draftFieldWins(parked, P)), "Chemistry");
+  assert.equal(draftFieldWins(parked, I), false);
+  assert.deepEqual(draftListOver(["faith"], ["arts-music"], draftFieldWins(parked, I)), ["arts-music"]);
+  // Past the step, the draft still fills what the server lacks.
+  assert.equal(draftTextOver("Biology", "", false), "Biology");
+  assert.deepEqual(draftListOver(["faith"], [], false), ["faith"]);
+  assert.equal(draftTextOver("", "Chemistry", false), "Chemistry");
+  // On the profile step with unsaved typing: the typing wins.
+  const typing = { step: 3, maxStep: 5 };
+  assert.equal(draftFieldWins(typing, P), true);
+  assert.equal(draftTextOver("Nursing", "Informatics", draftFieldWins(typing, P)), "Nursing");
+  // On step 4: the profile is saved (server wins), the picks may not be (draft wins).
+  const onInto = { step: 4, maxStep: 4 };
+  assert.equal(draftFieldWins(onInto, P), false);
+  assert.equal(draftFieldWins(onInto, I), true);
+  assert.equal(draftFieldWins(null, P), false, "no draft: nothing to win");
 });

@@ -85,6 +85,10 @@ export function clubHasUnread(club: InboxClub): boolean {
  * 11.1 "The All pill's badge": unread dm/group threads (a muted thread is left
  * out) + clubs with `board.unread || lounge.unread_count > 0` whose
  * `muted_until` is null or past (SCREENS-L8).
+ *
+ * The Messages TAB's number is this same rule, counted on the server
+ * (`loadBadgeCounts` in src/lib/push/badge.ts, Dec 10, 2026, R10): change
+ * one and change the other, or the tab and the All chip disagree again.
  */
 export function allBadgeCount(threads: readonly ThreadEntry[], clubs: readonly InboxClub[], now: Date): number {
   const t = threads.filter((x) => x.unread && !isMuted(x.muted_until, now)).length;

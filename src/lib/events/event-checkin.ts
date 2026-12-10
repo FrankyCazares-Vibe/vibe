@@ -146,6 +146,8 @@ export type AttendeesResponse = {
   /** Checked in without a Going or Interested RSVP. */
   walk_ins: EventAttendee[];
   checkin: AttendeesCheckin;
+  /** Who asked (R20, Dec 10, 2026): the sheet leaves Message off their own row. */
+  viewer_id: string;
 };
 
 /** GET /api/me/event-checkins: the viewer's own, for Settings. */

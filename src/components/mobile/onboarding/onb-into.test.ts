@@ -175,7 +175,7 @@ test("the new screens' words: no banned words, private picks said so, no promise
   assert.equal(ONB_COPY.schoolEmail.skip, "Haven't got it? Skip for now");
 });
 
-test("the school email step: nothing filled in, the shared routes, Junk help above the code box, skip only after a send", () => {
+test("the school email step: nothing filled in, the shared routes, Junk help above the code box, skip only after a send came back", () => {
   const src = read("./StepSchoolEmail.tsx");
   // No prefill: only this tab's own record of what the student typed here.
   assert.match(src, /const \[email, setEmail\] = useState\(kept\?\.email \?\? ""\);/);
@@ -189,10 +189,17 @@ test("the school email step: nothing filled in, the shared routes, Junk help abo
   assert.ok(junk > 0, "the Junk help, dark like the rest of setup");
   assert.ok(junk < src.indexOf('id="onbSchoolCode"'));
   assert.equal(src.split("<JunkHelp").length, 2);
-  // "Skip for now" lives inside the after-a-send block only.
-  const skipAt = src.indexOf("{copy.skip}");
-  const lastSentBlock = src.lastIndexOf("{sent && (", skipAt);
-  assert.ok(lastSentBlock > 0 && lastSentBlock < skipAt);
+  // "Skip for now" shows once a send came back, sent or refused (walk R6):
+  // never before the student tried, never a dead end after.
+  const skipAt = src.indexOf("{sent && !haveCode ? copy.skip : copy.skipNoCode}");
+  const lastSkipBlock = src.lastIndexOf("{skipShown && (", skipAt);
+  assert.ok(lastSkipBlock > 0 && lastSkipBlock < skipAt);
+  assert.match(src, /const skipShown = schoolEmailSkipShown\(sent, tried\);/);
+  // Every answer from the send route counts as tried, the refusals too.
+  assert.match(src, /setSending\(false\);\s+onBusy\(false\);\s+setTried\(true\);\s+if \(!r\.ok\) \{/);
+  assert.equal(ONB_COPY.schoolEmail.skipNoCode, "Skip for now");
+  // The hint is the student's own school's address.
+  assert.match(src, /placeholder=\{p\.system === "purdue" \? copy\.placeholderPurdue : copy\.placeholder\}/);
 });
 
 test("the flow: People leads to the email step only for an unconfirmed account", () => {
@@ -208,4 +215,23 @@ test("the flow: People leads to the email step only for an unconfirmed account",
   assert.match(flow, /step=\{headerStep\(step\)\} total=\{PHONE_COUNTED_STEPS\}/);
   // Continue on "What are you into?" waits for both groups.
   assert.match(flow, /disabled=\{busy \|\| !intoOk\}/);
+});
+
+test("header Skip: never offered where the server will refuse the skip (walk R5)", () => {
+  const S = into.PHONE_STEPS;
+  const base = { replay: false, intoRequired: true, intoSaved: false, intoSendable: false };
+  // Steps 1-2: never (no campus yet), except in replay.
+  assert.equal(into.headerSkipOffered({ ...base, step: S.hello }), false);
+  assert.equal(into.headerSkipOffered({ ...base, step: S.campus, intoSaved: true }), false);
+  assert.equal(into.headerSkipOffered({ ...base, step: S.campus, replay: true }), true);
+  // A new account with no step-4 answers: not on profile, into, or later.
+  for (const step of [S.profile, S.into, S.photo, S.clubs, S.people, S.schoolEmail]) {
+    assert.equal(into.headerSkipOffered({ ...base, step }), false, `step ${step}`);
+  }
+  // The answers are saved, or on screen ready to go with the skip: offered.
+  assert.equal(into.headerSkipOffered({ ...base, step: S.profile, intoSaved: true }), true);
+  assert.equal(into.headerSkipOffered({ ...base, step: S.into, intoSendable: true }), true);
+  assert.equal(into.headerSkipOffered({ ...base, step: S.schoolEmail, intoSaved: true }), true);
+  // An older account (no step-4 rule on the server): offered from step 3.
+  assert.equal(into.headerSkipOffered({ ...base, step: S.profile, intoRequired: false }), true);
 });

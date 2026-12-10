@@ -672,6 +672,14 @@ export function CampusMobile() {
   // under a moving finger jumped both half-visible panes. Until then the
   // strip's pill follows the drag (previewTab).
   const [previewTab, setPreviewTab] = useState<Tab | null>(null);
+  // R11 (Dec 10, 2026): a pane that is neither open nor being swiped in
+  // keeps only what fits under the tab strip, so the pager (and the page's
+  // one scroll) is as tall as the pane on screen, not the Feed. The cap is
+  // the map's own height (MapMobile: calc(100dvh - 220px)), so the Map tab
+  // has no blank under it, and a pane swiped in still fills the screen
+  // above the tab bar.
+  const paneFor = (t: Tab, base: React.CSSProperties = paneStyle): React.CSSProperties =>
+    t === tab || t === previewTab ? base : { ...base, maxHeight: "calc(100dvh - 220px)", overflow: "hidden" };
   const settleTimerRef = useRef(0);
   const commitPager = (el: HTMLDivElement, order: readonly Tab[]) => {
     if (isProgrammaticScrollRef.current) return;
@@ -1295,9 +1303,14 @@ export function CampusMobile() {
           msOverflowStyle: "none",
           WebkitOverflowScrolling: "touch",
           width: "100%",
+          // Each pane is its own height (R11, Dec 10, 2026): stretched, every
+          // tab was as tall as the Feed and Events, Clubs and Map scrolled
+          // into a long blank. With `paneFor`, the panes off screen don't set
+          // the pager's height either.
+          alignItems: "flex-start",
         }}
       >
-        <section style={paneStyle}>
+        <section style={paneFor("feed")}>
           {/* "Your clubs" (Oct 24 2026): each club's newest Board line, the
               desktop's left panel as one sideways band. Above Tonight, in
               the order the tour names them; gone under a tag filter, like
@@ -1362,7 +1375,7 @@ export function CampusMobile() {
             visitingName={visitingName}
           />
         </section>
-        <section style={paneStyle}>
+        <section style={paneFor("events")}>
           {/* Direction E (Dec 8 2026): "For you | All events · N" over one
               view at a time, so a club event's `#event-<id>` row is drawn
               once. EventsPane holds the load failure and the skeleton. */}
@@ -1395,7 +1408,7 @@ export function CampusMobile() {
             visitingName={visitingName}
           />
         </section>
-        <section style={paneStyle}>
+        <section style={paneFor("orgs")}>
           {/* Direction D (Dec 8 2026): "For you | All clubs · N". The lists
               load when this tab first opens; the events, the clock and the
               student's own clubs are the Events tab's (no new reads). A
@@ -1443,7 +1456,7 @@ export function CampusMobile() {
           />
         </section>
         {(chatV2 === true ? tab !== "chat" : !chatInOrder) ? null : (
-          <section style={paneStyle}>
+          <section style={paneFor("chat")}>
             {/* Keyed so a club joined on the Orgs tab remounts it, and it
                 reloads its own club list. Stays while visiting: it lists the
                 student's own clubs, not the campus on screen. Gated by the
@@ -1455,7 +1468,7 @@ export function CampusMobile() {
           </section>
         )}
         {mapHidden ? null : (
-          <section style={mapPaneStyle}>
+          <section style={paneFor("map", mapPaneStyle)}>
             {/* Keyed by its campus, so another campus starts a fresh map
                 (no pan, zoom or open zone carried over). Bare at home. */}
             <MapPane

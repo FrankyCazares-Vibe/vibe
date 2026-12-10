@@ -243,7 +243,9 @@ test("each Going and Interested row says whether that person checked in; walk-in
   assert.deepEqual(Object.keys(b.going[0] ?? {}), ["status", "created_at", "checked_in", "user"]);
   assert.deepEqual(b.going[0]?.user, GOING_IN);
   assert.deepEqual(b.checkin, { open: true, count: 5, starts_at: EV_ROW.starts_at, ends_at: EV_ROW.ends_at });
-  assert.deepEqual(Object.keys(b), ["ok", "going", "interested", "walk_ins", "checkin"]);
+  assert.deepEqual(Object.keys(b), ["ok", "going", "interested", "walk_ins", "checkin", "viewer_id"]);
+  // R20: the viewer's own id, so their row has no Message button.
+  assert.equal((b as { viewer_id?: unknown }).viewer_id, ME);
 });
 
 test("checkin.count is the state RPC's exact number; the rows read only when it has none", async () => {

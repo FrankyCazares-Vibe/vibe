@@ -8,7 +8,9 @@
  *  - officer → member reads nothing about the email and sends nothing;
  *  - the FIRST title given to someone (their row never stamped) sends the
  *    same `org_role_given` ("<club> gave you a new role", Dec 10, 2026); a
- *    changed, removed or re-given title, and your own, send nothing.
+ *    changed, removed or re-given title, and your own, send nothing;
+ *  - made an officer and given a title in the same sitting is ONE role
+ *    notice (R28): neither path sends a second within 10 minutes.
  *
  * Run with:
  *   node --test 'src/app/api/orgs/[[]slug]/members/[[]userId]/route.test.ts'
@@ -59,7 +61,7 @@ registerHooks({
 type Call = [string, ...unknown[]];
 type Query = { table: string; calls: Call[] };
 type Answer = { data?: unknown; error?: { code?: string; message?: string } | null };
-const METHODS = ["select", "eq", "in", "update", "insert"];
+const METHODS = ["select", "eq", "in", "update", "insert", "gte", "limit"];
 type World = { queries: Query[]; notices: Record<string, unknown>[]; logged: string[]; client: unknown };
 
 function install(answer: (q: Query) => Answer): World {
@@ -97,9 +99,11 @@ const STAMP = "2026-12-01T18:00:00.000Z";
 /** The owner (me) acting on PEER, who holds `targetRole` and `title`. */
 function world(
   targetRole: string,
-  opts: { title?: string | null; stampedAt?: string | null; newTitle?: string; email?: Answer } = {},
+  opts: { title?: string | null; stampedAt?: string | null; newTitle?: string; email?: Answer; recentRole?: Answer } = {},
 ) {
   return install((q) => {
+    // R28: "gave you a new role" from this club in the last 10 minutes.
+    if (q.table === "notifications") return opts.recentRole ?? { data: [] };
     if (q.table === "orgs") return { data: [{ id: ORG, owner_id: ME, hidden_at: null }] };
     if (q.table === "users") return opts.email ?? { data: [{ school_verified: true }] };
     if (q.table === "org_members" && q.calls.some((c) => c[0] === "update")) {
@@ -200,4 +204,43 @@ test("the first title given to someone sends org_role_given; later titles and yo
   assert.equal((await patch(ME, { title: "President" })).status, 200);
   assert.deepEqual(own.notices, [], "nobody is told about their own tap");
   assert.equal(emailReads(own).length, 0, "titles never read the email");
+});
+
+// ── R28: one role notice for officer + title in the same sitting ─────────────
+
+const roleChecks = (w: World) => w.queries.filter((q) => q.table === "notifications");
+
+test("R28: a role notice from this club in the last 10 minutes covers the next, on either path", async () => {
+  const recent = { data: [{ id: "n1" }] };
+  const titled = world("admin", { title: null, newTitle: "Treasurer", recentRole: recent });
+  assert.equal((await patch(PEER, { title: "Treasurer" })).status, 200);
+  assert.deepEqual(titled.notices, [], "made officer a moment ago: the title sends no second row");
+  const check = roleChecks(titled)[0];
+  assert.ok(check, "the check is made");
+  for (const c of [["eq", "user_id", PEER], ["eq", "org_id", ORG], ["eq", "type", "org_role_given"]]) {
+    assert.ok(check.calls.some((x) => JSON.stringify(x) === JSON.stringify(c)), JSON.stringify(c));
+  }
+  const since = Date.parse(String(check.calls.find((c) => c[0] === "gte" && c[1] === "created_at")?.[2]));
+  assert.ok(Math.abs(Date.now() - 10 * 60 * 1000 - since) < 5000, "a 10-minute window");
+
+  const officer = world("member", { recentRole: recent });
+  assert.equal((await patch(PEER, { role: "admin" })).status, 200);
+  assert.deepEqual(officer.notices, [], "titled a moment ago: making them officer sends no second row");
+  assert.deepEqual(officer.logged, ["officer_made"], "the Club log still gets its line");
+});
+
+test("R28: nothing recent, or the check can't be read: the notice goes", async () => {
+  const fresh = world("member", { title: null, newTitle: "Treasurer" });
+  assert.equal((await patch(PEER, { title: "Treasurer" })).status, 200);
+  assert.equal(fresh.notices.length, 1);
+
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    const broken = world("member", { recentRole: { error: { code: "XX000" } } });
+    assert.equal((await patch(PEER, { role: "admin" })).status, 200);
+    assert.equal(broken.notices.length, 1, "a second row is better than none");
+  } finally {
+    console.error = quiet;
+  }
 });

@@ -44,6 +44,7 @@ import {
   PHONE_COUNTED_STEPS,
   PHONE_STEPS,
   cleanKinds,
+  headerSkipOffered,
   headerStep,
   hereForChoices,
   intoReady,
@@ -73,7 +74,11 @@ import type { OnboardingBoot } from "@/lib/onboarding/boot";
 import {
   clearDraft,
   createDraftSaver,
+  draftFieldWins,
+  draftListOver,
+  draftTextOver,
   flushDraftOnHide,
+  isDraftBehindServer,
   loadDraft,
   onboardingResumeStep,
   onboardingStartStep,
@@ -227,12 +232,20 @@ type Boot = {
   kinds: string[];
   /** The draft restored step-4 picks that differ from the saved ones. */
   intoDirty: boolean;
+  /** The draft is parked past step 4: saved kinds the bootstrap brings replace its kinds. */
+  kindsYield: boolean;
+  /** The restored "Here for" differs from the saved one. */
+  lookingForDirty: boolean;
 };
 
 /**
  * The restore, computed once (§9 B12 item 4). The prefill is the base; the
- * draft overrides typed fields; the server wins for a claimed handle and a
- * confirmed campus. Replay neither loads nor saves a draft.
+ * draft overrides typed fields it actually filled in (an empty draft value
+ * never blanks a saved one), but only for a step the draft hasn't left
+ * forward (draftFieldWins: past it, the draft fills blanks only); the server wins for a claimed handle and a
+ * confirmed campus. A draft behind the server (it never got as far as the
+ * saved answers resume) is dropped and its key removed (walk R7, Dec 10).
+ * Replay neither loads nor saves a draft.
  */
 function computeBoot(p: {
   replay: boolean;
@@ -242,20 +255,36 @@ function computeBoot(p: {
   singleCampusId: string | null | undefined;
 }): Boot {
   const { replay, userId, system, prefill, singleCampusId } = p;
-  const draft = !replay && userId ? loadDraft(userId) : null;
+  const saved = {
+    campusId: prefill?.campusId,
+    campusConfirmed: prefill?.campusConfirmed,
+    hasRealHandle: prefill?.hasRealHandle,
+    systemKnown: !!system,
+  };
+  let draft = !replay && userId ? loadDraft(userId) : null;
+  if (draft && isDraftBehindServer(draft, saved)) {
+    clearDraft(userId);
+    draft = null;
+  }
   const d = typedDraftFields(draft?.fields);
   const base = prefillFields(prefill);
 
+  // A draft parked past a step holds nothing unsaved there (leaving forward
+  // saves), so past it the server wins and the draft only fills blanks.
+  const profileWins = draftFieldWins(draft, S.profile);
+  const intoWins = draftFieldWins(draft, S.into);
   const fields: ProfileFields = {
-    name: d.name ?? base.name,
+    name: draftTextOver(d.name, base.name, profileWins),
     handle: prefill?.hasRealHandle ? base.handle : (d.handle ?? ""),
-    bio: d.bio ?? base.bio,
-    major: d.major ?? base.major,
-    department: d.department ?? base.department,
-    year: d.year ?? base.year,
-    interests: d.interests ?? base.interests,
-    skills: d.skills ?? base.skills,
-    looking_for: (d.looking_for ?? base.looking_for).filter((v) => LOOKING_FOR_VALUES.includes(v)),
+    bio: draftTextOver(d.bio, base.bio, profileWins),
+    major: draftTextOver(d.major, base.major, profileWins),
+    department: draftTextOver(d.department, base.department, profileWins),
+    year: d.year && (profileWins || !base.year) ? d.year : base.year,
+    interests: draftTextOver(d.interests, base.interests, profileWins),
+    skills: draftTextOver(d.skills, base.skills, profileWins),
+    looking_for: draftListOver(d.looking_for, base.looking_for, intoWins).filter((v) =>
+      LOOKING_FOR_VALUES.includes(v),
+    ),
   };
 
   // Nothing preselects a campus except the student's own earlier pick (from
@@ -273,12 +302,6 @@ function computeBoot(p: {
       "";
   }
 
-  const saved = {
-    campusId: prefill?.campusId,
-    campusConfirmed: prefill?.campusConfirmed,
-    hasRealHandle: prefill?.hasRealHandle,
-    systemKnown: !!system,
-  };
   let step = replay ? 1 : onboardingResumeStep(draft, saved);
   const start = replay ? 1 : onboardingStartStep(draft, saved);
   // Pulled back past an unsaved step: nothing above it is reachable yet.
@@ -301,10 +324,18 @@ function computeBoot(p: {
   // read from the raw draft here: known kind ids only.
   const savedKinds = prefillKinds(prefill);
   const draftKinds = draft?.fields.interest_kinds;
-  const kinds = Array.isArray(draftKinds) ? cleanKinds(draftKinds, isClubKind) : savedKinds;
-  const intoDirty = !sameField(kinds, savedKinds) || !sameField(fields.looking_for, base.looking_for);
+  const kinds = draftListOver(
+    Array.isArray(draftKinds) ? cleanKinds(draftKinds, isClubKind) : undefined,
+    savedKinds,
+    intoWins,
+  );
+  const lookingForDirty = !sameField(fields.looking_for, base.looking_for);
+  const intoDirty = !sameField(kinds, savedKinds) || lookingForDirty;
+  // The prefill may lack the kinds: then a parked draft's kinds only stand in
+  // until the owner's bootstrap brings the saved ones (the effect below).
+  const kindsYield = !!draft && !intoWins;
 
-  return { fields, campusId, step, maxStep, profileDirty, kinds, intoDirty };
+  return { fields, campusId, step, maxStep, profileDirty, kinds, intoDirty, kindsYield, lookingForDirty };
 }
 
 // ── Otto ────────────────────────────────────────────────────────────────────
@@ -423,7 +454,15 @@ export function OnboardingMobile({
   );
   /** A step-4 pick on screen isn't saved yet. */
   const intoDirty = useRef(boot.intoDirty);
+  /** The student tapped a step-4 chip this visit. */
+  const intoTouched = useRef(false);
   const intoOk = intoReady(fields.looking_for, kinds, HERE_FOR_SHOWN, isClubKind);
+  /**
+   * The server needs step 4's answers before it takes a Skip (a new account,
+   * finishDecision). Assumed until the owner's bootstrap says otherwise, so a
+   * Skip it would refuse is never offered (walk R5).
+   */
+  const [intoRequired, setIntoRequired] = useState(true);
 
   // ── Step 5: photo ────────────────────────────────────────────────────────
   const [avatarUrl, setAvatarUrl] = useState<string | null>(prefill?.avatarUrl ?? null);
@@ -562,21 +601,28 @@ export function OnboardingMobile({
 
   // ── Step 4's saved kinds, when the boot didn't bring them ────────────────
   // The onboarding prefill may not carry `interest_kinds`; the owner's own
-  // bootstrap does (`interestKinds`, owner-only). Read once, and only used
-  // while the student hasn't touched a step-4 chip yet.
+  // bootstrap does (`interestKinds`, owner-only). Read once; the chips take
+  // them only while the student hasn't touched a step-4 chip yet. The same
+  // read says whether the server needs those answers before a Skip, and
+  // whether it already has them (both drive the header's Skip, walk R5).
   useEffect(() => {
-    if (boot.kinds.length > 0) return;
     let live = true;
-    void vibeRequest<{ interestKinds?: unknown }>("/api/me/profile-bootstrap", {
+    void vibeRequest<{ interestKinds?: unknown; interestsRequired?: unknown }>("/api/me/profile-bootstrap", {
       cache: "no-store",
       quiet: true,
       failure: "Couldn't load your account.",
     }).then((r) => {
-      if (!live || !r.ok || intoDirty.current) return;
+      if (!live || !r.ok) return;
+      if (r.data.interestsRequired === false) setIntoRequired(false);
       const saved = cleanKinds(r.data.interestKinds, isClubKind);
       if (saved.length === 0) return;
+      // The server has both answers whatever this browser's draft says.
+      if ((prefill?.looking_for ?? []).some((v) => HERE_FOR_SHOWN.includes(v))) setIntoSaved(true);
+      if (intoTouched.current) return;
+      if (!boot.kindsYield && (boot.kinds.length > 0 || intoDirty.current)) return;
       setKinds(saved);
-      setIntoSaved((prefill?.looking_for ?? []).some((v) => HERE_FOR_SHOWN.includes(v)));
+      // A parked draft's kinds gave way: only "Here for" can still be unsaved.
+      if (boot.kindsYield) intoDirty.current = boot.lookingForDirty;
     });
     return () => {
       live = false;
@@ -740,12 +786,14 @@ export function OnboardingMobile({
   const onLookingFor = (next: string[]) => {
     setFields((f) => ({ ...f, looking_for: next }));
     intoDirty.current = true;
+    intoTouched.current = true;
     setIntoError(null);
   };
 
   const onKinds = (next: string[]) => {
     setKinds(next);
     intoDirty.current = true;
+    intoTouched.current = true;
     setIntoError(null);
   };
 
@@ -1105,7 +1153,7 @@ export function OnboardingMobile({
 
     // Step-4 picks the student made and didn't save yet go too. Whether they
     // are needed to skip is the server's call (its answer is handled below).
-    if (maxStep >= S.into && intoDirty.current && intoOk) {
+    if (maxStep >= S.into && (intoDirty.current || !intoSaved) && intoOk) {
       const ri = await postInto();
       if (ri.ok) {
         intoDirty.current = false;
@@ -1349,6 +1397,7 @@ export function OnboardingMobile({
       <StepSchoolEmail
         userId={replay ? undefined : userId}
         replay={replay}
+        system={system}
         busy={finishing || skipping}
         onBusy={onEmailBusy}
         onConfirmed={() => {
@@ -1476,6 +1525,13 @@ export function OnboardingMobile({
         step={headerStep(step)}
         total={PHONE_COUNTED_STEPS}
         replay={replay}
+        skipOffered={headerSkipOffered({
+          step,
+          replay,
+          intoRequired,
+          intoSaved,
+          intoSendable: maxStep >= S.into && intoOk,
+        })}
         backDisabled={busy}
         skipDisabled={busy || skipOpen}
         onBack={() => window.history.back()}

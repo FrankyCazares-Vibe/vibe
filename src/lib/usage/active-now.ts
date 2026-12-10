@@ -62,19 +62,28 @@ export type CampusStats = {
  * device shows up in the 30 s stats poll before the campus re-read), so the
  * campus count is only printed under the name of the campus it actually
  * counted. No answer yet is no line.
+ *
+ * `short` (the phone header, Dec 10, 2026, R12): "{n} here · {m} active".
+ * The title right above already names the campus, and the phone's text
+ * column is about 114px on the shared Indianapolis campus: the long form
+ * (about 178px) cut off the count, and even "136 here · 18 active now" was
+ * 130px. "136 here · 18 active" fits at 12px.
  */
 export function campusStatsLine(
   stats: CampusStats | null,
   label: string | null,
   campusId: string | null,
+  opts: { short?: boolean } = {},
 ): string {
   if (!stats) return "";
   const line = (head: string, active: number | null) => {
     const shown = activeNowShown(active);
-    return shown === null ? head : `${head} · ${shown.toLocaleString()} active now`;
+    if (shown === null) return head;
+    return `${head} · ${shown.toLocaleString()} ${opts.short ? "active" : "active now"}`;
   };
   if (label && campusId && stats.campusId === campusId && stats.campusUsers !== null) {
-    return line(`${stats.campusUsers.toLocaleString()} at ${label}`, stats.campusActiveNow);
+    const where = opts.short ? "here" : `at ${label}`;
+    return line(`${stats.campusUsers.toLocaleString()} ${where}`, stats.campusActiveNow);
   }
   return line(`${stats.totalUsers.toLocaleString()} on Vibe`, stats.activeNow);
 }

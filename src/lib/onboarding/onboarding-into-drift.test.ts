@@ -10,7 +10,9 @@
  *    (JSON-equal, the parity onb-copy.ts's header promises);
  *  - the school email step: the Junk help where /auth/school-email has it
  *    (above the code box and above sending again), no address filled in
- *    from sign-up, and "Skip for now" only once a code has gone out.
+ *    from sign-up, and "Skip for now" once a code has gone out or any send
+ *    came back (walk R6);
+ *  - the header Skip, hidden where the server would refuse it (walk R5).
  *
  * The page's ONB-PURE-MIRROR block is cut out and run here (`new Function`),
  * as onboarding-campus-drift.test.ts does. The TS files have no imports, so
@@ -38,6 +40,9 @@ const copyTs = (await import(
   new URL("../../components/mobile/onboarding/onb-copy.ts", import.meta.url).href
 )) as typeof import("../../components/mobile/onboarding/onb-copy");
 const junkTs = (await import(new URL("../auth/junk-help.ts", import.meta.url).href)) as typeof import("../auth/junk-help");
+const schoolWaitTs = (await import(
+  new URL("../../components/mobile/onboarding/school-email-wait.ts", import.meta.url).href
+)) as typeof import("../../components/mobile/onboarding/school-email-wait");
 
 const PAGE = readFileSync(new URL("../../../public/html/onboarding.html", import.meta.url), "utf8");
 const ROUTE = readFileSync(new URL("../../app/onboarding/classic/route.ts", import.meta.url), "utf8");
@@ -204,6 +209,27 @@ test("every word: ONB_COPY is onb-copy.ts's table, key for key", () => {
   }
 });
 
+/**
+ * Does `expr` (a page expression) come down to `pattern`? Follows the page's
+ * own helpers a few hops (`const x = …;`, `function f() { … }`), so the pins
+ * below hold to the RULE, not to one way of writing it.
+ */
+function resolvesTo(expr: string, pattern: RegExp, depth = 3): boolean {
+  if (pattern.test(expr)) return true;
+  if (depth === 0) return false;
+  const script = PAGE.slice(PAGE.indexOf("<script>\n// ═"));
+  for (const [, name] of expr.matchAll(/\b([A-Za-z_]\w*)\b/g)) {
+    const fn = script.indexOf(`function ${name}(`);
+    if (fn >= 0) {
+      const body = script.slice(fn, script.indexOf("\n}\n", fn));
+      if (resolvesTo(body, pattern, depth - 1)) return true;
+    }
+    const def = script.match(new RegExp(`const ${name} = ([^;]+);`));
+    if (def && resolvesTo(def[1], pattern, depth - 1)) return true;
+  }
+  return false;
+}
+
 /** The school email step's markup, from its section to the end of the steps. */
 const STEP8 = PAGE.slice(PAGE.indexOf('<section class="onb-step" data-step="8">'), PAGE.indexOf("</main>"));
 
@@ -243,15 +269,62 @@ test("school email step: nothing filled in from sign-up, and the address never l
   assert.doesNotMatch(boot.replace(/preselectCampusId\(row\?\.school_email, system\)/, ""), /school_email/);
 });
 
-test("school email step: the existing routes, and Skip for now only once a code has gone out", () => {
+test("school email step: the existing routes, and Skip for now once a code went out or any send came back", () => {
   const script = PAGE.slice(PAGE.indexOf("// ── Step 8: the school email"), PAGE.indexOf("// ── Finish and Skip"));
   assert.match(script, /'\/api\/auth\/school-email\/request'/);
   assert.match(script, /'\/api\/auth\/school-email\/confirm-code'/);
-  assert.match(script, /\$\('onbEmailSkipRow'\)\.hidden = !sent;/);
   assert.match(script, /const sent = e\.sentTo !== null;/);
   assert.match(STEP8, /<div class="cta-row" id="onbEmailSkipRow"[^>]*hidden>/);
+  // Walk R6 (Dec 10): the phone's schoolEmailSkipShown(sent, tried). The row
+  // shows after a send, AND after a send that came back refused or failed
+  // (taken, not allowed, send_failed), so the step is never a dead end.
+  const hide = script.match(/\$\('onbEmailSkipRow'\)\.hidden = !([^;]+);/);
+  assert.ok(hide, "renderEmail hides the skip row by a rule");
+  assert.ok(
+    resolvesTo(hide[1], /schoolEmailSkipShown\([^)]*tried\)|\bsent\b[^;]*\btried\b/),
+    "a code went out, or a send came back",
+  );
+  const shown = new Function(`${BLOCK}\nreturn typeof schoolEmailSkipShown === "function" ? schoolEmailSkipShown : null;`)() as
+    | ((sent: boolean, tried: boolean) => boolean)
+    | null;
+  if (shown) {
+    for (const sent of [false, true]) {
+      for (const tried of [false, true]) assert.equal(shown(sent, tried), schoolWaitTs.schoolEmailSkipShown(sent, tried));
+    }
+  }
+  // No "Haven't got it?" when no code went out.
+  assert.ok(resolvesTo(script, /copy\.skipNoCode/));
   // The header's Skip is off on this step: its own "Skip for now" is the way out.
-  assert.match(PAGE, /\|\| n === PHONE_STEPS\.schoolEmail;/);
+  const header = PAGE.match(/\$\('onbSkip'\)\.hidden = ([^;]+);/);
+  assert.ok(header, "the page sets the header Skip");
+  assert.match(header[1], /n === PHONE_STEPS\.schoolEmail/);
+});
+
+test("header Skip: not offered where the server refuses the skip (walk R5), same rule as the phone", () => {
+  // The phone: OnbHeader takes headerSkipOffered(...) from the flow.
+  assert.match(PHONE, /skipOffered=\{headerSkipOffered\(\{/);
+  // The page hides #onbSkip while step 4's answers are still owed: by the
+  // same function mirrored, or by its saved flag.
+  const header = PAGE.match(/\$\('onbSkip'\)\.hidden = ([^;]+);/);
+  assert.ok(header, "the page sets the header Skip");
+  assert.ok(resolvesTo(header[1], /headerSkipOffered\(|intoSaved/), "the header Skip follows step 4's answers");
+  // When the mirror block carries the function, it must answer as the phone's.
+  const mirrored = new Function(`${BLOCK}\nreturn typeof headerSkipOffered === "function" ? headerSkipOffered : null;`)() as
+    | typeof intoTs.headerSkipOffered
+    | null;
+  if (!mirrored) return;
+  for (let step = 1; step <= 8; step++) {
+    for (const replay of [false, true]) {
+      for (const intoRequired of [false, true]) {
+        for (const intoSaved of [false, true]) {
+          for (const intoSendable of [false, true]) {
+            const q = { step, replay, intoRequired, intoSaved, intoSendable };
+            assert.equal(mirrored(q), intoTs.headerSkipOffered(q), JSON.stringify(q));
+          }
+        }
+      }
+    }
+  }
 });
 
 test("school email step: onboarding completes FROM step 8 on both platforms, never before it", () => {
@@ -281,4 +354,53 @@ test("the picks go to the person's own step route only", () => {
   assert.equal(sends, 1);
   const post = script.slice(script.indexOf("function postInto()"), script.indexOf("function markIntoSaved()"));
   assert.match(post, /'\/api\/me\/onboarding-step'/);
+});
+
+test("the handle hint: one wording on both platforms, with the en dash every other place uses (walk R4)", () => {
+  const profile = readFileSync(new URL("../../components/mobile/onboarding/StepProfile.tsx", import.meta.url), "utf8");
+  const phone = profile.match(/export const PROFILE_HINTS = \{\s*handle: "([^"]+)"/);
+  assert.ok(phone, "PROFILE_HINTS.handle");
+  assert.equal(phone[1], "how friends find you (7–20 letters, numbers or _)");
+  const page = PAGE.match(/hintHandle: "([^"]+)"/);
+  assert.ok(page, "the page's hintHandle");
+  assert.equal(page[1], phone[1]);
+});
+
+test("the restore rules (walk R7): the page's draft helpers answer as draft.ts does, case for case", async () => {
+  const draftTs = (await import(new URL("./draft.ts", import.meta.url).href)) as typeof import("./draft");
+  const mirror = new Function(`${BLOCK}\nreturn { draftTextOver, draftListOver, draftFieldWins, isDraftBehindServer };`)() as {
+    draftTextOver(d: string | undefined, s: string, w?: boolean): string;
+    draftListOver(d: string[] | undefined, s: string[], w?: boolean): string[];
+    draftFieldWins(d: { step: number } | null, f: number): boolean;
+    isDraftBehindServer(d: { maxStep: number } | null, s: Record<string, unknown>): boolean;
+  };
+  for (const draft of [undefined, "", "  ", "Biology"]) {
+    for (const saved of ["", "Chemistry"]) {
+      for (const wins of [undefined, true, false]) {
+        assert.equal(mirror.draftTextOver(draft, saved, wins), draftTs.draftTextOver(draft, saved, wins), `${draft}/${saved}/${wins}`);
+      }
+    }
+  }
+  for (const draft of [undefined, [], ["a"]]) {
+    for (const saved of [[], ["b"]]) {
+      for (const wins of [undefined, true, false]) {
+        assert.deepEqual(mirror.draftListOver(draft, saved, wins), draftTs.draftListOver(draft, saved, wins));
+      }
+    }
+  }
+  for (const draft of [null, { step: 2 }, { step: 3 }, { step: 4 }, { step: 5 }]) {
+    for (const field of [3, 4]) {
+      assert.equal(mirror.draftFieldWins(draft, field), draftTs.draftFieldWins(draft, field), `${JSON.stringify(draft)}@${field}`);
+    }
+  }
+  const savedCases = [{}, { campusId: "c", campusConfirmed: true }, { campusId: "c", campusConfirmed: true, hasRealHandle: true }];
+  for (const saved of savedCases) {
+    for (const draft of [null, { maxStep: 1 }, { maxStep: 3 }, { maxStep: 5 }]) {
+      assert.equal(
+        mirror.isDraftBehindServer(draft, saved),
+        draftTs.isDraftBehindServer(draft as never, saved),
+        `${JSON.stringify(draft)} vs ${JSON.stringify(saved)}`,
+      );
+    }
+  }
 });

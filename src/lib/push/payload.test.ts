@@ -669,6 +669,8 @@ test("club kinds speak from the club, name it only when it may be named, and ope
   assert.equal(club("org_verify_asked").body, "Chess Club asked to be verified");
   assert.equal(club("org_role_given").url, `${ORIGIN}/orgs/chess`);
   assert.equal(club("org_verify_asked").url, `${ORIGIN}/admin?tab=clubs`);
+  // R24: a Board post lands on the Board tab, not the club's Posts.
+  assert.equal(club("board_post").url, `${ORIGIN}/orgs/chess?tab=board`);
   assert.equal(club("board_post").tag, `board_post:${ORG}`);
   // Invite-only (the new SAE page is one), previews off, a name the filter refuses.
   assert.equal(club("org_role_given", INVITE_ONLY).body, "One of your clubs gave you a new role");
@@ -683,7 +685,7 @@ test("club kinds speak from the club, name it only when it may be named, and ope
 
 test("event kinds: the club and the event only when nameable with previews on; the time always", () => {
   assert.equal(flat(build(eventNotice("event_new")).body), "Chess Club: Blitz night (Fri, Nov 13, 7:00 PM)");
-  assert.equal(flat(build(eventNotice("event_changed")).body), "Chess Club changed Blitz night (now Fri, Nov 13, 7:00 PM)");
+  assert.equal(flat(build(eventNotice("event_changed")).body), "Chess Club changed the time or place of Blitz night (Fri, Nov 13, 7:00 PM)");
   assert.equal(flat(build(eventNotice("event_reminder_day")).body), "Blitz night · Fri, Nov 13, 7:00 PM");
   assert.equal(flat(build(eventNotice("event_reminder_hour")).body), "Blitz night starts at 7:00 PM");
   assert.deepEqual(
@@ -695,7 +697,7 @@ test("event kinds: the club and the event only when nameable with previews on; t
     const c = "club" in over ? over.club : PUBLIC_CLUB;
     const previews = !("previews" in over);
     assert.equal(flat(build(eventNotice("event_new", c), { previews }).body), "One of your clubs added an event (Fri, Nov 13, 7:00 PM)");
-    assert.equal(flat(build(eventNotice("event_changed", c), { previews }).body), "An event you RSVP'd to changed (now Fri, Nov 13, 7:00 PM)");
+    assert.equal(flat(build(eventNotice("event_changed", c), { previews }).body), "An event you RSVP'd to changed its time or place (Fri, Nov 13, 7:00 PM)");
     assert.equal(flat(build(eventNotice("event_reminder_hour", c), { previews }).body), "An event you're going to starts at 7:00 PM");
   }
   // A title the filter refuses is left out, never the time.

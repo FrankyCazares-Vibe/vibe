@@ -204,12 +204,39 @@ async function patchTitle(guard: StaffGuard, actorId: string, userId: string, ra
   // stamps title_set_at (org_members_title_stamped), so a changed, removed
   // or re-given title sends nothing. Never for your own tap.
   if (isFirstTitle(target.title_set_at, newTitle) && userId !== actorId) {
-    await insertNotice(
-      { userId, type: "org_role_given", actorId, orgId: guard.org.id as string },
-      { service: guard.service },
-    );
+    await sendRoleNotice(guard.service, { userId, actorId, orgId: guard.org.id as string });
   }
   return NextResponse.json({ ok: true, title: newTitle });
+}
+
+/**
+ * How long one "gave you a new role" covers the next (R28, Dec 10): made an
+ * officer and given a title in the same sitting is one row and one push, not
+ * two identical ones (their words fit both).
+ */
+const ROLE_NOTICE_WINDOW_MS = 10 * 60 * 1000;
+
+/**
+ * The role notice, unless this club already sent them one in the last 10
+ * minutes (read or not). If that check can't be read, the notice is sent: a
+ * second row is better than none.
+ */
+async function sendRoleNotice(
+  service: ReturnType<typeof createSupabaseServiceClient>,
+  n: { userId: string; actorId: string; orgId: string },
+): Promise<void> {
+  const since = new Date(Date.now() - ROLE_NOTICE_WINDOW_MS).toISOString();
+  const { data, error } = await service
+    .from("notifications")
+    .select("id")
+    .eq("user_id", n.userId)
+    .eq("org_id", n.orgId)
+    .eq("type", "org_role_given")
+    .gte("created_at", since)
+    .limit(1);
+  if (error) console.error("[orgs/[slug]/members/[userId] role notice check]", (error as { code?: string }).code);
+  else if (Array.isArray(data) && data.length > 0) return;
+  await insertNotice({ userId: n.userId, type: "org_role_given", actorId: n.actorId, orgId: n.orgId }, { service });
 }
 
 /** A title landing on a row that never had one set (title_set_at unstamped). */
@@ -375,10 +402,7 @@ export async function PATCH(req: Request, { params }: Params) {
       targetUserId: userId,
     });
     // Their notice: Otto's desk, and a push under the club role switch.
-    await insertNotice(
-      { userId, type: "org_role_given", actorId: user.id, orgId: guard.org.id as string },
-      { service: guard.service },
-    );
+    await sendRoleNotice(guard.service, { userId, actorId: user.id, orgId: guard.org.id as string });
   }
   return NextResponse.json({ ok: true });
 }

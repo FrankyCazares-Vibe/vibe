@@ -28,6 +28,13 @@
  *  - anyone else has their older unread change notices for this event taken
  *    off the desk and gets one new row, which queues one push.
  *
+ * EVERY COPY FOLLOWS THE EVENT (R26, Dec 10). Before any of that, a new
+ * title or start is copied onto every notice about the event (new, changed,
+ * reminders), so an older "New event" row never shows the old time under the
+ * "Changed" one. On a Members only event, only the club's current members'
+ * rows follow: a follower who got "New event" while it was open to everyone
+ * keeps the old copy and never learns the new title or time.
+ *
  * Best-effort: never throws; logs the event id and counts, never a student.
  * SERVICE ROLE ONLY.
  */
@@ -49,6 +56,8 @@ export type EventShape = {
   ends_at: string;
   location?: string | null;
   visibility?: unknown;
+  /** Read before the write: a rename brings every notice's copy up to date (R26). */
+  title?: string | null;
 };
 
 export type EventChange = {
@@ -80,6 +89,23 @@ export function eventChangeOf(before: EventShape, after: EventShape): EventChang
     placeMoved: placeOf(before.location) !== placeOf(after.location),
     becameMembersOnly: membersOnly(after.visibility) && !membersOnly(before.visibility),
   };
+}
+
+/**
+ * The event notices that keep a copy of the event's title and start: every
+ * one about this event, read or not, for everyone who may still see it
+ * (R26, Dec 10). Not the
+ * cancelled kind, whose event is gone.
+ */
+export const COPY_NOTICE_TYPES = ["event_new", "event_changed", "event_reminder_day", "event_reminder_hour"] as const;
+
+/**
+ * True when the notices' saved copy (title and start) no longer matches the
+ * event. A title is compared only when the caller read it before the write.
+ */
+export function copyIsStale(before: EventShape, saved: { starts_at: string; title: string }): boolean {
+  if (instant(before.starts_at) !== instant(saved.starts_at)) return true;
+  return typeof before.title === "string" && before.title !== saved.title;
 }
 
 /** True when the edit sends any notice at all. */
@@ -141,6 +167,66 @@ function chunks<T>(xs: readonly T[], size: number): T[][] {
 /** The event as saved: what the notice copies. */
 export type SavedEvent = EventShape & { id: string; org_id: string; title: string };
 
+/** Members read per page when a members-only event's copy is refreshed. */
+const MEMBERS_PAGE = 1000;
+
+/**
+ * The club's current member ids, or null when the read failed. Paged so a
+ * big club isn't cut off at the API's row cap.
+ */
+async function currentMemberIds(service: SupabaseClient, orgId: string, eventId: string): Promise<string[] | null> {
+  const ids: string[] = [];
+  for (let from = 0; ; from += MEMBERS_PAGE) {
+    const res = (await service
+      .from("org_members")
+      .select("user_id")
+      .eq("org_id", orgId)
+      .order("user_id", { ascending: true })
+      .range(from, from + MEMBERS_PAGE - 1)) as Rows;
+    if (res.error) {
+      console.error("[events notify-change copy members]", { eventId, code: res.error.code });
+      return null;
+    }
+    const page = (Array.isArray(res.data) ? res.data : []) as Array<{ user_id?: unknown }>;
+    for (const row of page) if (typeof row.user_id === "string") ids.push(row.user_id);
+    if (page.length < MEMBERS_PAGE) return ids;
+  }
+}
+
+/**
+ * Brings the saved copy (title and start) of every notice about the event up
+ * to date (R26). Only for people who may still see it: on a Members only
+ * event, only the club's current members' rows follow the edit, so a
+ * follower's old "New event" row, or someone who left, never learns the new
+ * title or time. A failed members read skips the refresh (old copy beats a
+ * leak). True when it all went through.
+ */
+async function refreshNoticeCopy(service: SupabaseClient, saved: SavedEvent): Promise<boolean> {
+  const copy = { event_title: saved.title, event_starts_at: saved.starts_at };
+  const update = () =>
+    service.from("notifications").update(copy).eq("event_id", saved.id).in("type", [...COPY_NOTICE_TYPES]);
+  let ok = true;
+  if (!membersOnly(saved.visibility)) {
+    const res = (await update()) as Rows;
+    if (res.error) {
+      console.error("[events notify-change copy]", { eventId: saved.id, code: res.error.code });
+      ok = false;
+    }
+    return ok;
+  }
+  const members = await currentMemberIds(service, saved.org_id, saved.id);
+  if (!members) return false;
+  for (const part of chunks(members, IDS_PER_REQUEST)) {
+    const res = (await update().in("user_id", part)) as Rows;
+    if (res.error) {
+      console.error("[events notify-change copy]", { eventId: saved.id, code: res.error.code });
+      ok = false;
+    }
+  }
+  return ok;
+}
+
+
 export type ChangeSendResult = { sent: number; refreshed: number; failed: boolean };
 
 /**
@@ -156,6 +242,13 @@ export async function sendEventChangeNotices(
   const result: ChangeSendResult = { sent: 0, refreshed: 0, failed: false };
   const eventId = input.saved.id;
   try {
+    // Every earlier notice about this event follows the edit first, even when
+    // the edit tells nobody (a rename, a move with no RSVPs): a "New event"
+    // row never keeps showing the old start (R26). An UPDATE queues no push.
+    if (copyIsStale(input.before, input.saved) && !(await refreshNoticeCopy(service, input.saved))) {
+      result.failed = true;
+    }
+
     const change = eventChangeOf(input.before, input.saved);
     if (!changeSendsNotices(change)) return result;
 

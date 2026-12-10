@@ -12,7 +12,10 @@
  * RESTORE ORDER (§3.3): the server prefill is the base, this draft overrides
  * the TYPED fields, and the server wins for saved facts (claimed handle,
  * avatar, memberships, follows). {@link onboardingStartStep} picks the step to
- * open on.
+ * open on. Since Dec 10 (walk R7) a draft behind the server
+ * ({@link isDraftBehindServer}) is dropped whole, and an empty draft value
+ * never overrides a saved one ({@link draftTextOver}, {@link draftListOver}),
+ * and a draft parked past a field's step never overrides it ({@link draftFieldWins}).
  *
  * STORAGE CONTRACT, shared with the desktop page (public/html/onboarding.html
  * mirrors it in plain JS: same origin, same key, same schema; change both
@@ -482,4 +485,68 @@ export function onboardingResumeStep(
   if (saved.systemKnown !== false && s > ONBOARDING_STEPS.campus && !campusSaved) s = ONBOARDING_STEPS.campus;
   if (s > ONBOARDING_STEPS.profile && !saved.hasRealHandle) s = ONBOARDING_STEPS.profile;
   return s;
+}
+
+/**
+ * A draft that is BEHIND the server: it never reached the step the saved
+ * answers already resume at (walk R7, Dec 10). The case: someone starts in
+ * one browser, finishes the early steps in another, and comes back to the
+ * first within the 14 days. That old draft ({step: 1, name: ""}) must not
+ * reopen Hello with an empty name, or a Continue that would blank the saved
+ * major. Callers drop it (and remove its key) before the restore.
+ *
+ * Measured against {@link onboardingStartStep} with no draft: 4 once a
+ * confirmed campus and a real handle are saved, 3 with only the campus.
+ * Same rule in public/html/onboarding.html (the storage contract above).
+ */
+export function isDraftBehindServer(
+  draft: Pick<OnboardingDraft, "maxStep"> | null | undefined,
+  saved: { campusId?: string | null; campusConfirmed?: boolean; hasRealHandle?: boolean },
+): boolean {
+  if (!draft) return false;
+  return draft.maxStep < onboardingStartStep(null, saved);
+}
+
+/**
+ * One text field of the restore: the draft's value when it says something,
+ * else the saved one. An empty draft value never blanks a saved answer (walk
+ * R7's backstop): the draft only carries what this browser typed and didn't
+ * save, and a blank there is far more often "never typed here" than "cleared
+ * on purpose".
+ */
+export function draftTextOver(draft: string | undefined, saved: string, draftWins = true): string {
+  const hasDraft = draft !== undefined && draft.trim() !== "";
+  if (!hasDraft) return saved;
+  return draftWins || saved.trim() === "" ? draft : saved;
+}
+
+/** The same rule for a list (Here for, the club kinds): an empty draft list never hides saved picks. */
+export function draftListOver(
+  draft: readonly string[] | undefined,
+  saved: readonly string[],
+  draftWins = true,
+): string[] {
+  const hasDraft = draft !== undefined && draft.length > 0;
+  if (!hasDraft) return [...saved];
+  return draftWins || saved.length === 0 ? [...draft] : [...saved];
+}
+
+/**
+ * Whether the draft's value for a field on `fieldStep` may beat a saved,
+ * non-empty one (the third argument of {@link draftTextOver} and
+ * {@link draftListOver}). Only while the draft sits ON or BEFORE that step:
+ * leaving the profile step forward saves its fields, and leaving "What are
+ * you into?" forward saves the picks (Continue does it, and so does the
+ * forward history guard), so a draft parked past the step holds nothing
+ * unsaved there. Past it, the server wins and the draft only fills what the
+ * server lacks. The case: a draft left at step 5 in one browser while a
+ * second device changed the major; the old major must not come back and be
+ * written over the newer one at Finish (walk R7 review, Dec 10).
+ * Same rule in public/html/onboarding.html (the storage contract above).
+ */
+export function draftFieldWins(
+  draft: Pick<OnboardingDraft, "step"> | null | undefined,
+  fieldStep: number,
+): boolean {
+  return !!draft && draft.step <= fieldStep;
 }

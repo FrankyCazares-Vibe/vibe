@@ -122,3 +122,15 @@ export function resendSecondsLeft(sentAt: number | null, now: number, haveCode =
   if (sentAt === null || haveCode) return 0;
   return Math.max(0, Math.ceil((sentAt + SCHOOL_EMAIL_RESEND_SEC * 1000 - now) / 1000));
 }
+
+/**
+ * Does the school email step show its own "Skip for now"? Once a code went
+ * out (`sent`, which "I already have a code" also opens), and once any send
+ * has come back from the server even if it was refused or failed (`tried`):
+ * a taken or refused address, or a send that failed, must never leave the
+ * student with no way forward (walk R6, Dec 10). Before any send it stays
+ * away, so the step asks first. The desktop page keeps the same rule.
+ */
+export function schoolEmailSkipShown(sent: boolean, tried: boolean): boolean {
+  return sent || tried;
+}

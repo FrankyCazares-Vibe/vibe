@@ -110,9 +110,11 @@ export function clubNoticeWords(f: NoticeFacts): { title: string; detail?: strin
   const event = eventTitleText(f.eventTitle);
   const when = eventWhenText(f.eventStartsAt);
   const dot = (...parts: Array<string | null>) => parts.filter(Boolean).join(" · ");
+  // The time before the club (R23, Dec 10): when a narrow row cuts the
+  // second line, the club's name goes, never the time.
   const eventRow = (label: string, line: string) => ({
     title: event,
-    detail: dot(label, f.orgName?.trim() ? club : null, when),
+    detail: dot(label, when, f.orgName?.trim() ? club : null),
     line: dot(line, when),
   });
   switch (f.type) {
@@ -136,7 +138,10 @@ export function clubNoticeWords(f: NoticeFacts): { title: string; detail?: strin
     case "event_new":
       return eventRow("New event", `${club} added ${event}`);
     case "event_changed":
-      return eventRow("Changed", `${club} changed ${event}`);
+      // The row can't tell which moved (no column says, and none is added in
+      // this wave), so it never reads as if the time moved when only the place
+      // did (R27, Dec 10): "time or place", then the event's start as saved.
+      return eventRow("New time or place", `${club} changed the time or place of ${event}`);
     case "event_reminder_day":
     case "event_reminder_hour":
       return eventRow("Reminder", `Reminder: ${event}`);
@@ -157,7 +162,7 @@ export function clubNoticeVerb(type: string): { verb: string; event: boolean } |
     case "org_verify_asked": return { verb: "asked to be verified", event: false };
     case "board_post": return { verb: "posted on the Board", event: false };
     case "event_new": return { verb: "added", event: true };
-    case "event_changed": return { verb: "changed", event: true };
+    case "event_changed": return { verb: "changed the time or place of", event: true };
     case "event_reminder_day":
     case "event_reminder_hour": return { verb: "reminder:", event: true };
     default: return null;
@@ -174,6 +179,7 @@ const enc = encodeURIComponent;
  *   clubEventPath's shape), else the club, else the Events tab;
  * - a verify request opens Admin > Clubs (only founders get one);
  * - a repost opens the post;
+ * - a Board post opens the club on its Board tab (`?tab=board`);
  * - every other club kind opens the club, or the Clubs tab without one.
  */
 export function noticeKindHref(f: NoticeFacts): string | null {
@@ -189,9 +195,11 @@ export function noticeKindHref(f: NoticeFacts): string | null {
       return "/admin?tab=clubs";
     case "repost":
       return f.postId ? `/posts/${enc(f.postId)}` : null;
+    case "board_post":
+      // The club page opens on Posts unless asked (R24): land on the Board.
+      return club ? `${club}?tab=board` : "/campus?tab=orgs";
     case "org_role_given":
     case "org_verified":
-    case "board_post":
       return club ?? "/campus?tab=orgs";
     default:
       return null;
