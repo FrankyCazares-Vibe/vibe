@@ -39,6 +39,9 @@
 }
 
 .cl-tab {
+  /* The containing block for .cl-vh: without it a hidden label escapes the
+     phone pager and widens every campus tab to ~766px (Dec 9 fix). */
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -83,9 +86,12 @@
   padding: 6px 4px;
 }
 
-/* Words for screen readers only (a skeleton's spoken name). */
+/* Words for screen readers only (a skeleton's spoken name). Pinned to its
+   box's corner so it can never sit outside the panel it belongs to. */
 .cl-vh {
   position: absolute;
+  top: 0;
+  left: 0;
   width: 1px;
   height: 1px;
   margin: -1px;
