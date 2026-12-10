@@ -80,6 +80,7 @@ import {
   draftListOver,
   draftTextOver,
   flushDraftOnHide,
+  hasSavedName,
   isDraftBehindServer,
   loadDraft,
   onboardingResumeStep,
@@ -262,6 +263,8 @@ function computeBoot(p: {
     campusId: prefill?.campusId,
     campusConfirmed: prefill?.campusConfirmed,
     hasRealHandle: prefill?.hasRealHandle,
+    // "Member" (the starter name) is "" in the prefill: no name, so Profile (walk F1).
+    hasSavedName: hasSavedName(prefill),
     systemKnown: !!system,
   };
   const base = prefillFields(prefill);

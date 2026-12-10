@@ -12125,13 +12125,15 @@ function AttendeeList({
               style={{
                 display: "flex",
                 alignItems: "center",
-                // One line per person (N6, Dec 10, 2026): at 375 px the name
-                // and both buttons share the line, so your own row (no
-                // Message) is as tall as everyone else's. The gaps are 8 and
-                // the name may go down to 88 px (it ellipsizes, and still
-                // gets ~95 px beside "Mark as here", ~120 beside "Here").
-                // Only a narrower phone still moves the buttons under the
-                // name, as one group on the right.
+                // One line per person (N6, then F2, Dec 10, 2026): the name
+                // and the buttons always share the line, so every row is
+                // the same height. The name has no minimum width (flex
+                // "1 1 0"): it takes what the buttons leave and ellipsizes.
+                // At 375 px the row is 343 wide, so beside "Mark as here"
+                // (120) + "Message" (90) the name gets 79 px, beside "Here"
+                // (77) + "Message" about 122, and beside "Mark as here" alone 177.
+                // The wrap is only a safety valve for a phone too narrow for
+                // the avatar and the buttons themselves.
                 flexWrap: here ? "wrap" : undefined,
                 columnGap: 8,
                 rowGap: 6,
@@ -12159,7 +12161,7 @@ function AttendeeList({
               >
                 {!a.user.avatar_url ? initials : null}
               </div>
-              <div style={{ flex: "1 1 88px", minWidth: 0 }}>
+              <div style={{ flex: "1 1 0", minWidth: 0 }}>
                 <div
                   style={{
                     fontSize: 14,

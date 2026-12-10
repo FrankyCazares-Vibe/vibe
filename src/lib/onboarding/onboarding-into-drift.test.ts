@@ -470,3 +470,46 @@ test("the restore rules (walk R7): the page's draft helpers answer as draft.ts d
   assert.match(PHONE, /isDraftBehindServer\(draft, saved, base\)/);
   assert.match(PHONE, /draftFieldWins\(draft, S\.profile, saved\)/);
 });
+
+test("the start step (walk F1): no saved name opens Profile on both platforms, case for case", async () => {
+  const draftTs = (await import(new URL("./draft.ts", import.meta.url).href)) as typeof import("./draft");
+  const mirror = new Function(`${BLOCK}\nreturn { onboardingStartStep, onboardingResumeStep, hasSavedName, restoreOnboarding };`)() as {
+    onboardingStartStep(d: { step: number; maxStep: number } | null, s: Record<string, unknown>): number;
+    onboardingResumeStep(d: { step: number; maxStep: number } | null, s: Record<string, unknown>): number;
+    hasSavedName(p: unknown): boolean;
+    restoreOnboarding(input: Record<string, unknown>): { step: number; maxStep: number; identitySaved: boolean };
+  };
+  for (const prefill of [null, undefined, {}, { name: "" }, { name: "  " }, { name: 7 }, { name: "Walk Tester" }]) {
+    assert.equal(mirror.hasSavedName(prefill), draftTs.hasSavedName(prefill as never), JSON.stringify(prefill));
+  }
+  for (const campusId of [null, "indianapolis"]) {
+    for (const campusConfirmed of [true, false, undefined]) {
+      for (const hasRealHandle of [true, false]) {
+        for (const hasSavedName of [true, false, undefined]) {
+          for (const systemKnown of [true, false, undefined]) {
+            const saved = { campusId, campusConfirmed, hasRealHandle, hasSavedName, systemKnown };
+            for (const draft of [null, { step: 1, maxStep: 1 }, { step: 3, maxStep: 3 }, { step: 4, maxStep: 6 }, { step: 6, maxStep: 6 }]) {
+              const label = `${JSON.stringify(draft)} vs ${JSON.stringify(saved)}`;
+              assert.equal(mirror.onboardingStartStep(draft, saved), draftTs.onboardingStartStep(draft, saved), label);
+              assert.equal(mirror.onboardingResumeStep(draft, saved), draftTs.onboardingResumeStep(draft, saved), label);
+            }
+          }
+        }
+      }
+    }
+  }
+  // The walk's case on the page: a new account (real handle, confirmed
+  // campus, name still the starter, which the prefill sends as "") in a
+  // browser with no draft opens Profile, and can't reach step 4 yet.
+  const prefill = { name: "", handle: "walk_tester", hasRealHandle: true, campusId: "indianapolis", campusConfirmed: true };
+  const fresh = mirror.restoreOnboarding({ draft: null, system: "iu", prefill });
+  assert.equal(fresh.step, 3);
+  assert.equal(fresh.maxStep, 3);
+  assert.equal(fresh.identitySaved, false);
+  const named = mirror.restoreOnboarding({ draft: null, system: "iu", prefill: { ...prefill, name: "Walk Tester" } });
+  assert.equal(named.step, 4);
+  // Both restores hand the name rule to the draft helpers.
+  assert.match(PAGE, /hasSavedName: hasSavedName\(p\),/);
+  assert.match(PAGE, /hasSavedName: hasSavedName\(ONB_PREFILL\),/);
+  assert.match(PHONE, /hasSavedName: hasSavedName\(prefill\),/);
+});

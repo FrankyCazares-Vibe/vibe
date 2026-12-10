@@ -2063,11 +2063,15 @@ function buildDraftRecord(draft, now) {
   return { v: DRAFT_VERSION, step, maxStep: Math.max(step, draftStep(draft.maxStep) ?? step), fields, at: now };
 }
 
-/** The step to open on: the draft's, else into (4) / profile / hello by what's saved. */
+/**
+ * The step to open on: the draft's, else into (4) / profile / hello by what's
+ * saved. Step 4 needs a saved name too (F1, Dec 10): every new account has a
+ * real handle from sign-up, so the handle alone doesn't show Profile was saved.
+ */
 function onboardingStartStep(draft, saved) {
   if (draft) return Math.min(draft.step, draft.maxStep);
   const campusSaved = Boolean(saved.campusId) && saved.campusConfirmed === true;
-  if (campusSaved && saved.hasRealHandle) return 4;
+  if (campusSaved && saved.hasRealHandle && saved.hasSavedName) return 4;
   if (campusSaved) return 3;
   return 1;
 }
@@ -2156,12 +2160,12 @@ function typedDraftFields(fields) {
   return out;
 }
 
-/** onboardingStartStep, pulled back to campus (2) while none is saved and to profile (3) while no handle is. */
+/** onboardingStartStep, pulled back to campus (2) while none is saved and to profile (3) while no handle or name is. */
 function onboardingResumeStep(draft, saved) {
   let s = onboardingStartStep(draft, saved);
   const campusSaved = !!saved.campusId && saved.campusConfirmed === true;
   if (saved.systemKnown !== false && s > 2 && !campusSaved) s = 2;
-  if (s > 3 && !saved.hasRealHandle) s = 3;
+  if (s > 3 && !(saved.hasRealHandle && saved.hasSavedName)) s = 3;
   return s;
 }
 
@@ -2239,6 +2243,11 @@ function profileFieldForCode(code) {
   return null;
 }
 
+/** draft.ts OnboardingSavedProgress.hasSavedName: the prefill's name ("" for the starter "Member") isn't empty. */
+function hasSavedName(prefill) {
+  return !!prefill && typeof prefill.name === "string" && prefill.name.trim() !== "";
+}
+
 /** Profile fields from the server prefill alone: the base layer of the restore. */
 function prefillFields(prefill) {
   const p = prefill || {};
@@ -2278,6 +2287,7 @@ function restoreOnboarding(input) {
     campusId: p.campusId,
     campusConfirmed: p.campusConfirmed,
     hasRealHandle: p.hasRealHandle,
+    hasSavedName: hasSavedName(p),
     systemKnown: !!system,
   };
   const base = prefillFields(p);
@@ -2642,6 +2652,7 @@ const ONB_SAVED_PROGRESS = {
   campusId: ONB_PREFILL.campusId,
   campusConfirmed: ONB_PREFILL.campusConfirmed,
   hasRealHandle: ONB_PREFILL.hasRealHandle,
+  hasSavedName: hasSavedName(ONB_PREFILL),
 };
 
 function freshStoredDraft() {

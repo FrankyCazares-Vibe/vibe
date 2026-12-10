@@ -114,29 +114,40 @@ const SHORT_WORDS: Record<string, string> = {
   computer: "Comp.", computing: "Comp.", cybersecurity: "Cyber.", development: "Dev.",
   economics: "Econ.", education: "Ed.", engineering: "Eng.", entrepreneurship: "Entrep.",
   environmental: "Env.", informatics: "Info.", information: "Info.", international: "Intl.",
-  management: "Mgmt.", marketing: "Mktg.", mathematics: "Math", neuroscience: "Neuro.",
+  management: "Mgmt.", mechanical: "Mech.", mathematics: "Math", neuroscience: "Neuro.",
   political: "Poli.", psychology: "Psych.", science: "Sci.", sciences: "Sci.",
   astronomy: "Astron.", astrophysics: "Astrophys.", department: "Dept.", studies: "Stud.",
   biophysics: "Biophys.", microbiology: "Microbio.", photography: "Photo.",
   sustainability: "Sustain.", technology: "Tech.",
+  business: "Bus.", contemporary: "Contemp.", cytotechnology: "Cytotech.", finance: "Fin.",
+  multidisciplinary: "Multidisc.", telecommunications: "Telecom.",
 };
 
 const VOWEL = /[aeiouy]/i;
 
-/** One word's short form, keeping any brackets or trailing hyphen: "Exploratory" → "Expl.". Words of six letters or fewer stay. */
+/** Words that are never shortened: their short form is too hard to read ("Undec.", "Mktg."). */
+const KEEP_WHOLE = new Set(["undecided", "marketing"]);
+
+/**
+ * One word's short form, keeping any brackets or trailing hyphen:
+ * "Exploratory" → "Explor.". Words of six letters or fewer stay, and so do
+ * the KEEP_WHOLE words. A last resort: bubbleLabelFit only asks for one
+ * when the whole word can't fit at 9.5px.
+ */
 export function shortWord(word: string): string {
   const m = /^([^A-Za-z]*)([A-Za-z]+)([^A-Za-z]*)$/.exec(word);
   if (!m) return word;
   const [, lead, core, rest] = m;
-  if (core.length <= 6) return word;
+  if (core.length <= 6 || KEEP_WHOLE.has(core.toLowerCase())) return word;
   const tail = rest.replace(/^\./, "");
   const known = SHORT_WORDS[core.toLowerCase()];
   if (known) return lead + known + tail;
-  // Cut after a consonant that a vowel follows, 4 to 6 letters in ("Kines.",
-  // "Psych."); failing that, after the last consonant by the sixth letter.
+  // Cut after a consonant that a vowel follows, 5 or 6 letters in, so the
+  // form keeps a whole syllable ("Kines.", "Psych.", "Explor."); failing
+  // that, 4 letters in; failing that, after the last consonant by the sixth.
   let cut = 0;
-  for (let i = 4; i <= 6 && !cut; i++) {
-    if (!VOWEL.test(core[i - 1]) && VOWEL.test(core[i])) cut = i;
+  for (const i of [5, 6, 4]) {
+    if (!cut && !VOWEL.test(core[i - 1]) && VOWEL.test(core[i])) cut = i;
   }
   for (let i = 6; i >= 3 && !cut; i--) {
     if (!VOWEL.test(core[i - 1])) cut = i;
