@@ -10,6 +10,10 @@
  * POST /api/club-links/redeem with no code, run for real (the route, the
  * real store and New link) on a small in-memory stand-in for the database.
  *
+ * Also D8 (Dec 10, 2026): a setup link makes an owner only for an account
+ * with a confirmed school email; the route's check and the database's own
+ * refusal both answer 403 school_email_required.
+ *
  * Run with:
  *   node --test 'src/app/api/club-links/redeem/new-link.test.ts'
  */
@@ -120,13 +124,19 @@ const place = (extra: Row = {}): Row => ({
  * answers as the database does: an unanswered place on a link not turned
  * off. `failReads` makes reads of one table fail. Every write is noted.
  */
-function fakeService(links: Row[], places: Row[], opts: { failReads?: string } = {}) {
+function fakeService(
+  links: Row[],
+  places: Row[],
+  opts: { failReads?: string; users?: Row[]; setupRpc?: () => { data: unknown; error: unknown } } = {},
+) {
   const writes: string[] = [];
   const tables: Record<string, Row[]> = {
     orgs: [{ id: "o1", handle: "chess", name: "Chess", verified: true, hidden_at: null, audience: "both" }],
     club_links: links,
     club_link_uses: places,
+    users: opts.users ?? [],
   };
+  const rpcCalls: string[] = [];
   const from = (table: string) => {
     let op = "select";
     let patch: Row = {};
@@ -167,6 +177,8 @@ function fakeService(links: Row[], places: Row[], opts: { failReads?: string } =
     return chain;
   };
   const rpc = async (name: string, args: Row) => {
+    rpcCalls.push(name);
+    if (name === "club_link_redeem_setup" && opts.setupRpc) return opts.setupRpc();
     if (name !== "club_link_pending") return { data: null, error: { message: `unexpected rpc ${name}` } };
     const open = tables.club_link_uses
       .filter((p) => p.user_id === args.p_user && p.joined_at === null && p.dismissed_at === null)
@@ -178,7 +190,7 @@ function fakeService(links: Row[], places: Row[], opts: { failReads?: string } =
   state.__renewed.service = service;
   state.__renewed.admitted = [];
   state.__renewed.server = { auth: { getUser: async () => ({ data: { user: { id: USER } } }) } };
-  return { service: service as never, tables, writes };
+  return { service: service as never, tables, writes, rpcCalls };
 }
 
 const post = (body: Row) =>
@@ -280,4 +292,70 @@ test("still: a live waiting link joins on the tap", async () => {
   assert.equal(ok.status, 200);
   assert.equal(ok.body.next, "/orgs/chess");
   assert.equal(state.__renewed.admitted.length, 1);
+});
+
+// ── D8: a setup link makes an owner, and owners confirm a school email ───────
+
+const setupLink = (extra: Row = {}): Row =>
+  membersLink({ id: "s1", kind: "setup", org_id: null, club_name: "Chess", club_handle: "chess", ...extra });
+const setupPlace = () => place({ id: "p2", link_id: "s1" });
+const SELF_WORDS = "Confirm your school email to run a club. We'll send a code to your school email.";
+const madeIt = () => ({ data: { ok: true, handle: "chess", org_id: "o9", already: false }, error: null });
+
+test("D8: a live setup link and a join-first account: 403 school_email_required with the confirm link, nothing made", async () => {
+  for (const users of [[{ id: USER, school_verified: false, open_access: true }], []]) {
+    const fake = fakeService([setupLink()], [setupPlace()], { users, setupRpc: madeIt });
+    const res = await post({});
+    assert.equal(res.status, 403);
+    assert.deepEqual(res.body, {
+      ok: false,
+      code: "school_email_required",
+      error: SELF_WORDS,
+      href: "/auth/school-email",
+      link: "Confirm my school email",
+    });
+    assert.equal(fake.rpcCalls.includes("club_link_redeem_setup"), false, "refused before the database is asked");
+  }
+});
+
+test("D8: a confirmed account makes its club as before", async () => {
+  const users = [{ id: USER, school_verified: true, school_system: "iu", campus_id: "iu-indy" }];
+  fakeService([setupLink()], [setupPlace()], { users, setupRpc: madeIt });
+  const res = await post({});
+  assert.equal(res.status, 200);
+  assert.equal(res.body.kind, "setup");
+  assert.equal(res.body.handle, "chess");
+});
+
+test("D8: the database's own refusal reads as the same 403, not 'something went wrong'", async () => {
+  // Confirmed for the route's read, then not by the time the database asks
+  // (the trigger in 20261210150000): club_link_redeem_setup fails.
+  const users: Row[] = [{ id: USER, school_verified: true, school_system: "iu", campus_id: "iu-indy" }];
+  const fake = fakeService([setupLink()], [setupPlace()], {
+    users,
+    setupRpc: () => {
+      users[0].school_verified = false;
+      return { data: null, error: { code: "P0001", message: "[vibe:officer_needs_school_email] confirm a school email" } };
+    },
+  });
+  const res = await quietly(() => post({}));
+  assert.equal(res.status, 403);
+  assert.equal(res.body.code, "school_email_required");
+  assert.equal(fake.rpcCalls.includes("club_link_redeem_setup"), true);
+});
+
+test("D8: any other setup failure from a confirmed account stays 'failed'", async () => {
+  const users = [{ id: USER, school_verified: true, school_system: "iu", campus_id: "iu-indy" }];
+  fakeService([setupLink()], [setupPlace()], { users, setupRpc: () => ({ data: null, error: { message: "down" } }) });
+  const res = await quietly(() => post({}));
+  assert.equal(res.status, 500);
+  assert.equal(res.body.code, "failed");
+});
+
+test("D8: a members' link never asks about the school email", async () => {
+  const fake = fakeService([membersLink()], [place()], { users: [{ id: USER, school_verified: false }] });
+  const res = await post({});
+  assert.equal(res.status, 200);
+  assert.equal(res.body.kind, "members");
+  assert.equal(fake.rpcCalls.includes("club_link_redeem_setup"), false);
 });

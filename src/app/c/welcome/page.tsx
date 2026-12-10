@@ -10,6 +10,7 @@ import { createSupabaseServiceClient } from "@/lib/supabase/service";
 import { ClubLinkAction } from "../club-link-action";
 import { ClubTile, CheckedBadge } from "../club-link-parts";
 import { clubHasSeal, clubInitials } from "../club-link-view";
+import { setupConfirmFirst } from "../confirm-first";
 
 export const dynamic = "force-dynamic";
 
@@ -50,6 +51,9 @@ export default async function ClubLinkWelcomePage() {
   }
 
   const setup = link.kind === "setup";
+  // Running a club needs a confirmed school email (D8): asked up front, with
+  // Not me still there. The redeem route still refuses either way.
+  const confirmFirst = setup ? await setupConfirmFirst(userId, "/c/welcome") : undefined;
   return (
     <div className="vibe-auth-page">
       <div className="vibe-auth-card">
@@ -72,6 +76,7 @@ export default async function ClubLinkWelcomePage() {
           code={null}
           label={setup ? "Make me the owner" : `Join ${name}`}
           declineLabel={setup ? "Not me" : "Not now"}
+          confirmFirst={confirmFirst}
         />
       </div>
     </div>

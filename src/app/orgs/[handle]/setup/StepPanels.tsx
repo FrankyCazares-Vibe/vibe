@@ -12,9 +12,11 @@ import { useEffect, useId, useState } from "react";
 
 import { LoadFailed, asLoadFailure, type LoadFailure } from "@/components/feedback/LoadFailed";
 import { OrgInviteSheet } from "@/components/orgs/OrgInviteSheet";
+import { officerEmailRefused, otherRefusalLine } from "@/components/orgs/officer-email-ui";
 import { errorLineStyle, inputStyle, lineStyle, panelStyle, quietStyle } from "@/components/orgs/club-tool-styles";
 import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
+import { toast } from "@/lib/feedback/toast";
 import type { JoinPolicy } from "@/lib/orgs/join-state";
 
 import type { SetupClub } from "./SetupScreen";
@@ -239,6 +241,8 @@ export function OfficersPanel({
   // Officers made in this panel: then the empty list means "all officers",
   // not "nobody here", and there is nothing to skip.
   const [made, setMade] = useState(0);
+  // D8: "@handle needs to confirm their school email…", under that member's row.
+  const [refusal, setRefusal] = useState<{ userId: string; line: string } | null>(null);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -254,16 +258,26 @@ export function OfficersPanel({
   }, [club.handle, loadKey]);
 
   // Only the owner makes officers (Franky, Oct 20); the route says so too.
-  const makeOfficer = async (userId: string) => {
+  const makeOfficer = async (m: MemberRow) => {
     if (busyId) return;
+    const userId = m.user_id;
     setBusyId(userId);
+    setRefusal(null);
     const r = await vibeRequest(orgApi(club.handle, `/members/${encodeURIComponent(userId)}`), {
       method: "PATCH",
       json: { role: "admin" },
       failure: "Couldn't make them an officer.",
+      quiet: true,
     });
     setBusyId(null);
-    if (!r.ok) return;
+    if (!r.ok) {
+      // D8: their school email isn't confirmed. Said under their row, never
+      // the general "Verify your school email to post." line (that one is
+      // about the owner's own email).
+      if (officerEmailRefused(r.status, r.code)) setRefusal({ userId, line: otherRefusalLine(r.error, m.handle) });
+      else toast({ message: r.message, tone: "error", action: r.action });
+      return;
+    }
     setMembers((prev) => (prev ? prev.filter((m) => m.user_id !== userId) : prev));
     setMade((n) => n + 1);
     onDone();
@@ -309,13 +323,18 @@ export function OfficersPanel({
                 {m.name || m.handle || "Member"}
               </span>
               {m.handle ? <span style={{ ...quietStyle, display: "block" }}>@{m.handle}</span> : null}
+              {refusal?.userId === m.user_id ? (
+                <span role="alert" style={{ ...errorLineStyle, display: "block", fontWeight: 600, paddingBottom: 6 }}>
+                  {refusal.line}
+                </span>
+              ) : null}
             </span>
             {isOwner ? (
               <button
                 type="button"
                 disabled={busyId !== null}
                 aria-busy={busyId === m.user_id}
-                onClick={() => void makeOfficer(m.user_id)}
+                onClick={() => void makeOfficer(m)}
                 className={vbButton({ variant: "secondary", size: "sm" })}
                 style={{ flexShrink: 0 }}
               >

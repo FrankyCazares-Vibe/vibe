@@ -36,17 +36,13 @@ import { isSharedCampus } from "@/lib/iu/campuses";
 import { DEFAULT_BACKDROP, pickerBackdrops, type BackdropKey } from "@/lib/orgs/backdrops";
 import { markClubsYouRunStale } from "@/lib/orgs/club-switch";
 import { clearClubsInCache } from "@/lib/orgs/clubs-in";
-import {
-  AUDIENCE_HELP,
-  OFFICER_FOLLOW_HELP,
-  ORG_COPY,
-  openToOptions,
-  SCHOOL_CONFIRM_CODE,
-  SCHOOL_CONFIRM_HREF,
-  WHO_CAN_JOIN_OPTIONS,
-} from "@/lib/orgs/join-copy";
+import { AUDIENCE_HELP, OFFICER_FOLLOW_HELP, openToOptions, WHO_CAN_JOIN_OPTIONS } from "@/lib/orgs/join-copy";
 import type { JoinPolicy, OrgAudience } from "@/lib/orgs/join-state";
+import { CONFIRM_BUTTON, confirmEmailHref, confirmToRunWords } from "@/lib/orgs/officer-school-email";
 import { CLUB_KINDS, CLUB_KINDS_ERROR_COPY, CLUB_KINDS_MAX, CLUB_KINDS_MIN } from "@/lib/profile/club-kinds";
+
+import { officerEmailRefused, selfRefusalLine, startClubBody } from "./officer-email-ui";
+import { useViewerSchoolEmail } from "./use-viewer-school-email";
 
 /** The words of the form, in one place. */
 export const START_CLUB_COPY = {
@@ -72,8 +68,8 @@ export const START_CLUB_COPY = {
   kinds: "What kind of club is it?",
   kindsHint: "Pick 1 or 2. Everyone sees them on the club's page.",
   kindsFull: "That's 2. Tap one to take it off.",
-  /** After the link "Confirm your school email" (ORG_COPY.confirmFirst.link). */
-  confirmTail: " to start a club.",
+  /** While the account's school email is read, before the form or the confirm prompt shows. */
+  checking: "One moment…",
 } as const;
 
 /** The new club's row as POST /api/orgs answers it (201 `{ ok, org }`). */
@@ -132,10 +128,14 @@ export function StartClubForm({ variant, onClose, onCreated }: StartClubFormProp
   const [kindsErr, setKindsErr] = useState<string | null>(null);
   const kindsRef = useRef<HTMLDivElement | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // D8 (Dec 6, 2026): the POST answers 409 `school_email_unconfirmed` to an
-  // account whose school email isn't confirmed yet. The line then links to
-  // the confirm page instead of showing the server's sentence.
-  const [confirmFirst, setConfirmFirst] = useState(false);
+  // D8 (Franky, Dec 6, 2026; built Dec 10): running a club needs a confirmed
+  // school email. An account the read says is unconfirmed gets the confirm
+  // prompt instead of the form, so nobody fills it in to be told no at the
+  // end. The POST is still the boundary: its refusal (403
+  // `school_email_required`) puts the same words and button in the footer.
+  const schoolEmail = useViewerSchoolEmail();
+  const body = startClubBody(schoolEmail);
+  const [confirmLine, setConfirmLine] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   // The POST stamps the creator's own campus, so "Open to" names it. It also
@@ -172,7 +172,7 @@ export function StartClubForm({ variant, onClose, onCreated }: StartClubFormProp
     e.preventDefault();
     if (busy) return;
     setError(null);
-    setConfirmFirst(false);
+    setConfirmLine(null);
     setKindsErr(null);
     // Required here: the server says so too (`kinds_required`).
     if (kinds.length < CLUB_KINDS_MIN) {
@@ -201,8 +201,8 @@ export function StartClubForm({ variant, onClose, onCreated }: StartClubFormProp
         return;
       }
       const data = (await res.json().catch(() => null)) as { ok?: boolean; code?: unknown; error?: unknown; org?: StartedClub } | null;
-      if (res.status === 409 && data?.code === SCHOOL_CONFIRM_CODE) {
-        setConfirmFirst(true);
+      if (officerEmailRefused(res.status, typeof data?.code === "string" ? data.code : null)) {
+        setConfirmLine(selfRefusalLine(typeof data?.error === "string" ? data.error : null));
         return;
       }
       if (typeof data?.code === "string" && Object.hasOwn(CLUB_KINDS_ERROR_COPY, data.code)) {
@@ -241,7 +241,7 @@ export function StartClubForm({ variant, onClose, onCreated }: StartClubFormProp
   };
 
   // The confirm page, then back to this form (`start=1` opens it again).
-  const confirmHref = `${SCHOOL_CONFIRM_HREF}?next=${encodeURIComponent("/campus?tab=orgs&start=1")}`;
+  const confirmHref = confirmEmailHref("/campus?tab=orgs&start=1");
   const goConfirm = (e: React.MouseEvent<HTMLAnchorElement>) => {
     // A plain click: the form's own history entry becomes the confirm page,
     // as a started club's page does. Modified clicks open a tab as usual.
@@ -252,14 +252,14 @@ export function StartClubForm({ variant, onClose, onCreated }: StartClubFormProp
   };
 
   const sheet = variant === "sheet";
+  // The confirm page takes the place of "Start the club": up front for an
+  // unconfirmed account, or after the POST said so.
+  const askConfirm = body === "confirm" || confirmLine !== null;
   const footer = (
     <>
-      {confirmFirst ? (
+      {confirmLine ? (
         <div role="alert" style={{ margin: "0 0 10px", fontSize: 13, lineHeight: "18px", fontWeight: 600, color: t.ink }}>
-          <a href={confirmHref} onClick={goConfirm} style={{ color: t.coralText, textDecoration: "underline", textUnderlineOffset: 3 }}>
-            {ORG_COPY.confirmFirst.link}
-          </a>
-          {START_CLUB_COPY.confirmTail}
+          {confirmLine}
         </div>
       ) : null}
       {error ? (
@@ -267,15 +267,21 @@ export function StartClubForm({ variant, onClose, onCreated }: StartClubFormProp
           {error}
         </div>
       ) : null}
-      <button
-        type="submit"
-        form={formId}
-        disabled={busy}
-        aria-busy={busy || undefined}
-        className={vbButton({ variant: "primary", block: true })}
-      >
-        {busy ? START_CLUB_COPY.busy : START_CLUB_COPY.submit}
-      </button>
+      {askConfirm ? (
+        <a href={confirmHref} onClick={goConfirm} className={vbButton({ variant: "primary", block: true })}>
+          {CONFIRM_BUTTON}
+        </a>
+      ) : (
+        <button
+          type="submit"
+          form={formId}
+          disabled={busy || body !== "form"}
+          aria-busy={busy || undefined}
+          className={vbButton({ variant: "primary", block: true })}
+        >
+          {busy ? START_CLUB_COPY.busy : START_CLUB_COPY.submit}
+        </button>
+      )}
     </>
   );
 
@@ -290,96 +296,104 @@ export function StartClubForm({ variant, onClose, onCreated }: StartClubFormProp
       footer={footer}
     >
       <style>{START_CLUB_CSS}</style>
-      <form
-        id={formId}
-        onSubmit={(e) => void submit(e)}
-        style={{ display: "flex", flexDirection: "column", gap: 16, paddingTop: sheet ? 4 : 0 }}
-      >
-        <p style={{ margin: 0, fontSize: 14, lineHeight: "20px", color: t.secondary }}>{START_CLUB_COPY.rooms}</p>
+      {body === "checking" ? (
+        <p aria-live="polite" style={{ margin: 0, minHeight: 120, fontSize: 14, lineHeight: "20px", color: t.muted }}>
+          {START_CLUB_COPY.checking}
+        </p>
+      ) : body === "confirm" ? (
+        <p style={{ margin: 0, fontSize: 15, lineHeight: "22px", color: t.ink }}>{confirmToRunWords()}</p>
+      ) : (
+        <form
+          id={formId}
+          onSubmit={(e) => void submit(e)}
+          style={{ display: "flex", flexDirection: "column", gap: 16, paddingTop: sheet ? 4 : 0 }}
+        >
+          <p style={{ margin: 0, fontSize: 14, lineHeight: "20px", color: t.secondary }}>{START_CLUB_COPY.rooms}</p>
 
-        <FieldBox label={START_CLUB_COPY.name} night={night}>
-          <input
-            className="sc-input"
-            type="text"
-            required
-            minLength={2}
-            maxLength={50}
-            value={name}
-            onChange={(e) => {
-              const next = e.target.value;
-              setName(next);
-              if (!handleTouched) setHandle(handleFromName(next));
-            }}
-            placeholder={START_CLUB_COPY.namePlaceholder}
-            style={fieldInputStyle(night)}
+          <FieldBox label={START_CLUB_COPY.name} night={night}>
+            <input
+              className="sc-input"
+              type="text"
+              required
+              minLength={2}
+              maxLength={50}
+              value={name}
+              onChange={(e) => {
+                const next = e.target.value;
+                setName(next);
+                if (!handleTouched) setHandle(handleFromName(next));
+              }}
+              placeholder={START_CLUB_COPY.namePlaceholder}
+              style={fieldInputStyle(night)}
+            />
+          </FieldBox>
+
+          <FieldBox label={START_CLUB_COPY.handle} hint={START_CLUB_COPY.handleHint} night={night}>
+            <input
+              className="sc-input"
+              type="text"
+              required
+              minLength={3}
+              maxLength={31}
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              value={handle}
+              onChange={(e) => {
+                setHandleTouched(true);
+                setHandle(e.target.value.toLowerCase());
+              }}
+              placeholder={START_CLUB_COPY.handlePlaceholder}
+              style={fieldInputStyle(night)}
+            />
+          </FieldBox>
+
+          <FieldBox label={START_CLUB_COPY.description} hint={START_CLUB_COPY.descriptionHint} night={night}>
+            <textarea
+              className="sc-input"
+              rows={3}
+              maxLength={400}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder={START_CLUB_COPY.descriptionPlaceholder}
+              style={{ ...fieldInputStyle(night), resize: "vertical", minHeight: 88, padding: "10px 14px", lineHeight: "22px" }}
+            />
+          </FieldBox>
+
+          <div ref={kindsRef}>
+            <ClubKindPicker
+              value={kinds}
+              onChange={(next) => {
+                setKinds(next);
+                setKindsErr(null);
+              }}
+              error={kindsErr}
+            />
+          </div>
+
+          <ChoiceGroup
+            label={START_CLUB_COPY.whoCanJoin}
+            night={night}
+            stacked={sheet}
+            options={WHO_CAN_JOIN_OPTIONS}
+            value={joinPolicy}
+            onChange={(v) => setJoinPolicy(v as JoinPolicy)}
           />
-        </FieldBox>
 
-        <FieldBox label={START_CLUB_COPY.handle} hint={START_CLUB_COPY.handleHint} night={night}>
-          <input
-            className="sc-input"
-            type="text"
-            required
-            minLength={3}
-            maxLength={31}
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            value={handle}
-            onChange={(e) => {
-              setHandleTouched(true);
-              setHandle(e.target.value.toLowerCase());
-            }}
-            placeholder={START_CLUB_COPY.handlePlaceholder}
-            style={fieldInputStyle(night)}
+          <ChoiceGroup
+            label={START_CLUB_COPY.openTo}
+            hint={AUDIENCE_HELP}
+            night={night}
+            stacked={sheet}
+            options={openToChoices}
+            value={audience}
+            onChange={(v) => setAudience(v as OrgAudience)}
           />
-        </FieldBox>
+          <p style={{ margin: "-8px 0 0", fontSize: 12.5, lineHeight: "17px", color: t.muted }}>{OFFICER_FOLLOW_HELP}</p>
 
-        <FieldBox label={START_CLUB_COPY.description} hint={START_CLUB_COPY.descriptionHint} night={night}>
-          <textarea
-            className="sc-input"
-            rows={3}
-            maxLength={400}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder={START_CLUB_COPY.descriptionPlaceholder}
-            style={{ ...fieldInputStyle(night), resize: "vertical", minHeight: 88, padding: "10px 14px", lineHeight: "22px" }}
-          />
-        </FieldBox>
-
-        <div ref={kindsRef}>
-          <ClubKindPicker
-            value={kinds}
-            onChange={(next) => {
-              setKinds(next);
-              setKindsErr(null);
-            }}
-            error={kindsErr}
-          />
-        </div>
-
-        <ChoiceGroup
-          label={START_CLUB_COPY.whoCanJoin}
-          night={night}
-          stacked={sheet}
-          options={WHO_CAN_JOIN_OPTIONS}
-          value={joinPolicy}
-          onChange={(v) => setJoinPolicy(v as JoinPolicy)}
-        />
-
-        <ChoiceGroup
-          label={START_CLUB_COPY.openTo}
-          hint={AUDIENCE_HELP}
-          night={night}
-          stacked={sheet}
-          options={openToChoices}
-          value={audience}
-          onChange={(v) => setAudience(v as OrgAudience)}
-        />
-        <p style={{ margin: "-8px 0 0", fontSize: 12.5, lineHeight: "17px", color: t.muted }}>{OFFICER_FOLLOW_HELP}</p>
-
-        <BackdropPicker night={night} stacked={sheet} value={backdrop} onChange={setBackdrop} hint={START_CLUB_COPY.backdropHint} />
-      </form>
+          <BackdropPicker night={night} stacked={sheet} value={backdrop} onChange={setBackdrop} hint={START_CLUB_COPY.backdropHint} />
+        </form>
+      )}
     </NewEventFrame>
   );
 }

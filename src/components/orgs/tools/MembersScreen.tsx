@@ -12,6 +12,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { LoadFailed, asLoadFailure, type LoadFailure } from "@/components/feedback/LoadFailed";
 import { quietStyle } from "@/components/orgs/club-tool-styles";
+import { officerEmailRefused, otherRefusalLine } from "@/components/orgs/officer-email-ui";
 import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
@@ -40,6 +41,9 @@ export function MembersScreen({ club, mode }: { club: ToolsClub; mode: "members"
   const [query, setQuery] = useState("");
   const [sheet, setSheet] = useState<Sheet | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // D8: "@handle needs to confirm their school email…", shown in the sheet
+  // the owner tapped in (kept with that sheet, so another sheet never shows it).
+  const [officerLine, setOfficerLine] = useState<{ sheet: Sheet; line: string } | null>(null);
   const viewer = { role: club.role, selfId: club.viewerId };
   const base = `/api/orgs/${encodeURIComponent(club.handle)}/members`;
 
@@ -73,8 +77,17 @@ export function MembersScreen({ club, mode }: { club: ToolsClub; mode: "members"
    */
   const refused = (
     m: MemberRow,
-    r: { status: number; code: string | null; message: string; action?: { label: string; href: string } },
+    r: { status: number; code: string | null; error?: string | null; message: string; action?: { label: string; href: string } },
+    from: Sheet | null = sheet,
   ) => {
+    // D8 (Dec 10): the member hasn't confirmed their school email. Their
+    // words go in the open sheet, next to the choice, not in a toast; and
+    // never the general "Verify your school email to post." line, which is
+    // about the owner's own email.
+    if (officerEmailRefused(r.status, r.code)) {
+      if (from) setOfficerLine({ sheet: from, line: otherRefusalLine(r.error, m.handle) });
+      return true;
+    }
     // A 409 with a sentence passes the route's own words through as
     // `message` (failure-copy.ts), so D8's line arrives as written.
     const { line, then, keepSheet } = memberRefusal(r.status, r.message, r.code);
@@ -87,6 +100,7 @@ export function MembersScreen({ club, mode }: { club: ToolsClub; mode: "members"
   const setRole = async (m: MemberRow, role: "admin" | "member") => {
     if (busyId) return;
     setBusyId(m.user_id);
+    setOfficerLine(null);
     const r = await vibeRequest(`${base}/${encodeURIComponent(m.user_id)}`, {
       method: "PATCH",
       json: { role },
@@ -206,6 +220,7 @@ export function MembersScreen({ club, mode }: { club: ToolsClub; mode: "members"
         <ToolSheet title={sheetTitle(sheet)} note={sheetNote(sheet, club.name)} onClose={() => setSheet(null)}>
           {sheet.kind === "actions" ? (
             <MemberActionRows
+              line={officerLine?.sheet === sheet ? officerLine.line : null}
               member={sheet.m}
               actions={memberActions(viewer, sheet.m)}
               busy={busyId !== null}
@@ -225,7 +240,13 @@ export function MembersScreen({ club, mode }: { club: ToolsClub; mode: "members"
         </ToolSheet>
       ) : null}
       {sheet?.kind === "pick" ? (
-        <PickOfficerSheet members={candidates} busyId={busyId} onPick={(m) => void setRole(m, "admin")} onClose={() => setSheet(null)} />
+        <PickOfficerSheet
+          line={officerLine?.sheet === sheet ? officerLine.line : null}
+          members={candidates}
+          busyId={busyId}
+          onPick={(m) => void setRole(m, "admin")}
+          onClose={() => setSheet(null)}
+        />
       ) : null}
     </>
   );

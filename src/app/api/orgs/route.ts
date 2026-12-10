@@ -43,7 +43,12 @@ import {
   type OrgRole,
 } from "@/lib/orgs/join-state";
 import { storedMeetingDay, storedMeetingPlace, storedMeetingStart } from "@/lib/orgs/meeting-schedule";
-import { hasConfirmedSchoolEmail, schoolConfirmRefusal } from "@/lib/orgs/join-copy";
+import {
+  isOfficerEmailDbError,
+  isSchoolEmailConfirmed,
+  OFFICER_EMAIL_STATUS,
+  selfRefusalBody,
+} from "@/lib/orgs/officer-school-email";
 import { isMissingRemovalsTable, ORG_REMOVALS_TABLE } from "@/lib/orgs/removals";
 import { ilikeOrFilter } from "@/lib/pgrest";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
@@ -883,11 +888,13 @@ export async function POST(req: Request) {
       "Verify your school email before you start a club. (Profile → School verification.)",
     );
   }
-  // D8 (Franky, Dec 6, 2026): an owner has confirmed a school email. Join
-  // first (`open_access`) lets an account post and join, not start a club.
-  // 409 with the link to confirm it.
-  if (!hasConfirmedSchoolEmail(viewerRow)) {
-    return NextResponse.json(schoolConfirmRefusal("startClub"), { status: 409 });
+  // D8 (Franky, Dec 6, 2026; built Dec 10): whoever runs a club has
+  // confirmed a school email. Join first (`open_access`) lets an account post
+  // and join, not start a club. 403 school_email_required with the link to
+  // confirm it, before anything is written; the database refuses the owner
+  // row too (20261210150000), mapped below.
+  if (!isSchoolEmailConfirmed(viewerRow)) {
+    return NextResponse.json(selfRefusalBody(), { status: OFFICER_EMAIL_STATUS });
   }
   const creatorSystem: SchoolSystem | null = isSchoolSystem(viewerRow.school_system)
     ? viewerRow.school_system
@@ -1053,6 +1060,10 @@ export async function POST(req: Request) {
     // or repaired by anyone (same rule as the rooms failure below).
     const { error: undoErr } = await service.from("orgs").delete().eq("id", org.id);
     if (undoErr) console.error("[orgs POST undo after owner failure]", undoErr);
+    // The trigger's D8 refusal: the same answer as the check above.
+    if (isOfficerEmailDbError(memberErr)) {
+      return NextResponse.json(selfRefusalBody(), { status: OFFICER_EMAIL_STATUS });
+    }
     return fail(500, "create_failed", "Couldn't start the club. Try again.");
   }
 

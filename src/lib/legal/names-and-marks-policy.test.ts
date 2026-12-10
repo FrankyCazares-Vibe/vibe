@@ -80,7 +80,7 @@ test("the Community Guidelines name the two marks by the words the screens show"
   for (const phrase of [
     'A green ring that says "School email confirmed" means someone using the account typed a code we sent to their IU or Purdue email.',
     "It doesn't prove who they are, that they're a student, or how old they are.",
-    "The same rules and the same limits apply either way.",
+    "The same rules and the same limits apply either way, with one exception: to own or run a club, you need a confirmed school email.",
     "Vibe draws two marks beside a name, never inside it.",
     'A gold seal says "Verified by Vibe": a founder checked that club.',
   ]) {

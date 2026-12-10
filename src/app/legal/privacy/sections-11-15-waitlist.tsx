@@ -254,7 +254,9 @@ export function Section11Waitlist() {
           It works once, for up to 7 days. The person who signs up with it, or
           who opens it signed in, is asked whether to set up the club, and
           taps &ldquo;Make me the owner&rdquo; to become the owner of the new
-          club. &ldquo;Not me&rdquo; frees the link for someone else; a link
+          club. An account that has not verified a school email is asked to
+          verify it first (<Sec to="2">section 2</Sec>). &ldquo;Not me&rdquo;
+          frees the link for someone else; a link
           freed twice is turned off. The new club starts unchecked, with no
           &ldquo;Verified by Vibe&rdquo; seal, until a founder checks it and
           taps Verify club in the admin tools. That step is logged. Before

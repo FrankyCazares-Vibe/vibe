@@ -4,10 +4,9 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
+import { officerEmailRefused, selfRefusalLine } from "@/components/orgs/officer-email-ui";
 import { vibeRequest } from "@/lib/feedback/request";
-import { ORG_COPY } from "@/lib/orgs/join-copy";
-
-import { needsSchoolConfirm, schoolConfirmHref } from "./school-confirm-link";
+import { CONFIRM_BUTTON, confirmEmailHref, confirmToRunWords } from "@/lib/orgs/officer-school-email";
 
 /**
  * The one button of a club link for someone signed in: "Make me the owner"
@@ -17,33 +16,48 @@ import { needsSchoolConfirm, schoolConfirmHref } from "./school-confirm-link";
  * where the answer says (the setup list, or the club), and a no to Campus
  * with the first-run tour.
  *
- * D8 (Dec 10, 2026): a setup link answers 409 `school_email_unconfirmed`
- * while the account's school email isn't confirmed. The route's line shows,
- * and "Confirm your school email" takes the place of the button: the
- * emailed-code page, which comes back to this page when it's done.
+ * D8 (Franky, Dec 6, 2026; built Dec 10): running a club needs a confirmed
+ * school email. A setup link's page reads it on the server and, for an
+ * unconfirmed account, passes `confirmFirst`: the words show up front and
+ * "Confirm my school email" takes the place of "Make me the owner" (the
+ * emailed-code page, which comes back here when it's done). The route is
+ * still the boundary: its refusal (403 `school_email_required`) swaps the
+ * button the same way. A no ("Not me") stays: it needs no email.
  */
 export function ClubLinkAction({
   code,
   label,
   declineLabel,
+  confirmFirst,
 }: {
   /** The link's code; none on /c/welcome (the link waiting for this account). */
   code: string | null;
   label: string;
   /** The no (/c/welcome only): sent as {decline: true}. None on the link page. */
   declineLabel?: string;
+  /**
+   * A setup link and an account whose school email isn't confirmed: the
+   * confirm page, coming back to `next` (this page's own path), instead of
+   * the button.
+   */
+  confirmFirst?: { next: string };
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState<"go" | "decline" | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // D8: where the confirm link goes (this page as its `next`), or null.
-  const [confirmHref, setConfirmHref] = useState<string | null>(null);
+  // D8: where the confirm button goes (this page as its `next`), or null.
+  const [confirmHref, setConfirmHref] = useState<string | null>(() =>
+    confirmFirst ? confirmEmailHref(confirmFirst.next) : null,
+  );
 
   async function send(decline: boolean) {
     if (busy) return;
     setBusy(decline ? "decline" : "go");
     setError(null);
-    setConfirmHref(null);
+    // Only a yes clears the confirm prompt: a "Not me" in flight, or one that
+    // fails (offline, a 429, a 500), keeps the words and the confirm button,
+    // so an unconfirmed account never sees "Make me the owner" here.
+    if (!decline) setConfirmHref(null);
     const r = await vibeRequest<{ next?: string }>("/api/club-links/redeem", {
       method: "POST",
       json: { ...(code ? { code } : {}), ...(decline ? { decline: true } : {}) },
@@ -55,10 +69,13 @@ export function ClubLinkAction({
       setBusy(null);
       // The route's own sentence for a link or club refusal (it always sends
       // one); the general line for anything else (offline, a 500).
-      setError(r.status >= 400 && r.status < 500 && r.error ? r.error : r.message);
-      if (needsSchoolConfirm(r.status, r.code)) {
-        setConfirmHref(schoolConfirmHref(window.location.pathname + window.location.search));
+      if (officerEmailRefused(r.status, r.code)) {
+        // Never the general "Verify your school email to post." line.
+        setError(selfRefusalLine(r.error));
+        setConfirmHref(confirmEmailHref(window.location.pathname + window.location.search));
+        return;
       }
+      setError(r.status >= 400 && r.status < 500 && r.error ? r.error : r.message);
       return;
     }
     // A no goes where onboarding would have sent them with no link waiting
@@ -74,10 +91,14 @@ export function ClubLinkAction({
         <p role="alert" className="vibe-auth-error">
           {error}
         </p>
+      ) : confirmHref ? (
+        <p className="vibe-auth-sub" style={{ margin: 0 }}>
+          {confirmToRunWords()}
+        </p>
       ) : null}
       {confirmHref ? (
         <Link href={confirmHref} className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit">
-          {ORG_COPY.confirmFirst.link}
+          {CONFIRM_BUTTON}
         </Link>
       ) : (
         <button type="button" className="vb-btn vb-btn--primary vb-btn--lg vb-btn--block vibe-auth-submit" disabled={busy !== null} aria-busy={busy !== null} onClick={() => void send(false)}>

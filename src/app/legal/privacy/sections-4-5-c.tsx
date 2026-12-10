@@ -9,7 +9,9 @@ export function Sections5fTo5g() {
       <SubH3 n="5f" />
       <LegalP>
         A club is run by its owner and its officers. Only the owner makes a
-        member an officer, or takes that back.
+        member an officer, or takes that back. Only an account that has
+        verified a school email can be made a club&apos;s owner or officer (
+        <Sec to="2">section 2</Sec>).
       </LegalP>
       <LegalUL bullets>
         <li>

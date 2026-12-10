@@ -27,7 +27,7 @@ This page says what Vibe knows about you, who can see it and how to delete it. I
 7. **You can delete your account in Settings, right away.** There is no undo, and we keep no backups. Your posts are deleted, and your messages are deleted from other people's chats too. Records of reports and bans stay. So do a few kinds of files and a few logs, and one of those logs can still hold your email address (sections 8 and 9).
 8. **Photos and videos can show where you were.** On new uploads we strip the hidden location from your profile photo, your cover and the photos on your own posts. Videos and anything posted as a club keep it, and posts are public. A large photo sent in a chat is often made smaller on your device before it is sent, and the smaller copy does not carry the location. We do not promise that for every chat photo (section 3c).
 9. **No selling, no ads.** We do not sell your information. Vibe has no ads and no AI features, and we do not train AI on what you post. We do build Vibe with an AI coding assistant made by another company. Section 6 says what it may see. We have not yet confirmed whether that company may use what it is shown to improve its AI models. In all, seven outside companies handle your information so that Vibe can run (section 6).
-10. **"Verified" does not mean "student", and Vibe is for people 18 or older.** "Verified" means an account could once read mail at an @iu.edu or @purdue.edu address. It does not prove the person is a student, is who they say, or is 18 or older. You can use Vibe before you verify. Only a verified account shows the green ring that says "School email confirmed" (section 2). The age rule covers the waitlist too, and you confirm it with a checkbox.
+10. **"Verified" does not mean "student", and Vibe is for people 18 or older.** "Verified" means an account could once read mail at an @iu.edu or @purdue.edu address. It does not prove the person is a student, is who they say, or is 18 or older. You can use Vibe before you verify. Only a verified account shows the green ring that says "School email confirmed" (section 2). To start a club, or to be made a club's owner or officer, you verify first. The age rule covers the waitlist too, and you confirm it with a checkbox.
 
 ## Start here
 
@@ -302,7 +302,7 @@ New members can read a room's whole history. A follower who can read the Board a
 
 ### 5f. What can the people who run a club see?
 
-A club is run by its owner and its officers. Only the owner makes a member an officer, or takes that back.
+A club is run by its owner and its officers. Only the owner makes a member an officer, or takes that back. Only an account that has verified a school email can be made a club's owner or officer (section 2).
 
 - **Every member** sees the club's member list: name, handle, photo, role, title and join date.
 - **The club's owner and officers** see five more lists:
@@ -630,7 +630,7 @@ We keep a short list of addresses (review and team accounts, and any exception a
 
 **When you sign up through a club link.** A club link lets someone with a school email sign up, even while sign-up is closed. There are two kinds:
 
-- **A club setup link.** A cofounder makes it in the admin tools and hands it, in person, to the person who will run a new club. It works once, for up to 7 days. The person who signs up with it, or who opens it signed in, is asked whether to set up the club, and taps "Make me the owner" to become the owner of the new club. "Not me" frees the link for someone else; a link freed twice is turned off. The new club starts unchecked, with no "Verified by Vibe" seal, until a founder checks it and taps Verify club in the admin tools. That step is logged. Before someone who is not in the club RSVPs or checks in at an unchecked club's event, Vibe tells them that its officers can see their name.
+- **A club setup link.** A cofounder makes it in the admin tools and hands it, in person, to the person who will run a new club. It works once, for up to 7 days. The person who signs up with it, or who opens it signed in, is asked whether to set up the club, and taps "Make me the owner" to become the owner of the new club. An account that has not verified a school email is asked to verify it first (section 2). "Not me" frees the link for someone else; a link freed twice is turned off. The new club starts unchecked, with no "Verified by Vibe" seal, until a founder checks it and taps Verify club in the admin tools. That step is logged. Before someone who is not in the club RSVPs or checks in at an unchecked club's event, Vibe tells them that its officers can see their name.
 - **A club's members' link.** A club that Vibe has checked can have one. Its owner and officers share it. It stops working 3 weeks after it was made, once 150 people have signed up through it, or when they turn it off. It asks the person who opens it to join the club.
 
 If you sign up through a club link, you are asked its question until you answer, for up to 30 days after you sign up, unless the link is replaced first. While the link is turned off, or its club is hidden or not checked, you aren't asked. When a club replaces its members' link with a new one, the old link's unanswered questions are closed, and we record that the same way as "Not now".
