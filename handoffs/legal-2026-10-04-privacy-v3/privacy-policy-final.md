@@ -1,6 +1,6 @@
 # Vibe Privacy Policy
 
-Effective December 8, 2026
+Effective December 9, 2026
 
 Vibe is a campus social app for people with an Indiana University or Purdue University email address. It is run by **CONNECTVIBE. LLC**, an Indiana limited liability company. In this policy, "we" means that company. Vibe is independent. It is not run or backed by Indiana University, Purdue University, or any campus, school or club.
 
@@ -388,6 +388,7 @@ These outside companies hold your information or are contacted by your device. W
 - **Cloudflare** (media storage, incoming mail and the check that you are a person). It holds post videos, a club's photos and videos, chat photos and videos, and group chat photos, including ones kept as evidence. Your browser fetches them straight from Cloudflare. It also serves the small program that shows a résumé PDF, and looks after the connectvibe.app name. And it forwards every email sent to hello@ or help@ (section 3g). It also runs the check that you are a person. The Log in page and any screen that offers "Send a new email" load a small box straight from Cloudflare. The sign-up page does not. The check starts when the page shows the box, not when you press the button. So it runs even if you sign in with your @username, which does not use it, or never ask for a new email. Through the box Cloudflare sees your IP address, details of your browser and device, the address of the Vibe page you are on, and which of the two forms it is. We send Cloudflare nothing you type. Cloudflare says it uses what it sees only to tell people from bots and to make the check better. The box gives your browser a one-time code that lasts five minutes, and your browser sends that code to Supabase with a form that uses it. Cloudflare tells us pass or fail for each try. We also see totals of passes and fails, never who. We have turned off the box's link for sending feedback to Cloudflare. Cloudflare publishes its own notice for this check, the Turnstile Privacy Addendum.
 - **Resend** (sending email). It gets the address and full content of every automatic email Vibe sends, with the access codes and links inside. Resend sends them through Amazon's email service.
 - **Sentry** (finding bugs). It gets the error reports, speed reports and visit signals in section 3d. That section says what a report can hold, and what our release of October 5, 2026 changed.
+- **Browser notification services** (notifications to your phone or browser, since December 9, 2026). If you turn notifications on, each one travels encrypted through your browser maker's service: Google for Chrome and Android, Apple for Safari and iPhone, Mozilla for Firefox, Microsoft for Edge. They carry it to your device and can't read it. What a notification shows is in section 3f.
 - **Google** (fonts, and the inbox our mail lands in). Fonts: your browser loads them from Google on almost every page, and your mail app may load them when you open one of our emails. Inbox: email to hello@ or help@ ends up in the personal Gmail inbox of the cofounder with direct access (section 3g). So Google holds your address and whatever you write to us. Both come under Google's own terms for the public, not under an agreement with us.
 - **Anthropic** (AI coding assistant). We build and maintain Vibe with Claude, an AI assistant made by Anthropic. Its job is our software, not your information. What it can be shown is below.
 
@@ -401,7 +402,7 @@ These outside companies hold your information or are contacted by your device. W
 
   The rule is one we keep ourselves. No system enforces it. Whatever the assistant is shown passes through Anthropic, which handles it under its own terms. We have not yet confirmed whether Anthropic may use it to improve its AI models.
 
-Not in use today: Stripe and the notification services (section 3f). Apple and Google will join this list as app stores when the apps are published (section 3h).
+Not in use today: Stripe, and Firebase for app notifications (section 3f). Apple and Google will join this list as app stores when the apps are published (section 3h).
 
 These companies use providers of their own. Supabase and Resend, for example, run on Amazon's servers.
 

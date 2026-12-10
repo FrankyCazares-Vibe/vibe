@@ -21,7 +21,7 @@ export function Sections6To8() {
       </LegalP>
       <CompanyList />
       <LegalP>
-        Not in use today: Stripe and the notification services (
+        Not in use today: Stripe, and Firebase for app notifications (
         <Sec to="3f">section 3f</Sec>). Apple and Google will join this list as
         app stores when the apps are published (
         <Sec to="3h">section 3h</Sec>).

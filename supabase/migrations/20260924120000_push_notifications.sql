@@ -829,10 +829,14 @@ begin
 
   -- Standing rule (rulings.md): no public, non-trigger function denies
   -- EXECUTE to anon or authenticated, anywhere in the database it lands on.
+  -- Two deliberate exceptions since the Club log (20261207, Dec 7): its
+  -- writer and its title helper are server-only and revoked on purpose.
+  -- Applied to production on Dec 9 with this exception in place.
   select count(*) into n
     from pg_proc p
    where p.pronamespace = 'public'::regnamespace and p.prokind = 'f'
      and format_type(p.prorettype, null) not in ('trigger', 'event_trigger')
+     and p.proname not in ('club_log_by_session', 'club_log_event_title')
      and (not has_function_privilege('anon', p.oid, 'EXECUTE')
           or not has_function_privilege('authenticated', p.oid, 'EXECUTE'));
   if n <> 0 then
