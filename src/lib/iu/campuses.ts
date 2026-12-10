@@ -196,10 +196,12 @@ export const SYSTEM_LABEL: Record<SchoolSystem, "IU" | "Purdue"> = Object.freeze
 /**
  * The seed list (plan §2.3). Mirrors the INSERT in
  * `supabase/migrations/20260916100000_campuses_school_system.sql` row for
- * row (id, name, short_name, city, systems, is_open, sort).
+ * row (id, name, short_name, city, systems, is_open, sort), with the later
+ * `update public.campuses set is_open = … where id = …` lines applied
+ * (20261210100000 opened IU Bloomington). The parity test reads both.
  *
  * Two shared communities (both universities call them home):
- * - Indianapolis, the only campus open at launch.
+ * - Indianapolis, open since launch (IU Bloomington, not shared, opened Dec 10, 2026).
  * - Fort Wayne (Franky, plan §7 Q4, settled 2026-09-15): IU Fort Wayne sits
  *   on Purdue Fort Wayne's campus, so it's ONE row, closed at launch. The
  *   badge ("IU Fort Wayne" / "Purdue Fort Wayne") and the picker copy
@@ -217,7 +219,9 @@ const CAMPUS_ROWS: Campus[] = [
   { id: "indianapolis", name: "Indianapolis", shortName: "Indianapolis", city: "Indianapolis", systems: ["iu", "purdue"], isOpen: true, sort: 0 },
   { id: "fort-wayne", name: "Fort Wayne", shortName: "Fort Wayne", city: "Fort Wayne", systems: ["iu", "purdue"], isOpen: false, sort: 10 },
   // IU
-  { id: "iu-bloomington", name: "IU Bloomington", shortName: "Bloomington", city: "Bloomington", systems: ["iu"], isOpen: false, sort: 20 },
+  // Open since Dec 10, 2026 (Franky: both listed campuses are open), with
+  // 20261210100000_interests_and_campuses.sql flipping the table's flag.
+  { id: "iu-bloomington", name: "IU Bloomington", shortName: "Bloomington", city: "Bloomington", systems: ["iu"], isOpen: true, sort: 20 },
   { id: "iu-columbus", name: "IU Columbus", shortName: "Columbus", city: "Columbus", systems: ["iu"], isOpen: false, sort: 30 },
   { id: "iu-east", name: "IU East", shortName: "East", city: "Richmond", systems: ["iu"], isOpen: false, sort: 30 },
   { id: "iu-kokomo", name: "IU Kokomo", shortName: "Kokomo", city: "Kokomo", systems: ["iu"], isOpen: false, sort: 30 },

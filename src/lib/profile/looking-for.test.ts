@@ -13,11 +13,13 @@
  */
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const specifier = "./looking-for.ts";
 const {
+  LOOKING_FOR_MIN,
+  LOOKING_FOR_ONBOARDING_CHOICES,
   LOOKING_FOR_PROFILE_COPY,
   LOOKING_FOR_VALUES,
   isLookingFor,
@@ -87,18 +89,34 @@ test("profile copy, every string exact", () => {
   assert.deepEqual(Object.keys(LOOKING_FOR_PROFILE_COPY.labels), [...LOOKING_FOR_VALUES]);
 });
 
-test("parity: both onboarding surfaces and the prefill carry the same tokens", () => {
-  const stepProfile = readRepoFile("src/components/mobile/onboarding/StepProfile.tsx");
+test("parity: both onboarding surfaces offer the choices; the prefill reads every token", () => {
+  // The chips may live on the profile step or on their own "What are you
+  // into?" step (Dec 10), so every phone step file is read.
+  const stepsDir = new URL("src/components/mobile/onboarding/", REPO_ROOT);
+  const phoneSteps = readdirSync(stepsDir)
+    .filter((f) => f.endsWith(".tsx"))
+    .map((f) => readFileSync(new URL(f, stepsDir), "utf8"))
+    .join("\n");
   const onboardingHtml = readRepoFile("public/html/onboarding.html");
   const prefill = readRepoFile("src/lib/profile/onboarding-prefill.ts");
-  for (const v of LOOKING_FOR_VALUES) {
-    assert.ok(stepProfile.includes(`value: "${v}"`), `StepProfile.tsx lacks value: "${v}"`);
+  // Onboarding offers the choices (careers off: no "Showing my work", Dec 9);
+  // the prefill still reads every stored token, the dropped one included.
+  for (const v of LOOKING_FOR_ONBOARDING_CHOICES) {
+    assert.ok(phoneSteps.includes(`value: "${v}"`), `the phone onboarding steps lack value: "${v}"`);
     assert.ok(onboardingHtml.includes(`value: "${v}"`), `onboarding.html lacks value: "${v}"`);
+  }
+  for (const v of LOOKING_FOR_VALUES) {
     assert.ok(prefill.includes(`"${v}"`), `onboarding-prefill.ts lacks "${v}"`);
   }
-  // Onboarding keeps its own first-person question and labels.
-  assert.ok(stepProfile.includes(`label: "Showing my work"`));
-  assert.ok(onboardingHtml.includes(`label: "Showing my work"`));
+});
+
+test("onboarding choices: careers off drops showing-work, the token stays valid", () => {
+  assert.deepEqual([...LOOKING_FOR_ONBOARDING_CHOICES], ["meeting-people", "finding-clubs", "exploring"]);
+  assert.equal(Object.isFrozen(LOOKING_FOR_ONBOARDING_CHOICES), true);
+  for (const v of LOOKING_FOR_ONBOARDING_CHOICES) assert.equal(isLookingFor(v), true);
+  assert.equal(isLookingFor("showing-work"), true);
+  assert.deepEqual(parseLookingForBody(["showing-work"]), ["showing-work"]);
+  assert.equal(LOOKING_FOR_MIN, 1);
 });
 
 test("parity: the desktop profile mirrors the tokens and copy, with no snapshot left", () => {

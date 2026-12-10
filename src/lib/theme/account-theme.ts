@@ -7,9 +7,9 @@
  * so a new phone stayed on the default until its owner opened Settings, and
  * "Your choice ... carries to your other devices" was only true after that.
  *
- * The plan: ThemeSync asks the account once, after sign-in, when the device
- * has no pick of its own. Not wired yet: /api/me/otto/settings has no GET.
- * When it gets one, also keep a module-level "asked this tab" flag beside the
+ * ThemeSync asks the account once, after sign-in, when the device has no
+ * pick of its own (GET /api/me/otto/settings, owner only, since Dec 10,
+ * 2026). It keeps a module-level "asked this tab" flag beside the
  * sessionStorage mark, so blocked storage can't ask on every navigation.
  * These are its rules, pure so node:test can load them.
  * Zero runtime imports (the theme.ts pattern): the type comes in type-only,

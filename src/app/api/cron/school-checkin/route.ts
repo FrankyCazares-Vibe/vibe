@@ -36,7 +36,7 @@ const LIMIT_PURGE_TIMEOUT_MS = 10_000;
  * failed or isn't applied yet; that is logged, and never fails the pass.
  *
  * The answer carries counts only, each with rate_limits_deleted.
- *   200 {ok, checkins_sent, countdowns_started, deleted, would_delete, skipped_billing, failed}
+ *   200 {ok, checkins_sent, countdowns_started, deleted, would_delete, skipped_billing, skipped_owner, failed}
  *   200 {ok, skipped:"not_applied"} before 20261008140000 · 401 · 503 (nothing runs)
  *   500 {ok:false, error:"run_failed"}
  */

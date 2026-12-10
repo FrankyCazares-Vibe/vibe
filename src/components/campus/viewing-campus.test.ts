@@ -159,9 +159,9 @@ test("hrefWithViewing: sets or drops the param, keeps path, other params and has
   assert.equal(hrefWithViewing(`/campus?campus=${BLOOM}`, null), "/campus");
 });
 
-test("isOpenCampus: only Indianapolis today", () => {
+test("isOpenCampus: Indianapolis and Bloomington (open since Dec 10, 2026)", () => {
   assert.equal(isOpenCampus(HOME), true);
-  assert.equal(isOpenCampus(BLOOM), false);
+  assert.equal(isOpenCampus(BLOOM), true);
   assert.equal(isOpenCampus("fort-wayne"), false);
   assert.equal(isOpenCampus(null), false);
   assert.equal(isOpenCampus("junk"), false);

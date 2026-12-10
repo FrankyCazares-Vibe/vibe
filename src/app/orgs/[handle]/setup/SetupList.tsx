@@ -6,10 +6,13 @@
  * the step, a grey line under it, and for a step not done its one button.
  * A button either opens one of the club page's own dialogs (the logo and
  * cover upload, the event form) or opens the step's panel under its row.
+ * While Vibe hasn't verified the club, the event step carries "Ask Vibe to
+ * verify" under it (AskVerifyButton).
  */
 import dynamic from "next/dynamic";
 import { useEffect, useState, type ComponentProps, type ReactNode } from "react";
 
+import { AskVerifyButton } from "@/components/orgs/AskVerifyButton";
 import { MembersLinkPanel } from "@/components/orgs/MembersLinkPanel";
 import { lineStyle, panelStyle, quietStyle } from "@/components/orgs/club-tool-styles";
 import { vbButton } from "@/components/ui/vibe-button";
@@ -122,6 +125,16 @@ export function SetupList({
         // POST /api/events refuses a club Vibe hasn't verified.
         sub = "Events open once Vibe verifies your club.";
       }
+    }
+    if (step.id === "first_event" && !club.verified) {
+      // "Ask Vibe to verify" (Dec 9, 2026), under the step it unlocks. It
+      // reads its own state (asked today, verified) and draws nothing for
+      // anyone the route doesn't answer.
+      panel = (
+        <div style={{ padding: "0 0 14px 34px" }}>
+          <AskVerifyButton slug={club.handle} />
+        </div>
+      );
     }
 
     if (!step.done && step.id === "about") panel = <AboutForm handle={club.handle} onDone={onChanged} />;

@@ -35,6 +35,7 @@ import {
   type LockedDefaults,
 } from "./events-tab-state";
 import { splitForYou, type ClubRelations, type ForYouModel } from "./for-you-view";
+import { useViewerKinds } from "../use-viewer-kinds";
 import type { SchoolEventsState, TonightFilter } from "../tonight/types";
 
 export type UseEventsTabInput = {
@@ -94,8 +95,12 @@ export function useEventsTab({ events, school, relations, now, resetKey }: UseEv
     resetting = true;
   }
 
+  // The student's own kinds (owner-only read): "More from clubs" puts clubs
+  // that fit them first, and a fit can open For you. Waited for (a failed
+  // read counts as settled, with none) so the lock below sees them.
+  const viewer = useViewerKinds();
   const ready =
-    events !== null && relations.status !== "loading" && school.status === "ready" && now !== 0;
+    events !== null && relations.status !== "loading" && school.status === "ready" && now !== 0 && viewer.known;
   const filter: TonightFilter = school.on ? filterState : "all";
   const clubs = events ?? NO_EVENTS;
 
@@ -104,7 +109,11 @@ export function useEventsTab({ events, school, relations, now, resetKey }: UseEv
     [clubs, school.events, school.sources, school.on, now],
   );
   const model = useMemo(() => modelOf(base, filter), [base, filter]);
-  const picks = useMemo(() => splitForYou(clubs, relations, now), [clubs, relations, now]);
+  const viewerKinds = viewer.kinds;
+  const picks = useMemo(
+    () => splitForYou(clubs, relations, now, { viewerKinds }),
+    [clubs, relations, now, viewerKinds],
+  );
 
   // The lock (C9): once, on the first ready render, during render.
   let lockedNow = resetting ? null : locked;

@@ -36,8 +36,17 @@ import { isSharedCampus } from "@/lib/iu/campuses";
 import { DEFAULT_BACKDROP, pickerBackdrops, type BackdropKey } from "@/lib/orgs/backdrops";
 import { markClubsYouRunStale } from "@/lib/orgs/club-switch";
 import { clearClubsInCache } from "@/lib/orgs/clubs-in";
-import { AUDIENCE_HELP, OFFICER_FOLLOW_HELP, openToOptions, WHO_CAN_JOIN_OPTIONS } from "@/lib/orgs/join-copy";
+import {
+  AUDIENCE_HELP,
+  OFFICER_FOLLOW_HELP,
+  ORG_COPY,
+  openToOptions,
+  SCHOOL_CONFIRM_CODE,
+  SCHOOL_CONFIRM_HREF,
+  WHO_CAN_JOIN_OPTIONS,
+} from "@/lib/orgs/join-copy";
 import type { JoinPolicy, OrgAudience } from "@/lib/orgs/join-state";
+import { CLUB_KINDS, CLUB_KINDS_ERROR_COPY, CLUB_KINDS_MAX, CLUB_KINDS_MIN } from "@/lib/profile/club-kinds";
 
 /** The words of the form, in one place. */
 export const START_CLUB_COPY = {
@@ -60,6 +69,11 @@ export const START_CLUB_COPY = {
   failed: "Couldn't start the club. Try again.",
   offline: "Couldn't reach Vibe. Check your connection and try again.",
   started: "Your club is started.",
+  kinds: "What kind of club is it?",
+  kindsHint: "Pick 1 or 2. Everyone sees them on the club's page.",
+  kindsFull: "That's 2. Tap one to take it off.",
+  /** After the link "Confirm your school email" (ORG_COPY.confirmFirst.link). */
+  confirmTail: " to start a club.",
 } as const;
 
 /** The new club's row as POST /api/orgs answers it (201 `{ ok, org }`). */
@@ -114,7 +128,14 @@ export function StartClubForm({ variant, onClose, onCreated }: StartClubFormProp
   const [joinPolicy, setJoinPolicy] = useState<JoinPolicy>("open");
   const [audience, setAudience] = useState<OrgAudience>("both");
   const [backdrop, setBackdrop] = useState<BackdropKey>(DEFAULT_BACKDROP);
+  const [kinds, setKinds] = useState<string[]>([]);
+  const [kindsErr, setKindsErr] = useState<string | null>(null);
+  const kindsRef = useRef<HTMLDivElement | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // D8 (Dec 6, 2026): the POST answers 409 `school_email_unconfirmed` to an
+  // account whose school email isn't confirmed yet. The line then links to
+  // the confirm page instead of showing the server's sentence.
+  const [confirmFirst, setConfirmFirst] = useState(false);
   const [busy, setBusy] = useState(false);
 
   // The POST stamps the creator's own campus, so "Open to" names it. It also
@@ -151,6 +172,14 @@ export function StartClubForm({ variant, onClose, onCreated }: StartClubFormProp
     e.preventDefault();
     if (busy) return;
     setError(null);
+    setConfirmFirst(false);
+    setKindsErr(null);
+    // Required here: the server says so too (`kinds_required`).
+    if (kinds.length < CLUB_KINDS_MIN) {
+      setKindsErr(CLUB_KINDS_ERROR_COPY.kinds_required);
+      kindsRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+      return;
+    }
     setBusy(true);
     try {
       const res = await fetch("/api/orgs", {
@@ -163,6 +192,7 @@ export function StartClubForm({ variant, onClose, onCreated }: StartClubFormProp
           join_policy: joinPolicy,
           audience,
           backdrop_preset: backdrop,
+          kinds,
         }),
       });
       // A 429 from the rate limiter carries no `code` (and may not be JSON).
@@ -170,7 +200,16 @@ export function StartClubForm({ variant, onClose, onCreated }: StartClubFormProp
         setError(START_CLUB_COPY.tooMany);
         return;
       }
-      const data = (await res.json().catch(() => null)) as { ok?: boolean; error?: unknown; org?: StartedClub } | null;
+      const data = (await res.json().catch(() => null)) as { ok?: boolean; code?: unknown; error?: unknown; org?: StartedClub } | null;
+      if (res.status === 409 && data?.code === SCHOOL_CONFIRM_CODE) {
+        setConfirmFirst(true);
+        return;
+      }
+      if (typeof data?.code === "string" && Object.hasOwn(CLUB_KINDS_ERROR_COPY, data.code)) {
+        setKindsErr(CLUB_KINDS_ERROR_COPY[data.code as keyof typeof CLUB_KINDS_ERROR_COPY]);
+        kindsRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+        return;
+      }
       if (!data?.ok || !data.org || typeof data.org.handle !== "string") {
         setError(typeof data?.error === "string" && data.error ? data.error : START_CLUB_COPY.failed);
         return;
@@ -201,9 +240,28 @@ export function StartClubForm({ variant, onClose, onCreated }: StartClubFormProp
     }
   };
 
+  // The confirm page, then back to this form (`start=1` opens it again).
+  const confirmHref = `${SCHOOL_CONFIRM_HREF}?next=${encodeURIComponent("/campus?tab=orgs&start=1")}`;
+  const goConfirm = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    // A plain click: the form's own history entry becomes the confirm page,
+    // as a started club's page does. Modified clicks open a tab as usual.
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    clearLayersInto((mode) => (mode === "replace" ? router.replace(confirmHref) : router.push(confirmHref)));
+    onClose();
+  };
+
   const sheet = variant === "sheet";
   const footer = (
     <>
+      {confirmFirst ? (
+        <div role="alert" style={{ margin: "0 0 10px", fontSize: 13, lineHeight: "18px", fontWeight: 600, color: t.ink }}>
+          <a href={confirmHref} onClick={goConfirm} style={{ color: t.coralText, textDecoration: "underline", textUnderlineOffset: 3 }}>
+            {ORG_COPY.confirmFirst.link}
+          </a>
+          {START_CLUB_COPY.confirmTail}
+        </div>
+      ) : null}
       {error ? (
         <div role="alert" style={{ margin: "0 0 10px", fontSize: 13, lineHeight: "18px", fontWeight: 600, color: t.coralText }}>
           {error}
@@ -288,6 +346,17 @@ export function StartClubForm({ variant, onClose, onCreated }: StartClubFormProp
             style={{ ...fieldInputStyle(night), resize: "vertical", minHeight: 88, padding: "10px 14px", lineHeight: "22px" }}
           />
         </FieldBox>
+
+        <div ref={kindsRef}>
+          <ClubKindPicker
+            value={kinds}
+            onChange={(next) => {
+              setKinds(next);
+              setKindsErr(null);
+            }}
+            error={kindsErr}
+          />
+        </div>
 
         <ChoiceGroup
           label={START_CLUB_COPY.whoCanJoin}
@@ -502,6 +571,79 @@ function BackdropPicker({
         })}
       </div>
       <span style={{ fontSize: 12.5, lineHeight: "17px", color: t.muted }}>{hint}</span>
+    </div>
+  );
+}
+
+/**
+ * The club's kinds (Dec 10, 2026): 1 or 2 of the fixed list, the same ids
+ * students pick at "What are you into?". Public on the club's page. Shared
+ * with the club page's Edit page (admin-actions.tsx), so it is drawn in the
+ * theme tokens only. Toggle chips (`aria-pressed`); with 2 picked the
+ * others say so instead of taking a third.
+ */
+export function ClubKindPicker({
+  value,
+  onChange,
+  error,
+  labelledBy,
+}: {
+  value: readonly string[];
+  onChange: (next: string[]) => void;
+  error?: string | null;
+  /** A host's own caption (the Edit page's FieldLabel); then this one is left out. */
+  labelledBy?: string;
+}) {
+  const ownLabelId = useId();
+  const labelId = labelledBy ?? ownLabelId;
+  const hintId = useId();
+  const full = value.length >= CLUB_KINDS_MAX;
+  return (
+    <div role="group" aria-labelledby={labelId} aria-describedby={hintId} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+      {labelledBy ? null : (
+        <span id={labelId} style={{ ...CAPTION, color: "var(--ink-2)" }}>
+          {START_CLUB_COPY.kinds}
+        </span>
+      )}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+        {CLUB_KINDS.map((k) => {
+          const on = value.includes(k.id);
+          const blocked = !on && full;
+          return (
+            <button
+              key={k.id}
+              type="button"
+              aria-pressed={on}
+              aria-disabled={blocked || undefined}
+              onClick={() => {
+                if (on) onChange(value.filter((v) => v !== k.id));
+                else if (!blocked) onChange([...value, k.id]);
+              }}
+              className="sc-option sc-kind"
+              style={{
+                minHeight: 44,
+                boxSizing: "border-box",
+                padding: "0 14px",
+                borderRadius: 999,
+                border: on ? "1.5px solid var(--charcoal)" : "1px solid var(--hairline)",
+                background: on ? "rgba(var(--scrim-rgb), 0.08)" : "transparent",
+                color: "var(--charcoal)",
+                fontFamily: "inherit",
+                fontSize: 14,
+                fontWeight: on ? 700 : 600,
+                cursor: blocked ? "not-allowed" : "pointer",
+                opacity: blocked ? 0.45 : 1,
+              }}
+            >
+              {on ? <span aria-hidden="true">✓ </span> : null}
+              {k.label}
+            </button>
+          );
+        })}
+      </div>
+      <span id={hintId} role={error ? "alert" : undefined} style={{ fontSize: 12.5, lineHeight: "17px", color: error ? "var(--error-ink)" : "var(--ink-muted)", fontWeight: error ? 600 : 400 }}>
+        {error ?? (full ? START_CLUB_COPY.kindsFull : START_CLUB_COPY.kindsHint)}
+      </span>
     </div>
   );
 }

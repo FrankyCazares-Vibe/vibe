@@ -26,6 +26,11 @@ import { forgetAllowlistAddress, forgetWaitlistForUser } from "@/lib/waitlist/st
  *   in a date cannot empty the app or the day's email budget in one night.
  * - An account with a billing customer is never deleted here (a person
  *   closes a paid account; `skipped_billing`).
+ * - Nor is the only owner of a club that has other members (Dec 10, the
+ *   same B6 rule DELETE /api/me refuses on: orgs.owner_id is ON DELETE SET
+ *   NULL, so the club would be left with nobody able to run it). The account
+ *   is skipped and counted (`skipped_owner`); a failed clubs read keeps it
+ *   too (`failed`).
  * - Files first, account second, as DELETE /api/me does: a failed purge
  *   keeps the account for the next run.
  * - A check-in whose email could not be sent is closed again, so the 14
@@ -47,6 +52,7 @@ export type CheckinRunResult = {
   deleted: number;
   would_delete: number;
   skipped_billing: number;
+  skipped_owner: number;
   failed: number;
 };
 
@@ -54,7 +60,7 @@ const dateInWords = (iso: string) =>
   new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "America/Indiana/Indianapolis" });
 
 export async function runSchoolCheckin(service: SupabaseClient, now: Date, opts: { deleteEnabled: boolean }): Promise<CheckinRunResult> {
-  const out: CheckinRunResult = { checkins_sent: 0, countdowns_started: 0, deleted: 0, would_delete: 0, skipped_billing: 0, failed: 0 };
+  const out: CheckinRunResult = { checkins_sent: 0, countdowns_started: 0, deleted: 0, would_delete: 0, skipped_billing: 0, skipped_owner: 0, failed: 0 };
   const yearAgo = new Date(now.getTime() - CHECKIN_EVERY_DAYS * 86_400_000).toISOString();
 
   // Open check-ins and countdowns; then the accounts a year may have passed for.
@@ -85,6 +91,7 @@ export async function runSchoolCheckin(service: SupabaseClient, now: Date, opts:
           const result = await deleteExpired(service, row.id, now);
           if (result === "deleted") out.deleted += 1;
           else if (result === "billing") out.skipped_billing += 1;
+          else if (result === "owner") out.skipped_owner += 1;
         }
       }
     } catch (err) {
@@ -139,12 +146,18 @@ async function startCountdown(service: SupabaseClient, row: Row, now: Date): Pro
 }
 
 /** Delete one account whose countdown ended, if it is STILL expired on a fresh read. */
-async function deleteExpired(service: SupabaseClient, userId: string, now: Date): Promise<"deleted" | "billing" | "kept"> {
+async function deleteExpired(service: SupabaseClient, userId: string, now: Date): Promise<"deleted" | "billing" | "owner" | "kept"> {
   const { data, error } = await service.from("users").select(COLUMNS).eq("id", userId).maybeSingle();
   if (error) throw new Error(`recheck: ${error.code}`);
   const fresh = data as unknown as Row | null;
   if (!fresh || checkinStage(fresh, now) !== "expired") return "kept";
   if (await billingCustomerForUser(userId)) return "billing";
+  // B6: never the only owner of a club with other members. Loaded here, as
+  // DELETE /api/me loads it: only a real delete needs the clubs read.
+  const { planOwnedClubs } = await import("@/lib/orgs/delete-club");
+  const owned = await planOwnedClubs(service, userId);
+  if (!owned.ok) throw new Error("clubs read");
+  if (owned.keep.length > 0) return "owner";
 
   await purgeUserUploads(userId);
   try {

@@ -40,7 +40,11 @@ type DeleteBody = { confirm_handle?: unknown };
  *      club's own delete (src/lib/orgs/delete-club.ts), so B7 applies: an
  *      event of it that hasn't ended with people going gets 409
  *      `upcoming_event_has_people` until it is cancelled. A club moderators
- *      hid stays as it is. A suspended or banned owner gets the same two
+ *      hid stays as it is. And (Dec 10) an event the account made, in any
+ *      club, that hasn't ended and has other people going gets 409
+ *      `made_event_has_people`: events.creator_id is ON DELETE CASCADE, so
+ *      it would vanish with no notice (worded "Cancel it first" only for a
+ *      current officer of a club that isn't frozen). A suspended or banned owner gets the same two
  *      refusals, worded to send them to the help address, since they can't
  *      cancel an event or message anyone (isRestricted below).
  *   3. Stop Vibe+ billing (Stripe v1): if we ever made this account a Stripe
@@ -190,6 +194,29 @@ export async function DELETE(req: Request) {
     }
   }
 
+  // Dec 10: an event this account MADE (in any club) that hasn't ended, with
+  // other people going or maybe, refuses too. events.creator_id is ON DELETE
+  // CASCADE, so the event and its RSVPs would vanish with no notice to
+  // anyone; cancelling it (DELETE /api/events/[id]) is what tells them.
+  const made = await madeEventWithPeople(admin, user.id);
+  if (!made.ok) {
+    return NextResponse.json({ ok: false, error: CLUBS_NOT_CHECKED }, { status: 500 });
+  }
+  if (made.blocked) {
+    // Only a current owner or admin of a club that isn't frozen can cancel
+    // (DELETE /api/events/[id]); anyone else is sent to the help address,
+    // as a suspended or banned person is.
+    const canCancel = (await officerOfLiveClub(admin, made.orgId, user.id)) && !(await isRestricted(user.id));
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "made_event_has_people",
+        error: madeEventLine(clubs.sayableName(made.title), clubs.RESTRICTED_HELP_EMAIL, { canCancel }),
+      },
+      { status: 409 },
+    );
+  }
+
   const billingStop = await stopVibePlusBilling(user.id);
   if (billingStop instanceof NextResponse) return billingStop;
   const vibePlusClosed = billingStop;
@@ -292,6 +319,104 @@ export async function DELETE(req: Request) {
 }
 
 const CLUBS_NOT_CHECKED = "Couldn't check your clubs, so nothing was deleted. Please try again.";
+
+/** Event ids per `in (...)` filter, as delete-club.ts reads them. */
+const EVENT_IDS_PER_READ = 100;
+
+/**
+ * Does `userId` own (events.creator_id) an event that hasn't ended with
+ * someone else going or maybe? The RSVP statuses and the "not ended" rule
+ * are the cancel notice's own (src/lib/events/cancel-notice.ts), as the
+ * club delete's B7 uses them. The first such event's title comes back for
+ * the line. A read error is `{ ok: false }`: nothing may be deleted then.
+ * Reads ids and a title only, never who is going.
+ */
+async function madeEventWithPeople(
+  admin: ReturnType<typeof createSupabaseServiceClient>,
+  userId: string,
+  nowMs: number = Date.now(),
+): Promise<
+  { ok: false } | { ok: true; blocked: false } | { ok: true; blocked: true; title: unknown; orgId: string | null }
+> {
+  const notice = await import("@/lib/events/cancel-notice");
+  const { data: events, error } = await admin
+    .from("events")
+    .select("id, org_id, title, ends_at")
+    .eq("creator_id", userId)
+    .gt("ends_at", new Date(nowMs).toISOString());
+  if (error) {
+    console.error("[me.DELETE made events read]", { code: error.code });
+    return { ok: false };
+  }
+  const live = ((events ?? []) as { id?: unknown; org_id?: unknown; title?: unknown; ends_at?: unknown }[]).filter(
+    (e) => typeof e.id === "string" && typeof e.ends_at === "string" && notice.cancelSendsNotices(e.ends_at, nowMs),
+  );
+  for (let i = 0; i < live.length; i += EVENT_IDS_PER_READ) {
+    const slice = live.slice(i, i + EVENT_IDS_PER_READ);
+    const { data: rows, error: rsvpErr } = await admin
+      .from("rsvps")
+      .select("event_id, user_id, status")
+      .in("event_id", slice.map((e) => e.id as string))
+      .in("status", [...notice.NOTIFIED_RSVP_STATUSES])
+      .neq("user_id", userId)
+      .limit(1);
+    if (rsvpErr) {
+      console.error("[me.DELETE made events rsvps read]", { code: rsvpErr.code });
+      return { ok: false };
+    }
+    const found = (rows ?? []) as { event_id?: unknown; user_id?: unknown; status?: unknown }[];
+    if (notice.cancelRecipientIds(found, userId).length > 0) {
+      const hit = slice.find((e) => e.id === found[0]?.event_id);
+      const orgId = typeof hit?.org_id === "string" ? hit.org_id : null;
+      return { ok: true, blocked: true, title: hit?.title ?? null, orgId };
+    }
+  }
+  return { ok: true, blocked: false };
+}
+
+/**
+ * Can `userId` cancel an event of `orgId` right now? The cancel route's own
+ * rule (src/app/api/events/[id]/route.ts): an owner or admin of the club, and
+ * the club not hidden by moderators. An event with no club, or a failed read,
+ * answers no, so the refusal points to the help address, which always works.
+ * Reads one role and one flag, never anyone else's rows.
+ */
+async function officerOfLiveClub(
+  admin: ReturnType<typeof createSupabaseServiceClient>,
+  orgId: string | null,
+  userId: string,
+): Promise<boolean> {
+  if (!orgId) return false;
+  const [roleRes, orgRes] = await Promise.all([
+    admin.from("org_members").select("role").eq("org_id", orgId).eq("user_id", userId).maybeSingle(),
+    admin.from("orgs").select("hidden_at").eq("id", orgId).maybeSingle(),
+  ]);
+  if (roleRes.error || orgRes.error) {
+    console.error("[me.DELETE made event club read]", { code: (roleRes.error ?? orgRes.error)?.code });
+    return false;
+  }
+  const role = (roleRes.data as { role?: unknown } | null)?.role;
+  const org = orgRes.data as { hidden_at?: unknown } | null;
+  return (role === "owner" || role === "admin") && !!org && !org.hidden_at;
+}
+
+/**
+ * The 409 for an event the account made that people are going to. Names the
+ * event when its title can sit in a sentence the delete screens show as
+ * written (delete-club.ts `sayableName`, 160 characters at most). Someone who
+ * can't cancel it (not an officer of the club any more, a frozen club, or a
+ * suspended or banned account) is sent to the help address instead, as the
+ * club refusals do.
+ */
+function madeEventLine(title: string | null, helpEmail: string, opts: { canCancel: boolean }): string {
+  const tail = opts.canCancel
+    ? "Cancel it first, so they hear about it."
+    : `To cancel it and delete your account, email ${helpEmail}.`;
+  const plain = `You made an upcoming event people are going to. ${tail}`;
+  if (!title) return plain;
+  const named = `You made ${title}, an upcoming event people are going to. ${tail}`;
+  return named.length <= 160 ? named : plain;
+}
 
 const BILLING_NOT_CLOSED =
   "We couldn't close your Vibe+ subscription, so your account wasn't deleted. Try again in a few minutes.";

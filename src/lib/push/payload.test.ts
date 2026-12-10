@@ -663,7 +663,7 @@ test("the new switches: five keys, two of them covering several kinds; a change 
 test("club kinds speak from the club, name it only when it may be named, and open the club", () => {
   const club = (kind: "org_role_given" | "org_verified" | "org_verify_asked" | "board_post", c = PUBLIC_CLUB) =>
     build({ kind, orgId: ORG, club: c });
-  assert.deepEqual([club("org_role_given").title, club("org_role_given").body], ["New role", "Chess Club made you an officer"]);
+  assert.deepEqual([club("org_role_given").title, club("org_role_given").body], ["New role", "Chess Club gave you a new role"]);
   assert.equal(club("org_verified").body, "Vibe verified Chess Club");
   assert.equal(club("board_post").body, "Chess Club posted on the Board");
   assert.equal(club("org_verify_asked").body, "Chess Club asked to be verified");
@@ -671,7 +671,8 @@ test("club kinds speak from the club, name it only when it may be named, and ope
   assert.equal(club("org_verify_asked").url, `${ORIGIN}/admin?tab=clubs`);
   assert.equal(club("board_post").tag, `board_post:${ORG}`);
   // Invite-only (the new SAE page is one), previews off, a name the filter refuses.
-  assert.equal(club("org_role_given", INVITE_ONLY).body, "You're now an officer of your club");
+  assert.equal(club("org_role_given", INVITE_ONLY).body, "One of your clubs gave you a new role");
+  assert.doesNotMatch(club("org_role_given", INVITE_ONLY).body, /Chess/);
   assert.equal(club("org_verified", INVITE_ONLY).body, "Vibe verified your club");
   assert.equal(club("board_post", { ...PUBLIC_CLUB, name: BLOCKED }).body, "One of your clubs posted on the Board");
   assert.equal(build({ kind: "org_verify_asked", orgId: ORG, club: PUBLIC_CLUB }, { previews: false }).body, "A club asked to be verified");

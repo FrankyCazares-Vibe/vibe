@@ -17,14 +17,17 @@ import { StepCampus } from "@/components/mobile/onboarding/StepCampus";
 import {
   StepClubs,
   initialClubsState,
+  reorderClubs,
   type ClubsState,
 } from "@/components/mobile/onboarding/StepClubs";
+import { StepInto } from "@/components/mobile/onboarding/StepInto";
 import {
   StepPeople,
   initialPeopleState,
   type PeopleState,
 } from "@/components/mobile/onboarding/StepPeople";
 import { StepPhoto } from "@/components/mobile/onboarding/StepPhoto";
+import { StepSchoolEmail } from "@/components/mobile/onboarding/StepSchoolEmail";
 import {
   LOOKING_FOR_OPTIONS,
   StepProfile,
@@ -37,6 +40,17 @@ import {
   type ProfileFields,
 } from "@/components/mobile/onboarding/StepProfile";
 import { ONB_COPY } from "@/components/mobile/onboarding/onb-copy";
+import {
+  PHONE_COUNTED_STEPS,
+  PHONE_STEPS,
+  cleanKinds,
+  headerStep,
+  hereForChoices,
+  intoReady,
+  intoStepBody,
+  isIntoRefusal,
+} from "@/components/mobile/onboarding/onb-into";
+import { clearSchoolEmailWait, readSchoolEmailWait } from "@/components/mobile/onboarding/school-email-wait";
 import { profileToast } from "@/components/mobile/onboarding/profile-toast";
 import {
   COLORS,
@@ -57,7 +71,6 @@ import {
 import { majorsForCampus } from "@/lib/iu/majors";
 import type { OnboardingBoot } from "@/lib/onboarding/boot";
 import {
-  ONBOARDING_TOTAL_STEPS,
   clearDraft,
   createDraftSaver,
   flushDraftOnHide,
@@ -68,13 +81,25 @@ import {
   type DraftSaver,
 } from "@/lib/onboarding/draft";
 import { anyClubFollowed } from "@/lib/onboarding/social-steps";
+import { isClubKind } from "@/lib/profile/club-kinds";
+import { LOOKING_FOR_ONBOARDING_CHOICES } from "@/lib/profile/looking-for";
 import { appColour, loadWormhole } from "@/lib/onboarding/wormhole";
 
 /**
- * Mobile-native Otto onboarding, six steps (wave plan
- * `handoffs/2026-09-16-wave-plan-follow-onboarding-edit.md` §9 B12):
+ * Mobile-native Otto onboarding (wave plan
+ * `handoffs/2026-09-16-wave-plan-follow-onboarding-edit.md` §9 B12), seven
+ * steps since Dec 10, 2026, and an eighth for some accounts:
  *
- *   1 hello → 2 campus → 3 profile → 4 photo → 5 follow clubs → 6 people
+ *   1 hello → 2 campus → 3 profile → 4 what you're into → 5 photo
+ *   → 6 follow clubs → 7 people [→ 8 school email]
+ *
+ * Step 4 (Franky, Dec 9) asks what the student is here for and which kinds
+ * of clubs they'd try, at least one of each; the answers are private and put
+ * matching clubs first in Follow clubs and For you. Step 8 shows only when
+ * the account's school email isn't confirmed (`/api/me/onboarding-state`):
+ * it sends a code through the /auth/school-email routes, and once one is
+ * sent the student can skip it. The header counts seven ("{n} of 7"); step
+ * 8 keeps the 7. Step numbers live in `onb-into.ts` (PHONE_STEPS).
  *
  * Desktop serves the static page at `/onboarding/classic` inside an iframe
  * via `OnboardingSwitch`, and mirrors this flow step for step (B13).
@@ -99,7 +124,7 @@ import { appColour, loadWormhole } from "@/lib/onboarding/wormhole";
  * `onbStep`, and a `popstate` listener shows that step. While something is
  * saving, a Back is undone instead of honoured.
  *
- * The header (Back, logo, "n of 6", Skip) is pinned on every step. The shell
+ * The header (Back, logo, "n of 7", Skip) is pinned on every step. The shell
  * is deliberately NOT a scroll container, which is what used to scroll the
  * sticky header away, and nothing is focused on step entry.
  */
@@ -116,6 +141,21 @@ const CAMPUS_FIELD_CODES: ReadonlySet<string> = new Set([
 ]);
 
 const LOOKING_FOR_VALUES: readonly string[] = LOOKING_FOR_OPTIONS.map((o) => o.value);
+/** The "here for" tokens step 4 shows a chip for (no "Showing my work" while careers are off). */
+const HERE_FOR_SHOWN: readonly string[] = hereForChoices(LOOKING_FOR_OPTIONS, LOOKING_FOR_ONBOARDING_CHOICES).map(
+  (o) => o.value,
+);
+const INTO_SAVE_FAILED = ONB_COPY.into.saveFailed;
+const S = PHONE_STEPS;
+
+/**
+ * The student's saved club kinds from the boot prefill, when the server sends
+ * them (`interest_kinds`; owner-only, so only ever the student's own).
+ */
+function prefillKinds(prefill: Prefill): string[] {
+  const p = (prefill ?? {}) as { interest_kinds?: unknown; interestKinds?: unknown };
+  return cleanKinds(p.interest_kinds ?? p.interestKinds, isClubKind);
+}
 
 /**
  * Otto's saved config. Finish and Skip both send it: any non-empty
@@ -183,6 +223,10 @@ type Boot = {
   maxStep: number;
   /** The draft restored a profile value the server doesn't have yet. */
   profileDirty: boolean;
+  /** Step 4's club kinds: the draft's, else the saved ones. */
+  kinds: string[];
+  /** The draft restored step-4 picks that differ from the saved ones. */
+  intoDirty: boolean;
 };
 
 /**
@@ -235,15 +279,32 @@ function computeBoot(p: {
     hasRealHandle: prefill?.hasRealHandle,
     systemKnown: !!system,
   };
-  const step = replay ? 1 : onboardingResumeStep(draft, saved);
+  let step = replay ? 1 : onboardingResumeStep(draft, saved);
   const start = replay ? 1 : onboardingStartStep(draft, saved);
   // Pulled back past an unsaved step: nothing above it is reachable yet.
-  const maxStep = step < start ? step : Math.max(step, draft?.maxStep ?? step);
+  let maxStep = step < start ? step : Math.max(step, draft?.maxStep ?? step);
+  // A code already went out from the school email step in this tab (the
+  // record in school-email-wait.ts): a reload while the student was in their
+  // mail opens that step's code box again, not Follow clubs. The draft keeps
+  // steps up to Follow clubs only, so the wait record is what says step 8
+  // was reached. Only once nothing before Follow clubs was pulled back; an
+  // account that turns out confirmed goes to People (the effect below).
+  if (!replay && step >= S.clubs && step === maxStep && readSchoolEmailWait(userId)) {
+    step = S.schoolEmail;
+    maxStep = S.schoolEmail;
+  }
 
   const keys = Object.keys(fields) as (keyof ProfileFields)[];
   const profileDirty = keys.some((k) => !sameField(fields[k], base[k]));
 
-  return { fields, campusId, step, maxStep, profileDirty };
+  // The kinds aren't one of the draft's typed fields (draft.ts), so they're
+  // read from the raw draft here: known kind ids only.
+  const savedKinds = prefillKinds(prefill);
+  const draftKinds = draft?.fields.interest_kinds;
+  const kinds = Array.isArray(draftKinds) ? cleanKinds(draftKinds, isClubKind) : savedKinds;
+  const intoDirty = !sameField(kinds, savedKinds) || !sameField(fields.looking_for, base.looking_for);
+
+  return { fields, campusId, step, maxStep, profileDirty, kinds, intoDirty };
 }
 
 // ── Otto ────────────────────────────────────────────────────────────────────
@@ -349,26 +410,49 @@ export function OnboardingMobile({
   /** Some profile value on screen isn't saved yet. */
   const profileDirty = useRef(boot.profileDirty);
 
-  // ── Step 4: photo ────────────────────────────────────────────────────────
+  // ── Step 4: what you're into ─────────────────────────────────────────────
+  // "Here for" is `fields.looking_for` (the profile save carries it too); the
+  // club kinds are their own list. Both are private to the student.
+  const [kinds, setKinds] = useState<string[]>(boot.kinds);
+  const [intoError, setIntoError] = useState<string | null>(null);
+  /** The server has both picks (from the prefill, or a save this visit). */
+  const [intoSaved, setIntoSaved] = useState(
+    () =>
+      prefillKinds(prefill).length > 0 &&
+      (prefill?.looking_for ?? []).some((v) => HERE_FOR_SHOWN.includes(v)),
+  );
+  /** A step-4 pick on screen isn't saved yet. */
+  const intoDirty = useRef(boot.intoDirty);
+  const intoOk = intoReady(fields.looking_for, kinds, HERE_FOR_SHOWN, isClubKind);
+
+  // ── Step 5: photo ────────────────────────────────────────────────────────
   const [avatarUrl, setAvatarUrl] = useState<string | null>(prefill?.avatarUrl ?? null);
   const [photoError, setPhotoError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   /** Replay's local crop preview, revoked when replaced and on unmount. */
   const blobUrlRef = useRef<string | null>(null);
 
-  // ── Steps 5–6: cached for the session, reset on a saved-campus or university change ──
+  // ── Step 8: school email (null until the account's state is known) ──────
+  /** True when the school email isn't confirmed yet, so step 8 follows People. */
+  const [needsEmail, setNeedsEmail] = useState<boolean | null>(null);
+
+  // ── Steps 6–7: cached for the session, reset on a saved-campus or university change ──
   const [clubs, setClubs] = useState<ClubsState>(initialClubsState);
   const [people, setPeople] = useState<PeopleState>(initialPeopleState);
 
   // ── Busy, finish, skip ───────────────────────────────────────────────────
   const [savingCampus, setSavingCampus] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [savingInto, setSavingInto] = useState(false);
   const [uploading, setUploading] = useState(false);
+  /** The school email step has a send or a check out. */
+  const [emailBusy, setEmailBusy] = useState(false);
   /** The Purdue switch panel has a request out. */
   const [switching, setSwitching] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [skipping, setSkipping] = useState(false);
-  const busy = savingCampus || savingProfile || uploading || switching || finishing || skipping;
+  const busy =
+    savingCampus || savingProfile || savingInto || uploading || emailBusy || switching || finishing || skipping;
 
   const [warping, setWarping] = useState(false);
 
@@ -472,9 +556,59 @@ export function OnboardingMobile({
     saverRef.current?.schedule({
       step,
       maxStep,
-      fields: { campus_id: campusId, ...fields },
+      fields: { campus_id: campusId, ...fields, interest_kinds: kinds },
     });
-  }, [step, maxStep, campusId, fields]);
+  }, [step, maxStep, campusId, fields, kinds]);
+
+  // ── Step 4's saved kinds, when the boot didn't bring them ────────────────
+  // The onboarding prefill may not carry `interest_kinds`; the owner's own
+  // bootstrap does (`interestKinds`, owner-only). Read once, and only used
+  // while the student hasn't touched a step-4 chip yet.
+  useEffect(() => {
+    if (boot.kinds.length > 0) return;
+    let live = true;
+    void vibeRequest<{ interestKinds?: unknown }>("/api/me/profile-bootstrap", {
+      cache: "no-store",
+      quiet: true,
+      failure: "Couldn't load your account.",
+    }).then((r) => {
+      if (!live || !r.ok || intoDirty.current) return;
+      const saved = cleanKinds(r.data.interestKinds, isClubKind);
+      if (saved.length === 0) return;
+      setKinds(saved);
+      setIntoSaved((prefill?.looking_for ?? []).some((v) => HERE_FOR_SHOWN.includes(v)));
+    });
+    return () => {
+      live = false;
+    };
+    // Once per mount: the boot and the prefill don't change.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ── Whether step 8 follows People: only for an unconfirmed school email ──
+  useEffect(() => {
+    let live = true;
+    void vibeRequest<{ school_verified?: unknown }>("/api/me/onboarding-state", {
+      cache: "no-store",
+      quiet: true,
+      failure: "Couldn't load your account.",
+    }).then((r) => {
+      if (!live) return;
+      // Unknown means no extra step: Settings can still confirm it later.
+      const needs = r.ok ? r.data.school_verified !== true : false;
+      setNeedsEmail(needs);
+      // A reload that brought back step 8 for an account that is already
+      // confirmed: back to People (its own entry sits right under it). A
+      // failed read leaves the student where they are.
+      if (r.ok && !needs && stepRef.current === S.schoolEmail) {
+        clearSchoolEmailWait(userId);
+        window.history.back();
+      }
+    });
+    return () => {
+      live = false;
+    };
+  }, [userId]);
 
   // ── Photo preview cleanup ────────────────────────────────────────────────
   useEffect(
@@ -562,6 +696,14 @@ export function OnboardingMobile({
       failure: PROFILE_SAVE_FAILED,
     });
 
+  const postInto = () =>
+    vibeRequest("/api/me/onboarding-step", {
+      method: "POST",
+      json: intoStepBody(fields.looking_for, cleanKinds(kinds, isClubKind)),
+      quiet: true,
+      failure: INTO_SAVE_FAILED,
+    });
+
   /**
    * A profile refusal that isn't about one field. Its toast keeps its id
    * (profile-toast.ts) and closes when the next profile save works or the
@@ -593,6 +735,23 @@ export function OnboardingMobile({
     setFields((f) => ({ ...f, handle: v }));
     profileDirty.current = true;
     setHandleError(null);
+  };
+
+  const onLookingFor = (next: string[]) => {
+    setFields((f) => ({ ...f, looking_for: next }));
+    intoDirty.current = true;
+    setIntoError(null);
+  };
+
+  const onKinds = (next: string[]) => {
+    setKinds(next);
+    intoDirty.current = true;
+    setIntoError(null);
+  };
+
+  const onEmailBusy = (b: boolean) => {
+    busyRef.current = b;
+    setEmailBusy(b);
   };
 
   const onPickCampus = (id: string) => {
@@ -684,7 +843,7 @@ export function OnboardingMobile({
       return;
     }
     if (replay) {
-      goForward(4);
+      goForward(S.into);
       return;
     }
     busyRef.current = true;
@@ -696,7 +855,7 @@ export function OnboardingMobile({
       refusalToast.close();
       setIdentitySaved(true);
       profileDirty.current = false;
-      goForward(4);
+      goForward(S.into);
       return;
     }
     const field = showProfileFieldError(r);
@@ -707,12 +866,50 @@ export function OnboardingMobile({
     toastProfileFailure(r);
   };
 
+  // ── Step 4 Continue ──────────────────────────────────────────────────────
+  /** On to the photo, with Follow clubs re-ordered for the picks while it isn't showing. */
+  const afterInto = () => {
+    setClubs((c) => reorderClubs(c, cleanKinds(kinds, isClubKind)));
+    goForward(S.photo);
+  };
+
+  const continueInto = async () => {
+    if (busyRef.current) return;
+    if (!intoOk) {
+      setIntoError(ONB_COPY.into.missing);
+      return;
+    }
+    // Nothing to save: replay writes nothing, and unchanged picks would only
+    // spend the step route's limiter.
+    if (replay || (!intoDirty.current && intoSaved)) {
+      afterInto();
+      return;
+    }
+    busyRef.current = true;
+    setSavingInto(true);
+    const r = await postInto();
+    busyRef.current = false;
+    setSavingInto(false);
+    if (r.ok) {
+      intoDirty.current = false;
+      setIntoSaved(true);
+      afterInto();
+      return;
+    }
+    if (isIntoRefusal(r.code)) {
+      setIntoError(r.error ?? ONB_COPY.into.missing);
+      return;
+    }
+    toast({ message: r.message, tone: "error", action: r.action });
+  };
+
   // ── Finish and Skip ──────────────────────────────────────────────────────
   /** Onboarding is done: drop the draft, queue the campus tour, land where the server says. */
   const succeed = (next: unknown) => {
     doneRef.current = true;
     saverRef.current?.cancel();
     clearDraft(userId);
+    clearSchoolEmailWait(userId);
     try {
       window.localStorage.setItem("vibe_tour_pending", "campus");
     } catch {
@@ -779,6 +976,29 @@ export function OnboardingMobile({
       profileDirty.current = false;
     }
 
+    // And step 4's picks, both required.
+    if (intoDirty.current || !intoSaved) {
+      if (!intoOk) {
+        stop();
+        setIntoError(ONB_COPY.into.missing);
+        sendBack(S.into);
+        return;
+      }
+      const ri = await postInto();
+      if (!ri.ok) {
+        stop();
+        if (isIntoRefusal(ri.code)) {
+          setIntoError(ri.error ?? ONB_COPY.into.missing);
+          sendBack(S.into);
+        } else {
+          toast({ message: ri.message, tone: "error", action: ri.action });
+        }
+        return;
+      }
+      intoDirty.current = false;
+      setIntoSaved(true);
+    }
+
     // No university on record means no campus can ever be allowed, so that
     // student finishes the way Skip does (the campus rule is waived) instead
     // of meeting a Finish that can never work. Settings asks again later.
@@ -814,6 +1034,11 @@ export function OnboardingMobile({
       } else {
         toast({ message: r.error ?? r.message, tone: "error" });
       }
+      return;
+    }
+    if (isIntoRefusal(r.code)) {
+      setIntoError(r.error ?? ONB_COPY.into.missing);
+      sendBack(S.into);
       return;
     }
     // terms_required keeps Review Terms; a 429 shows the mapped line.
@@ -878,6 +1103,16 @@ export function OnboardingMobile({
       profileDirty.current = false;
     }
 
+    // Step-4 picks the student made and didn't save yet go too. Whether they
+    // are needed to skip is the server's call (its answer is handled below).
+    if (maxStep >= S.into && intoDirty.current && intoOk) {
+      const ri = await postInto();
+      if (ri.ok) {
+        intoDirty.current = false;
+        setIntoSaved(true);
+      }
+    }
+
     const r = await vibeRequest<{ next?: unknown }>("/api/me/onboarding-complete", {
       method: "POST",
       json: { v: 2, otto_answers: buildOttoConfig(), skip: true },
@@ -897,6 +1132,15 @@ export function OnboardingMobile({
     if (r.code === "handle_required") {
       setForceIdentity(true);
       setHandleError(r.error ?? ONB_COPY.profile.errors.handleRequired);
+      return;
+    }
+    if (isIntoRefusal(r.code)) {
+      // The picks are needed first: close the sheet and say so on step 4.
+      closeSkip();
+      setIntoError(r.error ?? ONB_COPY.into.missing);
+      if (stepRef.current > S.into) sendBack(S.into);
+      else if (stepRef.current === S.profile) goForward(S.into);
+      else if (stepRef.current < S.into) toast({ message: r.error ?? ONB_COPY.into.missing, tone: "error" });
       return;
     }
     toast({ message: r.message, tone: "error", action: r.action });
@@ -925,7 +1169,9 @@ export function OnboardingMobile({
 
     // The undo of a Forward past unsaved changes (below) has landed.
     if (pending !== null && at === pending && current === pending) {
-      if (!busyRef.current) void (pending === 2 ? continueCampus() : continueProfile());
+      if (!busyRef.current) {
+        void (pending === S.campus ? continueCampus() : pending === S.profile ? continueProfile() : continueInto());
+      }
       return;
     }
 
@@ -953,13 +1199,14 @@ export function OnboardingMobile({
       return;
     }
 
-    // Forward past a campus or profile step with changes that aren't saved:
+    // Forward past a campus, profile or into step with changes that aren't saved:
     // go back to that step, then run its Continue, so nothing is skipped
     // unsaved. Its own push replaces the forward entries.
     if (!replay && at > current) {
       const campusUnsaved = current === 2 && system !== null && campusId !== savedCampusId;
       const profileUnsaved = current === 3 && (profileDirty.current || !identitySaved);
-      if (campusUnsaved || profileUnsaved) {
+      const intoUnsaved = current === S.into && (intoDirty.current || !intoSaved);
+      if (campusUnsaved || profileUnsaved || intoUnsaved) {
         continueOnLandRef.current = current;
         window.history.go(current - at);
         return;
@@ -1053,7 +1300,17 @@ export function OnboardingMobile({
         majorList={majorList}
       />
     );
-  } else if (step === 4) {
+  } else if (step === S.into) {
+    body = (
+      <StepInto
+        lookingFor={fields.looking_for}
+        kinds={kinds}
+        error={intoError}
+        onLookingFor={onLookingFor}
+        onKinds={onKinds}
+      />
+    );
+  } else if (step === S.photo) {
     body = (
       <StepPhoto
         replay={replay}
@@ -1066,16 +1323,17 @@ export function OnboardingMobile({
         onSaved={onPhotoSaved}
       />
     );
-  } else if (step === 5) {
+  } else if (step === S.clubs) {
     body = (
       <StepClubs
         replay={replay}
         campusShortName={campusShortName}
+        picks={kinds}
         state={clubs}
         setState={setClubs}
       />
     );
-  } else if (step === 6) {
+  } else if (step === S.people) {
     body = (
       <StepPeople
         replay={replay}
@@ -1086,6 +1344,26 @@ export function OnboardingMobile({
         setState={setPeople}
       />
     );
+  } else if (step === S.schoolEmail) {
+    body = (
+      <StepSchoolEmail
+        userId={replay ? undefined : userId}
+        replay={replay}
+        busy={finishing || skipping}
+        onBusy={onEmailBusy}
+        onConfirmed={() => {
+          // Replay checks nothing, so it says nothing is confirmed.
+          if (!replay) {
+            toast({ message: ONB_COPY.schoolEmail.done, tone: "info" });
+            // Confirmed now: if Finish sends the student back, People
+            // finishes instead of opening this step again.
+            setNeedsEmail(false);
+          }
+          void finish();
+        }}
+        onSkip={() => void finish()}
+      />
+    );
   }
 
   // The step's one main action is the shared set's key at its largest size;
@@ -1093,32 +1371,51 @@ export function OnboardingMobile({
   const cta = vbButton({ variant: "primary", size: "lg", block: true });
   const quiet = vbButton({ variant: "quiet", block: true });
   let footer: ReactNode = null;
-  if (step === 1) {
+  if (step === S.hello) {
     footer = (
-      <button type="button" className={cta} disabled={busy} onClick={() => goForward(2)}>
+      <button type="button" className={cta} disabled={busy} onClick={() => goForward(S.campus)}>
         {ONB_COPY.hello.cta}
       </button>
     );
-  } else if (step === 2) {
+  } else if (step === S.campus) {
     footer = (
       <button type="button" className={cta} disabled={busy} aria-busy={savingCampus} onClick={() => void continueCampus()}>
         {savingCampus ? ONB_COPY.campus.saving : ONB_COPY.campus.continue}
       </button>
     );
-  } else if (step === 3) {
+  } else if (step === S.profile) {
     footer = (
       <button type="button" className={cta} disabled={busy} aria-busy={savingProfile} onClick={() => void continueProfile()}>
         {savingProfile ? ONB_COPY.profile.saving : ONB_COPY.profile.continue}
       </button>
     );
-  } else if (step === 4) {
+  } else if (step === S.into) {
+    // Disabled until both groups have a pick; the group hints say what's missing.
+    footer = (
+      <button
+        type="button"
+        className={cta}
+        disabled={busy || !intoOk}
+        aria-busy={savingInto}
+        aria-describedby={intoOk ? undefined : "onbIntoMissing"}
+        onClick={() => void continueInto()}
+      >
+        {savingInto ? ONB_COPY.into.saving : ONB_COPY.into.continue}
+        {intoOk ? null : (
+          <span id="onbIntoMissing" className="sr-only">
+            {` ${ONB_COPY.into.missing}`}
+          </span>
+        )}
+      </button>
+    );
+  } else if (step === S.photo) {
     footer = uploading ? (
       <button type="button" className={cta} disabled aria-busy>
         {ONB_COPY.photo.uploading}
       </button>
     ) : avatarUrl ? (
       <>
-        <button type="button" className={cta} disabled={busy} onClick={() => goForward(5)}>
+        <button type="button" className={cta} disabled={busy} onClick={() => goForward(S.clubs)}>
           {ONB_COPY.photo.continue}
         </button>
         <button type="button" className={quiet} disabled={busy} onClick={openPhotoPicker}>
@@ -1130,18 +1427,25 @@ export function OnboardingMobile({
         <button type="button" className={cta} disabled={busy} onClick={openPhotoPicker}>
           {ONB_COPY.photo.choose}
         </button>
-        <button type="button" className={quiet} disabled={busy} onClick={() => goForward(5)}>
+        <button type="button" className={quiet} disabled={busy} onClick={() => goForward(S.clubs)}>
           {ONB_COPY.photo.skip}
         </button>
       </>
     );
-  } else if (step === 5) {
+  } else if (step === S.clubs) {
     footer = (
-      <button type="button" className={cta} disabled={busy} onClick={() => goForward(6)}>
+      <button type="button" className={cta} disabled={busy} onClick={() => goForward(S.people)}>
         {anyClubFollowed(clubs.rows, clubs.local) ? ONB_COPY.clubs.continue : ONB_COPY.clubs.skipForNow}
       </button>
     );
-  } else if (step === 6) {
+  } else if (step === S.people && needsEmail === true) {
+    // The school email step is last for an account that hasn't confirmed one.
+    footer = (
+      <button type="button" className={cta} disabled={busy} onClick={() => goForward(S.schoolEmail)}>
+        {ONB_COPY.people.continue}
+      </button>
+    );
+  } else if (step === S.people) {
     footer = (
       <>
         {/* School email only at sign-up (Nov 30, 2026): a personal one comes
@@ -1155,6 +1459,7 @@ export function OnboardingMobile({
       </>
     );
   }
+  // Step 8 keeps its buttons under its fields (keyboard-safe on an iPhone), so no footer.
 
   return (
     // Profile setup is dark in both looks: `vb-night` gives its buttons the Night ink.
@@ -1168,8 +1473,8 @@ export function OnboardingMobile({
       </div>
 
       <OnbHeader
-        step={step}
-        total={ONBOARDING_TOTAL_STEPS}
+        step={headerStep(step)}
+        total={PHONE_COUNTED_STEPS}
         replay={replay}
         backDisabled={busy}
         skipDisabled={busy || skipOpen}
@@ -1204,7 +1509,7 @@ export function OnboardingMobile({
       </main>
 
       {/* Sticky bottom CTA */}
-      <footer style={bottomBarStyle}>{footer}</footer>
+      {footer !== null ? <footer style={bottomBarStyle}>{footer}</footer> : null}
 
       <SkipSheet
         open={skipOpen}

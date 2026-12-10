@@ -52,16 +52,27 @@ export const ONBOARDING_DRAFT_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 /** Debounce for {@link createDraftSaver} (plan §3.3). */
 export const ONBOARDING_DRAFT_SAVE_DELAY_MS = 300;
 
-/** The six screens (plan §3.1), 1-based, in order. */
+/**
+ * The screens (plan §3.1), 1-based, in order: "What are you into?" is 4 since
+ * Dec 10, 2026, and the school email step (8) comes last for unconfirmed
+ * accounts. Same numbers as PHONE_STEPS (onb-into.ts) and onboarding.html.
+ */
 export const ONBOARDING_STEPS = Object.freeze({
   hello: 1,
   campus: 2,
   profile: 3,
-  photo: 4,
-  clubs: 5,
-  people: 6,
+  into: 4,
+  photo: 5,
+  clubs: 6,
+  people: 7,
+  schoolEmail: 8,
 } as const);
-export const ONBOARDING_TOTAL_STEPS = 6;
+/**
+ * The draft keeps steps up to People (7). The school email step is never a
+ * draft step: a reload there opens People, whose Continue asks the server
+ * again (the phone also reopens it from its school-email-wait record).
+ */
+export const ONBOARDING_TOTAL_STEPS = 7;
 
 /** A draft stamped further in the future than this is treated as corrupt (it would never expire). */
 const FUTURE_SKEW_MS = 24 * 60 * 60 * 1000;
@@ -401,7 +412,7 @@ export function flushDraftOnHide(saver: Pick<DraftSaver, "flush">): () => void {
 
 /**
  * The step to open on (plan §3.3): the draft's step (never past its
- * `maxStep`) when there is a draft; otherwise the photo step when a campus
+ * `maxStep`) when there is a draft; otherwise the "What are you into?" step (4) when a campus
  * and a real handle are already saved, the profile step when only a campus
  * is, and the hello step for a fresh start.
  *
@@ -415,7 +426,7 @@ export function onboardingStartStep(
 ): number {
   if (draft) return Math.min(draft.step, draft.maxStep);
   const campusSaved = Boolean(saved.campusId) && saved.campusConfirmed === true;
-  if (campusSaved && saved.hasRealHandle) return ONBOARDING_STEPS.photo;
+  if (campusSaved && saved.hasRealHandle) return ONBOARDING_STEPS.into;
   if (campusSaved) return ONBOARDING_STEPS.profile;
   return ONBOARDING_STEPS.hello;
 }

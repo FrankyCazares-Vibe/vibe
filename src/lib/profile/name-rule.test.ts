@@ -200,7 +200,8 @@ test("the refusal: 422 name_not_allowed with the field, and the database's refus
 
 test("the three places that save a name check it before writing, and answer the database's refusal", () => {
   const routes: Array<[string, RegExp, RegExp]> = [
-    ["app/api/me/profile/route.ts", /newNameRefused\(createSupabaseServiceClient\(\), user\.id, patch\.name\)/, /\.from\("users"\)\s*\.update\(writePatch\)/],
+    // dbPatch = writePatch plus interest_kinds in the same statement (Dec 10, 2026).
+    ["app/api/me/profile/route.ts", /newNameRefused\(createSupabaseServiceClient\(\), user\.id, patch\.name\)/, /\.from\("users"\)\s*\.update\(dbPatch\)/],
     ["app/api/me/profile-sync/route.ts", /newNameRefused\(createSupabaseServiceClient\(\), user\.id, patch\.name\)/, /\.from\("users"\)\.update\(writePatch\)/],
     ["app/api/me/onboarding-step/route.ts", /newNameRefused\(service, userId, patch\.name\)/, /changeHandleForUser\(userId, handle, \{ onboarding: true \}\)/],
   ];

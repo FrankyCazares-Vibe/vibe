@@ -4,6 +4,7 @@ import { isMissingColumnError } from "@/lib/db/missing-column";
 import { clubLinkNextAfterOnboarding } from "@/lib/club-links/redeem";
 import { requireNotRestricted } from "@/lib/moderation/access";
 import {
+  FINISH_INTEREST_COLUMNS,
   ONBOARDING_NEXT_PATH,
   finishDecision,
   ottoAnswersForFinish,
@@ -29,6 +30,10 @@ type FinishUserRow = {
   handle?: unknown;
   email?: unknown;
   handle_changed_at?: unknown;
+  /** FINISH_INTEREST_COLUMNS: the new-account "What are you into?" rule. */
+  created_at?: unknown;
+  looking_for?: unknown;
+  interest_kinds?: unknown;
 };
 
 const FINISH_COLUMNS =
@@ -132,10 +137,18 @@ async function finishV2(userId: string, body: Body) {
   const service = createSupabaseServiceClient();
   const { data, error: readErr } = await service
     .from("users")
-    .select(FINISH_COLUMNS)
+    .select(`${FINISH_COLUMNS},${FINISH_INTEREST_COLUMNS}`)
     .eq("id", userId)
     .maybeSingle();
   if (readErr) {
+    // 20261210100000 not applied yet: the "What are you into?" rule can't be
+    // checked, so refuse rather than let a new account finish without it.
+    if (isMissingColumnError(readErr, ["interest_kinds", "looking_for"])) {
+      return NextResponse.json(
+        { ok: false, code: "interests_not_ready", error: "This isn't available yet. Try again soon." },
+        { status: 503 },
+      );
+    }
     // Migration M1 not applied yet (plan §5.5): the campus rule can't be
     // checked, so refuse rather than mark onboarding done without it.
     if (isMissingColumnError(readErr)) {

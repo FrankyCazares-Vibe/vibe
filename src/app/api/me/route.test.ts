@@ -135,7 +135,7 @@ function fakeClient(tables: Tables, fail: Set<string>, log: string[]) {
   };
 }
 
-type Club = { id: string; name: string; hidden?: boolean; members?: string[]; owner?: string };
+type Club = { id: string; name: string; hidden?: boolean; members?: string[]; admins?: string[]; owner?: string };
 type Restriction = { ok: true; restriction: { kind: string } | null } | { ok: false; error: string };
 type Opts = {
   clubs?: Club[];
@@ -151,7 +151,11 @@ function world(opts: Opts = {}) {
   const tables: Tables = {
     users: [{ id: ME, handle: "ann", school_email: null }],
     orgs: clubs.map((c) => ({ id: c.id, name: c.name, owner_id: c.owner ?? ME, hidden_at: c.hidden ? "2026-12-01T00:00:00Z" : null })),
-    org_members: clubs.flatMap((c) => [c.owner ?? ME, ...(c.members ?? [])].map((u) => ({ org_id: c.id, user_id: u }))),
+    org_members: clubs.flatMap((c) => [
+      { org_id: c.id, user_id: c.owner ?? ME, role: "owner" },
+      ...(c.admins ?? []).map((u) => ({ org_id: c.id, user_id: u, role: "admin" })),
+      ...(c.members ?? []).map((u) => ({ org_id: c.id, user_id: u, role: "member" })),
+    ]),
     events: opts.events ?? [],
     rsvps: opts.rsvps ?? [],
     posts: clubs.map((c) => ({ id: `post-${c.name}`, org_id: c.id, user_id: ME, media_url: null, media_thumbnail_url: null, removed_at: null })),
@@ -331,4 +335,91 @@ test("a restricted owner with no club refusal is deleted as before; the restrict
   assert.equal((await del()).status, 200);
   assert.ok(!w.has(SOLO) && accountGone(w.log));
   assert.ok(!w.log.includes("restriction-read"));
+});
+
+// ── An event the account made (Dec 10): events.creator_id cascades ──────────
+
+const madeBy = (org: string, over: Row = {}) => ({ ...upcomingOf(org), creator_id: ME, title: "Rush BBQ", ...over });
+
+const HELP_TAIL = "To cancel it and delete your account, email help@connectvibe.app.";
+
+test("an event the account made as an officer of someone else's club, with people going, is a 409 naming it; nothing deleted", async () => {
+  const w = world({
+    clubs: [{ id: THEIRS, name: "Run", owner: MEMBER, admins: [ME] }],
+    events: [madeBy(THEIRS)],
+    rsvps: [{ event_id: EVENT, user_id: GUEST, status: "going" }],
+  });
+  const { status, body } = await del();
+  assert.equal(status, 409);
+  assert.equal(body.code, "made_event_has_people");
+  assert.equal(body.error, "You made Rush BBQ, an upcoming event people are going to. Cancel it first, so they hear about it.");
+  assert.deepEqual(w.log, ["restriction-read"]);
+  assert.ok(!accountGone(w.log));
+  assert.equal(w.tables.events.length, 1);
+});
+
+test("made event: someone who can't cancel it (a plain member now, gone from the club, a frozen club, no club) is sent to the help address", async () => {
+  const cases: { name: string; clubs: Club[]; event: Row }[] = [
+    { name: "member", clubs: [{ id: THEIRS, name: "Run", owner: MEMBER, members: [ME] }], event: madeBy(THEIRS) },
+    { name: "left", clubs: [{ id: THEIRS, name: "Run", owner: MEMBER }], event: madeBy(THEIRS) },
+    { name: "frozen", clubs: [{ id: THEIRS, name: "Run", owner: MEMBER, admins: [ME], hidden: true }], event: madeBy(THEIRS) },
+    { name: "no club", clubs: [], event: madeBy(THEIRS, { org_id: null }) },
+  ];
+  for (const c of cases) {
+    const w = world({ clubs: c.clubs, events: [c.event], rsvps: [{ event_id: EVENT, user_id: GUEST, status: "going" }] });
+    const { status, body } = await del();
+    assert.equal(status, 409, c.name);
+    assert.equal(body.code, "made_event_has_people", c.name);
+    assert.equal(body.error, `You made Rush BBQ, an upcoming event people are going to. ${HELP_TAIL}`, c.name);
+    assert.ok(!accountGone(w.log), c.name);
+    assert.equal(w.tables.events.length, 1, c.name);
+  }
+});
+
+test("made event: a title that can't sit in a sentence is left out; a restricted officer is sent to the help address", async () => {
+  world({
+    clubs: [{ id: THEIRS, name: "Run", owner: MEMBER, admins: [ME] }],
+    events: [madeBy(THEIRS, { title: "🎉🎉" })],
+    rsvps: [{ event_id: EVENT, user_id: GUEST, status: "maybe" }],
+  });
+  assert.equal((await del()).body.error, "You made an upcoming event people are going to. Cancel it first, so they hear about it.");
+  const w = world({
+    clubs: [{ id: THEIRS, name: "Run", owner: MEMBER, admins: [ME] }],
+    events: [madeBy(THEIRS)],
+    rsvps: [{ event_id: EVENT, user_id: GUEST, status: "going" }],
+    restriction: SUSPENDED,
+  });
+  const { status, body } = await del();
+  assert.equal(status, 409);
+  assert.equal(body.error, `You made Rush BBQ, an upcoming event people are going to. ${HELP_TAIL}`);
+  assert.ok(!accountGone(w.log));
+});
+
+test("made event: only the person's own RSVP, a 'no', an event that ended or someone else's event lets the delete through", async () => {
+  const ended = madeBy(THEIRS, { starts_at: at(-4 * HOUR), ends_at: at(-HOUR) });
+  for (const c of [
+    { events: [madeBy(THEIRS)], rsvps: [{ event_id: EVENT, user_id: ME, status: "going" }] },
+    { events: [madeBy(THEIRS)], rsvps: [{ event_id: EVENT, user_id: GUEST, status: "no" }] },
+    { events: [ended], rsvps: [{ event_id: EVENT, user_id: GUEST, status: "going" }] },
+    { events: [madeBy(THEIRS, { creator_id: MEMBER })], rsvps: [{ event_id: EVENT, user_id: GUEST, status: "going" }] },
+  ]) {
+    const w = world({ clubs: [{ id: THEIRS, name: "Run", owner: MEMBER, members: [ME] }], ...c });
+    assert.equal((await del()).status, 200, JSON.stringify(c));
+    assert.ok(accountGone(w.log));
+  }
+});
+
+test("made event: a failed events or RSVP read is 500 and deletes nothing", async () => {
+  for (const fail of ["events:select", "rsvps:select"]) {
+    const w = world({
+      clubs: [{ id: THEIRS, name: "Run", owner: MEMBER, members: [ME] }],
+      events: [madeBy(THEIRS)],
+      rsvps: [{ event_id: EVENT, user_id: GUEST, status: "going" }],
+      fail: [fail],
+    });
+    const { status, body } = await del();
+    assert.equal(status, 500, fail);
+    assert.equal(body.error, "Couldn't check your clubs, so nothing was deleted. Please try again.", fail);
+    assert.deepEqual(w.log, [], fail);
+  }
 });

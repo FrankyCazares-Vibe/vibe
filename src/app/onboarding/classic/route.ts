@@ -9,6 +9,7 @@ import { isMissingColumnError } from "@/lib/db/missing-column";
 import { isSchoolSystem, type SchoolSystem } from "@/lib/iu/campuses";
 import { hasRecordedConsent, CONSENT_COLUMNS, type ConsentRow } from "@/lib/legal/terms";
 import { injectOnbBoot, preselectCampusId, type OnboardingBoot } from "@/lib/onboarding/boot";
+import { clubKindsOf } from "@/lib/profile/club-kinds";
 import {
   ONBOARDING_PREFILL_CAMPUS_COLUMNS,
   ONBOARDING_PREFILL_COLUMNS,
@@ -31,6 +32,14 @@ type ClassicUserRow = OnboardingPrefillRow &
     school_system?: unknown;
     school_email?: unknown;
   };
+
+/** What only the desktop page reads from its boot tag (Dec 9, 2026). */
+type DesktopBootExtras = {
+  /** `school_verified`: the emailed code has been used. Decides the school email step. */
+  schoolEmailConfirmed: boolean;
+  /** The person's own saved club kinds (`users.interest_kinds`), known ids only. */
+  interestKinds: string[];
+};
 
 /**
  * Otto onboarding lives in `public/html/onboarding.html` as a static page, but
@@ -111,12 +120,27 @@ export async function GET(request: NextRequest) {
   const system: SchoolSystem | null = isSchoolSystem(row?.school_system)
     ? row.school_system
     : null;
-  const boot: OnboardingBoot = {
+  // "What are you into?" (Dec 9): the kinds this person picked before, so a
+  // reload or a replay shows their own picks. `interest_kinds` is owner-only
+  // (service role); this page is theirs, per-user and no-store, like the
+  // `looking_for` already in the prefill. Read on its own so a database
+  // without the column (migration 20261210100000 not applied) only loses this.
+  let interestKinds: string[] = [];
+  const kinds = await service.from("users").select("interest_kinds").eq("id", user.id).maybeSingle();
+  if (!kinds.error && kinds.data) {
+    interestKinds = clubKindsOf((kinds.data as { interest_kinds?: unknown }).interest_kinds);
+  }
+
+  const boot: OnboardingBoot & DesktopBootExtras = {
     replay,
     userId: user.id,
     system,
     prefill: buildOnboardingPrefill(row),
     singleCampusId: preselectCampusId(row?.school_email, system),
+    // The last step asks for the school email only while this is false. Only
+    // the flag goes out, never the address.
+    schoolEmailConfirmed: row?.school_verified === true,
+    interestKinds,
   };
 
   const htmlPath = join(

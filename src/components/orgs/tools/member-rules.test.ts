@@ -126,3 +126,24 @@ test("ineligibleLine says why, in the desktop's words", () => {
   assert.equal(rules.ineligibleLine("audience_purdue"), "Not eligible (IU student)");
   assert.equal(rules.ineligibleLine(null), "Not eligible (no verified school email)");
 });
+
+test("memberRefusal: D8's 409 shows the route's line and keeps the list and the sheet", () => {
+  const line = "They need to confirm their school email before they can be an officer.";
+  assert.deepEqual(rules.memberRefusal(409, line, "school_email_unconfirmed"), { line, then: "keep", keepSheet: true });
+  // A 409 without the code is still a moved role: re-read, sheet closes.
+  assert.deepEqual(rules.memberRefusal(409, line, null), {
+    line: "Their role just changed, so the list was updated. Try again.",
+    then: "reload",
+  });
+  assert.equal(rules.memberRefusal(409, line, "something_else").then, "reload");
+  // The code only means D8 on a 409.
+  assert.equal(rules.memberRefusal(404, "x", "school_email_unconfirmed").then, "drop");
+  assert.equal(rules.memberRefusal(500, "x", "school_email_unconfirmed").keepSheet, undefined);
+});
+
+test("memberRefusal's D8 code is the one the routes send", async () => {
+  const copySpec = "../../../lib/orgs/join-copy.ts";
+  const copy = (await import(copySpec)) as typeof import("../../../lib/orgs/join-copy");
+  const body = copy.schoolConfirmRefusal("officer");
+  assert.equal(rules.memberRefusal(409, body.error, body.code).keepSheet, true);
+});

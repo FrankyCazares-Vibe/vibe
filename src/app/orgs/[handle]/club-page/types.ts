@@ -16,6 +16,8 @@ export type ClubPageOrg = {
   backdrop_preset: string;
   links: Array<{ label: string; url: string }> | null;
   philanthropy: string;
+  /** The club's kinds (1 or 2 known ids, Dec 10, 2026); public. Empty when none. */
+  tags: string[];
   /** "Thursdays · 7 PM, the Lantern Room"; "" when unset or the column is missing. */
   meeting_time: string;
   /** The weekly meeting's day, 0 = Sunday .. 6 = Saturday; null when unset or the column is missing. */

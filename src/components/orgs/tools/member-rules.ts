@@ -96,6 +96,9 @@ export function ineligibleLine(reason: IneligibleReason | null | undefined): str
   return "Not eligible (no verified school email)";
 }
 
+/** D8's refusal code (join-copy.ts SCHOOL_CONFIRM_CODE), restated: this file stays import-free. */
+const SCHOOL_EMAIL_UNCONFIRMED = "school_email_unconfirmed";
+
 /** What a refused change does to the list: the row goes, the list is read again, or it stays. */
 export type AfterRefusal = "drop" | "reload" | "keep";
 
@@ -103,8 +106,19 @@ export type AfterRefusal = "drop" | "reload" | "keep";
  * A refused PATCH or DELETE on a member: the line to show and what then.
  * 404 they already left; 409 their role moved, so the list is read again;
  * 429 is the officer budget. Anything else keeps the mapped line.
+ *
+ * D8 (Dec 6, 2026) is a 409 too, told apart by its code: making someone an
+ * officer who hasn't confirmed their school email. Nothing moved, so the
+ * route's own line shows ("They need to confirm their school email…"), the
+ * list stays and so does the sheet (`keepSheet`): the owner can pick
+ * someone else.
  */
-export function memberRefusal(status: number, message: string): { line: string; then: AfterRefusal } {
+export function memberRefusal(
+  status: number,
+  message: string,
+  code: string | null = null,
+): { line: string; then: AfterRefusal; keepSheet?: true } {
+  if (status === 409 && code === SCHOOL_EMAIL_UNCONFIRMED) return { line: message, then: "keep", keepSheet: true };
   if (status === 404) return { line: "They're no longer in the club.", then: "drop" };
   if (status === 409) return { line: "Their role just changed, so the list was updated. Try again.", then: "reload" };
   if (status === 429) return { line: "Too many club changes at once. Try again in a few minutes.", then: "keep" };

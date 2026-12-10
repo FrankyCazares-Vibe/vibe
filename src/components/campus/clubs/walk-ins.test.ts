@@ -274,3 +274,65 @@ test("tile days: the club's next event, 'Thu 10' inside the week, 'Dec 24' past 
   assert.equal(days.get(CLIMB.id), "Dec 24");
   assert.equal(days.get(DATA.id), "Tue 8");
 });
+
+// ── Club kinds (Dec 10, 2026): clubs that fit the viewer's picks first ─────
+
+const withTags = (row: ClubListRow, tags: string[]) => ({ ...row, tags }) as ClubListRow;
+
+test("kinds: matching clubs come first, soonest within each group; the row's fit is the viewer's own pick", () => {
+  const m = build({
+    events: [
+      ev("chess-soon", CHESS, NOW + 1 * HOUR),
+      ev("data-late", DATA, NOW + 72 * HOUR),
+    ],
+    clubs: [
+      withTags(club(CHESS), ["just-for-fun"]),
+      withTags(club(DATA), ["academic-major", "gaming-tech"]),
+      withTags(club(CLIMB, { meeting_day: 4, meeting_start_min: 19 * 60 }), ["sports-fitness"]),
+      withTags(club(ANIME, { meeting_day: 3, meeting_start_min: 18 * 60 }), ["arts-music"]),
+    ],
+    viewerKinds: ["sports-fitness", "gaming-tech"],
+  });
+  // Climbing (Thu) and Data (Fri) fit; then Chess (tonight) and anime (Wed), soonest first.
+  assert.deepEqual(keys(m), ["meeting:org-climb", "event:org-data", "event:org-chess", "meeting:org-anime"]);
+  assert.deepEqual(rows(m).map((r) => r.fit), ["sports-fitness", "gaming-tech", null, null]);
+});
+
+test("kinds: no viewer picks, or none that match, keeps soonest first with no fit", () => {
+  const clubs = [withTags(club(CHESS), ["faith"]), withTags(club(DATA), ["gaming-tech"])];
+  const events = [ev("data", DATA, NOW + 30 * HOUR), ev("chess", CHESS, NOW + 2 * HOUR)];
+  for (const viewerKinds of [undefined, null, [], ["arts-music"]]) {
+    const m = build({ events, clubs, viewerKinds });
+    assert.deepEqual(keys(m), ["event:org-chess", "event:org-data"]);
+    assert.ok(rows(m).every((r) => r.fit === null));
+  }
+});
+
+test("kinds: the event's own org.tags count when the directory row has none; a lookup wins; old tags never match", () => {
+  const tagged = ev("chess", CHESS, NOW + 40 * HOUR);
+  const m = build({
+    events: [
+      { ...tagged, org: { ...tagged.org!, tags: ["sports-fitness"] } } as CampusEvent,
+      ev("data", DATA, NOW + 2 * HOUR),
+      ev("climb", CLIMB, NOW + 1 * HOUR),
+    ],
+    clubs: [club(CHESS), withTags(club(DATA), ["climbing", "sports"]), club(CLIMB)],
+    viewerKinds: ["sports-fitness", "faith"],
+    kindsOf: (id) => (id === CLIMB.id ? ["faith"] : undefined),
+  });
+  assert.deepEqual(keys(m), ["event:org-climb", "event:org-chess", "event:org-data"]);
+  assert.deepEqual(rows(m).map((r) => r.fit), ["faith", "sports-fitness", null]);
+});
+
+test("kinds: a walk-in event shaped as GET /api/events sends it (org.kinds, no tags) fits when the directory row has none", () => {
+  const base = ev("chess", CHESS, NOW + 40 * HOUR);
+  const apiShaped = { ...base, org: { ...base.org!, kinds: ["sports-fitness"] } } as CampusEvent;
+  assert.equal("tags" in apiShaped.org!, false);
+  const m = build({
+    events: [apiShaped, ev("data", DATA, NOW + 2 * HOUR)],
+    clubs: [club(CHESS), club(DATA)],
+    viewerKinds: ["sports-fitness"],
+  });
+  assert.deepEqual(keys(m), ["event:org-chess", "event:org-data"]);
+  assert.deepEqual(rows(m).map((r) => r.fit), ["sports-fitness", null]);
+});

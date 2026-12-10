@@ -318,7 +318,7 @@ input, textarea, [contenteditable="true"] { cursor:text!important; }
 /* Shared step pieces: every tappable control is at least 44 px tall (the
    shared set's sizes are). */
 .cta-row { flex-wrap: wrap; justify-content: center; }
-.onb-step[data-step="2"], .onb-step[data-step="5"], .onb-step[data-step="6"] { max-width: 560px; }
+.onb-step[data-step="2"], .onb-step[data-step="4"], .onb-step[data-step="6"], .onb-step[data-step="7"], .onb-step[data-step="8"] { max-width: 560px; }
 .onb-list { width: 100%; text-align: left; }
 [hidden] { display: none !important; }
 
@@ -383,7 +383,43 @@ input, textarea, [contenteditable="true"] { cursor:text!important; }
   .onb-junk .onb-junk-steps { display: none; }
 }
 
-/* Steps 5–6 — club and people rows */
+/* Step 3 — major's "Undecided": a quiet toggle under the field (Dec 9). */
+.pf-major-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 6px; }
+.pf-major-row .pf-hint { margin-top: 0; flex: 1 1 200px; }
+
+/* Step 4 — "What are you into?" (Dec 9): two groups of chips, many picks
+   each. A chip is a toggle button (aria-pressed), 44 px tall; picked is the
+   campus card's coral look. This page is dark in both looks. */
+.into-wrap { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 22px; }
+.into-group { border: none; margin: 0; padding: 0; min-width: 0; }
+.into-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+.into-chip {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 10px 16px;
+  border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.14);
+  font-family: 'DM Sans', sans-serif; font-size: 14px; font-weight: 600; line-height: 1.2; color: rgba(255,255,255,.86);
+  transition: background .15s, border-color .15s, color .15s;
+}
+.into-chip:hover { background: rgba(255,255,255,.09); }
+.into-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.into-chip[aria-pressed="true"] { background: rgba(255,92,53,.14); border-color: var(--accent); color: white; }
+.into-chip-tick { display: none; font-size: 12px; color: var(--onb-tag-ink); }
+.into-chip[aria-pressed="true"] .into-chip-tick { display: inline; }
+.into-chip:disabled { opacity: .5; }
+.into-nudge { font-size: 12px; line-height: 1.45; margin-top: 10px; color: rgba(255,255,255,.55); }
+.into-nudge.good { color: var(--onb-tag-ink); }
+.into-hint { font-weight: 400; text-transform: none; letter-spacing: 0; color: rgba(255,255,255,.45); }
+
+/* Step 8 — the school email (Dec 9): the field, then the code box with the
+   Junk help above it, then "Skip for now" once a code has gone out. */
+.email-wrap { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 8px; }
+.email-wrap .vb-btn { align-self: flex-start; }
+.email-wrap .pf-hint { font-style: normal; }
+.email-sent { font-size: 13.5px; line-height: 1.5; color: rgba(255,255,255,.82); overflow-wrap: anywhere; }
+.email-sent strong { color: white; font-weight: 600; }
+.email-code-row { display: flex; flex-direction: column; gap: 8px; }
+.email-later { font-size: 12px; line-height: 1.45; color: rgba(255,255,255,.5); }
+
+/* Steps 6–7 — club and people rows */
 .pick-list { list-style: none; display: flex; flex-direction: column; gap: 10px; width: 100%; text-align: left; }
 .pick-row {
   display: flex; flex-direction: column; gap: 12px; padding: 12px 14px; border-radius: 14px;
@@ -436,7 +472,7 @@ input, textarea, [contenteditable="true"] { cursor:text!important; }
 .people-top .sub-intro { margin: 0 auto 12px; }
 /* Share (the line) is in the shared set (vb-btn, Dec 2, 2026). */
 
-/* Step 4 — photo */
+/* Step 5 — photo */
 .photo-circle {
   width: 132px; height: 132px; border-radius: 50%; overflow: hidden; flex-shrink: 0;
   display: flex; align-items: center; justify-content: center; margin: 6px auto 0;
@@ -446,7 +482,7 @@ input, textarea, [contenteditable="true"] { cursor:text!important; }
 .photo-initial { font-family: 'Fraunces', serif; font-size: 52px; font-weight: 900; color: rgba(255,255,255,.8); line-height: 1; }
 #onbPhotoError { text-align: center; margin-top: 14px; }
 
-/* Step 6 — "Get Vibe on your phone". The QR sits on a white tile (the SVG's
+/* Step 7 — "Get Vibe on your phone". The QR sits on a white tile (the SVG's
    own white margin carries on into it): scanners want dark on light with a
    quiet zone, and this page is dark. Hidden when the primary pointer is coarse. */
 .onb-getapp {
@@ -520,6 +556,7 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
 
 <div class="progress-dots" id="progressDots">
   <div class="dot now"></div>
+  <div class="dot"></div>
   <div class="dot"></div>
   <div class="dot"></div>
   <div class="dot"></div>
@@ -617,8 +654,19 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
         <p class="pf-hint" data-local="hintHandle"></p>
         <p class="pf-error" id="pfHandleError" role="alert" hidden></p>
       </div>
-      <!-- First run (Oct 24, 2026): name and handle on screen, everything else
-           under one closed row. The fields are the same and save the same way;
+      <!-- Major (Dec 9): out of the fold, still optional, with a one-tap
+           "Undecided" (UNDECIDED_MAJOR in onb-into.ts). Never required. -->
+      <div>
+        <label class="pf-label" for="pfMajor" data-copy="profile.labels.major"></label>
+        <input type="text" id="pfMajor" class="pf-input" maxlength="80" autocomplete="off" data-placeholder="placeholders.major">
+        <datalist id="iuMajors"></datalist>
+        <div class="pf-major-row">
+          <p class="pf-hint" id="pfMajorHint"></p>
+          <button type="button" class="vb-btn vb-btn--quiet vb-btn--sm" id="pfUndecided" aria-pressed="false" data-copy="profile.labels.undecided"></button>
+        </div>
+      </div>
+      <!-- First run (Oct 24, 2026): name and handle on screen (and major,
+           Dec 9), everything else under one closed row. The fields are the same and save the same way;
            only what shows changes (PLAN.md beat 4). Opens on its own when a
            restored draft or the prefill already filled one of them. -->
       <button type="button" class="pf-more" id="pfMoreToggle" aria-expanded="false" aria-controls="pfMore">
@@ -630,12 +678,6 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
         <label class="pf-label" for="pfBio" data-copy="profile.labels.bio"></label>
         <textarea id="pfBio" class="pf-textarea" rows="3" maxlength="600" data-placeholder="placeholders.bio"></textarea>
         <p class="pf-hint" data-local="hintBio"></p>
-      </div>
-      <div>
-        <label class="pf-label" for="pfMajor" data-copy="profile.labels.major"></label>
-        <input type="text" id="pfMajor" class="pf-input" maxlength="80" autocomplete="off" data-placeholder="placeholders.major">
-        <datalist id="iuMajors"></datalist>
-        <p class="pf-hint" id="pfMajorHint"></p>
       </div>
       <div>
         <label class="pf-label" for="pfDepartment" data-copy="profile.labels.department"></label>
@@ -652,11 +694,6 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
         <textarea id="pfInterests" class="pf-textarea" rows="3" maxlength="600" data-placeholder="placeholders.interests"></textarea>
         <p class="pf-hint" data-local="hintInterests"></p>
       </div>
-      <fieldset class="pf-fieldset">
-        <legend class="pf-label" data-copy="profile.labels.lookingFor"></legend>
-        <!-- One checkbox per ONB_LOCAL_COPY.lookingFor, class .pf-looking. -->
-        <div class="pf-looking-wrap" id="pfLookingWrap"></div>
-      </fieldset>
       </div>
     </div>
 
@@ -666,8 +703,37 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
     <div class="note italic" style="margin-top: 14px;" data-copy="profile.changeLater"></div>
   </section>
 
-  <!-- ─────────── STEP 4 — Photo ─────────── -->
+  <!-- ─────────── STEP 4 — What are you into? ─────────── -->
+  <!-- Dec 9, 2026: required for new accounts (the server checks). Two groups,
+       many picks each, no maximum: "Here for" (at least one) and the club
+       kinds of src/lib/profile/club-kinds.ts (at least one, nudged toward
+       three). Only the person sees their answers. Chips are built by
+       renderInto(); every word is from ONB_COPY.into. -->
   <section class="onb-step" data-step="4">
+    <div class="otto-sm vibe-night-island">
+      <span class="m-otto m-planet sk-ember" aria-hidden="true" style="width:76px;height:76px"><i class="m-aura"></i><i class="m-x1"></i><i class="m-body"><i class="m-tex"></i><i class="m-face"><i class="m-eye l"></i><i class="m-eye r"></i></i></i><i class="m-x2"></i><i class="m-x3"></i><i class="m-mark"></i></span>
+    </div>
+    <h2 class="h2" id="onbIntoTitle" data-copy="into.title"></h2>
+    <div class="sub-intro" data-copy="into.sub"></div>
+    <div class="into-wrap">
+      <fieldset class="into-group" aria-describedby="onbHereForHint">
+        <legend class="pf-label"><span data-copy="into.hereFor"></span><span class="into-hint" id="onbHereForHint"></span></legend>
+        <div class="into-chips" id="onbHereForChips"></div>
+      </fieldset>
+      <fieldset class="into-group" aria-describedby="onbKindsNudge">
+        <legend class="pf-label" data-copy="into.kinds"></legend>
+        <div class="into-chips" id="onbKindsChips"></div>
+        <p class="into-nudge" id="onbKindsNudge" aria-live="polite"></p>
+      </fieldset>
+      <p class="pf-error" id="onbIntoError" role="alert" hidden></p>
+    </div>
+    <div class="cta-row" style="margin-top: 28px;">
+      <button type="button" class="vb-btn vb-btn--primary vb-btn--lg onb-cta" id="onbIntoContinue"></button>
+    </div>
+  </section>
+
+  <!-- ─────────── STEP 5 — Photo ─────────── -->
+  <section class="onb-step" data-step="5">
     <div class="otto-sm vibe-night-island">
       <span class="m-otto m-planet sk-ember" aria-hidden="true" style="width:76px;height:76px"><i class="m-aura"></i><i class="m-x1"></i><i class="m-body"><i class="m-tex"></i><i class="m-face"><i class="m-eye l"></i><i class="m-eye r"></i></i></i><i class="m-x2"></i><i class="m-x3"></i><i class="m-mark"></i></span>
     </div>
@@ -683,8 +749,8 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
     </div>
   </section>
 
-  <!-- ─────────── STEP 5 — Follow clubs ─────────── -->
-  <section class="onb-step" data-step="5">
+  <!-- ─────────── STEP 6 — Follow clubs ─────────── -->
+  <section class="onb-step" data-step="6">
     <div class="otto-sm vibe-night-island">
       <span class="m-otto m-planet sk-ember" aria-hidden="true" style="width:76px;height:76px"><i class="m-aura"></i><i class="m-x1"></i><i class="m-body"><i class="m-tex"></i><i class="m-face"><i class="m-eye l"></i><i class="m-eye r"></i></i></i><i class="m-x2"></i><i class="m-x3"></i><i class="m-mark"></i></span>
     </div>
@@ -704,8 +770,8 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
     </div>
   </section>
 
-  <!-- ─────────── STEP 6 — Follow people ─────────── -->
-  <section class="onb-step" data-step="6">
+  <!-- ─────────── STEP 7 — Follow people ─────────── -->
+  <section class="onb-step" data-step="7">
     <div class="otto-sm vibe-night-island">
       <span class="m-otto m-planet sk-ember" aria-hidden="true" style="width:76px;height:76px"><i class="m-aura"></i><i class="m-x1"></i><i class="m-body"><i class="m-tex"></i><i class="m-face"><i class="m-eye l"></i><i class="m-eye r"></i></i></i><i class="m-x2"></i><i class="m-x3"></i><i class="m-mark"></i></span>
     </div>
@@ -743,6 +809,51 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
     </div>
   </section>
 
+  <!-- ─────────── STEP 8 — School email ─────────── -->
+  <!-- Dec 9, 2026: last, and only for an account whose school email isn't
+       confirmed yet. Nothing is filled in from sign-up (the Dec 1 design):
+       the person types the address. The same two routes as
+       /auth/school-email send and check the code. The Junk help is
+       src/lib/auth/junk-help.ts word for word (onboarding-into-drift.test.ts
+       and junk-help.test.ts compare it), above the code box. "Skip for now"
+       shows once a code has gone out. -->
+  <section class="onb-step" data-step="8">
+    <div class="otto-sm vibe-night-island">
+      <span class="m-otto m-planet sk-ember" aria-hidden="true" style="width:76px;height:76px"><i class="m-aura"></i><i class="m-x1"></i><i class="m-body"><i class="m-tex"></i><i class="m-face"><i class="m-eye l"></i><i class="m-eye r"></i></i></i><i class="m-x2"></i><i class="m-x3"></i><i class="m-mark"></i></span>
+    </div>
+    <h2 class="h2" data-copy="schoolEmail.title"></h2>
+    <div class="sub-intro" data-copy="schoolEmail.sub"></div>
+    <div class="email-wrap">
+      <div id="onbEmailAsk">
+        <label class="pf-label" for="onbEmailInput" data-copy="schoolEmail.label"></label>
+        <input type="email" id="onbEmailInput" class="pf-input" autocomplete="email" autocapitalize="off" spellcheck="false">
+      </div>
+      <button type="button" class="vb-btn vb-btn--primary onb-email-send" id="onbEmailSend"></button>
+      <div class="email-code-row" id="onbEmailCodeRow" hidden>
+        <p class="email-sent" role="status" id="onbEmailSent" data-copy="schoolEmail.sent"></p>
+        <p class="email-sent" role="status" id="onbEmailHaveNote" data-copy="schoolEmail.haveCodeNote" hidden></p>
+        <div class="onb-junk">
+          <p><strong>Check Junk first.</strong> You can use the code from there.</p>
+          <a class="onb-junk-link" href="https://outlook.cloud.microsoft/mail/junkemail" target="_blank" rel="noopener noreferrer">Open Junk in Outlook <span aria-hidden="true">↗</span><span class="onb-junk-note"> (opens outside Vibe)</span></a>
+          <p class="onb-junk-steps">Or open Outlook and select Junk Email in the folder list.</p>
+          <p class="onb-junk-app">Or in the Outlook app: tap the icon at the top left, open your school account's folders, then tap Junk Email.</p>
+          <p>Not there? Look in Outlook's Other tab, then your school's Quarantine.</p>
+        </div>
+        <label class="pf-label" for="onbEmailCode" data-copy="schoolEmail.codeLabel"></label>
+        <input type="text" id="onbEmailCode" class="pf-input" inputmode="numeric" autocomplete="one-time-code" maxlength="8">
+        <button type="button" class="vb-btn vb-btn--primary" id="onbEmailVerify" style="margin-top:8px"></button>
+        <button type="button" class="onb-text-btn" id="onbEmailResend" style="margin-top:4px"></button>
+        <button type="button" class="onb-text-btn" id="onbEmailOther" data-copy="schoolEmail.different" style="margin-top:0"></button>
+      </div>
+      <p class="pf-error" id="onbEmailMsg" role="alert" hidden></p>
+      <button type="button" class="onb-text-btn" id="onbEmailHave" data-copy="schoolEmail.haveCode" style="margin-top:0" hidden></button>
+    </div>
+    <div class="cta-row" id="onbEmailSkipRow" style="margin-top: 22px;" hidden>
+      <button type="button" class="vb-btn vb-btn--quiet onb-cta" id="onbEmailSkip" data-copy="schoolEmail.skip"></button>
+    </div>
+    <p class="email-later" id="onbEmailLater" data-copy="schoolEmail.later" hidden></p>
+  </section>
+
 </main>
 
 
@@ -777,13 +888,16 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
 
 <script>
 // ══════════════════════════════════════════════════════════════════════════
-// Desktop Otto onboarding: six steps, the same flow as the phone
+// Desktop Otto onboarding: the same flow as the phone
 // (src/components/mobile/OnboardingMobile.tsx and ./onboarding/*.tsx; wave
 // plan handoffs/2026-09-16-wave-plan-follow-onboarding-edit.md §9 B13).
 //
-//   1 hello → 2 campus → 3 profile → 4 photo → 5 follow clubs → 6 people
+//   1 hello → 2 campus → 3 profile → 4 what you're into → 5 photo
+//   → 6 follow clubs → 7 people → 8 school email (Dec 9, 2026: only for an
+//   account that hasn't confirmed one; onboarding is already marked done
+//   when it shows, so closing the tab there loses nothing)
 //
-// SAVES AS YOU GO. Continue on the campus and profile steps writes that step
+// SAVES AS YOU GO. Continue on the campus, profile and into steps writes that step
 // through POST /api/me/onboarding-step; the photo saves the moment it's
 // cropped; club and person follows save on tap. Finish (and Skip) only mark
 // onboarding done, after catching up a campus or profile change that never
@@ -849,17 +963,21 @@ if (IS_REPLAY) {
 //   ONB_LOCAL_COPY, profile     src/components/mobile/onboarding/Step*.tsx
 //                               and OnboardingMobile.tsx (their local strings)
 //   isSafeRelativePath          src/lib/auth/login-next.ts
+//   CLUB_KINDS, isClubKind      src/lib/profile/club-kinds.ts
+//   LOOKING_FOR_ONBOARDING_…    src/lib/profile/looking-for.ts
+//   PHONE_STEPS … toggleUndec…  src/components/mobile/onboarding/onb-into.ts
+//   (onboarding-into-drift.test.ts holds these three, and ONB_COPY, equal)
 
 const ONB_COPY = Object.freeze({
   header: Object.freeze({
     back: "Back",
-    progress: "{n} of 6",
+    progress: "{n} of 7",
     skip: "Skip",
     replay: "REPLAY MODE",
   }),
   hello: Object.freeze({
     intro: "“i keep an eye on campus: what's on tonight, which clubs are meeting, who's here. a few quick things and it's yours.”",
-    note: "about two minutes: your campus, your name, a photo, then your clubs and people",
+    note: "about three minutes: your campus, your name, what you're into, a photo, then your clubs and people",
     cta: "Let's go →",
   }),
   campus: Object.freeze({
@@ -898,10 +1016,10 @@ const ONB_COPY = Object.freeze({
       handle: "Handle (required)",
       bio: "Bio (optional)",
       major: "Major (optional)",
+      undecided: "Undecided",
       department: "Department / school (optional)",
       year: "Year (optional)",
       interests: "Interests & projects (optional)",
-      lookingFor: "What are you here for? (optional)",
     }),
     majorHintList: "From the {label} list, or type your own",
     majorHintFree: "Type your major",
@@ -970,6 +1088,44 @@ const ONB_COPY = Object.freeze({
     finish: "Finish →",
     finishing: "Saving…",
     finishFailed: "Couldn't finish setting up.",
+    continue: "Continue →",
+  }),
+  into: Object.freeze({
+    title: "what are you into?",
+    sub: "“pick what fits. i'll use it to put the right clubs and events first. only you can see these.”",
+    hereFor: "Here for",
+    hereForHint: "pick at least one",
+    kinds: "Clubs you'd try",
+    kindsPick: "Pick at least one.",
+    kindsMore: "Pick a few more if they fit. Three or more works best.",
+    kindsGood: "Nice, that's plenty to start with.",
+    missing: "Pick at least one in each group to continue.",
+    saveFailed: "Couldn't save your picks.",
+    continue: "Continue →",
+    saving: "Saving…",
+  }),
+  schoolEmail: Object.freeze({
+    title: "confirm your school email",
+    sub: "“it puts the check on your profile, and you'll need it to run a club.”",
+    label: "Your school email",
+    placeholder: "you@iu.edu",
+    notSchool: "Use your school email.",
+    send: "Send my code",
+    sending: "Sending…",
+    sendFailed: "Couldn't send the code.",
+    sent: "We sent a code to your school email. Type it below.",
+    haveCodeNote: "Type the code you already have. This doesn't send a new email.",
+    haveCode: "I already have a code",
+    codeLabel: "8-digit code",
+    confirm: "Confirm",
+    confirming: "Confirming…",
+    confirmFailed: "Couldn't check that code.",
+    resend: "Send a new code",
+    resendIn: "Send a new code in {n}s",
+    different: "Use a different email",
+    skip: "Haven't got it? Skip for now",
+    later: "You can confirm it later in Settings.",
+    done: "Your school email is confirmed.",
   }),
   skip: Object.freeze({
     title: "Skip the rest?",
@@ -1710,7 +1866,7 @@ const CAMPUS_ROWS = Object.freeze([
   Object.freeze({ id: "indianapolis", name: "Indianapolis", shortName: "Indianapolis", systems: Object.freeze(["iu", "purdue"]), sort: 0, isOpen: true }),
   Object.freeze({ id: "fort-wayne", name: "Fort Wayne", shortName: "Fort Wayne", systems: Object.freeze(["iu", "purdue"]), sort: 10, isOpen: false }),
   // IU
-  Object.freeze({ id: "iu-bloomington", name: "IU Bloomington", shortName: "Bloomington", systems: Object.freeze(["iu"]), sort: 20, isOpen: false }),
+  Object.freeze({ id: "iu-bloomington", name: "IU Bloomington", shortName: "Bloomington", systems: Object.freeze(["iu"]), sort: 20, isOpen: true }),
   Object.freeze({ id: "iu-columbus", name: "IU Columbus", shortName: "Columbus", systems: Object.freeze(["iu"]), sort: 30, isOpen: false }),
   Object.freeze({ id: "iu-east", name: "IU East", shortName: "East", systems: Object.freeze(["iu"]), sort: 30, isOpen: false }),
   Object.freeze({ id: "iu-kokomo", name: "IU Kokomo", shortName: "Kokomo", systems: Object.freeze(["iu"]), sort: 30, isOpen: false }),
@@ -1801,7 +1957,8 @@ const DRAFT_KEY_PREFIX = "vibe_onb_draft_v1:";
 const DRAFT_VERSION = 1;
 const DRAFT_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const DRAFT_SAVE_DELAY_MS = 300;
-const DRAFT_TOTAL_STEPS = 6;
+// Steps up to People (7), as draft.ts; the school email step (8) is never a draft step.
+const DRAFT_TOTAL_STEPS = 7;
 const DRAFT_FUTURE_SKEW_MS = 24 * 60 * 60 * 1000;
 const DRAFT_MAX_FIELDS = 64;
 const DRAFT_MAX_STRING = 8000;
@@ -1894,7 +2051,7 @@ function buildDraftRecord(draft, now) {
   return { v: DRAFT_VERSION, step, maxStep: Math.max(step, draftStep(draft.maxStep) ?? step), fields, at: now };
 }
 
-/** The step to open on: the draft's, else photo / profile / hello by what's saved. */
+/** The step to open on: the draft's, else into (4) / profile / hello by what's saved. */
 function onboardingStartStep(draft, saved) {
   if (draft) return Math.min(draft.step, draft.maxStep);
   const campusSaved = Boolean(saved.campusId) && saved.campusConfirmed === true;
@@ -2092,6 +2249,162 @@ function restoreOnboarding(input) {
   };
 }
 
+// ── club-kinds.ts / looking-for.ts: "What are you into?" (Dec 9) ─────────
+// Ids are stored (users.interest_kinds, orgs.tags) and never change; labels
+// may. The person's own picks are private: only this page and the server see
+// them. Club kinds on a club are public.
+const CLUB_KIND_IDS = Object.freeze([
+  "greek-life",
+  "cultural-identity",
+  "academic-major",
+  "professional-career",
+  "service-volunteering",
+  "faith",
+  "sports-fitness",
+  "arts-music",
+  "gaming-tech",
+  "advocacy-politics",
+  "health-wellness",
+  "just-for-fun",
+]);
+const CLUB_KIND_LABELS = Object.freeze({
+  "greek-life": "Greek life",
+  "cultural-identity": "Cultural & identity",
+  "academic-major": "Academic & major",
+  "professional-career": "Professional & career",
+  "service-volunteering": "Service & volunteering",
+  faith: "Faith",
+  "sports-fitness": "Sports & fitness",
+  "arts-music": "Arts & music",
+  "gaming-tech": "Gaming & tech",
+  "advocacy-politics": "Advocacy & politics",
+  "health-wellness": "Health & wellness",
+  "just-for-fun": "Just for fun",
+});
+const CLUB_KINDS = Object.freeze(CLUB_KIND_IDS.map((id) => Object.freeze({ id, label: CLUB_KIND_LABELS[id] })));
+const INTEREST_KINDS_MIN = 1;
+const INTEREST_KINDS_NUDGE = 3;
+
+function isClubKind(v) {
+  return typeof v === "string" && CLUB_KIND_IDS.includes(v);
+}
+
+/** The "Here for" chips onboarding offers: "Showing my work" is out while careers are off (its stored token stays valid). */
+const LOOKING_FOR_ONBOARDING_CHOICES = Object.freeze(["meeting-people", "finding-clubs", "exploring"]);
+const LOOKING_FOR_MIN = 1;
+
+// ── onb-into.ts: the steps, the two chip groups, Follow clubs by the picks ──
+
+/** The screens, 1-based. The school email step shows only for an account that hasn't confirmed one. */
+const PHONE_STEPS = Object.freeze({
+  hello: 1,
+  campus: 2,
+  profile: 3,
+  into: 4,
+  photo: 5,
+  clubs: 6,
+  people: 7,
+  schoolEmail: 8,
+});
+
+/** The steps the header counts ("{n} of 7"); the school email step keeps the 7. */
+const PHONE_COUNTED_STEPS = 7;
+
+function headerStep(step) {
+  return Math.min(step, PHONE_COUNTED_STEPS);
+}
+
+/** The "here for" chips onboarding shows: the options whose value is offered. */
+function hereForChoices(options, offered) {
+  return options.filter((o) => offered.includes(o.value));
+}
+
+/** `list` with `id` added at the end, or taken out when it is there. A new array. */
+function togglePick(list, id) {
+  return list.includes(id) ? list.filter((v) => v !== id) : [...list, id];
+}
+
+/** The known kind ids in `raw`, deduplicated, in first-seen order. Not an array → []. */
+function cleanKinds(raw, isKind) {
+  if (!Array.isArray(raw)) return [];
+  const out = [];
+  for (const v of raw) {
+    if (typeof v === "string" && isKind(v) && !out.includes(v)) out.push(v);
+  }
+  return out;
+}
+
+/** Continue may go: one SHOWN "here for" chip picked and one known kind. */
+function intoReady(lookingFor, kinds, shownHereFor, isKind) {
+  return lookingFor.some((v) => shownHereFor.includes(v)) && kinds.some((k) => isKind(k));
+}
+
+/** The line under the kinds: pick one, then a gentle push toward three. Never a limit. */
+function kindsNudge(count) {
+  if (count <= 0) return "pick";
+  return count < 3 ? "more" : "good";
+}
+
+/** POST /api/me/onboarding-step {step:"interests"}: both lists always go, so taking a chip off really takes it off. */
+function intoStepBody(lookingFor, kinds) {
+  return { step: "interests", looking_for: [...lookingFor], interest_kinds: [...kinds] };
+}
+
+/** A refusal about this step's picks (by code): back to the step instead of a toast. */
+function isIntoRefusal(code) {
+  if (!code) return false;
+  return /^(into|interests?|interest_kinds|looking_for|here_for|kinds?)_(required|invalid|missing)$/.test(code);
+}
+
+/** Club id → its kinds, from the raw discover rows (`tags`). Rows with no usable id or kinds are left out. */
+function clubKindsById(raw, isKind) {
+  const out = {};
+  if (!Array.isArray(raw)) return out;
+  for (const item of raw) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    if (typeof item.id !== "string" || !item.id.trim()) continue;
+    const kinds = cleanKinds(item.tags, isKind);
+    if (kinds.length) out[item.id] = kinds;
+  }
+  return out;
+}
+
+/** True when a club has at least one of the student's picked kinds. */
+function clubFitsPicks(clubKinds, picks) {
+  return !!clubKinds && clubKinds.some((k) => picks.includes(k));
+}
+
+/**
+ * Follow clubs with the clubs that fit the picks first: an invite stays on
+ * top (band 0) and clubs already followed stay last (band 4); between them,
+ * fitting clubs come before the rest, each group in the order it came. Stable.
+ */
+function orderClubsByKinds(rows, kindsById, picks, bandOf) {
+  if (!picks.length) return [...rows];
+  const group = (row) => {
+    const band = bandOf(row);
+    if (band === 0) return 0;
+    if (band === 4) return 3;
+    return clubFitsPicks(kindsById[row.id], picks) ? 1 : 2;
+  };
+  return rows
+    .map((row, index) => ({ row, index, g: group(row) }))
+    .sort((a, b) => a.g - b.g || a.index - b.index)
+    .map((e) => e.row);
+}
+
+/** Major's one-tap answer for a student who hasn't picked one. Optional, like the field. */
+const UNDECIDED_MAJOR = "Undecided";
+
+function isUndecided(major) {
+  return major.trim().toLowerCase() === UNDECIDED_MAJOR.toLowerCase();
+}
+
+/** "Undecided" on, or off again (which empties the field). */
+function toggleUndecided(major) {
+  return isUndecided(major) ? "" : UNDECIDED_MAJOR;
+}
+
 // ── avatar-upload.ts: the local check before any request ─────────────────
 const AVATAR_CONTENT_TYPES = Object.freeze(["image/jpeg", "image/png", "image/webp"]);
 const AVATAR_CLIENT_MAX_BYTES = 4 * 1024 * 1024;
@@ -2191,13 +2504,30 @@ function loadStoredDraft() {
   return record;
 }
 
+const ONB_DRAFT = loadStoredDraft();
 const ONB_RESTORE = restoreOnboarding({
   replay: IS_REPLAY,
-  draft: loadStoredDraft(),
+  draft: ONB_DRAFT,
   system: ONB_BOOT.system,
   prefill: ONB_PREFILL,
   singleCampusId: ONB_BOOT.singleCampusId,
 });
+
+/**
+ * "What are you into?" (Dec 9): the kinds the server holds (boot), and the
+ * picks to show: the draft's while one is kept, else the saved ones. Private
+ * answers: they live in this page, the draft on this device and the server.
+ */
+const ONB_SAVED_KINDS = cleanKinds(ONB_BOOT.interestKinds, isClubKind);
+function restoreInterestKinds() {
+  const fields = !IS_REPLAY && ONB_DRAFT ? ONB_DRAFT.fields : null;
+  if (fields && Array.isArray(fields.interest_kinds)) return cleanKinds(fields.interest_kinds, isClubKind);
+  return ONB_SAVED_KINDS.slice();
+}
+const ONB_RESTORED_KINDS = restoreInterestKinds();
+const ONB_SAVED_LOOKING = prefillFields(ONB_PREFILL).looking_for;
+/** The school email check is on the account (boot `schoolEmailConfirmed`); the last step is skipped. */
+const ONB_SCHOOL_CONFIRMED = ONB_BOOT.schoolEmailConfirmed === true;
 
 /** Sign out (steps 1 and 2) is running; see signOutHere. */
 let signingOut = false;
@@ -2213,6 +2543,17 @@ const onb = {
   /** Some profile value on screen isn't saved yet. */
   profileDirty: ONB_RESTORE.profileDirty,
   lookingFor: ONB_RESTORE.fields.looking_for.slice(),
+  /** The club kinds picked on step 4 (ids from CLUB_KIND_IDS). */
+  interestKinds: ONB_RESTORED_KINDS,
+  /** Step 4's answers are on the server: one offered "here for" and one kind. */
+  intoSaved: intoReady(ONB_SAVED_LOOKING, ONB_SAVED_KINDS, LOOKING_FOR_ONBOARDING_CHOICES, isClubKind),
+  /** Step 4 has picks on screen that aren't saved yet. */
+  intoDirty: !sameProfileValue(ONB_RESTORED_KINDS, ONB_SAVED_KINDS)
+    || !sameProfileValue(ONB_RESTORE.fields.looking_for, ONB_SAVED_LOOKING),
+  /** Step 4's line under the chips after a refused Continue. */
+  intoError: null,
+  /** False until the emailed code is used (boot, then the Purdue switch or step 8). */
+  schoolConfirmed: ONB_SCHOOL_CONFIRMED,
   /** Skills aren't asked any more (Dec 9); the restored text rides along unchanged. */
   keptSkills: ONB_RESTORE.fields.skills,
   handleStatus: null,
@@ -2223,6 +2564,7 @@ const onb = {
   maxStep: ONB_RESTORE.maxStep,
   savingCampus: false,
   savingProfile: false,
+  savingInto: false,
   switching: false,
   uploading: false,
   finishing: false,
@@ -2237,6 +2579,7 @@ const onb = {
   purdue: freshPurdue(),
   clubs: freshClubs(),
   people: freshPeople(),
+  email: freshEmail(),
 };
 
 /** `haveCode`: opened with an earlier code, nothing sent. `offerCode`: a send failed, so that's offered. */
@@ -2244,16 +2587,22 @@ function freshPurdue() {
   return { open: false, sent: false, sending: false, verifying: false, haveCode: false, offerCode: false };
 }
 function freshClubs() {
-  return { status: 'idle', rows: [], failure: null, local: {}, audience: {}, disabled: {}, busy: {} };
+  // kindsById / sortedFor: each club's public kinds, and the picks the rows were last ordered by.
+  return { status: 'idle', rows: [], failure: null, local: {}, audience: {}, disabled: {}, busy: {}, kindsById: {}, sortedFor: '', baseRows: [] };
 }
 function freshPeople() {
   return { status: 'idle', list: [], failure: null, followed: {}, busy: {}, removed: {} };
+}
+/** Step 8. `sentTo`: the address the last code went to (shown back only as "your school email"). */
+function freshEmail() {
+  return { sending: false, verifying: false, sentTo: null, sentAt: 0, haveCode: false, offerCode: false };
 }
 
 function $(id) { return document.getElementById(id); }
 
 function isBusy() {
-  return onb.savingCampus || onb.savingProfile || onb.switching || onb.uploading || onb.finishing || onb.skipping || signingOut;
+  return onb.savingCampus || onb.savingProfile || onb.savingInto || onb.switching || onb.uploading || onb.finishing || onb.skipping
+    || onb.email.sending || onb.email.verifying || signingOut;
 }
 
 /** The single-campus preselect from the email, when it's one of this university's campuses. */
@@ -2307,20 +2656,8 @@ function applyCopy() {
     opt.textContent = o.label;
     year.appendChild(opt);
   });
-  const looking = $('pfLookingWrap');
-  ONB_LOCAL_COPY.lookingFor.forEach((o) => {
-    const row = document.createElement('label');
-    row.className = 'pf-looking-row';
-    const box = document.createElement('input');
-    box.type = 'checkbox';
-    box.className = 'pf-looking';
-    box.value = o.value;
-    const text = document.createElement('span');
-    text.textContent = o.label;
-    row.appendChild(box);
-    row.appendChild(text);
-    looking.appendChild(row);
-  });
+  $('onbHereForHint').textContent = ' — ' + ONB_COPY.into.hereForHint;
+  $('onbEmailInput').placeholder = ONB_COPY.schoolEmail.placeholder;
 }
 
 // ── Cursor (matches the rest of vibe) ─────────────────────────────────────
@@ -2373,13 +2710,15 @@ function stepState(n) {
 function pushStep(n) { history.pushState(stepState(n), ''); }
 function replaceStep(n) { history.replaceState(stepState(n), ''); }
 
+/** Seven dots; the school email step (8) keeps the last one ("7 of 7"). */
 function updateProgress() {
+  const at = headerStep(onb.step);
   document.querySelectorAll('#progressDots .dot').forEach((d, i) => {
     d.classList.remove('done', 'now');
-    if (i + 1 < onb.step) d.classList.add('done');
-    else if (i + 1 === onb.step) d.classList.add('now');
+    if (i + 1 < at) d.classList.add('done');
+    else if (i + 1 === at) d.classList.add('now');
   });
-  $('progressText').textContent = ONB_COPY.header.progress.replace('{n}', String(onb.step));
+  $('progressText').textContent = ONB_COPY.header.progress.replace('{n}', String(at));
 }
 
 /** Show step `n`. Never focuses anything: focus on step entry scrolls the header away. */
@@ -2394,17 +2733,24 @@ function showStep(n) {
   $('onbBack').style.visibility = n <= 1 ? 'hidden' : 'visible';
   // No skipping past the campus: Skip waits for step 3, Sign out stands in.
   // Replay saves nothing and its Skip only leaves, so it keeps Skip throughout.
-  $('onbSkip').hidden = n <= 2 && !IS_REPLAY;
+  // On the school email step its own "Skip for now" (which completes) shows
+  // once a code has gone out (Dec 9), so the header's goes.
+  $('onbSkip').hidden = (n <= 2 && !IS_REPLAY) || n === PHONE_STEPS.schoolEmail;
   $('onbSignOut').hidden = n > 2 || IS_REPLAY;
   bindCursorHover();
   window.scrollTo({ top: 0 });
   scheduleDraft();
-  if (n === 3) refreshMajorList();
-  if (n === 5 && onb.clubs.status === 'idle') loadClubs();
-  if (n === 6) {
+  if (n === PHONE_STEPS.profile) refreshMajorList();
+  if (n === PHONE_STEPS.into) renderInto();
+  if (n === PHONE_STEPS.clubs) {
+    resortClubs();
+    if (onb.clubs.status === 'idle') loadClubs();
+  }
+  if (n === PHONE_STEPS.people) {
     renderPeopleOtto();
     if (onb.people.status === 'idle') loadPeople();
   }
+  if (n === PHONE_STEPS.schoolEmail) renderEmail();
 }
 
 /** Always the next step, so each step keeps one entry. */
@@ -2434,14 +2780,20 @@ function renderBusy() {
   document.querySelectorAll('#onbCampusGroup input').forEach((r) => { r.disabled = busy; });
   $('onbCampusContinue').textContent = onb.savingCampus ? ONB_COPY.campus.saving : ONB_COPY.campus.continue;
   $('onbProfileContinue').textContent = onb.savingProfile ? ONB_COPY.profile.saving : ONB_COPY.profile.continue;
-  $('onbFinish').textContent = onb.finishing ? ONB_COPY.people.finishing : ONB_COPY.people.finish;
+  $('onbIntoContinue').textContent = onb.savingInto ? ONB_COPY.into.saving : ONB_COPY.into.continue;
+  // Before the school email step the people step's button goes on, not out.
+  $('onbFinish').textContent = onb.finishing
+    ? ONB_COPY.people.finishing
+    : (needsSchoolEmail() ? ONB_COPY.people.continue : ONB_COPY.people.finish);
   // Working on it, in the shared set's look (busy beats disabled).
-  [['onbCampusContinue', onb.savingCampus], ['onbProfileContinue', onb.savingProfile], ['onbFinish', onb.finishing]].forEach(([id, on]) => {
+  [['onbCampusContinue', onb.savingCampus], ['onbProfileContinue', onb.savingProfile], ['onbIntoContinue', onb.savingInto], ['onbFinish', onb.finishing]].forEach(([id, on]) => {
     if (on) $(id).setAttribute('aria-busy', 'true'); else $(id).removeAttribute('aria-busy');
   });
   renderPurdue();
+  renderIntoFooter();
   renderPhoto();
   renderClubsFooter();
+  renderEmail();
   renderSkip();
   renderSignOut();
 }
@@ -2464,7 +2816,9 @@ function onPopState(e) {
 
   // The undo of a Forward past unsaved changes (below) has landed.
   if (pending !== null && at === pending && current === pending) {
-    if (!isBusy()) void (pending === 2 ? continueCampus() : continueProfile());
+    if (!isBusy()) {
+      void (pending === PHONE_STEPS.campus ? continueCampus() : pending === PHONE_STEPS.profile ? continueProfile() : continueInto());
+    }
     return;
   }
 
@@ -2492,7 +2846,8 @@ function onPopState(e) {
   if (!IS_REPLAY && at > current) {
     const campusUnsaved = current === 2 && onb.system !== null && onb.campusId !== onb.savedCampusId;
     const profileUnsaved = current === 3 && (onb.profileDirty || !onb.identitySaved);
-    if (campusUnsaved || profileUnsaved) {
+    const intoUnsaved = current === PHONE_STEPS.into && (onb.intoDirty || !onb.intoSaved);
+    if (campusUnsaved || profileUnsaved || intoUnsaved) {
       onb.continueOnLand = current;
       history.go(current - at);
       return;
@@ -2541,6 +2896,8 @@ function scheduleDraft() {
       interests: f.interests,
       skills: f.skills,
       looking_for: f.looking_for,
+      // Not one of draft.ts's ten keys: the phone's reader passes over it.
+      interest_kinds: onb.interestKinds.slice(),
     },
   };
   clearTimeout(draftTimer);
@@ -2915,6 +3272,8 @@ function setPurdueWorking(key, value) {
 /** After a verified code: read the university back, else reload into the new boot. */
 async function rereadCampuses() {
   clearPurdueWait(PURDUE_WAIT_USER);
+  // A @purdue.edu code confirms the school email too: no step 8 later.
+  onb.schoolConfirmed = true;
   const r = await window.vibeRequest('/api/campuses', {
     quiet: true,
     failure: ONB_LOCAL_COPY.campusesLoadFailed,
@@ -3024,7 +3383,7 @@ function writeFields(f) {
   $('pfInterests').value = f.interests;
   onb.keptSkills = f.skills;
   onb.lookingFor = f.looking_for.slice();
-  document.querySelectorAll('.pf-looking').forEach((box) => { box.checked = onb.lookingFor.includes(box.value); });
+  renderUndecided();
   $('skipName').value = f.name;
   $('skipHandle').value = f.handle;
   // Restored answers stay in view: the fold opens (without moving) when any
@@ -3032,10 +3391,24 @@ function writeFields(f) {
   if (hasOptionalFields(f)) setMoreOpen(true, false);
 }
 
-/** Anything typed or saved in the folded fields. */
+/** Anything typed or saved in the folded fields (major and "here for" are out of the fold since Dec 9). */
 function hasOptionalFields(f) {
-  return [f.bio, f.major, f.department, f.year, f.interests].some((v) => String(v || '').trim() !== '')
-    || f.looking_for.length > 0;
+  return [f.bio, f.department, f.year, f.interests].some((v) => String(v || '').trim() !== '');
+}
+
+/** Major's "Undecided" toggle shows whether the field says it. */
+function renderUndecided() {
+  const on = isUndecided($('pfMajor').value);
+  const btn = $('pfUndecided');
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  btn.classList.toggle('vb-btn--secondary', on);
+  btn.classList.toggle('vb-btn--quiet', !on);
+}
+
+function onUndecided() {
+  $('pfMajor').value = toggleUndecided($('pfMajor').value);
+  renderUndecided();
+  onProfileInput('pfMajor');
 }
 
 /** Opens or closes "Add more about you". Only a tap animates the opening. */
@@ -3262,7 +3635,150 @@ async function continueProfile() {
   toastProfileFailure(r);
 }
 
-// ── Step 4: photo ─────────────────────────────────────────────────────────
+// ── Step 4: what you're into (Dec 9, 2026) ───────────────────────────────
+// Two chip groups, many picks each: "Here for" (the offered tokens; a stored
+// "showing-work" stays saved but has no chip) and the club kinds. Continue
+// waits for one of each, saves both lists (intoStepBody) and goes on. Every
+// word is from ONB_COPY.into; the kinds' names are CLUB_KINDS'. Private: the
+// answers go to the server for this person only.
+
+/** The "here for" options step 4 shows, with the onboarding labels ("Just exploring"). */
+function hereForShown() {
+  return hereForChoices(ONB_LOCAL_COPY.lookingFor, LOOKING_FOR_ONBOARDING_CHOICES);
+}
+
+function intoChip(label, on, onTap) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'into-chip';
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  const tick = document.createElement('span');
+  tick.className = 'into-chip-tick';
+  tick.setAttribute('aria-hidden', 'true');
+  tick.textContent = '✓';
+  const text = document.createElement('span');
+  text.textContent = label;
+  btn.appendChild(tick);
+  btn.appendChild(text);
+  btn.addEventListener('click', onTap);
+  return btn;
+}
+
+function setIntoError(text) {
+  onb.intoError = text || null;
+  const el = $('onbIntoError');
+  el.textContent = onb.intoError || '';
+  el.hidden = !onb.intoError;
+}
+
+/** Both chip groups and the nudge, from onb.lookingFor / onb.interestKinds. Focus stays on the tapped chip. */
+function renderInto() {
+  const copy = ONB_COPY.into;
+  const busy = isBusy();
+  const here = $('onbHereForChips');
+  const kinds = $('onbKindsChips');
+  const focused = document.activeElement;
+  const focusKey = focused && focused.dataset ? focused.dataset.intoKey : null;
+  here.textContent = '';
+  hereForShown().forEach((o) => {
+    const chip = intoChip(o.label, onb.lookingFor.includes(o.value), () => onPickHereFor(o.value));
+    chip.dataset.intoKey = 'h:' + o.value;
+    chip.disabled = busy;
+    here.appendChild(chip);
+  });
+  kinds.textContent = '';
+  CLUB_KINDS.forEach((k) => {
+    const chip = intoChip(k.label, onb.interestKinds.includes(k.id), () => onPickKind(k.id));
+    chip.dataset.intoKey = 'k:' + k.id;
+    chip.disabled = busy;
+    kinds.appendChild(chip);
+  });
+  const nudge = kindsNudge(onb.interestKinds.filter(isClubKind).length);
+  const line = $('onbKindsNudge');
+  line.textContent = nudge === 'pick' ? copy.kindsPick : nudge === 'more' ? copy.kindsMore : copy.kindsGood;
+  line.classList.toggle('good', nudge === 'good');
+  if (focusKey) {
+    const again = document.querySelector('[data-into-key="' + focusKey + '"]');
+    if (again) again.focus();
+  }
+  renderIntoFooter();
+  bindCursorHover();
+}
+
+/** Continue waits for one shown "here for" and one kind (the phone's rule). */
+function intoIsReady() {
+  return intoReady(onb.lookingFor, onb.interestKinds, LOOKING_FOR_ONBOARDING_CHOICES, isClubKind);
+}
+
+function renderIntoFooter() {
+  const btn = $('onbIntoContinue');
+  btn.disabled = isBusy() || !intoIsReady();
+  btn.setAttribute('aria-describedby', 'onbKindsNudge');
+}
+
+function onIntoChanged() {
+  onb.intoDirty = true;
+  if (onb.intoError && intoIsReady()) setIntoError('');
+  scheduleDraft();
+  renderInto();
+}
+
+function onPickHereFor(value) {
+  if (isBusy()) return;
+  onb.lookingFor = togglePick(onb.lookingFor, value);
+  onIntoChanged();
+}
+
+function onPickKind(id) {
+  if (isBusy()) return;
+  onb.interestKinds = togglePick(onb.interestKinds, id);
+  onIntoChanged();
+}
+
+function postInto() {
+  return window.vibeRequest('/api/me/onboarding-step', {
+    method: 'POST',
+    json: intoStepBody(onb.lookingFor, onb.interestKinds),
+    quiet: true,
+    failure: ONB_COPY.into.saveFailed,
+  });
+}
+
+/** Saved step 4: nothing on it is waiting any more. */
+function markIntoSaved() {
+  onb.intoSaved = true;
+  onb.intoDirty = false;
+}
+
+/** A refusal about step 4's picks: its line under the chips. */
+function showIntoRefusal(r) {
+  setIntoError(r.error || ONB_COPY.into.missing);
+}
+
+async function continueInto() {
+  if (isBusy()) return;
+  if (!intoIsReady()) {
+    setIntoError(ONB_COPY.into.missing);
+    return;
+  }
+  setIntoError('');
+  if (IS_REPLAY) {
+    goForward(PHONE_STEPS.photo);
+    return;
+  }
+  setBusy('savingInto', true);
+  const r = await postInto();
+  setBusy('savingInto', false);
+  if (r.ok) {
+    markIntoSaved();
+    goForward(PHONE_STEPS.photo);
+    return;
+  }
+  if (isIntoRefusal(r.code)) showIntoRefusal(r);
+  else toastFailure(r);
+}
+
+// ── Step 5: photo ─────────────────────────────────────────────────────────
 // Pick, crop to a circle, and it saves right away (upload, then
 // users.avatar_url), so the step can't be left with a half-saved photo.
 
@@ -3416,7 +3932,7 @@ async function onPhotoPicked(e) {
   if (r.action) window.vibeToast(r.message, { tone: 'error', action: r.action });
 }
 
-// ── Step 5: follow clubs ──────────────────────────────────────────────────
+// ── Step 6: follow clubs ──────────────────────────────────────────────────
 // The student's campus clubs from discover, Follow first. Which buttons a row
 // shows and every word on them come from orgRowViewOnboarding / ORG_COPY, the
 // same table as every other club surface: Follow next to Join on an open
@@ -3446,8 +3962,8 @@ function resetSocial() {
   $('onbPeopleList').textContent = '';
   renderClubs();
   renderPeople();
-  if (onb.step === 5) loadClubs();
-  if (onb.step === 6) loadPeople();
+  if (onb.step === PHONE_STEPS.clubs) loadClubs();
+  if (onb.step === PHONE_STEPS.people) loadPeople();
 }
 
 function loadClubs() {
@@ -3466,13 +3982,32 @@ function loadClubs() {
     // A 2xx without the list is a failed read, never "no clubs here yet".
     if (r.ok && Array.isArray(r.data.orgs)) {
       c.status = 'ready';
-      c.rows = orderClubRows(parseClubRows(r.data.orgs));
+      // Each club's public kinds (`tags`), and the ones fitting step 4's picks first.
+      c.kindsById = clubKindsById(r.data.orgs, isClubKind);
+      c.sortedFor = onb.interestKinds.join(',');
+      c.baseRows = orderClubRows(parseClubRows(r.data.orgs));
+      c.rows = orderClubsByKinds(c.baseRows, c.kindsById, onb.interestKinds, clubBand);
     } else {
       c.status = 'failed';
       c.failure = window.vibeLoadFailure(r, ONB_COPY.clubs.loadFailed);
     }
     renderClubs();
   });
+}
+
+/**
+ * Step 4's picks changed since the list was ordered: order it again, on the
+ * way into step 6 only, so no row moves under a tap. The base order is the
+ * load's (orderClubRows); followed rows stay last.
+ */
+function resortClubs() {
+  const c = onb.clubs;
+  const key = onb.interestKinds.join(',');
+  if (c.status !== 'ready' || c.sortedFor === key) return;
+  c.sortedFor = key;
+  c.rows = orderClubsByKinds(c.baseRows, c.kindsById, onb.interestKinds, clubBand);
+  $('onbClubsList').textContent = '';
+  renderClubs();
 }
 
 function retryClubs() {
@@ -3853,7 +4388,7 @@ async function pressClub(row, a, index) {
   }
 }
 
-// ── Step 6: follow people ─────────────────────────────────────────────────
+// ── Step 7: follow people ─────────────────────────────────────────────────
 // Suggestions grouped by the server's reason. Person follows are optimistic
 // (unlike club controls): the button flips at once, and a refusal rolls it
 // back. A 403 that isn't the Terms gate is a block in either direction, so
@@ -4044,6 +4579,200 @@ async function shareVibe() {
   await window.vibeCopy(url, ONB_COPY.people.copied);
 }
 
+// ── Step 8: the school email (Dec 9, 2026) ───────────────────────────────
+// Last, only while the account's school email isn't confirmed. Onboarding is
+// already marked done when it shows (finish), so leaving here, by "Skip for
+// now", a confirmed code or closing the tab, loses nothing; they can confirm
+// later in Settings. The address is typed here, never filled in from sign-up
+// (the Dec 1 design). The two routes are /auth/school-email's own. The Junk
+// help above the code box is junk-help.ts word for word, in the markup.
+
+/** Seconds before "Send a new code" works again, as on /auth/school-email (SCHOOL_EMAIL_RESEND_SEC). */
+const EMAIL_RESEND_SEC = 60;
+let emailTicker = null;
+
+function needsSchoolEmail() {
+  return !onb.schoolConfirmed;
+}
+
+/** Asks the server once more (a code used in another tab counts). Any failure: still needed. */
+async function schoolEmailConfirmedNow() {
+  const r = await window.vibeRequest('/api/me/onboarding-state', { quiet: true, failure: ONB_COPY.people.finishFailed });
+  if (r.ok && r.data.school_verified === true) onb.schoolConfirmed = true;
+  return onb.schoolConfirmed;
+}
+
+function setEmailMsg(text) {
+  const el = $('onbEmailMsg');
+  el.textContent = text || '';
+  el.hidden = !text;
+}
+
+function emailResendLeft() {
+  const e = onb.email;
+  if (!e.sentAt || e.haveCode) return 0;
+  return Math.max(0, Math.ceil((e.sentAt + EMAIL_RESEND_SEC * 1000 - Date.now()) / 1000));
+}
+
+function renderEmail() {
+  const e = onb.email;
+  const copy = ONB_COPY.schoolEmail;
+  const working = e.sending || e.verifying;
+  const busy = isBusy();
+  const sent = e.sentTo !== null;
+  $('onbEmailAsk').hidden = sent;
+  const send = $('onbEmailSend');
+  send.hidden = sent;
+  send.disabled = busy;
+  send.textContent = e.sending && !sent ? copy.sending : copy.send;
+  if (e.sending && !sent) send.setAttribute('aria-busy', 'true'); else send.removeAttribute('aria-busy');
+  $('onbEmailInput').disabled = busy;
+  $('onbEmailCodeRow').hidden = !sent;
+  $('onbEmailSent').hidden = !sent || e.haveCode;
+  $('onbEmailHaveNote').hidden = !sent || !e.haveCode;
+  const code = $('onbEmailCode');
+  code.disabled = working;
+  const verify = $('onbEmailVerify');
+  verify.disabled = busy || code.value.length !== 8;
+  verify.textContent = e.verifying ? copy.confirming : copy.confirm;
+  if (e.verifying) verify.setAttribute('aria-busy', 'true'); else verify.removeAttribute('aria-busy');
+  const left = emailResendLeft();
+  const resend = $('onbEmailResend');
+  resend.hidden = !sent || e.haveCode;
+  resend.disabled = busy || left > 0;
+  resend.textContent = e.sending && sent ? copy.sending : left > 0 ? copy.resendIn.replace('{n}', String(left)) : copy.resend;
+  $('onbEmailOther').disabled = working;
+  const have = $('onbEmailHave');
+  have.hidden = sent || !e.offerCode;
+  have.disabled = working;
+  // "Haven't got it? Skip for now" only once a code has gone out (Dec 9).
+  $('onbEmailSkipRow').hidden = !sent;
+  $('onbEmailLater').hidden = !sent;
+  if (left > 0 && onb.step === PHONE_STEPS.schoolEmail) {
+    if (!emailTicker) emailTicker = setInterval(renderEmail, 1000);
+  } else if (emailTicker) {
+    clearInterval(emailTicker);
+    emailTicker = null;
+  }
+}
+
+function setEmailWorking(key, value) {
+  onb.email[key] = value;
+  renderBusy();
+}
+
+/** The code worked, or the account already had it: say so, and into the app. */
+function emailDone() {
+  onb.schoolConfirmed = true;
+  window.vibeToast(ONB_COPY.schoolEmail.done);
+  leaveAfterEmail();
+}
+
+/**
+ * Step 8 is where onboarding completes, as on the phone (Dec 10): the code
+ * worked or "Skip for now" was tapped, so finish now (its saves, the
+ * complete, then into the app; a refusal sends them back to step 2, 3 or 4).
+ */
+function leaveAfterEmail() {
+  if (IS_REPLAY) {
+    if (emailTicker) { clearInterval(emailTicker); emailTicker = null; }
+    replayLeave();
+    return;
+  }
+  void finish();
+}
+
+/** Send my code (or, once sent, Send a new code to the same address). */
+async function emailSend() {
+  const e = onb.email;
+  if (isBusy()) return;
+  const again = e.sentTo !== null;
+  if (again && emailResendLeft() > 0) return;
+  const address = again ? e.sentTo : $('onbEmailInput').value.trim();
+  if (!/^[^\s@]+@[^\s@]+\.edu$/i.test(address)) {
+    setEmailMsg(ONB_COPY.schoolEmail.notSchool);
+    return;
+  }
+  setEmailMsg('');
+  e.offerCode = false;
+  if (IS_REPLAY) {
+    onb.email = { ...e, sentTo: address, sentAt: Date.now(), haveCode: false };
+    renderEmail();
+    return;
+  }
+  setEmailWorking('sending', true);
+  const r = await window.vibeRequest('/api/auth/school-email/request', {
+    method: 'POST',
+    json: { schoolEmail: address },
+    quiet: true,
+    failure: ONB_COPY.schoolEmail.sendFailed,
+  });
+  setEmailWorking('sending', false);
+  if (r.ok && r.data.alreadyVerified === true) {
+    emailDone();
+    return;
+  }
+  if (!r.ok) {
+    // A 429 carries its own line in `error` ("No new email was sent…").
+    setEmailMsg(r.error || r.message);
+    if (!again) onb.email.offerCode = offersCodeBox(r.status);
+    renderEmail();
+    return;
+  }
+  const to = typeof r.data.sentTo === 'string' && r.data.sentTo ? r.data.sentTo : address;
+  // A new code cancels the old one, so digits typed for it go.
+  $('onbEmailCode').value = '';
+  onb.email = { ...onb.email, sentTo: to, sentAt: Date.now(), haveCode: false, offerCode: false };
+  renderEmail();
+}
+
+/** "I already have a code": the box for the address just tried. Sends nothing. */
+function emailHaveCode() {
+  const e = onb.email;
+  const address = $('onbEmailInput').value.trim();
+  if (isBusy() || e.sentTo !== null || !e.offerCode || !address) return;
+  setEmailMsg('');
+  onb.email = { ...e, sentTo: address, sentAt: 0, haveCode: true, offerCode: false };
+  renderEmail();
+  $('onbEmailCode').focus();
+}
+
+async function emailVerify() {
+  const e = onb.email;
+  const code = $('onbEmailCode').value;
+  if (isBusy() || e.sentTo === null || code.length !== 8) return;
+  setEmailMsg('');
+  if (IS_REPLAY) {
+    emailDone();
+    return;
+  }
+  setEmailWorking('verifying', true);
+  const r = await window.vibeRequest('/api/auth/school-email/confirm-code', {
+    method: 'POST',
+    json: { schoolEmail: e.sentTo, code },
+    quiet: true,
+    failure: ONB_COPY.schoolEmail.confirmFailed,
+  });
+  setEmailWorking('verifying', false);
+  if (r.ok) {
+    emailDone();
+    return;
+  }
+  setEmailMsg(r.error || r.message);
+}
+
+/** Back to the field, the address kept so a typo is one edit away. */
+function emailUseOther() {
+  if (onb.email.sending || onb.email.verifying) return;
+  const typed = onb.email.sentTo || $('onbEmailInput').value;
+  onb.email = freshEmail();
+  $('onbEmailInput').value = typed;
+  $('onbEmailCode').value = '';
+  setEmailMsg('');
+  renderEmail();
+  $('onbEmailInput').focus();
+}
+
 // ── Finish and Skip ───────────────────────────────────────────────────────
 
 /** Onboarding is done: drop the draft, queue the campus tour, land where the server says. */
@@ -4058,11 +4787,29 @@ function succeed(next, ottoConfig) {
   leaveForApp(function () { window.__vibeTopNav(dest); });
 }
 
+/** Replay's Finish (and its school email step): back to the app, nothing saved. */
+function replayLeave() {
+  leaveForApp(function () { window.__vibeTopNav('/campus'); });
+}
+
+/**
+ * People's button, and step 8's way out. With no confirmed school email,
+ * People's Continue catches up the saves and opens step 8 WITHOUT completing
+ * (the phone's order, Dec 10): onboarding completes only from step 8, once
+ * the code works or "Skip for now" is tapped, so a reload or a closed tab on
+ * step 8 comes back to onboarding, and Back there edits a run that is still
+ * open. onboarding-into-drift.test.ts pins this order on both platforms.
+ */
 async function finish() {
   if (isBusy()) return;
+  const toEmail = onb.step !== PHONE_STEPS.schoolEmail && needsSchoolEmail();
   if (IS_REPLAY) {
+    if (toEmail) {
+      goForward(PHONE_STEPS.schoolEmail);
+      return;
+    }
     $('onbFinish').disabled = true;
-    leaveForApp(function () { window.__vibeTopNav('/campus'); });
+    replayLeave();
     return;
   }
   setBusy('finishing', true);
@@ -4111,6 +4858,32 @@ async function finish() {
     onb.profileDirty = false;
   }
 
+  // And step 4's picks, when they changed and are complete. Unanswered ones
+  // are the server's call (required for new accounts only): its refusal
+  // comes back below and sends the student to step 4.
+  if (onb.intoDirty && intoIsReady()) {
+    const ri = await postInto();
+    if (!ri.ok) {
+      stop();
+      if (isIntoRefusal(ri.code)) {
+        showIntoRefusal(ri);
+        sendBack(PHONE_STEPS.into);
+      } else {
+        toastFailure(ri);
+      }
+      return;
+    }
+    markIntoSaved();
+  }
+
+  // Saved: the school email screen comes last (Dec 9), and nothing is
+  // complete yet. A code used in another tab skips it.
+  if (toEmail && !(await schoolEmailConfirmedNow())) {
+    stop();
+    goForward(PHONE_STEPS.schoolEmail);
+    return;
+  }
+
   // No university on record means no campus can ever be allowed, so that
   // student finishes the way Skip does instead of meeting a Finish that can
   // never work (critic L8).
@@ -4122,10 +4895,16 @@ async function finish() {
     failure: ONB_COPY.people.finishFailed,
   });
   if (r.ok) {
+    if (emailTicker) { clearInterval(emailTicker); emailTicker = null; }
     succeed(r.data.next, ottoConfig);
     return;
   }
   stop();
+  if (isIntoRefusal(r.code)) {
+    showIntoRefusal(r);
+    sendBack(PHONE_STEPS.into);
+    return;
+  }
   if (r.code === 'name_required') {
     setFieldError('name', r.error || ONB_COPY.profile.errors.nameRequired);
     sendBack(3);
@@ -4267,6 +5046,13 @@ async function runSkip() {
     onb.profileDirty = false;
   }
 
+  // Step 4's picks, when complete and not saved; a refusal is left to the
+  // finish below, which names what's missing.
+  if (onb.intoDirty && intoIsReady()) {
+    const ri = await postInto();
+    if (ri.ok) markIntoSaved();
+  }
+
   const ottoConfig = buildOttoConfig();
   const r = await window.vibeRequest('/api/me/onboarding-complete', {
     method: 'POST',
@@ -4276,6 +5062,15 @@ async function runSkip() {
   });
   if (r.ok) {
     succeed(r.data.next, ottoConfig);
+    return;
+  }
+  if (isIntoRefusal(r.code)) {
+    // New accounts answer step 4 before they can skip (the server's rule).
+    stop();
+    closeSkip();
+    showIntoRefusal(r);
+    if (onb.step < PHONE_STEPS.into) goForward(PHONE_STEPS.into);
+    else sendBack(PHONE_STEPS.into);
     return;
   }
   if (r.code === 'name_required') {
@@ -4293,11 +5088,14 @@ async function runSkip() {
 /**
  * Header logo: replay just leaves; a first run asks first (the app would
  * bounce back here). Before the campus is picked there is nothing to ask:
- * skipping would finish with no campus, so the logo stays put.
+ * skipping would finish with no campus, so the logo stays put. On the school
+ * email step it leaves like "Skip for now", and only once that shows.
  */
 function leaveViaLogo() {
   if (isBusy()) return;
   if (IS_REPLAY) window.__vibeTopNav('/campus');
+  // Step 8: leaving is "Skip for now" (which completes), once a code went out.
+  else if (onb.step === PHONE_STEPS.schoolEmail) { if (onb.email.sentTo !== null) leaveAfterEmail(); }
   else if (onb.step > 2) openSkip();
 }
 
@@ -4375,7 +5173,7 @@ function bindEvents() {
   $('onbCampusContinue').addEventListener('click', () => { void continueCampus(); });
   $('onbProfileContinue').addEventListener('click', () => { void continueProfile(); });
   $('pfMoreToggle').addEventListener('click', () => { setMoreOpen($('pfMore').hidden, true); });
-  $('onbClubsContinue').addEventListener('click', () => { if (!isBusy()) goForward(6); });
+  $('onbClubsContinue').addEventListener('click', () => { if (!isBusy()) goForward(PHONE_STEPS.people); });
   $('onbFinish').addEventListener('click', () => { void finish(); });
 
   $('onbPurdueLink').addEventListener('click', () => {
@@ -4405,24 +5203,39 @@ function bindEvents() {
   ['pfName', 'pfBio', 'pfMajor', 'pfDepartment', 'pfYear', 'pfInterests'].forEach((id) => {
     $(id).addEventListener(id === 'pfYear' ? 'change' : 'input', () => onProfileInput(id === 'pfName' ? 'name' : id));
   });
+  $('pfMajor').addEventListener('input', renderUndecided);
+  $('pfUndecided').addEventListener('click', onUndecided);
   $('pfHandle').addEventListener('input', (e) => onHandleInput(e.target.value));
-  document.querySelectorAll('.pf-looking').forEach((box) => {
-    box.addEventListener('change', () => {
-      const without = onb.lookingFor.filter((v) => v !== box.value);
-      onb.lookingFor = box.checked ? without.concat(box.value) : without;
-      onProfileInput('looking_for');
-    });
+
+  $('onbIntoContinue').addEventListener('click', () => { void continueInto(); });
+
+  $('onbEmailSend').addEventListener('click', () => { void emailSend(); });
+  $('onbEmailVerify').addEventListener('click', () => { void emailVerify(); });
+  $('onbEmailOther').addEventListener('click', emailUseOther);
+  $('onbEmailResend').addEventListener('click', () => { void emailSend(); });
+  $('onbEmailHave').addEventListener('click', emailHaveCode);
+  $('onbEmailSkip').addEventListener('click', () => { if (!isBusy()) leaveAfterEmail(); });
+  $('onbEmailInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') void emailSend(); });
+  $('onbEmailInput').addEventListener('input', () => {
+    if (!onb.email.offerCode) return;
+    onb.email.offerCode = false;
+    renderEmail();
   });
+  $('onbEmailCode').addEventListener('input', (e) => {
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 8);
+    renderEmail();
+  });
+  $('onbEmailCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') void emailVerify(); });
 
   $('onbPhotoPrimary').addEventListener('click', () => {
     if (isBusy()) return;
-    if (onb.avatarUrl) goForward(5);
+    if (onb.avatarUrl) goForward(PHONE_STEPS.clubs);
     else openPhotoPicker();
   });
   $('onbPhotoSecondary').addEventListener('click', () => {
     if (isBusy()) return;
     if (onb.avatarUrl) openPhotoPicker();
-    else goForward(5);
+    else goForward(PHONE_STEPS.clubs);
   });
   $('onbPhotoInput').addEventListener('click', (e) => { e.target.value = ''; });
   $('onbPhotoInput').addEventListener('change', (e) => { void onPhotoPicked(e); });

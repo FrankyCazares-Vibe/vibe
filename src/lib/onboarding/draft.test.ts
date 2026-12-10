@@ -155,7 +155,7 @@ test("unreadable drafts load as null and are removed", () => {
     "[]",
     JSON.stringify({ v: 2, step: 2, maxStep: 2, fields: {}, at: T0 }),
     JSON.stringify({ v: 1, step: 0, maxStep: 2, fields: {}, at: T0 }),
-    JSON.stringify({ v: 1, step: 7, maxStep: 7, fields: {}, at: T0 }),
+    JSON.stringify({ v: 1, step: 8, maxStep: 8, fields: {}, at: T0 }),
     JSON.stringify({ v: 1, step: 2.5, maxStep: 3, fields: {}, at: T0 }),
     JSON.stringify({ v: 1, step: 2, maxStep: 2, fields: [], at: T0 }),
     JSON.stringify({ v: 1, step: 2, maxStep: 2, fields: {}, at: "yesterday" }),

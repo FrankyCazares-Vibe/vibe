@@ -17,20 +17,30 @@
  *   this student: not `audience_blocked`), it set a
  *   day and a start time, it is not the viewer's, and its next start (after
  *   now; a meeting earlier today is next week's) falls in the window.
- * - Soonest first; ties by club name (A to Z, all-clubs' order), then id.
+ * - Clubs whose kinds match one the viewer picked ("What are you into?",
+ *   Dec 10, 2026) come first, then the rest; soonest first within each
+ *   group; ties by club name (A to Z, all-clubs' order), then id. A row's
+ *   `fit` is the viewer's own matching pick, for "Fits Sports & fitness".
  * - Until the viewer's relations, the events, the directory and the clock
  *   are all known, the answer is "loading": never a list that might show a
  *   club they follow under "From clubs you don't follow".
  *
- * Signals used: public events, the club's own published meeting fields, and
- * the viewer's own member/follow rows. Nothing about anyone else.
+ * Signals used: public events, the club's own published meeting fields and
+ * kinds, and the viewer's own member/follow rows and kinds. Nothing about
+ * anyone else.
  *
  * Type imports only from campus-home (no runtime cycle). No React.
  */
 
 import type { CampusEvent } from "@/app/campus/campus-home";
 import { clubKept, spanOf } from "@/components/campus/events/all-events-view";
-import { relationOf, type ClubRelations } from "@/components/campus/events/for-you-view";
+import {
+  fitOf,
+  rowKindsOf,
+  relationOf,
+  type ClubRelations,
+  type KindsInput,
+} from "@/components/campus/events/for-you-view";
 import {
   addCampusDays,
   campusDay,
@@ -59,7 +69,15 @@ export type WalkInWindow = {
   lastShort: string;
 };
 
-export type WalkInEventRow = { kind: "event"; clubId: string; clubName: string; at: number; ev: CampusEvent };
+export type WalkInEventRow = {
+  kind: "event";
+  clubId: string;
+  clubName: string;
+  at: number;
+  ev: CampusEvent;
+  /** The viewer's own kind this club matches (`fitsLine` words it), else null. */
+  fit: string | null;
+};
 export type WalkInMeetingRow = {
   kind: "meeting";
   clubId: string;
@@ -75,6 +93,8 @@ export type WalkInMeetingRow = {
   place: string;
   /** "Thu 10 · 7 PM · the Lantern Room": the whole line, for the spoken label. */
   meta: string;
+  /** The viewer's own kind this club matches (`fitsLine` words it), else null. */
+  fit: string | null;
 };
 export type WalkInRow = WalkInEventRow | WalkInMeetingRow;
 
@@ -99,6 +119,13 @@ export type WalkInInput = {
    * "Following ✓") until the host reloads and clears this set.
    */
   pinned?: ReadonlySet<string>;
+  /**
+   * The viewer's own club kinds (owner-only) and, optionally, a lookup of a
+   * club's kinds. Without a lookup a club's kinds are read from its
+   * directory row's `tags`, then the event's `org.tags`.
+   */
+  viewerKinds?: KindsInput["viewerKinds"];
+  kindsOf?: KindsInput["kindsOf"];
 };
 
 /** The window holding `now`. */
@@ -185,17 +212,24 @@ function byStart(a: CampusEvent, b: CampusEvent): number {
 }
 
 function bySoonest(a: WalkInRow, b: WalkInRow): number {
-  return a.at - b.at || compareClubNames(a.clubName, b.clubName) || compareText(a.clubId, b.clubId);
+  return Number(!a.fit) - Number(!b.fit) || a.at - b.at || compareClubNames(a.clubName, b.clubName) || compareText(a.clubId, b.clubId);
 }
 
 /** The section's model: loading, failed, or the rows (one per club, soonest first). */
 export function buildWalkIns(input: WalkInInput): WalkInModel {
-  const { events, clubs, relations, now, local, pinned } = input;
+  const { events, clubs, relations, now, local, pinned, viewerKinds, kindsOf } = input;
   const window = now > 0 ? walkInWindow(now) : null;
   if (relations.status === "failed") return { status: "failed", window };
   if (!window || relations.status !== "ready" || !events || !clubs) return { status: "loading", window };
 
   const rowById = new Map(clubs.map((c) => [c.id, c]));
+  const fitFor = (orgId: string, org?: unknown): string | null => {
+    if (!viewerKinds || viewerKinds.length === 0) return null;
+    const looked = kindsOf?.(orgId);
+    if (looked !== undefined) return fitOf(viewerKinds, looked);
+    const fromRow = rowKindsOf(rowById.get(orgId));
+    return fitOf(viewerKinds, fromRow.length > 0 ? fromRow : rowKindsOf(org));
+  };
   const open = (orgId: string) => pinned?.has(orgId) || !isTheirs(orgId, relations, rowById.get(orgId), local);
 
   const soonest = new Map<string, CampusEvent>();
@@ -207,7 +241,7 @@ export function buildWalkIns(input: WalkInInput): WalkInModel {
 
   const rows: WalkInRow[] = [];
   for (const [clubId, ev] of soonest) {
-    rows.push({ kind: "event", clubId, clubName: ev.org!.name, at: Date.parse(ev.starts_at), ev });
+    rows.push({ kind: "event", clubId, clubName: ev.org!.name, at: Date.parse(ev.starts_at), ev, fit: fitFor(clubId, ev.org) });
   }
   for (const club of clubs) {
     if (soonest.has(club.id) || !open(club.id)) continue;
@@ -216,7 +250,18 @@ export function buildWalkIns(input: WalkInInput): WalkInModel {
     const day = meetingDayWord(at, now);
     const time = meetingClock(club.meeting_start_min) ?? "";
     const place = club.meeting_place.trim();
-    rows.push({ kind: "meeting", clubId: club.id, clubName: club.name, at, club, day, time, place, meta: meetingMeta(day, time, place) });
+    rows.push({
+      kind: "meeting",
+      clubId: club.id,
+      clubName: club.name,
+      at,
+      club,
+      day,
+      time,
+      place,
+      meta: meetingMeta(day, time, place),
+      fit: fitFor(club.id),
+    });
   }
   // A club listed twice in the directory would make two meeting rows: keep one.
   const unique = rows.filter((r, i) => rows.findIndex((o) => o.clubId === r.clubId) === i);

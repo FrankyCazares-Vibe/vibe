@@ -649,7 +649,8 @@ function clubKindWords(
 ): { title: string; body: string } {
   switch (kind) {
     case "org_role_given":
-      return { title: "New role", body: club ? `${club} made you an officer` : "You're now an officer of your club" };
+      // Officer or a first title (Dec 10, 2026): words that fit both.
+      return { title: "New role", body: club ? `${club} gave you a new role` : "One of your clubs gave you a new role" };
     case "org_verified":
       return { title: "Club verified", body: club ? `Vibe verified ${club}` : "Vibe verified your club" };
     case "org_verify_asked":

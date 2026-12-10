@@ -57,7 +57,7 @@ export type PrefFlip = { kind: PushKind; on: boolean } | { previews: boolean };
  * Some switches cover more than one kind (Dec 9, 2026; SHARED_SWITCH in
  * payload.ts): "Event reminders" (`event_reminder`) covers the day-before and
  * hour-before reminders, and "Your clubs: approvals and roles" (`club_role`)
- * covers being made an officer and a club you run being verified.
+ * covers being given a role or a first title and a club you run being verified.
  */
 export const CARD_KINDS: readonly PushKind[] = [
   "dm",
@@ -116,7 +116,7 @@ export const KIND_GROUPS: readonly KindGroup[] = [
       { kind: "event_new", label: "Club events", hint: "New events from clubs you're in or follow" },
       { kind: "board_post", label: "Club announcements", hint: "Board posts from clubs you're in" },
       { kind: "event_reminder", label: "Event reminders", hint: "A day before and an hour before events you're going to" },
-      { kind: "club_role", label: "Your clubs: approvals and roles", hint: "When you're made an officer, or a club you run gets verified" },
+      { kind: "club_role", label: "Your clubs: approvals and roles", hint: "When a club gives you a role or title, or a club you run gets verified" },
     ],
     foot: "Changes and cancels to events you're going to always come through.",
   },

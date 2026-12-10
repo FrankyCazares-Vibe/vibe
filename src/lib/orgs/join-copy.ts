@@ -337,7 +337,11 @@ export const ORG_COPY = freezeDeep({
     unmute: "Unmute posts",
     leave: "Leave club",
     // Every mute confirmation, on every surface (club page, feed, profile):
-    // one set of words (wave-2 repair, findings 5 and 18).
+    // one set of words (wave-2 repair, findings 5 and 18). It names the
+    // feed only: the feed's mute row can't tell a member from a follower,
+    // and only a follower's "Mute posts" also stops the club's new-event
+    // notices (src/lib/notify/club-mute.ts); a member quiets those from the
+    // club's chat.
     muted: "You won't see {org}'s posts in your feed. The club isn't told.",
     mutedMember: "You won't see {org}'s posts in your feed. You're still in its chats, and the club isn't told.",
     unmuted: "{org}'s posts are back in your feed.",

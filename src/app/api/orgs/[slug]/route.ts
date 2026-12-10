@@ -44,6 +44,7 @@ import { deleteClubAndFiles, UPCOMING_EVENT_PEOPLE_GOING } from "@/lib/orgs/dele
 import { MOD_READONLY } from "@/lib/orgs/join-copy";
 import { loadViewerOrgContext } from "@/lib/orgs/membership";
 import { isPickableBackdrop } from "@/lib/orgs/backdrops";
+import { clubKindsOf, parseClubKindsBody, tagsWithKinds } from "@/lib/profile/club-kinds";
 import { normalizeMeetingTime } from "@/lib/orgs/meeting-time";
 import {
   checkMeetingPair,
@@ -96,6 +97,8 @@ type UpdateBody = {
   meeting_day?: unknown;
   meeting_start_min?: unknown;
   meeting_place?: unknown;
+  /** 1 or 2 club kinds (src/lib/profile/club-kinds.ts), Dec 10, 2026. */
+  kinds?: unknown;
 };
 
 type LinkRow = { label: string; url: string };
@@ -120,7 +123,7 @@ function samePageValue(next: unknown, stored: unknown): boolean {
 
 /** The columns every read of an org needs now (spec §4.2). */
 const ORG_SELECT =
-  "id, handle, name, description, logo_url, banner_url, is_public, backdrop_preset, verified, last_activity_at, links, philanthropy, school, campus_id, join_policy, audience";
+  "id, handle, name, description, logo_url, banner_url, is_public, backdrop_preset, verified, last_activity_at, links, philanthropy, school, campus_id, join_policy, audience, tags";
 
 const URL_RE = /^https?:\/\/[^\s]{3,}$/i;
 
@@ -426,6 +429,8 @@ export async function GET(_req: Request, { params }: Params) {
     ok: true,
     org: {
       ...rest,
+      // The club's kinds, public (Dec 10, 2026): known ids from `tags`.
+      kinds: clubKindsOf(org.tags),
       logo_url: orgAssetProxyUrl(org.handle, org.logo_url, "logo"),
       banner_url: orgAssetProxyUrl(org.handle, org.banner_url, "banner"),
       // A club setting, for its members and officers only (Settings and the
@@ -551,7 +556,7 @@ export async function PATCH(req: Request, { params }: Params) {
     service
       .from("orgs")
       .select(
-        `id, handle, owner_id, name, description, philanthropy, links, backdrop_preset, logo_url, banner_url, ${withSchedule ? `${SCHEDULE_COLUMNS.join(", ")}, ` : ""}${withMeeting ? `${MEETING_TIME}, ` : ""}join_policy, audience, hidden_at, campus_id`,
+        `id, handle, owner_id, name, description, philanthropy, links, backdrop_preset, logo_url, banner_url, tags, ${withSchedule ? `${SCHEDULE_COLUMNS.join(", ")}, ` : ""}${withMeeting ? `${MEETING_TIME}, ` : ""}join_policy, audience, hidden_at, campus_id`,
       )
       .eq("handle", slug)
       .maybeSingle();
@@ -585,6 +590,7 @@ export async function PATCH(req: Request, { params }: Params) {
     meeting_day?: number | null;
     meeting_start_min?: number | null;
     meeting_place?: string | null;
+    tags?: unknown;
     links: unknown;
     join_policy: JoinPolicy;
     audience: OrgAudience;
@@ -883,6 +889,16 @@ export async function PATCH(req: Request, { params }: Params) {
   // nothing while the club is hidden, since a hidden club's Board is never
   // read by followers (the database's rule), and turning it off must work
   // whenever an officer wants it off.
+  // Club kinds (Dec 10, 2026): 1 or 2 from the fixed list, or the field left
+  // out (an older Edit form). Stored in orgs.tags, which may also hold old
+  // tags from before the list: those are kept, only the kinds are replaced.
+  // This check is the only one (no database CHECK; the browser roles can't
+  // write orgs.tags, which 20261210100000's pre-flight insists on).
+  if (body.kinds !== undefined) {
+    const kinds = parseClubKindsBody(body.kinds);
+    if (!kinds.ok) return fail(400, kinds.code, kinds.error, { field: "kinds" });
+    if (kinds.kinds) patch.tags = tagsWithKinds(org.tags, kinds.kinds);
+  }
   if (body.followers_read_board !== undefined) {
     if (typeof body.followers_read_board !== "boolean") {
       return fail(400, "invalid_followers_read_board", "Choose whether followers can read the Board.");
@@ -976,6 +992,7 @@ export async function PATCH(req: Request, { params }: Params) {
     ok: true,
     org: {
       ...saved,
+      kinds: clubKindsOf(saved.tags),
       logo_url: orgAssetProxyUrl(saved.handle, saved.logo_url, "logo"),
       banner_url: orgAssetProxyUrl(saved.handle, saved.banner_url, "banner"),
       hidden: !!org.hidden_at,

@@ -46,11 +46,16 @@ registerHooks({
 
 const {
   FINISH_ERROR_COPY,
+  FINISH_INTEREST_COLUMNS,
+  INTERESTS_ERROR_COPY,
+  INTERESTS_REQUIRED_FROM,
   ONBOARDING_NEXT_PATH,
   SCHOOL_EMAIL_PATH,
   finishDecision,
+  interestsRequired,
   legacyCampusPatch,
   ottoAnswersForFinish,
+  sanitizeInterestsStep,
 } = await import("./finish");
 
 const TRIGGER_HANDLE = "u0f1e2d3c4b5a69788796a5b4c3d2e1f0";
@@ -327,4 +332,78 @@ test("legacy campus: a save that carries no campus changes none", () => {
   // A missing row (the read failed) is not a reason to guess.
   assert.deepEqual(legacyCampusPatch("IU Indianapolis", null), {});
   assert.deepEqual(legacyCampusPatch("IU Indianapolis", undefined), {});
+});
+
+// ── "What are you into?" (Dec 9-10, 2026) ───────────────────────────────
+
+const NEW_ACCOUNT = "2026-12-10T05:00:00.000Z";
+const OLD_ACCOUNT = "2026-12-10T04:59:59.999Z";
+
+test("interests: required from the cutoff on, never before, never on a bad stamp", () => {
+  assert.equal(INTERESTS_REQUIRED_FROM, NEW_ACCOUNT);
+  assert.equal(interestsRequired(NEW_ACCOUNT), true);
+  assert.equal(interestsRequired("2027-01-04T12:00:00+00:00"), true);
+  assert.equal(interestsRequired(OLD_ACCOUNT), false);
+  assert.equal(interestsRequired("2026-10-01T00:00:00Z"), false);
+  for (const bad of [undefined, null, "", "not a date", 1765342800000]) {
+    assert.equal(interestsRequired(bad), false, String(bad));
+  }
+  assert.equal(FINISH_INTEREST_COLUMNS, "created_at,looking_for,interest_kinds");
+});
+
+test("finish: a new account needs one 'here for' and one kind, on Finish and Skip", () => {
+  for (const skip of [false, true]) {
+    const none = finishDecision({ row: ready({ created_at: NEW_ACCOUNT }), skip });
+    assert.equal(none.ok, false);
+    if (!none.ok) {
+      assert.equal(none.status, 400);
+      assert.equal(none.code, "looking_for_required");
+      assert.equal(none.field, "looking_for");
+      assert.equal(none.error, FINISH_ERROR_COPY.looking_for_required);
+    }
+    const noKinds = finishDecision({
+      row: ready({ created_at: NEW_ACCOUNT, looking_for: ["exploring"], interest_kinds: ["nope"] }),
+      skip,
+    });
+    assert.equal(noKinds.ok, false);
+    if (!noKinds.ok) {
+      assert.equal(noKinds.code, "interest_kinds_required");
+      assert.equal(noKinds.field, "interest_kinds");
+    }
+    const done = finishDecision({
+      row: ready({ created_at: NEW_ACCOUNT, looking_for: ["showing-work"], interest_kinds: ["faith"] }),
+      skip,
+    });
+    assert.equal(done.ok, true);
+  }
+});
+
+test("finish: an older account, or a row read without created_at, is never held to it", () => {
+  assert.equal(finishDecision({ row: ready({ created_at: OLD_ACCOUNT }), skip: false }).ok, true);
+  assert.equal(finishDecision({ row: ready(), skip: false }).ok, true);
+});
+
+test("interests step: both arrays, known ids, a new account needs one of each", () => {
+  const code = (body: Record<string, unknown>, createdAt: unknown) => {
+    const r = sanitizeInterestsStep(body, createdAt);
+    return r.ok ? "ok" : `${r.code}:${r.field}`;
+  };
+  assert.equal(code({ interest_kinds: ["faith"] }, NEW_ACCOUNT), "looking_for_invalid:looking_for");
+  assert.equal(code({ looking_for: "exploring", interest_kinds: ["faith"] }, NEW_ACCOUNT), "looking_for_invalid:looking_for");
+  assert.equal(code({ looking_for: ["exploring"] }, NEW_ACCOUNT), "interest_kinds_invalid:interest_kinds");
+  assert.equal(code({ looking_for: ["exploring"], interest_kinds: ["faith", "x"] }, OLD_ACCOUNT), "interest_kinds_invalid:interest_kinds");
+  assert.equal(code({ looking_for: ["x"], interest_kinds: ["faith"] }, NEW_ACCOUNT), "looking_for_required:looking_for");
+  assert.equal(code({ looking_for: ["exploring"], interest_kinds: [] }, NEW_ACCOUNT), "interest_kinds_required:interest_kinds");
+  assert.equal(code({ looking_for: [], interest_kinds: [] }, OLD_ACCOUNT), "ok");
+  const r = sanitizeInterestsStep(
+    { looking_for: ["exploring", "meeting-people", "exploring"], interest_kinds: ["just-for-fun", "faith"] },
+    NEW_ACCOUNT,
+  );
+  assert.deepEqual(r, {
+    ok: true,
+    patch: { looking_for: ["meeting-people", "exploring"], interest_kinds: ["faith", "just-for-fun"] },
+  });
+  const bad = sanitizeInterestsStep({ looking_for: [], interest_kinds: ["faith"] }, NEW_ACCOUNT);
+  assert.equal(bad.ok, false);
+  if (!bad.ok) assert.equal(bad.error, INTERESTS_ERROR_COPY.looking_for_required);
 });

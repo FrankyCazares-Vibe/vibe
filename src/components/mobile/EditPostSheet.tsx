@@ -235,8 +235,8 @@ export function EditPostSheet({
         />
         <Drawer.Content
           aria-describedby={undefined}
-          // Cream in Night too (the literals below), so its buttons take the Light ink.
-          className="vb-light"
+          // Follows the look (Dec 10): the page's tokens, so Night gets a
+          // near-black sheet and its buttons take the Night ink.
           onClick={stop}
           onPointerDown={stop}
           // A tap on a mention suggestion is outside this sheet's DOM (the
@@ -251,11 +251,13 @@ export function EditPostSheet({
             left: 0,
             right: 0,
             maxHeight: "85dvh",
-            background: "#FAF7F2",
+            background: "var(--cream)",
+            color: "var(--charcoal)",
+            borderTop: "1px solid var(--hairline)",
             borderTopLeftRadius: 20,
             borderTopRightRadius: 20,
             paddingBottom: "env(safe-area-inset-bottom, 0px)",
-            boxShadow: "0 -8px 32px rgba(0,0,0,0.18)",
+            boxShadow: "0 -8px 32px rgba(0,0,0,0.3)",
             zIndex: EDIT_SHEET_CONTENT_Z,
             outline: "none",
             display: "flex",
@@ -273,7 +275,7 @@ export function EditPostSheet({
               width: 38,
               height: 4,
               borderRadius: 999,
-              background: "rgba(28,28,30,0.18)",
+              background: "rgba(var(--scrim-rgb),0.18)",
             }}
           />
           <div
@@ -298,7 +300,7 @@ export function EditPostSheet({
                 fontFamily: "Fraunces, serif",
                 fontSize: 16,
                 fontWeight: 800,
-                color: "#1C1C1E",
+                color: "var(--charcoal)",
               }}
             >
               Edit post
@@ -321,7 +323,7 @@ export function EditPostSheet({
               minHeight: 0,
               overflowY: "auto",
               padding: "12px 16px 16px",
-              borderTop: "1px solid rgba(28,28,30,0.06)",
+              borderTop: "1px solid var(--hairline)",
               display: "flex",
               flexDirection: "column",
               gap: 8,
@@ -336,7 +338,7 @@ export function EditPostSheet({
                   fontFamily: "DM Sans, sans-serif",
                   fontSize: 15,
                   lineHeight: 1.5,
-                  color: "#1C1C1E",
+                  color: "var(--charcoal)",
                 }}
               >
                 {REMOVED_COPY}
@@ -359,13 +361,13 @@ export function EditPostSheet({
                     minHeight: 160,
                     padding: "12px 14px",
                     borderRadius: 14,
-                    border: "1px solid rgba(28,28,30,0.10)",
-                    background: "#fff",
+                    border: "1px solid rgba(var(--scrim-rgb),0.12)",
+                    background: "var(--paper)",
                     fontFamily: "DM Sans, sans-serif",
                     // 16px keeps iOS Safari from zooming in on focus.
                     fontSize: 16,
                     lineHeight: 1.5,
-                    color: "#1C1C1E",
+                    color: "var(--charcoal)",
                     outline: "none",
                     resize: "none",
                   }}
@@ -385,17 +387,17 @@ export function EditPostSheet({
                     style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}
                   >
                     {hasMedia ? (
-                      <span style={{ color: "#6C6761" }}>
+                      <span style={{ color: "var(--ink-muted)" }}>
                         You can change the words. The photo or video stays.
                       </span>
                     ) : null}
                     {empty ? (
-                      <span style={{ color: "#B83A1A", fontWeight: 600 }}>
+                      <span style={{ color: "var(--tag-ink)", fontWeight: 600 }}>
                         Your post can&apos;t be empty.
                       </span>
                     ) : null}
                   </div>
-                  <span style={{ marginLeft: "auto", fontSize: 11, color: "#6C6761", flexShrink: 0 }}>
+                  <span style={{ marginLeft: "auto", fontSize: 11, color: "var(--ink-muted)", flexShrink: 0 }}>
                     {draft.length}/{POST_MAX_CHARS}
                   </span>
                 </div>

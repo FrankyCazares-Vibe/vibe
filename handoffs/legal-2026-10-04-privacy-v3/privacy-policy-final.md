@@ -1,6 +1,6 @@
 # Vibe Privacy Policy
 
-Effective December 9, 2026
+Effective December 10, 2026
 
 Vibe is a campus social app for people with an Indiana University or Purdue University email address. It is run by **CONNECTVIBE. LLC**, an Indiana limited liability company. In this policy, "we" means that company. Vibe is independent. It is not run or backed by Indiana University, Purdue University, or any campus, school or club.
 
@@ -66,7 +66,7 @@ When and why we read private messages is in section 5h.
 
 **Age and agreement.** You must be 18 or older (section 12). Sign-up has one checkbox: "I'm 18 or older and I agree to the Terms of Service and Privacy Policy." Checking it is how you agree to this policy. We do not ask for a date of birth or check age any other way.
 
-**Making an account.** The sign-up page, which this policy calls the quick sign-up, asks for your IU or Purdue school email, then a username, a password and the checkbox. Your account is made right away, and we send no code. You then set up a profile. You sign in with your @username and password (section 3a). We keep the school email you typed as a private note (section 3a). It does not verify you. To verify, open Settings later, and we email a code to the school email you give there.
+**Making an account.** The sign-up page, which this policy calls the quick sign-up, asks for your IU or Purdue school email, then a username, a password and the checkbox. Your account is made right away, and we send no code. You then set up a profile. You sign in with your @username and password (section 3a). We keep the school email you typed as a private note (section 3a). It does not verify you. To verify, type your school email at the last step of setting up, and we email a code to it. You can skip that step and verify later in Settings.
 
 **Access codes and club links.** While we let people in one group at a time (a wave), sign-up first asks for an access code: the one we emailed you, or a shared one a cofounder gave you. Signing up through a club link needs no access code (section 11). Your new account uses the code or the link, never the school email you typed.
 
@@ -104,7 +104,7 @@ Your profile holds:
 - the redaction bars you draw on them. These are black bars that cover parts of a résumé;
 - the list of profile parts you hid (section 9);
 - which of your clubs show on your profile, in what order, and whether the title a club gave you shows (section 9);
-- your "What are you here for?" answers.
+- your answers to "What are you into?", asked when you set up or on your campus page: what you are here for, and the kinds of clubs you picked (such as Sports & fitness). Only you can see them (section 5g), and you can change them in Settings.
 
 ### 3c. What about the things I post and do?
 
@@ -189,7 +189,7 @@ The apps are not in the stores yet. When they are, they will show the same Vibe 
 
 ## 4. What does Vibe do with it?
 
-We use your information to run Vibe. That includes suggesting people and clubs to you, based on who you follow, your campus and your major. We use it to keep accounts secure, to review reports and act on them, to fix bugs, and to answer you. We also count things, so we can see in totals how Vibe is used.
+We use your information to run Vibe. That includes For you and the people, clubs and events we suggest to you. These are based on your clubs, who and what you follow, your campus, your major and the kinds of clubs you picked. A suggestion can say it fits a kind you picked. Only you see that. We use it to keep accounts secure, to review reports and act on them, to fix bugs, and to answer you. We also count things, so we can see in totals how Vibe is used.
 
 **Emails.** The automatic emails Vibe sends you are these eleven: to confirm your account, reset your password, tell you which email your account signs in with, verify your school email, confirm a personal email you add, check once a year that you still have your school inbox, confirm your waitlist spot, send your access code, and three that tell you someone asked Supabase, the company that runs our sign-in, to reset your password, to send you a sign-in link, or to make your email the sign-in email of an account. The third one can be sent when someone types your school email or your personal email into the Forgot password form and your account signs in with a different email. An account with a sign-in ID is never sent it: its reset goes to that email instead (section 3a). The third one goes only to the address that was typed, at most once per calendar day for that address. It shows the first character of your sign-in email and the part after the @ (for example g•••@gmail.com). The screen shows the same sentence whether or not the address belongs to an account. An account that is suspended or banned is not sent it. The last three are sent when someone asks Supabase directly, not through Vibe. Vibe itself never asks for any of them: the second email above is how Vibe resets a password, and to change a sign-in email you write to us (section 9). The one about changing a sign-in email goes to both emails, the one asked for and the sign-in email of the account that asked. It names the email asked for. A person on the Vibe team may also write to you. They may answer you, write about a report, your account or a club you run, or tell you something you need to know. Examples are a security problem or a change to this policy. Vibe sends no bulk marketing email, and no other email about activity on your account.
 
@@ -236,10 +236,10 @@ The Vibe team and the cofounder with direct access can see more than this table 
 
 No account is needed to see these:
 
-- **Your profile page:** your name, handle, photos, tagline, location line, website link, interest tags, major and year, campus and, if you verified a school email, the green ring that says "School email confirmed". It also shows three counts: your followers, the people you follow, and your connections (people you follow who follow you back). Your published posts that were not made as a club show too, including which one you pinned. So does your bio, unless you hid it (section 9). Experience, skills and "Working on" are switched off for now: we keep them, but they are not shown to anyone, you included. It also lists the clubs you are in, each with any title the club gave you and the month you joined it on Vibe, unless you hid that club, the title or your whole Clubs section. Your role in a club is not shown there. Not shown: any email address or sign-in ID, résumés, "here for" answers, the clubs you hid or your list of the clubs you follow.
+- **Your profile page:** your name, handle, photos, tagline, location line, website link, interest tags, major and year, campus and, if you verified a school email, the green ring that says "School email confirmed". It also shows three counts: your followers, the people you follow, and your connections (people you follow who follow you back). Your published posts that were not made as a club show too, including which one you pinned. So does your bio, unless you hid it (section 9). Experience, skills and "Working on" are switched off for now: we keep them, but they are not shown to anyone, you included. It also lists the clubs you are in, each with any title the club gave you and the month you joined it on Vibe, unless you hid that club, the title or your whole Clubs section. Your role in a club is not shown there. Not shown: any email address or sign-in ID, résumés, your "What are you into?" answers, the clubs you hid or your list of the clubs you follow.
 - **Photos and videos:** anyone who has the exact link can open a profile photo, a cover, a logo, or a photo or video on a post or club page. For most photos that link does not expire.
 - **A post's share link:** you must sign in to open a post from its link, though a post you made as yourself also shows on your public profile. The preview that shows when the link is shared gives the author's name (the club's name, for a post made as a club), up to 140 characters of the text, and the photo.
-- **Club pages:** name, description, links, philanthropy, logo, banner, who can join, when and where it meets, and the member and follower counts once each reaches 5. A club that Vibe has checked also shows a gold seal that says "Verified by Vibe" (section 11). Also the 12 newest posts, each shown as the club's, even for clubs you must ask or be invited to join.
+- **Club pages:** name, the one or two kinds the club picked (such as Greek life), description, links, philanthropy, logo, banner, who can join, when and where it meets, and the member and follower counts once each reaches 5. A club that Vibe has checked also shows a gold seal that says "Verified by Vibe" (section 11). Also the 12 newest posts, each shown as the club's, even for clubs you must ask or be invited to join.
 - **Search engines and link previews:** profile and club pages can appear in search results and in link previews. We cannot pull back those copies.
 
 These need a signed-in account, or more (5b to 5g): your reposts, follower and following lists, chats, RSVP lists, event check-in lists and member lists. A club the Vibe team has hidden, or the profile of a suspended or banned account, looks like a page that does not exist.
@@ -341,7 +341,7 @@ No other user is shown these:
 - your mute list, including clubs whose posts you muted, and the suggested people you dismissed;
 - the clubs you hid from your profile (the club's members still see you in its member list) and your list of the clubs you follow (a club's owner and officers still see that you follow it);
 - Otto settings and reminders;
-- your redaction bars, your list of hidden profile parts and your "here for" answers.
+- your redaction bars, your list of hidden profile parts and your "What are you into?" answers (what you are here for and the kinds of clubs you picked).
 
 The cofounder with direct access (section 1) could still reach them.
 
@@ -553,7 +553,7 @@ After its 90 days, someone else can take your old @username.
 
 **What we do not have.** Sign-in is by email or @username and a password, with no second sign-in step such as a code on your phone. Messages are not end-to-end encrypted (section 5h). We keep no backups (section 8), and no log of what is read through direct access (section 1).
 
-**One more gap.** A signed-in person who types a school email at the "verify your campus" step is told if that address is already on another account. They are also told if it cannot be used on Vibe, which means a suspension or ban. They are not told whose account it is. Each account gets three tries an hour.
+**One more gap.** A signed-in person who types a school email at the "verify your campus" step, or at the last step of setting up, is told if that address is already on another account. They are also told if it cannot be used on Vibe, which means a suspension or ban. They are not told whose account it is. Each account gets three tries an hour.
 
 **If someone gets at your personal information without permission,** and we learn of it, we will email each person affected at the address we hold, but never at a school email that was only typed at the quick sign-up. We will also put a notice on this page. We will say what happened, what information was involved and what we are doing about it. We will do that as fast as we reasonably can, and no later than 30 days after we find out. Two things can change that: the police may ask us to wait, or the law may set a shorter time. Vibe keeps few records of who read what (section 1), so we may not be able to tell exactly whose information was reached. If we cannot tell, we tell everyone. Where a state's law requires it, we also tell that state's attorney general.
 

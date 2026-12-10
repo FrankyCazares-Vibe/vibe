@@ -1774,7 +1774,7 @@
   // the club's name, and whether the event's title follows. A hand copy of
   // clubNoticeVerb in src/lib/notify/notice-kinds.ts: change both together.
   const _OTTO_CLUB_VERBS = Object.assign(Object.create(null), {
-    org_role_given: ['made you an officer', false],
+    org_role_given: ['gave you a new role', false],
     org_verified: ['is verified by Vibe', false],
     org_verify_asked: ['asked to be verified', false],
     board_post: ['posted on the Board', false],

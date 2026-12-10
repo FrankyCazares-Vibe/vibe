@@ -17,7 +17,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as nodeModule from "node:module";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 type NextResolve = (specifier: string, context?: unknown) => unknown;
 // `module.registerHooks` exists from Node 22.15 / 23.5; the repo's
@@ -123,9 +123,11 @@ test("seed: the 11 expected campuses, valid ids, IU Online dropped, IU Columbus 
   assert.equal(campusRowById("online"), null);
 });
 
-test("seed: Indianapolis and Fort Wayne are shared; only Indianapolis is open", () => {
+test("seed: Indianapolis and Fort Wayne are shared; the two listed campuses are the open ones", () => {
   assert.deepEqual(ids(CAMPUSES.filter(isSharedCampus)), ["indianapolis", "fort-wayne"]);
-  assert.deepEqual(ids(CAMPUSES.filter((c) => c.isOpen)), ["indianapolis"]);
+  // Franky, Dec 9: Bloomington is open; no "not open yet" on a listed campus.
+  assert.deepEqual(ids(CAMPUSES.filter((c) => c.isOpen)), ["indianapolis", "iu-bloomington"]);
+  assert.deepEqual([...ids(CAMPUSES.filter((c) => c.isOpen))].sort(), [...LISTED_CAMPUS_IDS].sort());
   assert.deepEqual(campusRowById("fort-wayne"), {
     id: "fort-wayne",
     name: "Fort Wayne",
@@ -140,7 +142,7 @@ test("seed: Indianapolis and Fort Wayne are shared; only Indianapolis is open", 
   assert.equal(campusRowById("purdue-fort-wayne"), null);
 });
 
-test("seed: CAMPUSES mirrors the M1 migration's INSERT row for row", () => {
+test("seed: CAMPUSES mirrors the M1 migration's INSERT row for row, later open flips applied", () => {
   const sql = readFileSync(
     new URL("../../../supabase/migrations/20260916100000_campuses_school_system.sql", import.meta.url),
     "utf8",
@@ -157,6 +159,24 @@ test("seed: CAMPUSES mirrors the M1 migration's INSERT row for row", () => {
     isOpen: m[6] === "true",
     sort: Number(m[7]),
   }));
+  // Later migrations flip the open flag with one line per campus; apply them
+  // in file order (20261210100000 opened IU Bloomington).
+  const migrationsDir = new URL("../../../supabase/migrations/", import.meta.url);
+  const later = readdirSync(migrationsDir)
+    .filter((f) => f.endsWith(".sql") && f > "20260916100000_campuses_school_system.sql")
+    .sort();
+  const flip = /^\s*update public\.campuses set is_open = (true|false) where id = '([a-z0-9-]+)';/gim;
+  let flips = 0;
+  for (const f of later) {
+    const text = readFileSync(new URL(f, migrationsDir), "utf8");
+    for (const m of text.matchAll(flip)) {
+      const row = seeded.find((r) => r.id === m[2]);
+      assert.ok(row, `${f} opens or closes an unknown campus ${m[2]}`);
+      row.isOpen = m[1] === "true";
+      flips += 1;
+    }
+  }
+  assert.ok(flips >= 1, "the Bloomington opening line was not found");
   const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
   assert.deepEqual(
     seeded.sort(byId),

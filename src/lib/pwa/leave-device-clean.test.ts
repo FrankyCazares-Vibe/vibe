@@ -73,3 +73,9 @@ test("Up next's hidden and finished notes are cleared at sign-out (shared browse
   assert.equal(done, "vibe.upnext-done.v1");
   for (const key of [hidden, done]) assert.ok(accountKeys.includes(key), `${key} stays after sign-out`);
 });
+
+test("Finish your profile's closed note is cleared at sign-out (shared browser)", () => {
+  const key = keyNamed("src/components/campus/finish-profile-view.ts", "FINISH_CARD_HIDDEN_KEY");
+  assert.equal(key, "vibe.finish-profile-closed.v1");
+  assert.ok(accountKeys.includes(key), `${key} stays after sign-out`);
+});

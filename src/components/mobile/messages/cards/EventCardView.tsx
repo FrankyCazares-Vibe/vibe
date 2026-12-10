@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { MembersOnlyChip } from "@/components/events/MembersOnlyChip";
 import { isMembersOnly, MEMBERS_ONLY_COPY } from "@/components/events/members-only";
+import { requestPushMoment } from "@/components/push/push-ask-view";
 import { vbButton } from "@/components/ui/vibe-button";
 import { emitCalendarChanged } from "@/lib/calendar/calendar-sync";
 import type { EventCard, ThreadRoom } from "@/lib/chat/types";
@@ -99,6 +100,9 @@ export function EventCardView({ card, content, room, createdAt, author, isMine, 
     onRefresh(createdAt);
     emitCalendarChanged();
     onAnnounce(announceRsvp(remove ? null : status));
+    // A new Going (the pressed pill wasn't already Going) is a good moment to
+    // offer notifications, as RsvpSheet does; the host decides if it shows.
+    if (!remove && status === "going") requestPushMoment("going");
   };
 
   const band = org ? (

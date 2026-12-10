@@ -9,7 +9,8 @@
  *                        computer: the side card (YourClubsAside), not here
  *   Walk in this week.   N by Mon 14
  *   Anyone can come. From clubs you don't follow.
- *     event rows (the host's EventCard) and weekly meeting rows (Follow)
+ *     event rows (the host's EventCard) and weekly meeting rows (Follow),
+ *     clubs that fit the viewer's own kinds first ("Fits Arts & music")
  *     [6 more this week ⌄]
  *   That's your week.  [All clubs · 20 →]
  *
@@ -25,6 +26,7 @@ import { useId, useState, type ReactElement, type ReactNode } from "react";
 import { LoadFailed, type LoadFailure } from "@/components/feedback/LoadFailed";
 import { vbButton } from "@/components/ui/vibe-button";
 import type { CampusEvent } from "@/app/campus/campus-home";
+import { fitsLine } from "@/components/campus/events/for-you-view";
 import { Reveal } from "@/lib/motion/Reveal";
 import { inviteSubText, type OrgControlChange, type OrgDisplayState, type OrgRelation } from "@/lib/orgs/join-copy";
 import { orgAssetProxyUrl } from "@/lib/org-asset-url";
@@ -63,7 +65,11 @@ export type ForYouClubsProps = {
   walkIns: WalkInModel;
   rowRelation: (club: ClubListRow) => OrgRelation;
   onRowChange: RowChange;
-  renderWalkInEvent: (ev: CampusEvent) => ReactNode;
+  /**
+   * Draws a walk-in event row. `reason` is "Fits Sports & fitness" when the
+   * club matches one of the viewer's own kinds (walk-ins.ts `fit`), else null.
+   */
+  renderWalkInEvent: (ev: CampusEvent, reason: string | null) => ReactNode;
   allCount: number | null;
   onSeeAll: () => void;
   onStartClub: () => void;
@@ -190,7 +196,7 @@ function WalkIns({ layout, walkIns, rowRelation, onRowChange, renderWalkInEvent,
             <li key={row.clubId}>
               <Reveal delayIndex={i} still={i >= STILL_FROM}>
                 {row.kind === "event" ? (
-                  renderWalkInEvent(row.ev)
+                  renderWalkInEvent(row.ev, fitsLine(row.fit))
                 ) : (
                   <MeetingRow
                     layout={layout}

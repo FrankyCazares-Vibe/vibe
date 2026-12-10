@@ -21,6 +21,7 @@ import { RISE_PX, SPRING_SNAPPY, SPRING_SOFT } from "@/lib/motion/springs";
 import type { OnboardingTypedFields, OnboardingYear } from "@/lib/onboarding/draft";
 
 import { ONB_COPY } from "./onb-copy";
+import { isUndecided, toggleUndecided } from "./onb-into";
 import {
   COLORS,
   fieldErrorStyle,
@@ -28,6 +29,7 @@ import {
   h2Style,
   inputStyle,
   labelStyle,
+  TAG,
   subIntroStyle,
   textareaStyle,
 } from "./onb-theme";
@@ -36,15 +38,20 @@ import {
  * Onboarding step 3, the profile (wave plan
  * `handoffs/2026-09-16-wave-plan-follow-onboarding-edit.md` §9 B12 item 9).
  *
- * Eight profile fields, name and handle required. Only those two show: the
- * other six fold under "Add more about you (optional)", closed (first run,
- * Oct 24 2026; handoffs/2026-10-23-onboarding-review/PLAN.md beat 4).
+ * Profile fields, name and handle required. Those two and major show (Dec 9,
+ * Franky: major comes out of the fold, still optional, with a one-tap
+ * "Undecided"; it is never required). Bio, department, year and interests
+ * fold under "Add more about you (optional)", closed (first run, Oct 24
+ * 2026; handoffs/2026-10-23-onboarding-review/PLAN.md beat 4). "What are you
+ * here for?" moved to the next step, "What are you into?" (StepInto.tsx).
  * Skills are not asked any more (Dec 9: career sections are off), but the
  * draft and `profileStepBody` still carry `skills` as they were, so a
  * returning student's saved skills round-trip untouched and a new student
  * sends none. The fold changes what shows, never what is saved: every field
- * still goes through `profileStepBody`, and "Showing my work" stays among the options
- * until week 1 retires it everywhere (looking-for.test.ts). The values and every
+ * still goes through `profileStepBody` (which still carries `looking_for`, as
+ * StepInto leaves it), and LOOKING_FOR_OPTIONS keeps all four answers, "Showing
+ * my work" too, so stored answers stay valid (looking-for.test.ts); StepInto
+ * hides that chip while careers are off. The values and every
  * error live in the parent (`OnboardingMobile`), so Back, the skip sheet and
  * a reload (through the draft) all see the same text. The root is a fragment
  * from the `h2` down: the parent renders the `<section>`, the Otto orb and
@@ -353,6 +360,35 @@ export function StepProfile(p: {
           )}
         </Field>
 
+        <Field label={labels.major} hint={majorHint} htmlFor="onbMajor">
+          <input
+            id="onbMajor"
+            type="text"
+            value={f.major}
+            onChange={(e) => onField("major", e.target.value)}
+            maxLength={80}
+            list={majorList ? "onbMajors" : undefined}
+            autoComplete="off"
+            placeholder={PROFILE_PLACEHOLDERS.major}
+            style={inputStyle}
+          />
+          {majorList && (
+            <datalist id="onbMajors">
+              {majorList.majors.map((m) => (
+                <option key={m} value={m} />
+              ))}
+            </datalist>
+          )}
+          <button
+            type="button"
+            aria-pressed={isUndecided(f.major)}
+            onClick={() => onField("major", toggleUndecided(f.major))}
+            style={undecidedChipStyle(isUndecided(f.major))}
+          >
+            {labels.undecided}
+          </button>
+        </Field>
+
         <button
           type="button"
           aria-expanded={moreOpen}
@@ -394,27 +430,6 @@ export function StepProfile(p: {
                   placeholder={PROFILE_PLACEHOLDERS.bio}
                   style={textareaStyle}
                 />
-              </Field>
-
-              <Field label={labels.major} hint={majorHint} htmlFor="onbMajor">
-                <input
-                  id="onbMajor"
-                  type="text"
-                  value={f.major}
-                  onChange={(e) => onField("major", e.target.value)}
-                  maxLength={80}
-                  list={majorList ? "onbMajors" : undefined}
-                  autoComplete="off"
-                  placeholder={PROFILE_PLACEHOLDERS.major}
-                  style={inputStyle}
-                />
-                {majorList && (
-                  <datalist id="onbMajors">
-                    {majorList.majors.map((m) => (
-                      <option key={m} value={m} />
-                    ))}
-                  </datalist>
-                )}
               </Field>
 
               <Field label={labels.department} htmlFor="onbDept">
@@ -464,33 +479,6 @@ export function StepProfile(p: {
                   style={textareaStyle}
                 />
               </Field>
-
-              <fieldset style={fieldsetStyle}>
-                <legend style={legendStyle}>{labels.lookingFor}</legend>
-                <div style={lookingForWrapStyle}>
-                  {LOOKING_FOR_OPTIONS.map((opt) => {
-                    const checked = f.looking_for.includes(opt.value);
-                    return (
-                      <label key={opt.value} style={lookingForRowStyle(checked)}>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={(e) => {
-                            onField(
-                              "looking_for",
-                              e.target.checked
-                                ? [...f.looking_for.filter((v) => v !== opt.value), opt.value]
-                                : f.looking_for.filter((v) => v !== opt.value),
-                            );
-                          }}
-                          style={{ accentColor: COLORS.accent }}
-                        />
-                        <span>{opt.label}</span>
-                      </label>
-                    );
-                  })}
-                </div>
-              </fieldset>
             </motion.div>
           ) : null}
         </div>
@@ -501,12 +489,9 @@ export function StepProfile(p: {
   );
 }
 
-/** Anything typed or saved in the six folded fields (skills aren't shown, so they don't open it). */
+/** Anything typed or saved in the four folded fields (skills aren't shown, so they don't open it). */
 export function hasOptionalFields(f: ProfileFields): boolean {
-  return (
-    [f.bio, f.major, f.department, f.year, f.interests].some((v) => v.trim() !== "") ||
-    f.looking_for.length > 0
-  );
+  return [f.bio, f.department, f.year, f.interests].some((v) => v.trim() !== "");
 }
 
 // ── Sub-components ────────────────────────────────────────────────────────────
@@ -609,36 +594,21 @@ const handleStatusStyle: CSSProperties = {
   fontWeight: 600,
 };
 
-const fieldsetStyle: CSSProperties = {
-  border: "none",
-  margin: 0,
-  padding: 0,
-  minWidth: 0,
-};
-const legendStyle: CSSProperties = {
-  ...labelStyle,
-  padding: 0,
-};
-
-const lookingForWrapStyle: CSSProperties = {
-  display: "flex",
-  flexDirection: "column",
-  gap: 8,
-};
-function lookingForRowStyle(checked: boolean): CSSProperties {
+/** Major's "Undecided": a small pill under the field, coral when it's the answer. */
+function undecidedChipStyle(on: boolean): CSSProperties {
   return {
-    display: "flex",
+    display: "inline-flex",
     alignItems: "center",
-    gap: 10,
-    padding: "12px 14px",
-    borderRadius: 12,
-    background: checked
-      ? "rgba(255,92,53,.12)"
-      : COLORS.fieldBg,
-    border: `1px solid ${checked ? "rgba(255,92,53,.45)" : COLORS.fieldBorder}`,
-    color: "white",
-    fontSize: 15,
+    minHeight: 36,
+    marginTop: 8,
+    padding: "6px 14px",
+    borderRadius: 999,
+    background: on ? TAG.bg : COLORS.fieldBg,
+    border: `1px solid ${on ? TAG.line : COLORS.fieldBorder}`,
+    color: on ? TAG.ink : "rgba(255,255,255,.75)",
+    fontFamily: "inherit",
+    fontSize: 13,
+    fontWeight: 600,
     cursor: "pointer",
-    transition: "background .15s, border-color .15s",
   };
 }

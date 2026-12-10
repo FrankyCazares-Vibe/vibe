@@ -19,7 +19,7 @@ import { COLORS, fieldErrorStyle, inputStyle } from "./onb-theme";
 /**
  * The phone onboarding's pinned header (wave plan
  * `handoffs/2026-09-16-wave-plan-follow-onboarding-edit.md` §9 B12 item 6):
- * Back, the logo, "{n} of 6", and Skip, on every step.
+ * Back, the logo, "{n} of 7", and Skip, on every step.
  *
  * Sticky at the top of the page. That only holds because the shell
  * (`OnboardingMobile`) is not a scroll container: its old `overflow: hidden`
@@ -48,7 +48,7 @@ export function OnbHeader(p: {
   onBack: () => void;
   onSkip: () => void;
 }): JSX.Element {
-  // `total` is part of the contract; the copy ("{n} of 6") already carries it.
+  // `total` is part of the contract; the copy ("{n} of 7") already carries it.
   const { step, backDisabled, skipDisabled, onBack, onSkip } = p;
   const skipHidden = step <= 2 && !p.replay;
   const copy = ONB_COPY.header;
@@ -262,7 +262,7 @@ const topBarStyle: CSSProperties = {
   top: 0,
   zIndex: 5,
   display: "grid",
-  // Back, logo, "{n} of 6", Skip, and the 44 px "⋯".
+  // Back, logo, "{n} of 7", Skip, and the 44 px "⋯".
   gridTemplateColumns: "44px 1fr auto auto 44px",
   alignItems: "center",
   gap: 8,

@@ -136,7 +136,8 @@ export function Sections5fTo5g() {
         <li>Otto settings and reminders;</li>
         <li>
           your redaction bars, your list of hidden profile parts and your
-          &ldquo;here for&rdquo; answers.
+          &ldquo;What are you into?&rdquo; answers (what you are here for and
+          the kinds of clubs you picked).
         </li>
       </LegalUL>
       <LegalP>

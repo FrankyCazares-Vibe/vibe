@@ -113,20 +113,21 @@ export function PostAudienceSheet({
         />
         <Drawer.Content
           aria-describedby={undefined}
-          // Cream in Night too, so any shared-set button in its rows takes
-          // the Light ink (`vb-light`, Dec 2, 2026).
-          className="vb-light"
+          // Follows the look (Dec 10): the page's tokens, as its rows
+          // (network.css) already do, so Night gets a near-black sheet.
           style={{
             position: "fixed",
             bottom: 0,
             left: 0,
             right: 0,
             maxHeight: "80dvh",
-            background: "#FAF7F2",
+            background: "var(--cream)",
+            color: "var(--charcoal)",
+            borderTop: "1px solid var(--hairline)",
             borderTopLeftRadius: 20,
             borderTopRightRadius: 20,
             paddingBottom: "env(safe-area-inset-bottom, 0px)",
-            boxShadow: "0 -8px 32px rgba(0,0,0,0.18)",
+            boxShadow: "0 -8px 32px rgba(0,0,0,0.3)",
             zIndex: AUDIENCE_SHEET_CONTENT_Z,
             outline: "none",
             display: "flex",
@@ -141,7 +142,7 @@ export function PostAudienceSheet({
               width: 38,
               height: 4,
               borderRadius: 999,
-              background: "rgba(28,28,30,0.18)",
+              background: "rgba(var(--scrim-rgb),0.18)",
             }}
           />
           <Drawer.Title
@@ -151,7 +152,7 @@ export function PostAudienceSheet({
               fontFamily: "Fraunces, serif",
               fontSize: 17,
               fontWeight: 800,
-              color: "#1C1C1E",
+              color: "var(--charcoal)",
             }}
           >
             {TITLE[kind]}

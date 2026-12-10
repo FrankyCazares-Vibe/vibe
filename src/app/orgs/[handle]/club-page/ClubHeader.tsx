@@ -6,6 +6,7 @@ import { ORG_COPY, audienceChip, policyChip } from "@/lib/orgs/join-copy";
 import { meetingLine } from "@/lib/orgs/meeting-schedule";
 import type { JoinPolicy } from "@/lib/orgs/join-state";
 import { clubHasSeal } from "@/lib/profile/badge-marks";
+import { CLUB_KIND_LABELS, clubKindsOf } from "@/lib/profile/club-kinds";
 
 import type { ClubPageOrg } from "./types";
 
@@ -162,6 +163,17 @@ function ChipPill({ children, icon }: { children: ReactNode; icon?: ReactNode })
 }
 
 /**
+ * The club's kinds as one quiet line ("Sports & fitness · Just for fun"),
+ * Dec 10, 2026. Read from the club's public `tags` when the page's row
+ * carries them; old non-kind tags never show. Null with none.
+ */
+export function clubKindsLine(org: unknown): string | null {
+  const tags = org && typeof org === "object" ? (org as { tags?: unknown }).tags : undefined;
+  const kinds = clubKindsOf(tags);
+  return kinds.length > 0 ? kinds.map((k) => CLUB_KIND_LABELS[k]).join(" · ") : null;
+}
+
+/**
  * The header. `menu` is the ⋯ OrgMenu (end of the name row, as before),
  * `switcher` the officers' chevron after the name (phones only), and
  * `moreAboutUs` the More about us button, which closes the chip row.
@@ -203,6 +215,7 @@ export function ClubHeader({
     ? `${schedule}${org.meeting_place ? ` · ${org.meeting_place}` : ""}`
     : org.meeting_time;
   const firstLink = org.links?.[0] ?? null;
+  const kindsLine = clubKindsLine(org);
   return (
     <header style={{ minWidth: 0 }}>
       {/* With no cover the logo doesn't climb over one: it sits under the
@@ -278,6 +291,13 @@ export function ClubHeader({
         {invited ? <Chip tone="coral">{ORG_COPY.chips.invitedYou}</Chip> : null}
         {showDormant && org.dormant ? <Chip>Dormant</Chip> : null}
       </div>
+
+      {kindsLine ? (
+        <p style={{ margin: "6px 0 0", fontSize: 13.5, fontWeight: 600, lineHeight: "18px", color: "var(--ink-2)", overflowWrap: "anywhere" }}>
+          <span style={visuallyHidden}>Kind of club: </span>
+          {kindsLine}
+        </p>
+      ) : null}
 
       {org.description ? (
         <p

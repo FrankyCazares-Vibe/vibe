@@ -16,7 +16,7 @@
  * PURE: type imports plus ./all-events-view and ./for-you-view. No React.
  */
 import { buildAllEvents, dayOfEvent, openingDay, type AllEventsModel } from "./all-events-view";
-import { defaultView, type ForYouModel } from "./for-you-view";
+import { defaultView, forYouCounts, type ForYouModel } from "./for-you-view";
 import type { TonightFilter } from "../tonight/types";
 
 export type EventsView = "for-you" | "all";
@@ -30,7 +30,9 @@ export type Chosen = { view: EventsView | null; day: string | null };
 /** The default view and opening day, from the model and picks at the first ready render. */
 export function lockDefaults(input: { model: AllEventsModel; picks: ForYouModel }): LockedDefaults {
   // Called only once ready, so defaultView never answers null here.
-  const view = defaultView({ ready: true, yoursCount: input.picks.yours.length }) ?? "all";
+  // Dec 10, 2026: an event that fits the viewer's kinds also opens For you,
+  // so a brand-new student with no follows sees their picks first.
+  const view = defaultView({ ready: true, ...forYouCounts(input.picks) }) ?? "all";
   const open = openingDay(input.model);
   return { view, day: open.key, moved: open.moved };
 }

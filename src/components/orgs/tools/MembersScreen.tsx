@@ -66,13 +66,22 @@ export function MembersScreen({ club, mode }: { club: ToolsClub; mode: "members"
 
   const reload = useCallback(() => setReloadKey((k) => k + 1), []);
 
-  /** A refused change: its line, then the row goes, the list is read again, or nothing. */
-  const refused = (m: MemberRow, r: { status: number; message: string; action?: { label: string; href: string } }) => {
-    const { line, then } = memberRefusal(r.status, r.message);
+  /**
+   * A refused change: its line, then the row goes, the list is read again, or
+   * nothing. Says whether the open sheet stays (D8: the route's own line, and
+   * the owner picks again from the same sheet).
+   */
+  const refused = (
+    m: MemberRow,
+    r: { status: number; code: string | null; message: string; action?: { label: string; href: string } },
+  ) => {
+    // A 409 with a sentence passes the route's own words through as
+    // `message` (failure-copy.ts), so D8's line arrives as written.
+    const { line, then, keepSheet } = memberRefusal(r.status, r.message, r.code);
     toast({ message: r.action ? r.message : line, tone: "error", action: r.action });
     if (then === "drop") setRows((prev) => (prev ? prev.filter((x) => x.user_id !== m.user_id) : prev));
     else if (then === "reload") reload();
-    return line;
+    return keepSheet === true;
   };
 
   const setRole = async (m: MemberRow, role: "admin" | "member") => {
@@ -85,8 +94,11 @@ export function MembersScreen({ club, mode }: { club: ToolsClub; mode: "members"
       failure: role === "admin" ? "Couldn't make them an officer." : "Couldn't change their role.",
     });
     setBusyId(null);
+    if (!r.ok) {
+      if (!refused(m, r)) setSheet(null);
+      return;
+    }
     setSheet(null);
-    if (!r.ok) return void refused(m, r);
     setRows((prev) => (prev ? withMember(prev, m.user_id, { role }) : prev));
     toast({ message: role === "admin" ? `${whoIs(m)} is now an officer.` : `${whoIs(m)} is a member again.`, tone: "info" });
   };

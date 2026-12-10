@@ -23,6 +23,7 @@ import { eventShareWhen } from "@/app/orgs/[handle]/club-page/up-next-steps";
 import { VIBE_BLOOM_HOST, VibeBloom } from "@/components/bloom/VibeBloom";
 import { CampusAppShell } from "@/components/campus-app-shell";
 import { CampusBrowsePicker } from "@/components/campus/CampusBrowsePicker";
+import FinishProfileCard from "@/components/campus/FinishProfileCard";
 import { RollingStrip } from "@/components/campus/RollingStrip";
 import { useStripData } from "@/components/campus/strip-data";
 // "What's the vibe tonight?" (Oct 19 2026): the Feed's side panels and the
@@ -113,6 +114,7 @@ import {
   PostAudienceList,
   type PostAudienceUser,
 } from "@/components/posts/PostAudienceList";
+import { requestPushMoment } from "@/components/push/push-ask-view";
 import {
   CONTENT_REPORTED_EVENT,
   type ContentReportedDetail,
@@ -1183,6 +1185,17 @@ export function CampusHome({
               onBackHome={() => setViewing(null)}
               style={{ maxWidth: 720 }}
             />
+          </div>
+        ) : null}
+
+        {/* Finish your profile (Dec 10): a one-time card for accounts made
+            before onboarding asked "What are you into?". It decides itself
+            whether to show and renders nothing otherwise, so this row has no
+            height then. Not on Chat (the three columns fill the screen) or
+            Map, and not while visiting another campus. */}
+        {tab !== "chat" && tab !== "map" && !isVisiting ? (
+          <div style={{ padding: "0 24px" }}>
+            <FinishProfileCard style={{ margin: "12px auto 0", maxWidth: 720 }} />
           </div>
         ) : null}
 
@@ -10811,6 +10824,10 @@ export function EventCard({
       }
       onMutate();
       emitCalendarChanged();
+      // A new Going is a good moment to offer notifications (changes and
+      // cancels reach the lock screen), as RsvpSheet does. The host decides
+      // whether anything shows; a tap is the only sender.
+      if (next === "going" && prev !== "going") requestPushMoment("going");
     } catch (e) {
       if (!(e instanceof UncheckedClubDeclined)) console.error("[events] rsvp", e);
       // Roll back
@@ -12365,11 +12382,12 @@ function OrgsTabBody({ onStartClub }: { onStartClub: () => void }) {
   // "pick" with no reason, and anchorless: no `#event-<id>`, and it never
   // opens from the Events tab's opened event.
   const renderWalkInEvent = useCallback(
-    (ev: CampusEvent) => (
+    // `reason`: "Fits <kind>" from the student's own picks, else null.
+    (ev: CampusEvent, reason: string | null) => (
       <EventCard
         ev={ev}
         variant="pick"
-        reason={null}
+        reason={reason}
         anchorless
         onMutate={keepWalkInRow}
         onRemoved={dropEvent}

@@ -44,7 +44,9 @@ const COPIES: ReadonlyArray<readonly [string, () => string]> = [
 
 // Apostrophe-free on purpose: the TSX writes ' as &apos; and the text file
 // writes it plainly, so a phrase with one could never match both.
-const CLUB_PAGE_FIELDS = "name, description, links, philanthropy, logo, banner, who can join, when and where it meets, and the member and follower counts once each reaches 5";
+// Since Dec 10, 2026 the list opens with the club's one or two kinds
+// (src/lib/profile/club-kinds.ts; interests-policy.test.ts).
+const CLUB_PAGE_FIELDS = "name, the one or two kinds the club picked (such as Greek life), description, links, philanthropy, logo, banner, who can join, when and where it meets, and the member and follower counts once each reaches 5";
 
 for (const [name, read] of COPIES) {
   test(`${name}: section 7 says the browser keeps which club the Profile tab shows`, () => {

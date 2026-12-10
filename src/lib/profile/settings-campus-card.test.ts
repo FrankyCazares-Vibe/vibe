@@ -134,14 +134,15 @@ test("campusUnavailableLine: null only with Vibe access and a known university",
   assert.equal(campusUnavailableLine(false, null), CAMPUS_NEEDS_ACCESS_LINE);
 });
 
-test("pick: no campus → value '', options are Indianapolis then 'Bloomington — not open yet' (Dec 9)", () => {
+test("pick: no campus → value '', options are Indianapolis then Bloomington, both open (Dec 10)", () => {
   const v = view({ campusId: null, campusConfirmed: false });
   assert.equal(v.mode, "pick");
   assert.equal(v.value, "");
   assert.equal(v.shortName, null);
   assert.equal(v.sub, null);
   assert.deepEqual(v.options[0], { id: "indianapolis", label: "Indianapolis" });
-  assert.deepEqual(v.options[1], { id: "iu-bloomington", label: "Bloomington — not open yet" });
+  assert.deepEqual(v.options[1], { id: "iu-bloomington", label: "Bloomington" });
+  assert.ok(!v.options.some((o) => /not open yet/i.test(o.label)), "no listed campus is marked closed");
   assert.equal(v.options.length, 2);
   assert.ok(!v.options.some((o) => /not set/i.test(o.label)), "no 'Not set' option");
 });
@@ -249,13 +250,13 @@ test("campusPickStep: onboarded + no campus yet stages 'Make … your campus?' w
   });
 });
 
-test("campusPickStep: onboarded + a closed campus says it isn't open yet", () => {
+test("campusPickStep: onboarded + Bloomington (open since Dec 10) stages the plain 45-day line", () => {
   assert.deepEqual(campusPickStep(view(), true, "iu-bloomington"), {
     kind: "stage",
     title: "Switch to Bloomington?",
-    body: `Bloomington isn't open yet. ${SWITCH_LINE}`,
+    body: SWITCH_LINE,
   });
-  // pick mode, closed campus
+  // pick mode
   const pick = campusPickStep(view({ campusId: null, campusConfirmed: false }), true, "iu-bloomington");
   assert.equal(pick.kind, "stage");
   assert.equal(pick.kind === "stage" && pick.title, "Make Bloomington your campus?");

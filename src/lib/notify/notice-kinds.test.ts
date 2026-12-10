@@ -77,7 +77,8 @@ test("every new club kind is a club notice everywhere; repost is a person's", ()
 
 test("words: club kinds name the club, event kinds lead with the event", () => {
   const f = { orgName: "Chess", orgHandle: "chess", eventTitle: "Blitz night", eventStartsAt: START };
-  assert.equal(K.clubNoticeWords({ ...f, type: "org_role_given" })?.line, "Chess made you an officer");
+  assert.equal(K.clubNoticeWords({ ...f, type: "org_role_given" })?.line, "Chess gave you a new role");
+  assert.equal(K.clubNoticeVerb("org_role_given")?.verb, "gave you a new role");
   assert.equal(K.clubNoticeWords({ ...f, type: "org_verified" })?.line, "Vibe verified Chess");
   assert.equal(K.clubNoticeWords({ ...f, type: "org_verify_asked" })?.title, "Chess asked to be verified");
   assert.equal(K.clubNoticeWords({ ...f, type: "board_post" })?.title, "Chess posted on the Board");

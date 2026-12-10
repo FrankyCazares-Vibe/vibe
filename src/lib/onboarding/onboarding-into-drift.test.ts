@@ -1,0 +1,284 @@
+/**
+ * Keeps the desktop onboarding (`public/html/onboarding.html`, plain JS with
+ * no build step) equal to the TypeScript the phone runs, for the Dec 9 steps:
+ *
+ *  - the club kinds (ids, labels, the rules) = src/lib/profile/club-kinds.ts;
+ *  - the "Here for" lists = src/lib/profile/looking-for.ts;
+ *  - the step numbers, the chip rules, the save body, Follow clubs' order
+ *    and "Undecided" = src/components/mobile/onboarding/onb-into.ts;
+ *  - every word in ONB_COPY = src/components/mobile/onboarding/onb-copy.ts
+ *    (JSON-equal, the parity onb-copy.ts's header promises);
+ *  - the school email step: the Junk help where /auth/school-email has it
+ *    (above the code box and above sending again), no address filled in
+ *    from sign-up, and "Skip for now" only once a code has gone out.
+ *
+ * The page's ONB-PURE-MIRROR block is cut out and run here (`new Function`),
+ * as onboarding-campus-drift.test.ts does. The TS files have no imports, so
+ * they load as they are under type stripping.
+ *
+ * WHEN THIS FAILS after a change to one of those files: make the same change
+ * in the mirror block of public/html/onboarding.html (same names). For
+ * ONB_COPY, the whole table can be regenerated from onb-copy.ts.
+ *
+ * Run with:
+ *   node --test src/lib/onboarding/onboarding-into-drift.test.ts
+ */
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+
+// URLs keep tsc from asking for `allowImportingTsExtensions`.
+const kindsTs = (await import(new URL("../profile/club-kinds.ts", import.meta.url).href)) as typeof import("../profile/club-kinds");
+const lookingTs = (await import(new URL("../profile/looking-for.ts", import.meta.url).href)) as typeof import("../profile/looking-for");
+const intoTs = (await import(
+  new URL("../../components/mobile/onboarding/onb-into.ts", import.meta.url).href
+)) as typeof import("../../components/mobile/onboarding/onb-into");
+const copyTs = (await import(
+  new URL("../../components/mobile/onboarding/onb-copy.ts", import.meta.url).href
+)) as typeof import("../../components/mobile/onboarding/onb-copy");
+const junkTs = (await import(new URL("../auth/junk-help.ts", import.meta.url).href)) as typeof import("../auth/junk-help");
+
+const PAGE = readFileSync(new URL("../../../public/html/onboarding.html", import.meta.url), "utf8");
+const ROUTE = readFileSync(new URL("../../app/onboarding/classic/route.ts", import.meta.url), "utf8");
+const PHONE = readFileSync(new URL("../../components/mobile/OnboardingMobile.tsx", import.meta.url), "utf8");
+const START = "/* ONB-PURE-MIRROR:START */";
+const END = "/* ONB-PURE-MIRROR:END */";
+const BLOCK = PAGE.slice(PAGE.indexOf(START) + START.length, PAGE.indexOf(END));
+
+type Row = { id: string; band: number };
+type Page = {
+  CLUB_KIND_IDS: string[];
+  CLUB_KIND_LABELS: Record<string, string>;
+  CLUB_KINDS: { id: string; label: string }[];
+  INTEREST_KINDS_MIN: number;
+  INTEREST_KINDS_NUDGE: number;
+  isClubKind(v: unknown): boolean;
+  LOOKING_FOR_VALUES: string[];
+  LOOKING_FOR_ONBOARDING_CHOICES: string[];
+  LOOKING_FOR_MIN: number;
+  PHONE_STEPS: Record<string, number>;
+  PHONE_COUNTED_STEPS: number;
+  headerStep(n: number): number;
+  hereForChoices<T extends { value: string }>(o: readonly T[], offered: readonly string[]): T[];
+  togglePick(list: string[], id: string): string[];
+  cleanKinds(raw: unknown, isKind: (id: string) => boolean): string[];
+  intoReady(l: string[], k: string[], shown: readonly string[], isKind: (id: string) => boolean): boolean;
+  kindsNudge(n: number): string;
+  intoStepBody(l: string[], k: string[]): unknown;
+  isIntoRefusal(code: unknown): boolean;
+  clubKindsById(raw: unknown, isKind: (id: string) => boolean): Record<string, string[]>;
+  clubFitsPicks(k: string[] | undefined, picks: string[]): boolean;
+  orderClubsByKinds(rows: Row[], byId: Record<string, string[]>, picks: string[], band: (r: Row) => number): Row[];
+  UNDECIDED_MAJOR: string;
+  isUndecided(m: string): boolean;
+  toggleUndecided(m: string): string;
+  ONB_COPY: unknown;
+  ONB_LOCAL_COPY: { lookingFor: { value: string; label: string }[] };
+};
+const NAMES = [
+  "CLUB_KIND_IDS", "CLUB_KIND_LABELS", "CLUB_KINDS", "INTEREST_KINDS_MIN", "INTEREST_KINDS_NUDGE", "isClubKind",
+  "LOOKING_FOR_VALUES", "LOOKING_FOR_ONBOARDING_CHOICES", "LOOKING_FOR_MIN", "PHONE_STEPS", "PHONE_COUNTED_STEPS",
+  "headerStep", "hereForChoices", "togglePick", "cleanKinds", "intoReady", "kindsNudge", "intoStepBody",
+  "isIntoRefusal", "clubKindsById", "clubFitsPicks", "orderClubsByKinds", "UNDECIDED_MAJOR", "isUndecided",
+  "toggleUndecided", "ONB_COPY", "ONB_LOCAL_COPY",
+];
+// A name the block doesn't define throws a ReferenceError here, naming it.
+const page = new Function(`${BLOCK}\nreturn { ${NAMES.join(", ")} };`)() as Page;
+
+/** Plain JSON (frozen objects and arrays compare as data). */
+const plain = (v: unknown) => JSON.parse(JSON.stringify(v));
+const isKindTs = (id: string) => kindsTs.isClubKind(id);
+
+test("the club kinds: the same ids, labels, order and rules", () => {
+  assert.deepEqual([...page.CLUB_KIND_IDS], [...kindsTs.CLUB_KIND_IDS]);
+  assert.deepEqual(plain(page.CLUB_KIND_LABELS), plain(kindsTs.CLUB_KIND_LABELS));
+  assert.deepEqual(plain(page.CLUB_KINDS), plain(kindsTs.CLUB_KINDS));
+  assert.equal(page.INTEREST_KINDS_MIN, kindsTs.INTEREST_KINDS_MIN);
+  assert.equal(page.INTEREST_KINDS_NUDGE, kindsTs.INTEREST_KINDS_NUDGE);
+  for (const v of [...kindsTs.CLUB_KIND_IDS, " faith", "Faith", "nope", "", null, 3, undefined]) {
+    assert.equal(page.isClubKind(v), kindsTs.isClubKind(v), String(v));
+  }
+});
+
+test("Here for: the same tokens, the same offered chips, and the onboarding labels for every token", () => {
+  assert.deepEqual([...page.LOOKING_FOR_VALUES], [...lookingTs.LOOKING_FOR_VALUES]);
+  assert.deepEqual([...page.LOOKING_FOR_ONBOARDING_CHOICES], [...lookingTs.LOOKING_FOR_ONBOARDING_CHOICES]);
+  assert.equal(page.LOOKING_FOR_MIN, lookingTs.LOOKING_FOR_MIN);
+  // Every stored token keeps a label (an old "showing-work" stays valid), in token order.
+  assert.deepEqual(page.ONB_LOCAL_COPY.lookingFor.map((o) => o.value), [...lookingTs.LOOKING_FOR_VALUES]);
+  // While careers are off the page offers three chips, not "Showing my work".
+  const shown = page.hereForChoices(page.ONB_LOCAL_COPY.lookingFor, page.LOOKING_FOR_ONBOARDING_CHOICES);
+  assert.deepEqual(
+    shown.map((o) => o.value),
+    intoTs.hereForChoices(page.ONB_LOCAL_COPY.lookingFor, lookingTs.LOOKING_FOR_ONBOARDING_CHOICES).map((o) => o.value),
+  );
+  assert.ok(!shown.some((o) => o.value === "showing-work"));
+});
+
+test("the steps: the same numbers, the same header count, and the sections in that order", () => {
+  assert.deepEqual(plain(page.PHONE_STEPS), plain(intoTs.PHONE_STEPS));
+  assert.equal(page.PHONE_COUNTED_STEPS, intoTs.PHONE_COUNTED_STEPS);
+  for (let n = 1; n <= 9; n++) assert.equal(page.headerStep(n), intoTs.headerStep(n), `step ${n}`);
+  const sections = [...PAGE.matchAll(/<section class="onb-step[^"]*" data-step="(\d+)">/g)].map((m) => Number(m[1]));
+  assert.deepEqual(sections, [1, 2, 3, 4, 5, 6, 7, 8]);
+  // One dot per counted step.
+  const dots = PAGE.slice(PAGE.indexOf('id="progressDots"'), PAGE.indexOf('id="progressText"'));
+  assert.equal(dots.split('class="dot').length - 1, intoTs.PHONE_COUNTED_STEPS);
+});
+
+test("the chip rules, the save body and the refusals agree on the same cases", () => {
+  const shown = lookingTs.LOOKING_FOR_ONBOARDING_CHOICES;
+  const cases: [string[], string[]][] = [
+    [[], []],
+    [["meeting-people"], []],
+    [[], ["faith"]],
+    [["meeting-people"], ["faith"]],
+    [["showing-work"], ["faith"]],
+    [["exploring", "showing-work"], ["nope"]],
+    [["finding-clubs"], ["sports-fitness", "faith", "gaming-tech"]],
+  ];
+  for (const [l, k] of cases) {
+    assert.equal(page.intoReady(l, k, shown, page.isClubKind), intoTs.intoReady(l, k, shown, isKindTs), `${l}/${k}`);
+    assert.deepEqual(plain(page.intoStepBody(l, k)), plain(intoTs.intoStepBody(l, k)));
+  }
+  for (const n of [-1, 0, 1, 2, 3, 4, 12]) assert.equal(page.kindsNudge(n), intoTs.kindsNudge(n), `nudge ${n}`);
+  for (const [list, id] of [[[], "a"], [["a"], "a"], [["a", "b"], "c"]] as [string[], string][]) {
+    assert.deepEqual(page.togglePick(list, id), intoTs.togglePick(list, id));
+  }
+  for (const raw of [null, "faith", ["faith", "faith", "nope", 3, "arts-music"], []]) {
+    assert.deepEqual(page.cleanKinds(raw, page.isClubKind), intoTs.cleanKinds(raw, isKindTs));
+  }
+  for (const code of ["interests_required", "interest_kinds_required", "looking_for_missing", "kinds_invalid", "into_required", "name_required", "", null, undefined]) {
+    assert.equal(page.isIntoRefusal(code), intoTs.isIntoRefusal(code as string | null | undefined), String(code));
+  }
+});
+
+test("Follow clubs: the same order by the picks (invites first, followed last)", () => {
+  const raw = [
+    { id: "a", tags: ["faith"] },
+    { id: "b", tags: ["sports-fitness", "old-tag"] },
+    { id: "c", tags: [] },
+    { id: "d", tags: ["sports-fitness"] },
+    { id: "e", tags: ["faith"] },
+    { id: "", tags: ["faith"] },
+    "junk",
+  ];
+  const byIdPage = page.clubKindsById(raw, page.isClubKind);
+  assert.deepEqual(byIdPage, intoTs.clubKindsById(raw, isKindTs));
+  const rows: Row[] = [
+    { id: "a", band: 1 },
+    { id: "b", band: 2 },
+    { id: "c", band: 1 },
+    { id: "d", band: 4 },
+    { id: "e", band: 0 },
+  ];
+  const band = (r: Row) => r.band;
+  for (const picks of [[], ["sports-fitness"], ["faith"], ["faith", "sports-fitness"], ["just-for-fun"]]) {
+    const got = page.orderClubsByKinds(rows, byIdPage, picks, band).map((r) => r.id);
+    assert.deepEqual(got, intoTs.orderClubsByKinds(rows, byIdPage, picks, band).map((r) => r.id), picks.join());
+    assert.equal(page.clubFitsPicks(byIdPage.b, picks), intoTs.clubFitsPicks(byIdPage.b, picks));
+  }
+  assert.deepEqual(page.orderClubsByKinds(rows, byIdPage, ["sports-fitness"], band).map((r) => r.id), ["e", "b", "a", "c", "d"]);
+});
+
+test("major's Undecided is the same word and toggles the same way", () => {
+  assert.equal(page.UNDECIDED_MAJOR, intoTs.UNDECIDED_MAJOR);
+  for (const m of ["", "Undecided", " undecided ", "Informatics"]) {
+    assert.equal(page.isUndecided(m), intoTs.isUndecided(m), m);
+    assert.equal(page.toggleUndecided(m), intoTs.toggleUndecided(m), m);
+  }
+  // Out of the fold: before "Add more about you", never inside it.
+  assert.ok(PAGE.indexOf('id="pfMajor"') < PAGE.indexOf('id="pfMoreToggle"'));
+  assert.ok(PAGE.indexOf('id="pfUndecided"') < PAGE.indexOf('id="pfMoreToggle"'));
+  // "Here for" left the profile step for step 4.
+  assert.doesNotMatch(PAGE, /pfLookingWrap|class="pf-looking/);
+});
+
+test("every word: ONB_COPY is onb-copy.ts's table, key for key", () => {
+  assert.deepEqual(plain(page.ONB_COPY), plain(copyTs.ONB_COPY));
+  // Every data-copy path on the page names a string in it.
+  for (const m of PAGE.matchAll(/data-copy="([\w.]+)"/g)) {
+    const value = m[1].split(".").reduce<unknown>((o, k) => (o && typeof o === "object" ? (o as Record<string, unknown>)[k] : undefined), copyTs.ONB_COPY);
+    assert.equal(typeof value, "string", m[1]);
+  }
+});
+
+/** The school email step's markup, from its section to the end of the steps. */
+const STEP8 = PAGE.slice(PAGE.indexOf('<section class="onb-step" data-step="8">'), PAGE.indexOf("</main>"));
+
+test("school email step: Junk help word for word, above the code box and above sending again", () => {
+  assert.ok(STEP8.length > 0);
+  const parts = [
+    'id="onbEmailSent"',
+    '<div class="onb-junk">',
+    `<p><strong>${junkTs.JUNK_HELP.first}</strong> ${junkTs.JUNK_HELP.use}</p>`,
+    `href="${junkTs.OUTLOOK_JUNK_URL}"`,
+    `${junkTs.JUNK_HELP.link} <span aria-hidden="true">↗</span><span class="onb-junk-note"> ${junkTs.JUNK_HELP.linkNote}</span>`,
+    `<p class="onb-junk-steps">${junkTs.JUNK_HELP.steps}</p>`,
+    `<p class="onb-junk-app">${junkTs.JUNK_HELP.appSteps}</p>`,
+    `<p>${junkTs.JUNK_HELP.next}</p>`,
+    'id="onbEmailCode"',
+    'id="onbEmailVerify"',
+    'id="onbEmailResend"',
+  ];
+  let at = 0;
+  for (const part of parts) {
+    const next = STEP8.indexOf(part, at);
+    assert.ok(next >= at, `${part} comes next`);
+    at = next + part.length;
+  }
+});
+
+test("school email step: nothing filled in from sign-up, and the address never leaves the server", () => {
+  // The field starts empty and only ever holds what the person typed.
+  assert.match(STEP8, /<input type="email" id="onbEmailInput" class="pf-input" autocomplete="email" autocapitalize="off" spellcheck="false">/);
+  const script = PAGE.slice(PAGE.indexOf("<script>\n// ═"));
+  const writes = [...script.matchAll(/\$\('onbEmailInput'\)\.value = ([^;]+);/g)].map((m) => m[1]);
+  assert.deepEqual(writes, ["typed"], "only 'Use a different email' puts back what was typed");
+  assert.doesNotMatch(script, /ONB_BOOT\.(?:schoolEmail\b|email)|ONB_PREFILL\.email/);
+  // The boot carries a yes/no, never the address.
+  const boot = ROUTE.slice(ROUTE.indexOf("const boot:"), ROUTE.indexOf("};", ROUTE.indexOf("const boot:")));
+  assert.match(boot, /schoolEmailConfirmed: row\?\.school_verified === true/);
+  assert.doesNotMatch(boot.replace(/preselectCampusId\(row\?\.school_email, system\)/, ""), /school_email/);
+});
+
+test("school email step: the existing routes, and Skip for now only once a code has gone out", () => {
+  const script = PAGE.slice(PAGE.indexOf("// ── Step 8: the school email"), PAGE.indexOf("// ── Finish and Skip"));
+  assert.match(script, /'\/api\/auth\/school-email\/request'/);
+  assert.match(script, /'\/api\/auth\/school-email\/confirm-code'/);
+  assert.match(script, /\$\('onbEmailSkipRow'\)\.hidden = !sent;/);
+  assert.match(script, /const sent = e\.sentTo !== null;/);
+  assert.match(STEP8, /<div class="cta-row" id="onbEmailSkipRow"[^>]*hidden>/);
+  // The header's Skip is off on this step: its own "Skip for now" is the way out.
+  assert.match(PAGE, /\|\| n === PHONE_STEPS\.schoolEmail;/);
+});
+
+test("school email step: onboarding completes FROM step 8 on both platforms, never before it", () => {
+  // Desktop: finish() opens step 8 before its onboarding-complete POST, and
+  // step 8's ways out (the code worked, Skip for now, the logo) run finish().
+  const fin = PAGE.slice(PAGE.indexOf("async function finish()"), PAGE.indexOf("async function runSkip()"));
+  assert.ok(fin.length > 0, "finish() found");
+  const toEmail = fin.indexOf("goForward(PHONE_STEPS.schoolEmail);\n    return;\n  }\n\n  // No university");
+  const complete = fin.indexOf("'/api/me/onboarding-complete'");
+  assert.ok(toEmail > 0 && complete > toEmail, "step 8 opens before the complete POST");
+  assert.match(fin, /const toEmail = onb\.step !== PHONE_STEPS\.schoolEmail && needsSchoolEmail\(\);/);
+  assert.doesNotMatch(PAGE, /finishedNext|finishedOtto/);
+  const leave = PAGE.slice(PAGE.indexOf("function leaveAfterEmail()"), PAGE.indexOf("async function emailSend()"));
+  assert.match(leave, /void finish\(\);/);
+  assert.doesNotMatch(leave, /succeed\(/);
+  assert.match(PAGE, /\$\('onbEmailSkip'\)\.addEventListener\('click', \(\) => \{ if \(!isBusy\(\)\) leaveAfterEmail\(\); \}\);/);
+  // Phone: People goes on to step 8 with no complete; step 8 calls finish().
+  assert.match(PHONE, /onClick=\{\(\) => goForward\(S\.schoolEmail\)\}/);
+  const step8 = PHONE.slice(PHONE.indexOf("step === S.schoolEmail) {"), PHONE.indexOf("// The step's one main action"));
+  assert.match(step8, /onConfirmed=\{\(\) => \{[\s\S]*?void finish\(\);[\s\S]*?\}\}/);
+  assert.match(step8, /onSkip=\{\(\) => void finish\(\)\}/);
+});
+
+test("the picks go to the person's own step route only", () => {
+  const script = PAGE.slice(PAGE.indexOf("<script>\n// ═"));
+  const sends = [...script.matchAll(/json: intoStepBody\(/g)].length;
+  assert.equal(sends, 1);
+  const post = script.slice(script.indexOf("function postInto()"), script.indexOf("function markIntoSaved()"));
+  assert.match(post, /'\/api\/me\/onboarding-step'/);
+});

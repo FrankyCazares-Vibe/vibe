@@ -6,8 +6,9 @@
  *    (join first only) is 409 `school_email_unconfirmed` with no link and
  *    nothing written; confirmed is one `org_role_given` notice to them;
  *  - officer → member reads nothing about the email and sends nothing;
- *  - titles send no notice (the role notice's words say "officer", which a
- *    title is not); first, changed, removed and your own title alike.
+ *  - the FIRST title given to someone (their row never stamped) sends the
+ *    same `org_role_given` ("<club> gave you a new role", Dec 10, 2026); a
+ *    changed, removed or re-given title, and your own, send nothing.
  *
  * Run with:
  *   node --test 'src/app/api/orgs/[[]slug]/members/[[]userId]/route.test.ts'
@@ -91,9 +92,13 @@ const uuid = (n: number) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, "0
 const ME = uuid(1);
 const PEER = uuid(3);
 const ORG = "dddddddd-0000-4000-8000-000000000001";
+const STAMP = "2026-12-01T18:00:00.000Z";
 
 /** The owner (me) acting on PEER, who holds `targetRole` and `title`. */
-function world(targetRole: string, opts: { title?: string | null; newTitle?: string; email?: Answer } = {}) {
+function world(
+  targetRole: string,
+  opts: { title?: string | null; stampedAt?: string | null; newTitle?: string; email?: Answer } = {},
+) {
   return install((q) => {
     if (q.table === "orgs") return { data: [{ id: ORG, owner_id: ME, hidden_at: null }] };
     if (q.table === "users") return opts.email ?? { data: [{ school_verified: true }] };
@@ -102,7 +107,10 @@ function world(targetRole: string, opts: { title?: string | null; newTitle?: str
     }
     if (q.table === "org_members") {
       const who = q.calls.find((c) => c[0] === "eq" && c[1] === "user_id")?.[2];
-      return { data: [{ role: who === ME ? "owner" : targetRole, title: who === ME ? null : (opts.title ?? null) }] };
+      const title = who === ME ? null : (opts.title ?? null);
+      // A titled row is always stamped (org_members_title_stamped).
+      const stamped = opts.stampedAt !== undefined ? opts.stampedAt : title ? STAMP : null;
+      return { data: [{ role: who === ME ? "owner" : targetRole, title, title_set_at: who === ME ? null : stamped }] };
     }
     throw new Error(`unexpected read of ${q.table}`);
   });
@@ -161,10 +169,16 @@ test("officer → member: no email read, no notice", async () => {
   assert.deepEqual(w.notices, []);
 });
 
-test("titles send no notice: org_role_given says 'made you an officer', which a title is not", async () => {
+test("the first title given to someone sends org_role_given; later titles and your own send nothing", async () => {
   const first = world("member", { title: null, newTitle: "Treasurer" });
   assert.equal((await patch(PEER, { title: "Treasurer" })).status, 200);
-  assert.deepEqual(first.notices, [], "a member given a title is not told they are an officer");
+  assert.deepEqual(first.notices, [{ userId: PEER, type: "org_role_given", actorId: ME, orgId: ORG }]);
+  const selects = first.queries.flatMap((q) => q.calls.filter((c) => c[0] === "select").map((c) => String(c[1])));
+  assert.ok(selects.some((cols) => /\btitle_set_at\b/.test(cols)), "the stamp is read");
+
+  const officer = world("admin", { title: null, newTitle: "President" });
+  assert.equal((await patch(PEER, { title: "President" })).status, 200);
+  assert.equal(officer.notices.length, 1, "an officer's first title is a first title too");
 
   const changed = world("member", { title: "Treasurer", newTitle: "President" });
   assert.equal((await patch(PEER, { title: "President" })).status, 200);
@@ -173,6 +187,14 @@ test("titles send no notice: org_role_given says 'made you an officer', which a 
   const removed = world("member", { title: "Treasurer" });
   assert.equal((await patch(PEER, { title: null })).status, 200);
   assert.deepEqual(removed.notices, []);
+
+  const regiven = world("member", { title: null, stampedAt: STAMP, newTitle: "Treasurer" });
+  assert.equal((await patch(PEER, { title: "Treasurer" })).status, 200);
+  assert.deepEqual(regiven.notices, [], "a title taken off and given again is not a first");
+
+  const cleared = world("member", { title: null });
+  assert.equal((await patch(PEER, { title: null })).status, 200);
+  assert.deepEqual(cleared.notices, [], "clearing nothing is no title");
 
   const own = world("member", { newTitle: "President" });
   assert.equal((await patch(ME, { title: "President" })).status, 200);

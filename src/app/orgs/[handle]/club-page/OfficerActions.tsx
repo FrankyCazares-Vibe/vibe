@@ -53,6 +53,8 @@ type EditProps = {
   initialDescription: string;
   initialLinks: { label: string; url: string }[];
   initialPhilanthropy: string;
+  /** The club's kinds (Dec 10, 2026): Edit page's kind chips start here. */
+  initialKinds: readonly string[];
   initialMeetingTime: string;
   /** False: the database has no meeting_time column yet, so the field stays out. */
   meetingTimeReady: boolean;
@@ -180,6 +182,7 @@ export function EditPageButton(props: EditProps): JSX.Element {
           initialDescription={props.initialDescription}
           initialLinks={props.initialLinks}
           initialPhilanthropy={props.initialPhilanthropy}
+          initialKinds={props.initialKinds}
           initialMeetingTime={props.initialMeetingTime}
           meetingTimeReady={props.meetingTimeReady}
           initialMeetingDay={props.initialMeetingDay}

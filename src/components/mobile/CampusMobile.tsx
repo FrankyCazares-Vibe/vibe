@@ -18,6 +18,7 @@ import {
 } from "@/app/campus/campus-home";
 import { VIBE_BLOOM_HOST, VibeBloom } from "@/components/bloom/VibeBloom";
 import { CampusBrowsePicker } from "@/components/campus/CampusBrowsePicker";
+import FinishProfileCard from "@/components/campus/FinishProfileCard";
 import type { ClubsSearch } from "@/components/campus/clubs/AllClubs";
 import { clubRowsFrom } from "@/components/campus/clubs/all-clubs";
 import { ClubsTab } from "@/components/campus/clubs/ClubsTab";
@@ -1229,6 +1230,10 @@ export function CampusMobile() {
       <div hidden={tab === "map" || isVisiting}>
         <CampusConfirmBanner onVisibleChange={onConfirmBannerVisible} />
         <PushAsk placement="campus" suppressed={pushAskSuppressed} />
+        {/* Finish your profile (Dec 10): a one-time card for accounts made
+            before onboarding asked "What are you into?"; nothing (no
+            height) once answered or closed. */}
+        <FinishProfileCard style={{ margin: "10px 16px 0" }} />
       </div>
       {isVisiting && tab !== "map" ? (
         <VisitingBanner
@@ -1423,11 +1428,11 @@ export function CampusMobile() {
             events={tonightClubs}
             relations={clubRelations}
             now={eventsNow}
-            renderWalkInEvent={(ev) => (
+            renderWalkInEvent={(ev, reason) => (
               <EventCard
                 ev={ev}
                 variant="pick"
-                reason={null}
+                reason={reason}
                 anchorless
                 {...clubEventHandlers}
                 visiting={visitingName !== null}

@@ -25,7 +25,7 @@ export function Sections5aTo5d() {
           Vibe, unless you hid that club, the title or your whole Clubs
           section. Your role in a club is
           not shown there. Not shown: any email address or sign-in ID, résumés,
-          &ldquo;here for&rdquo; answers, the clubs you hid or your list of the
+          your &ldquo;What are you into?&rdquo; answers, the clubs you hid or your list of the
           clubs you follow.
         </li>
         <li>
@@ -41,7 +41,8 @@ export function Sections5aTo5d() {
           as a club), up to 140 characters of the text, and the photo.
         </li>
         <li>
-          <strong>Club pages:</strong> name, description, links, philanthropy,
+          <strong>Club pages:</strong> name, the one or two kinds the club
+          picked (such as Greek life), description, links, philanthropy,
           logo, banner, who can join, when and where it meets, and the member and
           follower counts once each reaches 5. A club that Vibe has checked
           also shows a gold seal that says &ldquo;Verified by Vibe&rdquo; (

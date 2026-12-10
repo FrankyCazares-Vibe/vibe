@@ -131,7 +131,7 @@ async function patchTitle(guard: StaffGuard, actorId: string, userId: string, ra
     NextResponse.json({ ok: false, error: "Failed to update title" }, { status: 500 });
   const { data: target, error: targetErr } = await guard.service
     .from("org_members")
-    .select("role, title")
+    .select("role, title, title_set_at")
     .eq("org_id", guard.org.id)
     .eq("user_id", userId)
     .maybeSingle();
@@ -198,10 +198,23 @@ async function patchTitle(guard: StaffGuard, actorId: string, userId: string, ra
       detail: { title: newTitle },
     });
   }
-  // A title sends no notice for now: the only role notice says "made you an
-  // officer", which a title given to a member is not. The plan's "the first
-  // title also sends the role notice" waits for words that fit both.
+  // The FIRST title anyone gives them in this club sends the role notice
+  // (Dec 10, 2026: its words, "<club> gave you a new role", fit a title and
+  // an officer alike). First = the row was never stamped: every set or clear
+  // stamps title_set_at (org_members_title_stamped), so a changed, removed
+  // or re-given title sends nothing. Never for your own tap.
+  if (isFirstTitle(target.title_set_at, newTitle) && userId !== actorId) {
+    await insertNotice(
+      { userId, type: "org_role_given", actorId, orgId: guard.org.id as string },
+      { service: guard.service },
+    );
+  }
   return NextResponse.json({ ok: true, title: newTitle });
+}
+
+/** A title landing on a row that never had one set (title_set_at unstamped). */
+function isFirstTitle(stampedAt: unknown, newTitle: string | null): boolean {
+  return newTitle !== null && (stampedAt === null || stampedAt === undefined);
 }
 
 /**

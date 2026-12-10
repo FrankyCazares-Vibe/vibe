@@ -90,9 +90,10 @@ export function Sections1To3() {
         away, and we send no code. You then set up a profile. You sign in with
         your @username and password (<Sec to="3a">section 3a</Sec>). We keep
         the school email you typed as a private note (
-        <Sec to="3a">section 3a</Sec>). It does not verify you. To verify, open{" "}
-        <PageLink href="/settings">Settings</PageLink> later, and we email a
-        code to the school email you give there.
+        <Sec to="3a">section 3a</Sec>). It does not verify you. To verify,
+        type your school email at the last step of setting up, and we email a
+        code to it. You can skip that step and verify later in{" "}
+        <PageLink href="/settings">Settings</PageLink>.
       </LegalP>
       <LegalP>
         <strong>Access codes and club links.</strong> While we let people in
@@ -278,7 +279,14 @@ export function Sections1To3() {
           which of your clubs show on your profile, in what order, and whether
           the title a club gave you shows (<Sec to="9">section 9</Sec>);
         </li>
-        <li>your &ldquo;What are you here for?&rdquo; answers.</li>
+        <li>
+          your answers to &ldquo;What are you into?&rdquo;, asked when you set
+          up or on your campus page: what you are here for, and the kinds of
+          clubs you picked (such as Sports
+          &amp; fitness). Only you can see them (<Sec to="5g">section 5g</Sec>),
+          and you can change them in{" "}
+          <PageLink href="/settings">Settings</PageLink>.
+        </li>
       </LegalUL>
 
       <SubH3 n="3c" />

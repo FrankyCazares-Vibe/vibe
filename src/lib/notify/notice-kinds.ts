@@ -117,7 +117,8 @@ export function clubNoticeWords(f: NoticeFacts): { title: string; detail?: strin
   });
   switch (f.type) {
     case "org_role_given": {
-      const t = `${club} made you an officer`;
+      // Officer or a first title (Dec 10, 2026): words that fit both.
+      const t = `${club} gave you a new role`;
       return { title: t, line: t };
     }
     case "org_verified": {
@@ -151,7 +152,7 @@ export function clubNoticeWords(f: NoticeFacts): { title: string; detail?: strin
  */
 export function clubNoticeVerb(type: string): { verb: string; event: boolean } | null {
   switch (type) {
-    case "org_role_given": return { verb: "made you an officer", event: false };
+    case "org_role_given": return { verb: "gave you a new role", event: false };
     case "org_verified": return { verb: "is verified by Vibe", event: false };
     case "org_verify_asked": return { verb: "asked to be verified", event: false };
     case "board_post": return { verb: "posted on the Board", event: false };

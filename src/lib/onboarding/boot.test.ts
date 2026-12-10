@@ -117,11 +117,11 @@ test("campus options: a single-system campus has no shared copy", () => {
   assert.equal(bloomington.name, "IU Bloomington");
 });
 
-test("campus options: only Indianapolis is open at launch", () => {
-  for (const system of ["iu", "purdue"] as const) {
-    const open = campusOptionsForSystem(system).filter((o) => o.isOpen).map((o) => o.id);
-    assert.deepEqual(open, ["indianapolis"]);
-  }
+test("campus options: every listed campus is open (Bloomington since Dec 10, 2026)", () => {
+  const openIds = (system: "iu" | "purdue") =>
+    campusOptionsForSystem(system).filter((o) => o.isOpen).map((o) => o.id);
+  assert.deepEqual(openIds("iu"), ["indianapolis", "iu-bloomington"]);
+  assert.deepEqual(openIds("purdue"), ["indianapolis"]);
 });
 
 test("campus options: no system allows nothing", () => {

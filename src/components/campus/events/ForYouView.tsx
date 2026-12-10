@@ -7,7 +7,9 @@
  *   Your clubs.        events from clubs you're in, then clubs you follow,
  *                      each with its honest reason ("Your club", "You follow X")
  *   Tonight.           the `tonight` slot (TonightSection, compact)
- *   More from clubs.   every other club event on campus (hidden when empty)
+ *   More from clubs.   every other club event on campus (hidden when empty),
+ *                      clubs that fit the viewer's own kinds first, with
+ *                      "Fits Sports & fitness" (for-you-view.ts `reasonText`)
  *   That's all for you. [All events · N →]
  *
  * The "no picks" card shows only when the relations read answered

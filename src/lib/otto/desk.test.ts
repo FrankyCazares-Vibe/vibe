@@ -548,7 +548,7 @@ test("Otto saw: the Dec 9 kinds speak from the club, link nobody, and open the r
   );
   const plain = (t: string | undefined) => t?.replace(/\s/g, " ");
   assert.deepEqual(m.saw.map((i) => i.title), [
-    "Chess made you an officer",
+    "Chess gave you a new role",
     "Vibe verified Chess",
     "Chess asked to be verified",
     "Chess posted on the Board",

@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useRef,
   useState,
   type CSSProperties,
   type Dispatch,
@@ -14,6 +15,7 @@ import { ClubSeal } from "@/components/marks/ClubSeal";
 import { OrgJoinControl } from "@/components/orgs/OrgJoinControl";
 import { vibeRequest } from "@/lib/feedback/request";
 import {
+  clubBand,
   listState,
   orderClubRows,
   parseClubRows,
@@ -22,8 +24,10 @@ import {
   type ClubRowInput,
 } from "@/lib/onboarding/social-steps";
 import { inviteSubText, orgRowView } from "@/lib/orgs/join-copy";
+import { isClubKind } from "@/lib/profile/club-kinds";
 
 import { ONB_COPY, fillCampus } from "./onb-copy";
+import { clubKindsById, orderClubsByKinds } from "./onb-into";
 import { COLORS, TAG, h2Style, inputStyle, subIntroStyle } from "./onb-theme";
 
 /**
@@ -47,6 +51,14 @@ import { COLORS, TAG, h2Style, inputStyle, subIntroStyle } from "./onb-theme";
  * loads; Retry sets `idle` again. Replay loads too (reads are allowed), and
  * the control itself sends nothing in replay.
  *
+ * THE STUDENT'S PICKS FIRST (Dec 9, Franky). Clubs whose kinds (`tags`, public
+ * on the club) share one of the kinds the student picked on "What are you
+ * into?" come right after any invite, ahead of the rest
+ * (`orderClubsByKinds`). The list is ordered when it loads, and again by the
+ * parent (`reorderClubs`) only while this step isn't showing, so no row moves
+ * under a tap. The picks stay on the student's phone: they aren't sent with
+ * the request and nothing on a row names them.
+ *
  * The root is a fragment starting at the `h2`: no `<section>` and no Otto orb
  * (the parent renders both). The footer button is the parent's too.
  */
@@ -56,6 +68,10 @@ export type ClubsState = {
   rows: ClubRowInput[];
   failure: LoadFailure | null;
   local: Record<string, ClubLocal>;
+  /** Club id → its kinds, from the list's `tags` (clubs with none are left out). */
+  kinds: Record<string, string[]>;
+  /** The list as loaded, by band in the server's order: what a new set of picks re-orders from. */
+  base: ClubRowInput[];
 };
 
 export const initialClubsState: ClubsState = {
@@ -63,7 +79,15 @@ export const initialClubsState: ClubsState = {
   rows: [],
   failure: null,
   local: {},
+  kinds: {},
+  base: [],
 };
+
+/** The loaded list in its order for `picks`: by band, then clubs that fit the picks first. */
+export function reorderClubs(state: ClubsState, picks: readonly string[]): ClubsState {
+  if (state.status !== "ready") return state;
+  return { ...state, rows: orderClubsByKinds(state.base, state.kinds, picks, clubBand) };
+}
 
 /** More rows than this and a name/handle filter appears. */
 const SEARCH_THRESHOLD = 8;
@@ -79,10 +103,17 @@ let loadSeq = 0;
 export function StepClubs(p: {
   replay: boolean;
   campusShortName: string | null;
+  /** The kinds the student picked on "What are you into?": their own, used only to order this list. */
+  picks: readonly string[];
   state: ClubsState;
   setState: Dispatch<SetStateAction<ClubsState>>;
 }): JSX.Element {
-  const { replay, campusShortName, state, setState } = p;
+  const { replay, campusShortName, picks, state, setState } = p;
+  // Read when the load lands, not a reason to load again.
+  const picksRef = useRef(picks);
+  useEffect(() => {
+    picksRef.current = picks;
+  }, [picks]);
   const [query, setQuery] = useState("");
 
   useEffect(() => {
@@ -103,7 +134,10 @@ export function StepClubs(p: {
         if (seq !== loadSeq || s.status !== "loading") return s;
         // A 2xx without the list is a failed read, never "no clubs here yet".
         if (r.ok && Array.isArray(r.data.orgs)) {
-          return { ...s, status: "ready", rows: orderClubRows(parseClubRows(r.data.orgs)), failure: null };
+          const kinds = clubKindsById(r.data.orgs, isClubKind);
+          const base = orderClubRows(parseClubRows(r.data.orgs));
+          const rows = orderClubsByKinds(base, kinds, picksRef.current, clubBand);
+          return { ...s, status: "ready", rows, kinds, base, failure: null };
         }
         return { ...s, status: "failed", failure: asLoadFailure(r, failure) };
       });

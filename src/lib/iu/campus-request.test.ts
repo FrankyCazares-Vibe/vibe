@@ -378,14 +378,14 @@ function mapClosed(raw: string | null, viewer: { campusId: string | null; system
   return mapCampusClosed(resolveCampusRequest(raw, viewer), viewer);
 }
 
-test("map: a visited campus that isn't open draws nothing", () => {
-  // Bloomington, Kokomo and West Lafayette are closed today (isOpen false).
-  assert.equal(mapClosed("iu-bloomington", INDY_IU), true);
+test("map: a visited open campus is drawn; a hidden one lands home", () => {
+  // Bloomington is open since Dec 10, 2026, so a visit draws its map.
+  assert.equal(mapClosed("iu-bloomington", INDY_IU), false);
   // A hidden campus (Dec 9) never resolves as "visited": the link lands home.
   assert.equal(mapClosed("iu-kokomo", INDY_IU), false);
   assert.equal(mapClosed("purdue-west-lafayette", INDY_IU), false);
-  // A campus-less student naming one: not home either, so the same answer.
-  assert.equal(mapClosed("iu-bloomington", { campusId: null, system: "iu" }), true);
+  // A campus-less student naming it: not home either, and still drawn.
+  assert.equal(mapClosed("iu-bloomington", { campusId: null, system: "iu" }), false);
 });
 
 test("map: every listed closed campus is held back, every open one drawn", () => {

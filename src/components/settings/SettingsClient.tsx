@@ -11,6 +11,8 @@ import {
   LoadFailed,
   type LoadFailure,
 } from "@/components/feedback/LoadFailed";
+import { InterestsSheet, loadOwnAnswers } from "@/components/campus/FinishProfileCard";
+import { FINISH_PROFILE_COPY, kindsSummary, type OwnAnswers } from "@/components/campus/finish-profile-view";
 import { AppearanceCard } from "@/components/settings/AppearanceCard";
 import { CheckinsCard } from "@/components/settings/CheckinsCard";
 import { MessageRequestsCard } from "@/components/settings/MessageRequestsCard";
@@ -22,6 +24,7 @@ import type { NotificationPrefs } from "@/components/settings/notifications-card
 import { CHECKIN_COPY } from "@/lib/events/event-checkin";
 import { vibeRequest } from "@/lib/feedback/request";
 import { clearDraft } from "@/lib/onboarding/draft";
+import { CLUB_KINDS } from "@/lib/profile/club-kinds";
 import {
   CAMPUS_CONFIRM_LOCK_COPY,
   CAMPUS_SAVE_FAILURE_COPY,
@@ -454,7 +457,7 @@ function AccountCard({ profile }: { profile: Profile }) {
               "Verified."
             ) : (
               <>
-                Not yet confirmed. It&apos;s optional, and it adds a check to your profile.{" "}
+                Not yet confirmed. It adds a check to your profile, and you need it to run a club.{" "}
                 <Link
                   href="/auth/school-email?next=%2Fsettings"
                   style={{ color: "var(--tag-ink)", fontWeight: 700, textDecoration: "none" }}
@@ -483,6 +486,7 @@ function AccountCard({ profile }: { profile: Profile }) {
               .join(" · ") || "—"
           }
         />
+        <InterestsRow />
         <Row
           label="Joined"
           value={
@@ -1608,6 +1612,69 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
     >
       {children}
     </h2>
+  );
+}
+
+/**
+ * "What you're into" (Dec 10, 2026): the owner's own "here for" and club
+ * kinds, read from GET /api/me/profile-bootstrap and edited in the same sheet
+ * as the Finish your profile card on /campus. Owner only: never shown to
+ * anyone else. Renders "—" until (or unless) the read succeeds.
+ */
+function InterestsRow() {
+  const [answers, setAnswers] = useState<OwnAnswers | null>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const ac = new AbortController();
+    void loadOwnAnswers(ac.signal).then((a) => {
+      if (a && !ac.signal.aborted) setAnswers(a);
+    });
+    return () => ac.abort();
+  }, []);
+  const known = answers !== null && answers.kinds !== null;
+  return (
+    <>
+      <div style={ROW_LABEL}>{FINISH_PROFILE_COPY.settingsLabel}</div>
+      <div>
+        <div style={{ fontFamily: "DM Sans, sans-serif", fontSize: 14, color: "var(--charcoal)", wordBreak: "break-word" }}>
+          {known ? kindsSummary(answers.kinds, CLUB_KINDS) : "—"}
+          {known ? (
+            <>
+              {" "}
+              <button
+                type="button"
+                onClick={() => setOpen(true)}
+                aria-label={`${FINISH_PROFILE_COPY.settingsEdit} ${FINISH_PROFILE_COPY.settingsLabel.toLowerCase()}`}
+                style={{
+                  background: "none",
+                  border: "none",
+                  padding: "4px 2px",
+                  font: "inherit",
+                  fontWeight: 700,
+                  color: "var(--tag-ink)",
+                  cursor: "pointer",
+                }}
+              >
+                {FINISH_PROFILE_COPY.settingsEdit}
+              </button>
+            </>
+          ) : null}
+        </div>
+        <div style={{ fontFamily: "DM Sans, sans-serif", fontSize: 12, color: "var(--ink-muted)", marginTop: 2 }}>
+          {FINISH_PROFILE_COPY.settingsHint}
+        </div>
+      </div>
+      {open && answers ? (
+        <InterestsSheet
+          initial={answers}
+          onClose={() => setOpen(false)}
+          onSaved={(saved) => {
+            setAnswers({ kinds: saved.kinds, hereFor: saved.hereFor });
+            setOpen(false);
+          }}
+        />
+      ) : null}
+    </>
   );
 }
 

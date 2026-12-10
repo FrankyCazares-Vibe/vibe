@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { ImageCropperModal } from "@/components/ImageCropperModal";
+import { ClubKindPicker } from "@/components/orgs/StartClubForm";
 import { useNightTheme } from "@/components/mobile/messages/theme";
 import { FONT as SHEET_FONT, SERIF as SHEET_SERIF, palette } from "@/components/mobile/messages/v2-tokens";
 import { vbButton } from "@/components/ui/vibe-button";
@@ -29,6 +30,7 @@ import {
   timeInputToStartMin,
 } from "@/lib/orgs/meeting-schedule";
 import { MEETING_TIME_MAX, normalizeMeetingTime } from "@/lib/orgs/meeting-time";
+import { CLUB_KINDS_ERROR_COPY, CLUB_KINDS_MIN, clubKindsOf } from "@/lib/profile/club-kinds";
 
 import { AboutHeading, LookSection, NameField, useBackdropPreview } from "./club-page/LookSection";
 import { editPageBody, lookStatus, nameProblem, openingBackdrop } from "./club-page/look-section";
@@ -128,6 +130,7 @@ export function EditPageModal({
   initialMeetingStart = null,
   initialMeetingPlace = "",
   meetingScheduleReady = false,
+  initialKinds,
   onChangeAsset,
   concealed = false,
   onClose,
@@ -157,6 +160,11 @@ export function EditPageModal({
   initialMeetingPlace?: string;
   /** False when the database has no schedule columns yet (20261208100000): those fields stay out. */
   meetingScheduleReady?: boolean;
+  /**
+   * The club's stored `orgs.tags` (Dec 10, 2026): its kinds are read from it
+   * (old non-kind tags never show and are kept by the server).
+   */
+  initialKinds?: readonly string[] | null;
   onChangeAsset?: (kind: "logo" | "banner", dirty: boolean) => void;
   concealed?: boolean;
   onClose: () => void;
@@ -175,6 +183,13 @@ export function EditPageModal({
   const [nameErr, setNameErr] = useState<string | null>(null);
   const nameRef = useRef<HTMLInputElement | null>(null);
   const [description, setDescription] = useState(initialDescription);
+  // The club's kinds: 1 or 2 of the fixed list. Sent only when changed, so
+  // a club that never picked can still save the rest.
+  const [openingKinds] = useState<string[]>(() => clubKindsOf(initialKinds));
+  const [kinds, setKinds] = useState<string[]>(openingKinds);
+  const [kindsErr, setKindsErr] = useState<string | null>(null);
+  const kindsRef = useRef<HTMLDivElement | null>(null);
+  const kindsChanged = kinds.join(",") !== openingKinds.join(",");
   const [meetingTime, setMeetingTime] = useState(initialMeetingTime);
   const [links, setLinks] = useState<Link[]>(initialLinks);
   const [philanthropy, setPhilanthropy] = useState(initialPhilanthropy);
@@ -212,6 +227,7 @@ export function EditPageModal({
     philanthropy !== initialPhilanthropy ||
     joinPolicy !== initialJoinPolicy ||
     audience !== initialAudience ||
+    kindsChanged ||
     JSON.stringify(links) !== JSON.stringify(initialLinks);
   const dirty = backdropChanged || otherChanges;
   const status = lookStatus({
@@ -227,6 +243,12 @@ export function EditPageModal({
     setStartBad(false);
     setNameErr(null);
     setBackdropErr(null);
+    setKindsErr(null);
+    if (kindsChanged && kinds.length < CLUB_KINDS_MIN) {
+      setKindsErr(CLUB_KINDS_ERROR_COPY.kinds_required);
+      kindsRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
+      return;
+    }
     // Judged only when changed, as the route judges it: an old name never
     // stands in the way of saving the rest.
     const badName = name.trim() !== initialName.trim() ? nameProblem(name) : null;
@@ -286,11 +308,12 @@ export function EditPageModal({
       meetingTime: meeting,
       meetingSchedule: schedule,
     });
+    const json = kindsChanged ? { ...body, kinds } : body;
 
     setBusy(true);
     const r = await vibeRequest(`/api/orgs/${encodeURIComponent(orgHandle)}`, {
       method: "PATCH",
-      json: body,
+      json,
       quiet: true,
       failure: "Couldn't save the page.",
     });
@@ -305,6 +328,9 @@ export function EditPageModal({
             : "The name includes words that aren't allowed on Vibe. Edit it and try again.",
         );
         nameRef.current?.focus();
+      } else if (r.code && Object.hasOwn(CLUB_KINDS_ERROR_COPY, r.code)) {
+        setKindsErr(CLUB_KINDS_ERROR_COPY[r.code as keyof typeof CLUB_KINDS_ERROR_COPY]);
+        kindsRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
       } else if (r.code && BACKDROP_REFUSED[r.code]) {
         setBackdropErr(BACKDROP_REFUSED[r.code]);
       } else if (r.code === "meeting_time_unavailable") {
@@ -408,6 +434,19 @@ export function EditPageModal({
         style={{ ...inputStyle, resize: "vertical", minHeight: 70 }}
       />
       <Hint>{`${description.length} / ${MAX_DESC}`}</Hint>
+
+      <FieldLabel id="org-edit-kinds">Kind of club</FieldLabel>
+      <div ref={kindsRef}>
+        <ClubKindPicker
+          labelledBy="org-edit-kinds"
+          value={kinds}
+          onChange={(next) => {
+            setKinds(next);
+            setKindsErr(null);
+          }}
+          error={kindsErr}
+        />
+      </div>
 
       {meetingScheduleReady ? (
         <>

@@ -15,9 +15,10 @@ export function Sections4To5() {
     <>
       <SectionH2 n={4} />
       <LegalP>
-        We use your information to run Vibe. That includes suggesting people and
-        clubs to you, based on who you follow, your campus and your major. We
-        use it to keep accounts secure, to review reports and act on them, to
+        We use your information to run Vibe. That includes For you and the
+        people, clubs and events we suggest to you. These are based on your
+        clubs, who and what you follow, your campus, your major and the kinds
+        of clubs you picked. A suggestion can say it fits a kind you picked. Only you see that. We use it to keep accounts secure, to review reports and act on them, to
         fix bugs, and to answer you. We also count things, so we can see in
         totals how Vibe is used.
       </LegalP>

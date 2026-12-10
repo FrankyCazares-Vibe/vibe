@@ -73,6 +73,7 @@ import {
 import { SwitchChevron } from "./club-page/SwitchChevron";
 import { ClubToolsCard, NeedsYouLine } from "./club-page/ToolsCard";
 import type { ClubPageOrg } from "./club-page/types";
+import { clubKindsOf } from "@/lib/profile/club-kinds";
 import { UpNext } from "./club-page/UpNext";
 import VerifiedWatch from "./club-page/VerifiedWatch";
 import { OrgContent } from "./OrgContent";
@@ -92,7 +93,7 @@ const MEETING_TIME = "meeting_time";
 /** The meeting schedule as fields (the Clubs tab, migration 20261208100000); read with a fallback. */
 const SCHEDULE_COLUMNS = ["meeting_day", "meeting_start_min", "meeting_place"] as const;
 const ORG_COLUMNS: string =
-  "id, handle, name, description, logo_url, banner_url, backdrop_preset, verified, links, philanthropy, last_activity_at, created_at, join_policy, audience, hidden_at, campus_id";
+  "id, handle, name, description, logo_url, banner_url, backdrop_preset, verified, links, philanthropy, last_activity_at, created_at, join_policy, audience, hidden_at, campus_id, tags";
 
 /** The club row as the page reads it (`ORG_COLUMNS`, plus `meeting_time` and the schedule). */
 type OrgRow = {
@@ -106,6 +107,8 @@ type OrgRow = {
   verified: boolean | null;
   links: unknown;
   philanthropy: string | null;
+  /** Public club kinds live here (Dec 10, 2026); old rows may hold other tags. */
+  tags: unknown;
   last_activity_at: string | null;
   join_policy: string;
   audience: string;
@@ -400,6 +403,8 @@ export default async function OrgProfilePage({ params }: Params) {
       ? (orgRaw.links as Array<{ label: string; url: string }>)
       : [],
     philanthropy: (orgRaw.philanthropy as string) ?? "",
+    // Only known club kinds (public): old non-kind tags never reach the page.
+    tags: clubKindsOf(orgRaw.tags),
     meeting_time: storedMeetingTime(orgRaw.meeting_time) ?? "",
     meeting_day: storedMeetingDay(orgRaw.meeting_day),
     // A start only with a day (the database's own rule, read defensively).
@@ -576,6 +581,7 @@ export default async function OrgProfilePage({ params }: Params) {
       initialDescription={org.description}
       initialLinks={org.links ?? []}
       initialPhilanthropy={org.philanthropy}
+      initialKinds={org.tags}
       initialMeetingTime={org.meeting_time}
       meetingTimeReady={meetingTimeReady}
       initialMeetingDay={org.meeting_day}

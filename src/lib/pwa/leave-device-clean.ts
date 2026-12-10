@@ -74,6 +74,10 @@ const ACCOUNT_KEYS = [
   // folded or silently skipping events. Typed, not imported (see the top).
   "vibe.upnext-hidden.v1",
   "vibe.upnext-done.v1",
+  // Finish your profile (Dec 10 2026, components/campus/finish-profile-view.ts
+  // FINISH_CARD_HIDDEN_KEY): closed here, or this account already has kinds.
+  // Left here, the next person on this browser would never be asked.
+  "vibe.finish-profile-closed.v1",
 ] as const;
 
 /**
