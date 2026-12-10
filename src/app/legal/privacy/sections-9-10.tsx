@@ -298,8 +298,10 @@ export function Sections9To10() {
       </LegalP>
       <LegalP>
         <strong>One more gap.</strong> A signed-in person who types a school
-        email at the &ldquo;verify your campus&rdquo; step, or at the last step
-        of setting up, is told if that address is already on another account. They are also told if it cannot
+        email at sign-up (where we email the code once the account is made), at
+        the &ldquo;verify your campus&rdquo; step, or at the last step of
+        setting up, is told if that address is already on another account.
+        They are also told if it cannot
         be used on Vibe, which means a suspension or ban. They are not told
         whose account it is. Each account gets three tries an hour.
       </LegalP>

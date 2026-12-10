@@ -53,7 +53,11 @@ import {
   intoStepBody,
   isIntoRefusal,
 } from "@/components/mobile/onboarding/onb-into";
-import { clearSchoolEmailWait, readSchoolEmailWait } from "@/components/mobile/onboarding/school-email-wait";
+import {
+  clearSchoolEmailWait,
+  readSchoolEmailWait,
+  schoolEmailWaitReachedStep,
+} from "@/components/mobile/onboarding/school-email-wait";
 import { profileToast } from "@/components/mobile/onboarding/profile-toast";
 import {
   COLORS,
@@ -321,7 +325,10 @@ function computeBoot(p: {
   // steps up to Follow clubs only, so the wait record is what says step 8
   // was reached. Only once nothing before Follow clubs was pulled back; an
   // account that turns out confirmed goes to People (the effect below).
-  if (!replay && step >= S.clubs && step === maxStep && readSchoolEmailWait(userId)) {
+  // Since Dec 10 sign-up leaves a record too (the code it sent): that one
+  // counts only after step 8 has opened with it, so a reload on Follow clubs
+  // or People stays there.
+  if (!replay && step >= S.clubs && step === maxStep && schoolEmailWaitReachedStep(readSchoolEmailWait(userId))) {
     step = S.schoolEmail;
     maxStep = S.schoolEmail;
   }

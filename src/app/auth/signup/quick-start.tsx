@@ -8,6 +8,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 
 import { Arrow } from "@/components/brand/Arrow";
 import { KineticWordmark } from "@/components/brand/KineticWordmark";
+import { clearSchoolEmailWait, recordSignupSchoolEmailSend } from "@/components/mobile/onboarding/school-email-wait";
 import { IN_APP_COPY, isInAppBrowser, startPageLink } from "@/lib/auth/in-app-browser";
 import { newSchoolEmailRejection } from "@/lib/auth/new-school-email";
 import { PASSWORD_HINT } from "@/lib/auth/password-rules";
@@ -18,9 +19,20 @@ import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { ACCESS_CODE_URL_PARAM, formatAccessCode, readTypedAccessCode } from "@/lib/waitlist/access-code";
 
 import { AUTO_ADVANCE_MS, dotLanding, pillMotion, riseIn, stepMotion, type Direction } from "./quick-start-motion";
+import {
+  readSentCodeAnswer,
+  sameAddress,
+  sentCodeCopy,
+  sentCodeLeavesRecord,
+  type SentCodeOutcome,
+} from "./sent-code";
+import { SentMoment } from "./sent-moment";
 
 const TRY_AGAIN = "Something went wrong. Try again in a minute.";
 const WAITLIST_PATH = "/waitlist";
+const ONBOARDING_PATH = "/onboarding";
+/** A send that hasn't answered by then counts as failed: Continue must never wait on it. */
+const SEND_TIMEOUT_MS = 15_000;
 /**
  * Under the password. Plain words, not a link: there's no account yet, so
  * Settings would only open the log-in page, and leaving would lose what was
@@ -35,13 +47,14 @@ function looksDone(value: string): boolean {
   return (v.endsWith("@iu.edu") || v.endsWith("@purdue.edu")) && newSchoolEmailRejection(v) === null;
 }
 
-type Step = "code" | "email" | "account";
+type Step = "code" | "email" | "account" | "sent";
 
 /** What a screen reader hears when the step changes. */
 const STEP_NAMES: Record<Step, string> = {
   code: "Access code.",
   email: "Step 1 of 3. Your school email.",
   account: "Step 2 of 3. Make your account.",
+  sent: "Your account is made.",
 };
 
 export type QuickStartClub = { code: string; kind: "setup" | "members"; name: string };
@@ -50,9 +63,17 @@ const noSubscribe = () => () => {};
 
 /**
  * Join first, verify later (Franky, Dec 1, 2026): the school email, then
- * straight to a username and password, then onboarding. No code is emailed
- * now; the school email check comes later, from Settings. The address stays
- * in this page's memory only, and goes to the server once, with the account.
+ * straight to a username and password, then onboarding. The address stays in
+ * this page's memory, and goes to the server with the account.
+ *
+ * The code goes out at sign-up (Franky, Dec 10, 2026): once the account is
+ * made, the same address is sent its school email code at once (the existing
+ * /api/auth/school-email/request), and the student sees the address back
+ * before onboarding ("sent", sent-code.ts), with "Wrong email? Fix it" to
+ * send to a corrected one. A send the server took is handed to the last
+ * onboarding step in this tab's record (school-email-wait.ts), so that step
+ * asks only for the code; any other answer clears it, and that step asks for
+ * the address as before. Continue always works.
  *
  * The same quick start serves every way in (Dec 2, 2026):
  * - sign-up open: the email first;
@@ -99,12 +120,22 @@ export function QuickStart({
   const [loading, setLoading] = useState(false);
   const [inAppHidden, setInAppHidden] = useState(false);
   const [copied, setCopied] = useState<"copied" | "failed" | null>(null);
+  // The moment after the account is made: what the code send came to, and
+  // "Wrong email? Fix it" with its field.
+  const [outcome, setOutcome] = useState<SentCodeOutcome | null>(null);
+  const [fixing, setFixing] = useState(false);
+  const [fixEmail, setFixEmail] = useState("");
+  const [fixError, setFixError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [leavingNow, setLeavingNow] = useState(false);
   const busy = useRef(false);
   // A try whose answer never came back may have made the account.
   const mayExist = useRef(false);
   const codeInput = useRef<HTMLInputElement>(null);
   const emailInput = useRef<HTMLInputElement>(null);
   const userInput = useRef<HTMLInputElement>(null);
+  const fixInput = useRef<HTMLInputElement>(null);
+  const continueButton = useRef<HTMLButtonElement>(null);
   const firstFocus = useRef(true);
   const uid = useId();
   const reduced = useReducedMotion() ?? false;
@@ -139,7 +170,14 @@ export function QuickStart({
   // Focus follows the step, so a keyboard or a screen reader lands in the new
   // step's first field; the live line below says which step it is.
   useEffect(() => {
-    const target = step === "account" ? userInput.current : step === "email" ? emailInput.current : codeInput.current;
+    const target =
+      step === "sent"
+        ? continueButton.current
+        : step === "account"
+          ? userInput.current
+          : step === "email"
+            ? emailInput.current
+            : codeInput.current;
     if (firstFocus.current) {
       firstFocus.current = false;
       // On load, the page doesn't take focus from something else that has it.
@@ -147,6 +185,18 @@ export function QuickStart({
     }
     target?.focus();
   }, [step]);
+
+  // "Wrong email? Fix it": the cursor goes to the address, all of it
+  // selected; when the field closes (sent or cancelled), back to Continue.
+  const fixOpened = useRef(false);
+  useEffect(() => {
+    if (fixing) {
+      fixOpened.current = true;
+      fixInput.current?.focus();
+    } else if (fixOpened.current) {
+      continueButton.current?.focus();
+    }
+  }, [fixing]);
 
   // The code came in the address: it's in the form now, so out of the address
   // bar, history and anything shared from this tab, as the old form did. In
@@ -229,6 +279,91 @@ export function QuickStart({
     return again.ok;
   }
 
+  /**
+   * Sends the school email code to `address` for the account just made, and
+   * hands a send the server took to the last onboarding step (the newest
+   * address wins). Any other answer clears that record, so the step asks for
+   * the address again rather than wait on a code that never went out.
+   */
+  async function sendCode(address: string): Promise<SentCodeOutcome> {
+    const stop = new AbortController();
+    const timer = window.setTimeout(() => stop.abort(), SEND_TIMEOUT_MS);
+    let outcome: SentCodeOutcome;
+    try {
+      const res = await fetch("/api/auth/school-email/request", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ schoolEmail: address }),
+        signal: stop.signal,
+      });
+      const body = (await res.json().catch(() => null)) as Parameters<typeof readSentCodeAnswer>[2];
+      outcome = readSentCodeAnswer(address, res.status, body);
+    } catch {
+      outcome = readSentCodeAnswer(address, null, null);
+    } finally {
+      window.clearTimeout(timer);
+    }
+    let userId: string | null = null;
+    try {
+      const { data } = await getSupabaseBrowserClient().auth.getSession();
+      userId = data.session?.user.id ?? null;
+    } catch {
+      // No session to read: no record, and the last step asks for the address.
+    }
+    if (sentCodeLeavesRecord(outcome)) recordSignupSchoolEmailSend(userId, outcome.to);
+    else clearSchoolEmailWait(userId);
+    return outcome;
+  }
+
+  /** The account is made and signed in: send the code, then the moment. */
+  async function afterAccount() {
+    const sent = await sendCode(email.trim());
+    setOutcome(sent);
+    setFixing(false);
+    setError(null);
+    go("sent", 1);
+  }
+
+  async function onFixSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (sending || !outcome) return;
+    const address = fixEmail.trim();
+    const problem = newSchoolEmailRejection(address);
+    if (problem) {
+      setFixError(problem.error);
+      fixInput.current?.focus();
+      return;
+    }
+    // The same address that already went: nothing to send.
+    if (outcome.kind === "sent" && sameAddress(address, outcome.to)) {
+      closeFix();
+      return;
+    }
+    setSending(true);
+    setFixError(null);
+    const sent = await sendCode(address);
+    setSending(false);
+    setOutcome(sent);
+    setFixing(false);
+  }
+
+  function openFix() {
+    setFixEmail(outcome?.to ?? email.trim());
+    setFixError(null);
+    setFixing(true);
+  }
+
+  function closeFix() {
+    setFixing(false);
+    setFixError(null);
+  }
+
+  function onContinue() {
+    setLeavingNow(true);
+    window.location.assign(ONBOARDING_PATH);
+  }
+
   async function onAccountSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (busy.current) return;
@@ -239,7 +374,8 @@ export function QuickStart({
     }
     busy.current = true;
     setLoading(true);
-    let leaving = false;
+    // Once the account is made this form never submits again.
+    let made = false;
     try {
       let res: Response;
       try {
@@ -270,8 +406,8 @@ export function QuickStart({
       } | null;
       if (res.ok && body?.ok && body.token) {
         if (await goIn(body.token)) {
-          leaving = true;
-          window.location.assign("/onboarding");
+          made = true;
+          await afterAccount();
           return;
         }
         setError({ text: `Your account is ready. Log in with @${username.replace(/^@/, "")} and your password.` });
@@ -279,8 +415,8 @@ export function QuickStart({
       }
       // The last try's answer was lost and it made this account: go in with it.
       if (body?.code === "username_taken" && mayExist.current && (await goIn(null))) {
-        leaving = true;
-        window.location.assign("/onboarding");
+        made = true;
+        await afterAccount();
         return;
       }
       if (body?.field === "email") {
@@ -309,10 +445,8 @@ export function QuickStart({
       }
       setError({ text: body?.error ?? TRY_AGAIN, field: body?.field });
     } finally {
-      if (!leaving) {
-        busy.current = false;
-        setLoading(false);
-      }
+      if (!made) busy.current = false;
+      setLoading(false);
     }
   }
 
@@ -323,7 +457,8 @@ export function QuickStart({
 
   return (
     <div className="vibe-auth-page">
-      {firstScreen ? (
+      {/* The account exists once "sent" is up: no way back to the forms. */}
+      {step === "sent" ? null : firstScreen ? (
         <Link href="/" className="vb-btn vb-btn--quiet vb-btn--sm vibe-auth-back">
           <Arrow direction="left" /> Back
         </Link>
@@ -339,10 +474,10 @@ export function QuickStart({
         </div>
 
         <p className="qs-sr-only" aria-live="polite">
-          {STEP_NAMES[step]}
+          {step === "sent" && outcome ? `${STEP_NAMES.sent} ${sentCodeCopy(outcome).lead} ${outcome.to}.` : STEP_NAMES[step]}
         </p>
 
-        {inApp && !inAppHidden && step !== "account" ? (
+        {inApp && !inAppHidden && (step === "code" || step === "email") ? (
           <div className="vibe-auth-banner vibe-auth-banner--info qs-inapp" role="note">
             <strong>{IN_APP_COPY.line}</strong>
             <span>{IN_APP_COPY.how}</span>
@@ -358,7 +493,7 @@ export function QuickStart({
           </div>
         ) : null}
 
-        {step !== "code" ? (
+        {step === "email" || step === "account" ? (
           <div className="vibe-auth-steps qs-steps" aria-hidden>
             <StepItem first active={step === "email"} num="1" label="Email" pillId={`${uid}-pill`} reduced={reduced} />
             <StepItem active={step === "account"} num="2" label="Account" pillId={`${uid}-pill`} reduced={reduced} />
@@ -440,6 +575,26 @@ export function QuickStart({
                     </Link>
                   </p>
                 </>
+              ) : step === "sent" && outcome ? (
+                <SentMoment
+                  outcome={outcome}
+                  reduced={reduced}
+                  fixing={fixing}
+                  fixEmail={fixEmail}
+                  fixError={fixError}
+                  sending={sending}
+                  leaving={leavingNow}
+                  fixInput={fixInput}
+                  continueButton={continueButton}
+                  onFixEmail={(value) => {
+                    setFixEmail(value);
+                    setFixError(null);
+                  }}
+                  onOpenFix={openFix}
+                  onCloseFix={closeFix}
+                  onFixSubmit={(e) => void onFixSubmit(e)}
+                  onContinue={onContinue}
+                />
               ) : step === "email" ? (
                 <>
                   {header ?? (
@@ -448,8 +603,8 @@ export function QuickStart({
                         Join Vibe<span className="vibe-auth-dot">.</span>
                       </h1>
                       <p className="vibe-auth-sub">
-                        Start with your <strong>IU or Purdue email</strong>. No code to wait for. You can confirm it
-                        later in Settings.
+                        Start with your <strong>IU or Purdue email</strong>. We&apos;ll send it a code, and you can
+                        type it at the end of setup.
                       </p>
                     </>
                   )}

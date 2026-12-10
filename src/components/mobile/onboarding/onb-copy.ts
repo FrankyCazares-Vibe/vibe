@@ -190,8 +190,13 @@ export const ONB_COPY = freezeDeep({
     saving: "Saving…",
   },
   // Dec 9 (Franky): the last screen, only for an account whose school email
-  // isn't confirmed. No address is filled in for them (the Dec 1 design). The
-  // Junk help is src/lib/auth/junk-help.ts, word for word, never copied here.
+  // isn't confirmed. Dec 10 (Franky): sign-up already sent a code to the
+  // address typed there, so when that send is on record the screen only asks
+  // for the code (`ask*`), with the address shown, and "Haven't got it?
+  // Continue" finishes like Skip. With nothing on record it asks for the
+  // address as before. (This replaces the Dec 1 rule that nothing is filled
+  // in.) The Junk help is src/lib/auth/junk-help.ts, word for word, never
+  // copied here.
   schoolEmail: {
     title: "confirm your school email",
     sub: "“it puts the check on your profile, and you'll need it to run a club.”",
@@ -218,6 +223,11 @@ export const ONB_COPY = freezeDeep({
     skipNoCode: "Skip for now",
     later: "You can confirm it later in Settings.",
     done: "Your school email is confirmed.",
+    // Dec 10: the code went out at sign-up.
+    askTitle: "did you get your code?",
+    askSub: "“it went to your school email when you signed up. type it here and you're all set.”",
+    askSentTo: "We sent a code to",
+    askContinue: "Haven't got it? Continue",
   },
   skip: {
     title: "Skip the rest?",

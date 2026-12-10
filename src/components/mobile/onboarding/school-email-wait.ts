@@ -11,8 +11,20 @@
  * when the code works, by "Use a different email", and when onboarding is
  * done. Never in replay, which sends nothing (no `userId` there).
  *
- * The address is the student's own, typed by them on this screen; it stays
- * in this tab's sessionStorage and is never put in a URL.
+ * SENT AT SIGN-UP (Franky, Dec 10 2026). Sign-up sends the code to the
+ * school email the student typed there, at once, and writes this record with
+ * `fromSignup` ({@link recordSignupSchoolEmailSend}); "Wrong email? Fix it"
+ * writes it again with the corrected address, which is the one the last step
+ * confirms. The last step then opens already waiting and asks "did you get
+ * your code?" instead of asking for the address again
+ * ({@link schoolEmailAsksForCode}). Sign-up and onboarding are the same tab,
+ * so sessionStorage carries it. Until the last step has opened with it
+ * (`stepOpened`), a reload resumes where the student was, never on the last
+ * step ({@link schoolEmailWaitReachedStep}). Records written before Dec 10
+ * have neither field and read as before.
+ *
+ * The address is the student's own, typed by them at sign-up or on this
+ * screen; it stays in this tab's sessionStorage and is never put in a URL.
  *
  * No imports, so node tests load it. Storage is passed in for tests.
  */
@@ -30,6 +42,10 @@ export type SchoolEmailWait = {
   at: number;
   /** Opened with "I already have a code": nothing was sent. */
   haveCode: boolean;
+  /** The code went out from sign-up (Dec 10): the last step asks for the code only. */
+  fromSignup: boolean;
+  /** The last step has opened with this record, so a reload goes back to it. */
+  stepOpened: boolean;
 };
 
 type TabStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -59,7 +75,15 @@ export function parseSchoolEmailWait(
   if (typeof r.email !== "string" || r.email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(r.email)) return null;
   if (typeof r.at !== "number" || !(r.at <= now) || now - r.at >= SCHOOL_EMAIL_WAIT_MAX_AGE_MS) return null;
   const code = typeof r.code === "string" && /^\d{0,8}$/.test(r.code) ? r.code : "";
-  return { userId, email: r.email, code, at: r.at, haveCode: r.haveCode === true };
+  return {
+    userId,
+    email: r.email,
+    code,
+    at: r.at,
+    haveCode: r.haveCode === true,
+    fromSignup: r.fromSignup === true,
+    stepOpened: r.stepOpened === true,
+  };
 }
 
 export function readSchoolEmailWait(
@@ -83,15 +107,65 @@ function write(record: SchoolEmailWait, storage: TabStorage | null): void {
   }
 }
 
-/** A code went to `email` (or, with `haveCode`, the student holds one): a fresh record with no digits. */
+/**
+ * A code went to `email` (or, with `haveCode`, the student holds one): a
+ * fresh record with no digits. `asking` keeps the last step's "did you get
+ * your code?" look across a "Send a new code" from it.
+ */
 export function startSchoolEmailWait(
   userId: string | null | undefined,
   email: string,
   haveCode = false,
   storage: TabStorage | null = tabStorage(),
   now: number = Date.now(),
+  asking = false,
 ): void {
-  if (userId) write({ userId, email, code: "", at: now, haveCode }, storage);
+  if (userId) write({ userId, email, code: "", at: now, haveCode, fromSignup: asking, stepOpened: asking }, storage);
+}
+
+/**
+ * Sign-up sent a code to `email` at `at` (Dec 10): the hand-off to the last
+ * onboarding step. Call it again with the corrected address after "Wrong
+ * email? Fix it" re-sends; the newest one is what the step confirms. Only
+ * after a send the server accepted: a refused or failed send writes nothing
+ * (clear the record instead), so the step asks for the address as before.
+ */
+export function recordSignupSchoolEmailSend(
+  userId: string | null | undefined,
+  email: string,
+  at: number = Date.now(),
+  storage: TabStorage | null = tabStorage(),
+): void {
+  if (userId) write({ userId, email, code: "", at, haveCode: false, fromSignup: true, stepOpened: false }, storage);
+}
+
+/** The last step opened with a sign-up record: from now on a reload brings it back. Never makes a record. */
+export function markSchoolEmailStepOpened(
+  userId: string | null | undefined,
+  storage: TabStorage | null = tabStorage(),
+  now: number = Date.now(),
+): void {
+  const record = readSchoolEmailWait(userId, storage, now);
+  if (record && !record.stepOpened) write({ ...record, stepOpened: true }, storage);
+}
+
+/**
+ * Does the last step open as "did you get your code?" (the code box, the
+ * address shown, no field)? Only for a code sent at sign-up; with no record
+ * (the sign-up send was refused or failed, another tab or device, an older
+ * account) or after "I already have a code", the step asks for the address.
+ */
+export function schoolEmailAsksForCode(record: SchoolEmailWait | null): boolean {
+  return record !== null && record.fromSignup && !record.haveCode;
+}
+
+/**
+ * Does a reload resume on the last step? Only once that step was reached: a
+ * record the step wrote, or a sign-up one the step has opened with. A sign-up
+ * record alone must not skip Follow clubs and People.
+ */
+export function schoolEmailWaitReachedStep(record: SchoolEmailWait | null): boolean {
+  return record !== null && (!record.fromSignup || record.stepOpened);
 }
 
 /** Keeps the digits typed so far with the record that's there. It never makes one. */

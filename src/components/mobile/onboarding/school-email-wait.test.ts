@@ -43,7 +43,18 @@ test("a send is kept, and the digits typed after it", () => {
     code: "1234",
     at: T0,
     haveCode: false,
+    fromSignup: false,
+    stepOpened: false,
   });
+});
+
+test("a record from before Dec 10 (no sign-up fields) reads as the step's own", () => {
+  const old = JSON.stringify({ userId: ME, email: "abc1234@iu.edu", code: "12", at: T0, haveCode: false });
+  const r = w.parseSchoolEmailWait(old, ME, T0 + 1);
+  assert.equal(r?.fromSignup, false);
+  assert.equal(r?.stepOpened, false);
+  assert.equal(w.schoolEmailAsksForCode(r), false, "typing, as before");
+  assert.equal(w.schoolEmailWaitReachedStep(r), true, "a reload still comes back to the step");
 });
 
 test("someone else's, a stale or a damaged record reads as nothing", () => {
@@ -106,4 +117,81 @@ test("Skip for now: after a code went out, and after any send came back, even re
   assert.equal(w.schoolEmailSkipShown(true, false), true, "a code went out (or I already have a code)");
   assert.equal(w.schoolEmailSkipShown(false, true), true, "taken, not allowed, or the send failed");
   assert.equal(w.schoolEmailSkipShown(true, true), true);
+});
+
+// ── Sent at sign-up (Franky, Dec 10 2026) ─────────────────────────────────
+
+test("sign-up's hand-off: the corrected address is the one on record", () => {
+  const s = memory();
+  w.recordSignupSchoolEmailSend(ME, "abc1243@iu.edu", T0, s);
+  // "Wrong email? Fix it" re-sends: the newest address wins, digits start over.
+  w.recordSignupSchoolEmailSend(ME, "abc1234@iu.edu", T0 + 5000, s);
+  assert.deepEqual(w.readSchoolEmailWait(ME, s, T0 + 6000), {
+    userId: ME,
+    email: "abc1234@iu.edu",
+    code: "",
+    at: T0 + 5000,
+    haveCode: false,
+    fromSignup: true,
+    stepOpened: false,
+  });
+  assert.equal(s.map.size, 1, "one record, one key");
+  // The resend clock counts from sign-up's send.
+  assert.equal(w.resendSecondsLeft(T0 + 5000, T0 + 6000), 59);
+});
+
+test("sign-up's hand-off: no account, no record; the address never leaves the tab's own key", () => {
+  const s = memory();
+  w.recordSignupSchoolEmailSend(undefined, "abc1234@iu.edu", T0, s);
+  w.recordSignupSchoolEmailSend(null, "abc1234@iu.edu", T0, s);
+  assert.equal(s.map.size, 0);
+  w.recordSignupSchoolEmailSend(ME, "abc1234@iu.edu", T0, s);
+  assert.deepEqual([...s.map.keys()], [w.SCHOOL_EMAIL_WAIT_KEY]);
+  assert.equal(w.readSchoolEmailWait("user-2", s, T0), null, "another account on this tab gets nothing");
+});
+
+test("the last step: 'did you get your code?' from a sign-up record, typing without one", () => {
+  const s = memory();
+  assert.equal(w.schoolEmailAsksForCode(w.readSchoolEmailWait(ME, s, T0)), false, "nothing on record: typing");
+  w.recordSignupSchoolEmailSend(ME, "abc1234@iu.edu", T0, s);
+  assert.equal(w.schoolEmailAsksForCode(w.readSchoolEmailWait(ME, s, T0)), true, "sent at sign-up: asking");
+  // Too old (past the code's window): typing again.
+  assert.equal(w.schoolEmailAsksForCode(w.readSchoolEmailWait(ME, s, T0 + w.SCHOOL_EMAIL_WAIT_MAX_AGE_MS)), false);
+  // The step's own send, and "I already have a code": typing, as before.
+  w.startSchoolEmailWait(ME, "abc1234@iu.edu", false, s, T0);
+  assert.equal(w.schoolEmailAsksForCode(w.readSchoolEmailWait(ME, s, T0)), false);
+  w.startSchoolEmailWait(ME, "abc1234@iu.edu", true, s, T0);
+  assert.equal(w.schoolEmailAsksForCode(w.readSchoolEmailWait(ME, s, T0)), false);
+  // "Send a new code" while asking keeps asking, and counts as the step reached.
+  w.startSchoolEmailWait(ME, "abc1234@iu.edu", false, s, T0, true);
+  const again = w.readSchoolEmailWait(ME, s, T0);
+  assert.equal(w.schoolEmailAsksForCode(again), true);
+  assert.equal(again?.stepOpened, true);
+  // "Use a different email" clears it: typing.
+  w.clearSchoolEmailWait(ME, s);
+  assert.equal(w.schoolEmailAsksForCode(w.readSchoolEmailWait(ME, s, T0)), false);
+});
+
+test("a reload: sign-up's record alone never skips Follow clubs and People", () => {
+  const s = memory();
+  assert.equal(w.schoolEmailWaitReachedStep(null), false);
+  w.recordSignupSchoolEmailSend(ME, "abc1234@iu.edu", T0, s);
+  assert.equal(w.schoolEmailWaitReachedStep(w.readSchoolEmailWait(ME, s, T0)), false, "step 8 not opened yet");
+  w.keepSchoolEmailCode(ME, "1234", s, T0);
+  w.markSchoolEmailStepOpened(ME, s, T0 + 1000);
+  const r = w.readSchoolEmailWait(ME, s, T0 + 2000);
+  assert.equal(w.schoolEmailWaitReachedStep(r), true, "opened: a reload comes back to it");
+  assert.equal(r?.code, "1234", "the digits stay");
+  assert.equal(r?.at, T0, "the send time stays");
+  assert.equal(w.schoolEmailAsksForCode(r), true, "still asking");
+  // The step's own send was always 'reached'.
+  w.startSchoolEmailWait(ME, "abc1234@iu.edu", false, s, T0);
+  assert.equal(w.schoolEmailWaitReachedStep(w.readSchoolEmailWait(ME, s, T0)), true);
+});
+
+test("marking the step opened never makes a record", () => {
+  const s = memory();
+  w.markSchoolEmailStepOpened(ME, s, T0);
+  w.markSchoolEmailStepOpened(undefined, s, T0);
+  assert.equal(s.map.size, 0);
 });
