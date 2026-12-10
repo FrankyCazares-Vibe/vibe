@@ -6,9 +6,15 @@ import { insertNotice } from "@/lib/notify/insert-notice";
 import { contentBlockedResponse, requireNotRestricted } from "@/lib/moderation/access";
 import { checkChangedText } from "@/lib/moderation/text-filter";
 import { officerGate } from "@/lib/orgs/hidden-gate";
-import { hasConfirmedSchoolEmail, schoolConfirmRefusal } from "@/lib/orgs/join-copy";
 import { isOrgRole, type OrgRole } from "@/lib/orgs/join-state";
 import { forgetOrgRemoval, recordOrgRemoval } from "@/lib/orgs/membership";
+import {
+  isOfficerEmailDbError,
+  isOfficerRole,
+  isSchoolEmailConfirmed,
+  OFFICER_EMAIL_STATUS,
+  otherRefusalBody,
+} from "@/lib/orgs/officer-school-email";
 import { isUuid } from "@/lib/pgrest";
 import { normalizeClubTitle, storedClubTitle } from "@/lib/profile/club-flair";
 import { tooManyRequests } from "@/lib/rate-limit";
@@ -245,24 +251,25 @@ function isFirstTitle(stampedAt: unknown, newTitle: string | null): boolean {
 }
 
 /**
- * Whether this person confirmed a school email (D8): read before anyone is
- * made an officer. "error" when the read failed, so the route can say so
- * instead of guessing either way.
+ * Whether this person confirmed a school email (D8), and their @handle for
+ * the owner's sentence: read before anyone is made an officer. "error" when
+ * the read failed, so the route can say so instead of guessing either way.
  */
 async function targetConfirmed(
   service: ReturnType<typeof createSupabaseServiceClient>,
   userId: string,
-): Promise<boolean | "error"> {
+): Promise<{ confirmed: boolean; handle: string | null } | "error"> {
   const { data, error } = await service
     .from("users")
-    .select("school_verified")
+    .select("school_verified, handle")
     .eq("id", userId)
     .maybeSingle();
   if (error) {
     console.error("[orgs/[slug]/members/[userId] PATCH confirm read]", error);
     return "error";
   }
-  return hasConfirmedSchoolEmail(data as { school_verified?: unknown } | null);
+  const row = data as { school_verified?: unknown; handle?: unknown } | null;
+  return { confirmed: isSchoolEmailConfirmed(row), handle: typeof row?.handle === "string" ? row.handle : null };
 }
 
 /**
@@ -277,6 +284,8 @@ async function targetConfirmed(
  *    officer a member again is the owner's call (Franky, Oct 20; the club's
  *    view, DECISIONS.md Round 1 call 1). An officer gets 403.
  *  - Cannot change the owner's row (transfer-ownership flow not in v1).
+ *  - Making someone an officer needs THEIR confirmed school email (D8):
+ *    403 school_email_required, "@handle needs to confirm…", nothing written.
  *
  * The write re-asks the role rule ({@link ACTABLE_ROLES}) and returns the rows
  * it changed: 0 rows answers 409 when their row moved out of reach meanwhile,
@@ -358,15 +367,22 @@ export async function PATCH(req: Request, { params }: Params) {
     );
   }
 
-  // D8 (Franky, Dec 6, 2026): an officer has confirmed a school email. A
-  // member who hasn't stays a member; the owner is told why (409, no link:
-  // only they can confirm it). Taking an officer back to member needs nothing.
-  if (role === "admin" && target.role === "member") {
-    const confirmed = await targetConfirmed(guard.service, userId);
-    if (confirmed === "error") {
+  // D8 (Franky, Dec 6, 2026; built Dec 10): whoever runs a club has
+  // confirmed a school email. A member who hasn't stays a member; the owner
+  // is told why by their @handle (403 school_email_required, no link: only
+  // they can confirm it). Taking an officer back to member needs nothing.
+  // The database refuses it too (20261210150000), mapped below.
+  const promoting = isOfficerRole(role) && !isOfficerRole(target.role);
+  let targetHandle: string | null = null;
+  if (promoting) {
+    const read = await targetConfirmed(guard.service, userId);
+    if (read === "error") {
       return NextResponse.json({ ok: false, error: "Failed to update role" }, { status: 500 });
     }
-    if (!confirmed) return NextResponse.json(schoolConfirmRefusal("officer"), { status: 409 });
+    targetHandle = read.handle;
+    if (!read.confirmed) {
+      return NextResponse.json(otherRefusalBody(targetHandle), { status: OFFICER_EMAIL_STATUS });
+    }
   }
 
   // The check above read the target a moment ago; the write asks again. It
@@ -380,6 +396,11 @@ export async function PATCH(req: Request, { params }: Params) {
     .in("role", [...ACTABLE_ROLES[guard.viewerRole]])
     .select("user_id");
   if (error) {
+    // The trigger's refusal (their email changed between the read and the
+    // write, or a read that lied): the same answer as the check above.
+    if (isOfficerEmailDbError(error)) {
+      return NextResponse.json(otherRefusalBody(targetHandle), { status: OFFICER_EMAIL_STATUS });
+    }
     console.error("[orgs/[slug]/members/[userId] PATCH]", error);
     return NextResponse.json({ ok: false, error: "Failed to update role" }, { status: 500 });
   }

@@ -3,8 +3,10 @@
  * 2026): D8 and the role notice.
  *
  *  - member → officer: the member's school email is read first; unconfirmed
- *    (join first only) is 409 `school_email_unconfirmed` with no link and
- *    nothing written; confirmed is one `org_role_given` notice to them;
+ *    (join first only) is 403 `school_email_required` naming their @handle,
+ *    with no link and nothing written; the database's own refusal
+ *    ([vibe:officer_needs_school_email]) gets the same answer; confirmed is
+ *    one `org_role_given` notice to them;
  *  - officer → member reads nothing about the email and sends nothing;
  *  - the FIRST title given to someone (their row never stamped) sends the
  *    same `org_role_given` ("<club> gave you a new role", Dec 10, 2026); a
@@ -16,8 +18,8 @@
  *   node --test 'src/app/api/orgs/[[]slug]/members/[[]userId]/route.test.ts'
  *
  * The resolve hook (club-model-routes.test.ts's pattern): server-only helpers
- * answer from `globalThis.__mr`; join-state, join-copy, hidden-gate, pgrest
- * and club-flair are the real files.
+ * answer from `globalThis.__mr`; join-state, officer-school-email,
+ * hidden-gate, pgrest and club-flair are the real files.
  */
 
 import assert from "node:assert/strict";
@@ -99,14 +101,22 @@ const STAMP = "2026-12-01T18:00:00.000Z";
 /** The owner (me) acting on PEER, who holds `targetRole` and `title`. */
 function world(
   targetRole: string,
-  opts: { title?: string | null; stampedAt?: string | null; newTitle?: string; email?: Answer; recentRole?: Answer } = {},
+  opts: {
+    title?: string | null;
+    stampedAt?: string | null;
+    newTitle?: string;
+    email?: Answer;
+    recentRole?: Answer;
+    updateError?: Answer["error"];
+  } = {},
 ) {
   return install((q) => {
     // R28: "gave you a new role" from this club in the last 10 minutes.
     if (q.table === "notifications") return opts.recentRole ?? { data: [] };
     if (q.table === "orgs") return { data: [{ id: ORG, owner_id: ME, hidden_at: null }] };
-    if (q.table === "users") return opts.email ?? { data: [{ school_verified: true }] };
+    if (q.table === "users") return opts.email ?? { data: [{ school_verified: true, handle: "peer_one" }] };
     if (q.table === "org_members" && q.calls.some((c) => c[0] === "update")) {
+      if (opts.updateError) return { error: opts.updateError };
       return { data: [{ user_id: PEER, title: opts.newTitle ?? null }] };
     }
     if (q.table === "org_members") {
@@ -141,16 +151,45 @@ test("member → officer, school email confirmed: one org_role_given notice to t
   assert.deepEqual(w.logged, ["officer_made"]);
 });
 
-test("member → officer, join first only: 409 school_email_unconfirmed, no link, nothing written or sent", async () => {
-  for (const email of [{ data: [{ school_verified: false }] }, { data: [] }]) {
+test("member → officer, join first only: 403 school_email_required by @handle, no link, nothing written or sent", async () => {
+  const cases: Array<[Answer, string]> = [
+    [{ data: [{ school_verified: false, handle: "peer_one" }] }, "@peer_one needs to confirm their school email before they can be an officer."],
+    [{ data: [{ school_verified: null, handle: null }] }, "They need to confirm their school email before they can be an officer."],
+    [{ data: [] }, "They need to confirm their school email before they can be an officer."],
+  ];
+  for (const [email, words] of cases) {
     const w = world("member", { email });
     const res = await patch(PEER, { role: "admin" });
-    assert.equal(res.status, 409);
-    assert.equal(res.body.code, "school_email_unconfirmed");
-    assert.equal(res.body.error, "They need to confirm their school email before they can be an officer.");
+    assert.equal(res.status, 403);
+    assert.equal(res.body.code, "school_email_required");
+    assert.equal(res.body.error, words);
     assert.equal(res.body.href, undefined);
     assert.equal(updates(w).length, 0);
     assert.deepEqual(w.notices, []);
+    assert.deepEqual(w.logged, []);
+  }
+});
+
+test("member → officer, the database refuses (its trigger): the same 403, no notice, no log line", async () => {
+  const w = world("member", {
+    updateError: { code: "P0001", message: "[vibe:officer_needs_school_email] confirm a school email to run a club" },
+  });
+  const res = await patch(PEER, { role: "admin" });
+  assert.equal(res.status, 403);
+  assert.equal(res.body.code, "school_email_required");
+  assert.equal(res.body.error, "@peer_one needs to confirm their school email before they can be an officer.");
+  assert.deepEqual(w.notices, []);
+  assert.deepEqual(w.logged, []);
+});
+
+test("member → officer, any other database error is still a 500", async () => {
+  world("member", { updateError: { code: "XX000", message: "down" } });
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    assert.equal((await patch(PEER, { role: "admin" })).status, 500);
+  } finally {
+    console.error = quiet;
   }
 });
 

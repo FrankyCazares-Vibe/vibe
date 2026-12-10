@@ -168,6 +168,9 @@ declare
   k text; v uuid;
 begin
   perform pg_temp.keep('club', v_club); perform pg_temp.keep('hidclub', v_hid);
+  -- Owners and officers have confirmed a school email (D8, 20261210150000).
+  update public.users set school_verified = true
+   where id in (v_owner, pg_temp.id('admin'), pg_temp.id('offrest'));
   insert into public.orgs (id, handle, name, owner_id, join_policy, is_public, campus_id, school, verified, hidden_at) values
     (v_club, 'ecc_' || left(v_club::text, 8), 'ECC Club', v_owner, 'invite', false, 'indianapolis', 'IU Indianapolis', true, null),
     (v_hid, 'ecch_' || left(v_hid::text, 8), 'ECC Hidden', v_owner, 'open', true, 'indianapolis', 'IU Indianapolis', true, now());

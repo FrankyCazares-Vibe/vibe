@@ -116,7 +116,8 @@ export function ShortVersion() {
           student, is who they say, or is 18 or older. You can use Vibe before
           you verify. Only a verified account shows the green ring that says
           &ldquo;School email confirmed&rdquo; (<Sec to="2">section 2</Sec>).
-          The age rule covers the waitlist too,
+          To start a club, or to be made a club&apos;s owner or officer, you
+          verify first. The age rule covers the waitlist too,
           and you confirm it with a checkbox.
         </li>
       </LegalOL>

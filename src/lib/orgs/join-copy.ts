@@ -479,15 +479,6 @@ export const ORG_COPY = freezeDeep({
     denyFailed: "Couldn't deny the request.",
     deniedToast: "Request denied.",
   },
-  // Owners and officers confirm their school email (D8, Franky, Dec 6, 2026).
-  // The 409 every entry point sends: starting a club, a setup link, being
-  // made an officer ({@link schoolConfirmRefusal}).
-  confirmFirst: {
-    startClub: "Confirm your school email to start a club.",
-    setupLink: "Confirm your school email to become this club's owner.",
-    officer: "They need to confirm their school email before they can be an officer.",
-    link: "Confirm your school email",
-  },
   // "Ask Vibe to verify" on a club's setup list (AskVerifyButton.tsx; the
   // verify-request route sends at most one ask a day per club).
   verifyAsk: {
@@ -501,40 +492,6 @@ export const ORG_COPY = freezeDeep({
     failed: "Couldn't send. Try again.",
   },
 } as const);
-
-/** The page that confirms a school email (the emailed-code flow). */
-export const SCHOOL_CONFIRM_HREF = "/auth/school-email";
-
-/** The refusal code for D8, the same at every entry point. */
-export const SCHOOL_CONFIRM_CODE = "school_email_unconfirmed";
-
-export type SchoolConfirmAt = "startClub" | "setupLink" | "officer";
-
-/**
- * D8's 409 body, for `NextResponse.json(body, { status: 409 })`. Starting a
- * club and a setup link are the caller's own email, so they carry the link to
- * confirm it; making someone an officer is about THEIR email, which the owner
- * can't confirm for them, so that one has no link.
- */
-export function schoolConfirmRefusal(at: SchoolConfirmAt): {
-  ok: false;
-  code: typeof SCHOOL_CONFIRM_CODE;
-  error: string;
-  href?: string;
-  link?: string;
-} {
-  const error = ORG_COPY.confirmFirst[at];
-  if (at === "officer") return { ok: false, code: SCHOOL_CONFIRM_CODE, error };
-  return { ok: false, code: SCHOOL_CONFIRM_CODE, error, href: SCHOOL_CONFIRM_HREF, link: ORG_COPY.confirmFirst.link };
-}
-
-/**
- * D8 reads the emailed-code check ONLY (`users.school_verified`), never
- * `open_access`: join first lets an account post and join, not run a club.
- */
-export function hasConfirmedSchoolEmail(row: { school_verified?: unknown } | null | undefined): boolean {
-  return row?.school_verified === true;
-}
 
 // ── Small pieces ────────────────────────────────────────────────────────────
 

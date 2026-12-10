@@ -141,9 +141,27 @@ test("memberRefusal: D8's 409 shows the route's line and keeps the list and the 
   assert.equal(rules.memberRefusal(500, "x", "school_email_unconfirmed").keepSheet, undefined);
 });
 
+test("memberRefusal: D8's 403 (Dec 10) shows the route's line and keeps the list and the sheet", () => {
+  const line = "@sample_member needs to confirm their school email before they can be an officer.";
+  assert.deepEqual(rules.memberRefusal(403, line, "school_email_required"), { line, then: "keep", keepSheet: true });
+  // Any other 403 is still "you can't do that": the list is read again.
+  assert.equal(rules.memberRefusal(403, "x", "officers_only").then, "reload");
+  assert.equal(rules.memberRefusal(409, "x", "school_email_required").then, "reload");
+});
+
 test("memberRefusal's D8 code is the one the routes send", async () => {
-  const copySpec = "../../../lib/orgs/join-copy.ts";
-  const copy = (await import(copySpec)) as typeof import("../../../lib/orgs/join-copy");
-  const body = copy.schoolConfirmRefusal("officer");
-  assert.equal(rules.memberRefusal(409, body.error, body.code).keepSheet, true);
+  const { registerHooks } = (await import("node:module")) as unknown as {
+    registerHooks: (h: { resolve: (s: string, c: unknown, n: (s: string, c?: unknown) => unknown) => unknown }) => void;
+  };
+  const SRC_ROOT = new URL("../../../", import.meta.url);
+  registerHooks({
+    resolve(specifier, context, nextResolve) {
+      if (specifier.startsWith("@/")) return nextResolve(new URL(`${specifier.slice(2)}.ts`, SRC_ROOT).href, context);
+      return nextResolve(specifier, context);
+    },
+  });
+  const spec = "../../../lib/orgs/officer-school-email.ts";
+  const words = (await import(spec)) as typeof import("../../../lib/orgs/officer-school-email");
+  const body = words.otherRefusalBody("sample_member");
+  assert.equal(rules.memberRefusal(words.OFFICER_EMAIL_STATUS, body.error, body.code).keepSheet, true);
 });

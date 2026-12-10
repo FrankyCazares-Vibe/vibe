@@ -14,6 +14,7 @@ import { QuickStart } from "../../auth/signup/quick-start";
 import { ClubLinkAction } from "../club-link-action";
 import { ClubLinkHeader, ClubTile, CheckedBadge, LinkGone } from "../club-link-parts";
 import { clubInitials, loadClubLinkView } from "../club-link-view";
+import { setupConfirmFirst } from "../confirm-first";
 
 export const dynamic = "force-dynamic";
 
@@ -98,6 +99,12 @@ export default async function ClubLinkPage({ params }: Props) {
     if (question) redirect(question);
     if (state !== "live") return <Gone state={state} kind={link.kind} />;
 
+    // Running a club needs a confirmed school email (D8): an account without
+    // one is asked to confirm up front, instead of tapping "Make me the
+    // owner" to be told no. The redeem route still refuses either way. A
+    // members' link needs no email (join first).
+    const confirmFirst = link.kind === "setup" ? await setupConfirmFirst(user.id, path) : undefined;
+
     return (
       <div className="vibe-auth-page">
         <div className="vibe-auth-card">
@@ -117,7 +124,11 @@ export default async function ClubLinkPage({ params }: Props) {
                 : `The club's officers shared this link. You'll be a member of ${club.name}, and its Board and events show up for you.`}
             </p>
           </div>
-          <ClubLinkAction code={code} label={link.kind === "setup" ? "Make me the owner" : `Join ${club.name}`} />
+          <ClubLinkAction
+            code={code}
+            label={link.kind === "setup" ? "Make me the owner" : `Join ${club.name}`}
+            confirmFirst={confirmFirst}
+          />
         </div>
       </div>
     );

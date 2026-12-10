@@ -35,7 +35,9 @@ export default function CommunityGuidelinesPage() {
       <LegalP>
         Vibe is a campus app for people 18 or older. You can use it before you
         verify a school email, so not everyone who posts here has verified one.
-        The same rules and the same limits apply either way. A green ring that
+        The same rules and the same limits apply either way, with one
+        exception: to own or run a club, you need a confirmed school email. A
+        green ring that
         says &ldquo;School email confirmed&rdquo; means someone using the
         account typed a code we sent to their IU or Purdue email. It
         doesn&apos;t prove who they are, that they&apos;re a student, or how old

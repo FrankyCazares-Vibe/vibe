@@ -154,6 +154,8 @@ const SECTIONS: ReadonlyArray<{
       "A club's followers, verified or not, can also read the posts its owner and officers put on its Board",
       "It does not prove the person is a student, is who they say, or is 18 or older.",
       "You can use Vibe before you verify. Only a verified account shows the green ring that says \"School email confirmed\"",
+      // D8 (Dec 10, 2026).
+      "To start a club, or to be made a club's owner or officer, you verify first.",
     ],
   },
   {
@@ -225,6 +227,16 @@ const SECTIONS: ReadonlyArray<{
     ],
   },
   {
+    // D8 (Dec 10, 2026): the database refuses an unverified owner or officer.
+    name: "section 5f",
+    md: ["\n### 5f. ", "\n### 5g. "],
+    page: ["sections-4-5-c.tsx", '<SubH3 n="5f" />', '<SubH3 n="5g" />'],
+    says: [
+      "Only the owner makes a member an officer, or takes that back.",
+      "Only an account that has verified a school email can be made a club's owner or officer",
+    ],
+  },
+  {
     // Careers off (Dec 9, 2026): the résumé controls are hidden, so section 8
     // sends a student who wants a file gone to the help address instead.
     name: "section 8 (deleting one thing)",
@@ -255,6 +267,16 @@ const SECTIONS: ReadonlyArray<{
     says: [
       "Sign-in is by email or @username and a password",
       "but never at a school email that was only typed at the quick sign-up.",
+    ],
+  },
+  {
+    // D8 (Dec 10, 2026): a setup link makes its owner only after the check.
+    name: "section 11 (a club setup link)",
+    md: ["**A club setup link.**", "**A club's members' link.**"],
+    page: ["sections-11-15-waitlist.tsx", "<strong>A club setup link.</strong>", "<strong>A club&apos;s members&apos; link.</strong>"],
+    says: [
+      "taps \"Make me the owner\" to become the owner of the new club.",
+      "An account that has not verified a school email is asked to verify it first",
     ],
   },
   {
@@ -576,43 +598,60 @@ test("access follows the words: Board and search with or without the check, rés
   assert.ok(get > 0 && refuse > get && refuse < resume.indexOf("await ctx.params", get), "the careers-off 404 comes first");
 });
 
-// Section 2, D8 (Franky, Dec 6, 2026): "To start a club, or to be made a
-// club's owner or officer, it verifies first." The three ways in read the
-// emailed-code check alone, never open_access, and answer 409 with the code
-// the screens know. Only the caller's own email gets the link to confirm it.
+// Section 2, D8 (Franky, Dec 6, 2026; built Dec 10): "To start a club, or to
+// be made a club's owner or officer, it verifies first." 5f and the setup
+// link in section 11 say the same. Only the emailed-code check counts, never
+// join first (open_access). The database refuses the grant itself (the
+// trigger in 20261210150000, which the founders' tools obey too), and the
+// three ways in refuse first with 403 and the code the screens know, and turn
+// the trigger's refusal into the same answer. Only the caller's own email
+// gets the button to confirm it.
 test("owners and officers verify first: starting a club, a setup link and being made an officer", async () => {
-  const path = "../orgs/join-copy.ts";
-  const { hasConfirmedSchoolEmail, schoolConfirmRefusal, SCHOOL_CONFIRM_CODE, SCHOOL_CONFIRM_HREF } = (await import(path)) as typeof import("../orgs/join-copy");
-  const joinFirst = { school_verified: false, open_access: true };
-  const both = { school_verified: true, open_access: true };
-  assert.equal(hasConfirmedSchoolEmail(both), true);
-  assert.equal(hasConfirmedSchoolEmail(joinFirst), false, "join first is not enough");
-  assert.equal(hasConfirmedSchoolEmail(null), false);
-  assert.equal(hasConfirmedSchoolEmail({ school_verified: "true" }), false, "only a real true");
-  for (const at of ["startClub", "setupLink"] as const) {
-    const body = schoolConfirmRefusal(at);
-    assert.equal(body.code, SCHOOL_CONFIRM_CODE);
-    assert.equal(body.href, SCHOOL_CONFIRM_HREF);
-    assert.equal(body.link, "Confirm your school email");
-    assert.match(body.error, /^Confirm your school email/);
-  }
-  const officer = schoolConfirmRefusal("officer");
-  assert.equal(officer.href, undefined, "the owner can't confirm someone else's email");
-  assert.match(officer.error, /confirm their school email/);
+  const path = "../orgs/officer-school-email.ts";
+  const rule = (await import(path)) as typeof import("../orgs/officer-school-email");
+  assert.equal(rule.isSchoolEmailConfirmed({ school_verified: true, open_access: true } as { school_verified: unknown }), true);
+  assert.equal(rule.isSchoolEmailConfirmed({ school_verified: false, open_access: true } as { school_verified: unknown }), false, "join first is not enough");
+  assert.equal(rule.isSchoolEmailConfirmed(null), false);
+  assert.equal(rule.isSchoolEmailConfirmed({ school_verified: "true" }), false, "only a real true");
+  // "owner or officer": the owner and every officer. A plain member is not
+  // gated, so joining, following, RSVPs and check-ins stay join first.
+  assert.equal(rule.isOfficerRole("owner"), true);
+  assert.equal(rule.isOfficerRole("admin"), true, "an officer is an admin row");
+  assert.equal(rule.isOfficerRole("member"), false, "joining a club needs no check");
+
+  const self = rule.selfRefusalBody("/campus");
+  assert.equal(self.code, "school_email_required");
+  assert.equal(self.error, "Confirm your school email to run a club. We'll send a code to your school email.");
+  assert.equal(self.link, "Confirm my school email");
+  assert.match(self.href ?? "", /^\/auth\/school-email/);
+  const other = rule.otherRefusalBody("maya_example");
+  assert.equal(other.href, undefined, "the owner can't confirm someone else's email");
+  assert.equal(other.error, "@maya_example needs to confirm their school email before they can be an officer.");
+  assert.equal(rule.OFFICER_EMAIL_STATUS, 403);
+
+  // The database is the boundary: a trigger on org_members, with the marker
+  // the routes look for.
+  const migration = plain(readRoot("supabase/migrations/20261210150000_officer_school_email.sql"));
+  assert.ok(migration.includes(rule.OFFICER_DB_MARKER), "the trigger raises the marker the routes read");
+  assert.match(migration, /before insert or update of role\b[^;]{0,60}? on public\.org_members/i);
+  assert.match(migration, /school_verified/);
 
   const routes = {
     start: plain(readRoot("src/app/api/orgs/route.ts")),
     setup: plain(readRoot("src/app/api/club-links/redeem/route.ts")),
     officer: plain(readRoot("src/app/api/orgs/[slug]/members/[userId]/route.ts")),
   };
-  assert.match(routes.start, /if \(!hasConfirmedSchoolEmail\(viewerRow\)\) \{ return NextResponse\.json\(schoolConfirmRefusal\("startClub"\), \{ status: 409 \}\);/);
-  assert.match(routes.setup, /link\.kind === "setup" && clubLinkState\(link\) === "live"/, "only a live setup link asks");
-  assert.match(routes.setup, /schoolConfirmRefusal\("setupLink"\), \{ status: 409 \}/);
-  assert.match(routes.officer, /if \(role === "admin" && target\.role === "member"\) \{ const confirmed = await targetConfirmed/);
-  assert.match(routes.officer, /schoolConfirmRefusal\("officer"\), \{ status: 409 \}/);
+  const body = { start: "selfRefusalBody()", setup: "selfRefusalBody()", officer: "otherRefusalBody(" } as const;
   for (const [name, src] of Object.entries(routes)) {
-    assert.ok(src.includes('.select("school_verified') || src.includes("school_verified, open_access"), `${name} reads the check`);
+    const k = name as keyof typeof body;
+    assert.ok(src.includes('from "@/lib/orgs/officer-school-email"'), `${name} uses the shared words and check`);
+    assert.ok(src.includes("school_verified"), `${name} reads the check before it writes`);
+    // Twice: once before the write, once for the database's own refusal.
+    const answers = src.split(`${body[k]}`).length - 1;
+    assert.ok(answers >= 2 && src.includes("{ status: OFFICER_EMAIL_STATUS }"), `${name} refuses first and turns the database's refusal into the same answer`);
+    assert.ok(!src.includes("schoolConfirmRefusal("), `${name} no longer answers with the old 409`);
   }
+  assert.ok(routes.start.includes("isOfficerEmailDbError") && routes.officer.includes("isOfficerEmailDbError"), "the two direct writes read the trigger's marker");
 });
 
 // Section 13: "With the quick sign-up there is no email to confirm then, so we

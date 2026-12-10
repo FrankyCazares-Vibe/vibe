@@ -96,7 +96,13 @@ export function ineligibleLine(reason: IneligibleReason | null | undefined): str
   return "Not eligible (no verified school email)";
 }
 
-/** D8's refusal code (join-copy.ts SCHOOL_CONFIRM_CODE), restated: this file stays import-free. */
+/**
+ * D8's refusal: 403 `school_email_required` since Dec 10, 2026
+ * (officer-school-email.ts OFFICER_EMAIL_CODE), and the 409
+ * `school_email_unconfirmed` before it (no route sends it now).
+ * Restated: this file stays import-free.
+ */
+const SCHOOL_EMAIL_REQUIRED = "school_email_required";
 const SCHOOL_EMAIL_UNCONFIRMED = "school_email_unconfirmed";
 
 /** What a refused change does to the list: the row goes, the list is read again, or it stays. */
@@ -107,18 +113,20 @@ export type AfterRefusal = "drop" | "reload" | "keep";
  * 404 they already left; 409 their role moved, so the list is read again;
  * 429 is the officer budget. Anything else keeps the mapped line.
  *
- * D8 (Dec 6, 2026) is a 409 too, told apart by its code: making someone an
- * officer who hasn't confirmed their school email. Nothing moved, so the
- * route's own line shows ("They need to confirm their school email…"), the
- * list stays and so does the sheet (`keepSheet`): the owner can pick
- * someone else.
+ * D8 (Dec 6, 2026) is told apart by its code (a 403 since Dec 10, a 409
+ * before): making someone an officer who hasn't confirmed their school
+ * email. Nothing moved, so the route's own line shows ("@handle needs to
+ * confirm their school email…"), the list stays and so does the sheet
+ * (`keepSheet`): the owner can pick someone else.
  */
 export function memberRefusal(
   status: number,
   message: string,
   code: string | null = null,
 ): { line: string; then: AfterRefusal; keepSheet?: true } {
-  if (status === 409 && code === SCHOOL_EMAIL_UNCONFIRMED) return { line: message, then: "keep", keepSheet: true };
+  if ((status === 403 && code === SCHOOL_EMAIL_REQUIRED) || (status === 409 && code === SCHOOL_EMAIL_UNCONFIRMED)) {
+    return { line: message, then: "keep", keepSheet: true };
+  }
   if (status === 404) return { line: "They're no longer in the club.", then: "drop" };
   if (status === 409) return { line: "Their role just changed, so the list was updated. Try again.", then: "reload" };
   if (status === 429) return { line: "Too many club changes at once. Try again in a few minutes.", then: "keep" };

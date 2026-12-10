@@ -4,7 +4,7 @@ import { clubSetupPath, declineClubLink, redeemClubLink, redeemRefusalCopy } fro
 import { clubLinkAskedAbout, clubLinkState, findClubLinkByCode } from "@/lib/club-links/store";
 import { limitFor } from "@/lib/limits/budgets";
 import { requireCanPublish } from "@/lib/moderation/access";
-import { hasConfirmedSchoolEmail, schoolConfirmRefusal } from "@/lib/orgs/join-copy";
+import { isSchoolEmailConfirmed, OFFICER_EMAIL_STATUS, selfRefusalBody } from "@/lib/orgs/officer-school-email";
 import { tooManyRequests } from "@/lib/rate-limit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
@@ -39,7 +39,7 @@ function fail(status: number, code: string, error: string) {
  *
  * 200 {ok, kind: "setup"|"members", handle, next} | {ok, declined: true}.
  * Refusals: 401; 429; the publish gate's own (Terms, school email,
- * restricted); 409 school_email_unconfirmed (a setup link, D8: owners confirm
+ * restricted); 403 school_email_required (a setup link, D8: owners confirm
  * a school email, with a link to do it); 404 link_invalid; 404 nothing_waiting; 500 failed (a setup
  * place that couldn't be given back); and redeemClubLink's (link_used,
  * link_expired, link_off, link_in_use, campus_required, audience,
@@ -104,13 +104,22 @@ export async function POST(req: Request) {
       console.error("[club-links/redeem confirm read]", meErr.code || "no code");
       return fail(500, "failed", redeemRefusalCopy("failed"));
     }
-    if (!hasConfirmedSchoolEmail(me as { school_verified?: unknown } | null)) {
-      return NextResponse.json(schoolConfirmRefusal("setupLink"), { status: 409 });
+    if (!isSchoolEmailConfirmed(me as { school_verified?: unknown } | null)) {
+      return NextResponse.json(selfRefusalBody(), { status: OFFICER_EMAIL_STATUS });
     }
   }
 
   const outcome = await redeemClubLink(service, link, user.id, { claimed: !fromCode });
-  if (!outcome.ok) return fail(outcome.status, outcome.code, outcome.message);
+  if (!outcome.ok) {
+    // Belt and braces: the database refuses an unconfirmed owner too
+    // (20261210150000), but club_link_redeem_setup's error reaches here only
+    // as "failed". A failed LIVE setup link from an account that isn't
+    // confirmed (now) gets the D8 answer, not "something went wrong".
+    if (outcome.code === "failed" && link.kind === "setup" && !(await confirmedNow(service, user.id))) {
+      return NextResponse.json(selfRefusalBody(), { status: OFFICER_EMAIL_STATUS });
+    }
+    return fail(outcome.status, outcome.code, outcome.message);
+  }
   return NextResponse.json({
     ok: true,
     kind: outcome.kind,
@@ -118,4 +127,11 @@ export async function POST(req: Request) {
     already: outcome.already,
     next: outcome.kind === "setup" ? clubSetupPath(outcome.handle) : `/orgs/${encodeURIComponent(outcome.handle)}`,
   });
+}
+
+/** A second look after a failed setup: true unless the row says not confirmed (a failed read keeps "failed"). */
+async function confirmedNow(service: ReturnType<typeof createSupabaseServiceClient>, userId: string): Promise<boolean> {
+  const { data, error } = await service.from("users").select("school_verified").eq("id", userId).maybeSingle();
+  if (error) return true;
+  return isSchoolEmailConfirmed(data as { school_verified?: unknown } | null);
 }

@@ -197,8 +197,17 @@ async function adminUser(addr) {
   return must(r, `create user ${addr}`).user.id;
 }
 
+/**
+ * Mark an account's school email confirmed, as the emailed code would (D8:
+ * an owner or officer needs it, 20261210150000). Local stack only.
+ */
+async function confirmSchoolEmail(userId) {
+  must(await admin.from("users").update({ school_verified: true }).eq("id", userId).select("id").single(), "confirm school email");
+}
+
 /** A throwaway checked club with its owner row, for the members' link. */
 async function throwawayClub(ownerId) {
+  await confirmSchoolEmail(ownerId);
   const org = must(await admin.from("orgs").insert({
     handle: `${TAG}-m`, name: `Club Test ${RUN} members`, owner_id: ownerId, verified: true, campus_id: "indianapolis",
   }).select("id").single(), "insert club");
@@ -277,6 +286,15 @@ async function cases() {
 
   // C7: the setup link makes its club.
   const redeem = () => admin.rpc("club_link_redeem_setup", { p_link: link1.id, p_user: id1, p_campus: "indianapolis", p_school: "" });
+  // Launch check D8 (20261210150000): an account that signed up through the
+  // link but hasn't confirmed its school email with the code can't become the
+  // owner; the database refuses, service role included, and makes no club.
+  const r7refused = await redeem();
+  check("C7 (D8) not confirmed yet -> refused by [vibe:officer_needs_school_email], no club",
+    Boolean(r7refused.error) && String(r7refused.error.message).startsWith("[vibe:officer_needs_school_email]")
+      && psql(`select count(*) from public.orgs where handle = ${lit(`${TAG}-s1`)};`) === "0",
+    JSON.stringify(r7refused.error ?? r7refused.data));
+  await confirmSchoolEmail(id1);
   const r7 = await redeem();
   const org7 = r7.data?.org_id;
   if (org7) made.orgs.push(org7);

@@ -109,6 +109,7 @@ import { SharePostSheet } from "@/components/mobile/SharePostSheet";
 import { UserCard, type UserCardProps } from "@/components/network/UserCard";
 import { LeaveWarning, useLeavePreview } from "@/components/orgs/LeaveWarning";
 import { OrgInviteSheet } from "@/components/orgs/OrgInviteSheet";
+import { officerEmailRefused, otherRefusalLine } from "@/components/orgs/officer-email-ui";
 import { StartClubForm, useStartClubLink } from "@/components/orgs/StartClubForm";
 import {
   PostAudienceList,
@@ -2282,6 +2283,9 @@ function SettingsMembers({
   const [err, setErr] = useState<string | null>(null);
   // The list itself failing to load; `err` is for role and kick refusals.
   const [loadErr, setLoadErr] = useState<LoadFailure | null>(null);
+  // D8 (Dec 10, 2026): "@handle needs to confirm their school email…",
+  // under that member's row, next to the role they were not given.
+  const [roleLine, setRoleLine] = useState<{ userId: string; line: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const loadedRef = useRef(false);
@@ -2335,13 +2339,18 @@ function SettingsMembers({
 
   const updateRole = async (m: MemberRow, role: string) => {
     setBusyId(m.user_id);
+    setRoleLine(null);
     try {
       const res = await fetch(`/api/orgs/${org.handle}/members/${m.user_id}`, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ role }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => null);
+      if (officerEmailRefused(res.status, typeof data?.code === "string" ? data.code : null)) {
+        setRoleLine({ userId: m.user_id, line: otherRefusalLine(typeof data?.error === "string" ? data.error : null, m.handle) });
+        return;
+      }
       if (!data?.ok) {
         setErr(data?.error || "Failed to update role");
         return;
@@ -2517,6 +2526,11 @@ function SettingsMembers({
                 </button>
               ) : null}
             </div>
+            {roleLine?.userId === m.user_id ? (
+              <div role="alert" style={modalErrorStyle}>
+                {roleLine.line}
+              </div>
+            ) : null}
             {canTitle && titleFor === m.user_id ? (
               <MemberTitleEditor
                 orgHandle={org.handle}

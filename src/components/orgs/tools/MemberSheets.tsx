@@ -29,15 +29,31 @@ const ACTION_LABEL: Record<Exclude<MemberAction, "title">, string> = {
   remove: "Remove from the club",
 };
 
+/**
+ * A refusal said next to the choice (D8: "@handle needs to confirm their
+ * school email before they can be an officer."), in the sheet, not a toast.
+ */
+function SheetLine({ line }: { line: string | null | undefined }): JSX.Element | null {
+  if (!line) return null;
+  return (
+    <p role="alert" style={{ ...quietStyle, padding: "0 18px 10px", fontWeight: 600, color: "var(--error-ink)" }}>
+      {line}
+    </p>
+  );
+}
+
 /** One member's choices: their title, their role (the owner's), Remove. */
 export function MemberActionRows({
   member,
   actions,
   busy,
+  line,
   onPick,
   onClose,
 }: {
   member: MemberRow;
+  /** A refused Make officer, said above the choices. */
+  line?: string | null;
   actions: MemberAction[];
   busy: boolean;
   onPick: (action: MemberAction) => void;
@@ -45,6 +61,7 @@ export function MemberActionRows({
 }): JSX.Element {
   return (
     <>
+      <SheetLine line={line} />
       {actions.map((a) => (
         <SheetAction
           key={a}
@@ -147,10 +164,13 @@ export function TitleForm({
 export function PickOfficerSheet({
   members,
   busyId,
+  line,
   onPick,
   onClose,
 }: {
   members: MemberRow[];
+  /** A refused pick, said above the list (the owner can pick someone else). */
+  line?: string | null;
   busyId: string | null;
   onPick: (m: MemberRow) => void;
   onClose: () => void;
@@ -159,6 +179,7 @@ export function PickOfficerSheet({
   const shown = filterMembers(members, query);
   return (
     <ToolSheet title="Add an officer" note="Officers post on the Board, make events and run check-in." onClose={onClose}>
+      <SheetLine line={line} />
       {members.length === 0 ? (
         <EmptyLine>Nobody to pick yet. Invite members first.</EmptyLine>
       ) : (
