@@ -101,6 +101,11 @@ test("the lines a session can cause straight through the API are written by the 
   // Only for the session's own user, and never callable from outside.
   assert.ok(code.includes("v_actor uuid := (select auth.uid());"));
   assert.ok(code.includes("if v_actor is null or p_org is null then return;"));
+  // What 20261207120000 itself did (a fact about that applied file). The
+  // revoke was a crash button on this Postgres image (20260922090000):
+  // 20261210130000_club_log_guard.sql grants EXECUTE back to anon,
+  // authenticated and service_role and refuses the API roles inside; that
+  // file's grants are pinned by guard-migration.test.ts.
   assert.ok(code.includes("revoke all on function public.club_log_by_session(uuid, text, uuid, jsonb) from public, anon, authenticated, service_role;"));
   // Never in the way of the act: failures are swallowed with a warning.
   assert.equal((code.match(/exception when others then raise warning/g) ?? []).length, 2);

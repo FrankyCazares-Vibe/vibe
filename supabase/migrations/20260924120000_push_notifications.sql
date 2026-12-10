@@ -832,6 +832,10 @@ begin
   -- Two deliberate exceptions since the Club log (20261207, Dec 7): its
   -- writer and its title helper are server-only and revoked on purpose.
   -- Applied to production on Dec 9 with this exception in place.
+  -- Note (Dec 10): 20261210130000_club_log_guard.sql grants both helpers to
+  -- anon and authenticated and refuses those roles inside, so from that file
+  -- on the rule has no exception (its post-check enforces that). This line
+  -- is left as applied; nothing relies on the exception any more.
   select count(*) into n
     from pg_proc p
    where p.pronamespace = 'public'::regnamespace and p.prokind = 'f'
