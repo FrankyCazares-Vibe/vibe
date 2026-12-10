@@ -48,6 +48,14 @@ import { postSpeaker } from "@/lib/posts/club-voice";
 import type { EditedPost } from "@/lib/posts/edit";
 import { DEFAULT_COVER_THEME_CSS, resolveCoverThemeCss } from "@/lib/profile/cover-themes";
 import { vibeUserHasSchoolCheck } from "@/lib/profile/badge-marks";
+import {
+  CAREERS_OFF,
+  followersLabel,
+  moveAmongShown,
+  secondTabLabel,
+  widgetAllowed,
+  withoutCareerWidgets,
+} from "@/lib/profile/career-off";
 import { postOpenLabel, profileCaptionParts } from "@/lib/profile/profile-caption";
 import { savedTileLabel, savedTileThumb } from "@/lib/profile/saved-tile";
 import {
@@ -365,7 +373,9 @@ const PORTFOLIO_WIDGET_IDS: readonly PortfolioWidgetId[] = [
 /** `order` filtered to the Portfolio sub-sections, hidden ones dropped,
  *  except a hidden Clubs when `keepClubs` (the owner): that section is the
  *  only screen with their Following and Muted lists and each club's Hide,
- *  so it stays in its slot with a "hidden" note, like desktop's ghost. */
+ *  so it stays in its slot with a "hidden" note, like desktop's ghost.
+ *  Careers off (Dec 9, 2026, career-off.ts): the four career sections are
+ *  dropped for everyone, owner included, so the tab ("About") is Clubs. */
 function portfolioWidgetOrder(
   layout: ProfileLayout,
   keepClubs = false,
@@ -373,6 +383,7 @@ function portfolioWidgetOrder(
   return layout.order.filter(
     (id): id is PortfolioWidgetId =>
       (PORTFOLIO_WIDGET_IDS as readonly string[]).includes(id) &&
+      widgetAllowed(id) &&
       (!layout.hidden.includes(id) || (keepClubs && id === "clubs")),
   );
 }
@@ -1583,7 +1594,8 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
   const clubsHidden = layout.hidden.includes("clubs");
   // A hidden Skills widget must look never-filled everywhere — the header
   // tag row included — so it matches the desktop, which drops them fully.
-  const skills = layout.hidden.includes("skills")
+  // Careers off hides them for everyone, the owner too (career-off.ts).
+  const skills = !widgetAllowed("skills") || layout.hidden.includes("skills")
     ? []
     : (user.skills ?? []).filter(Boolean).slice(0, 6);
   // The Skills sub-section shows them all; the tag row above keeps its cap.
@@ -1966,7 +1978,7 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
             marginBottom: 16,
           }}
         >
-          <StatTile num={followers} label="Followers" />
+          <StatTile num={followers} label={followersLabel(followers)} />
           <StatTile num={connections} label="Connections" prominent />
         </div>
 
@@ -2654,7 +2666,7 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
         />
       ) : null}
 
-      {viewerItem ? (
+      {viewerItem && !CAREERS_OFF ? (
         <ResumeViewerMobile
           url={viewerItem.item.url ?? ""}
           type={viewerItem.item.type === "image" ? "image" : "pdf"}
@@ -2687,7 +2699,7 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
           resume" buttons inside the portfolio pane. Accepts PDF + image
           types (matches the /api/me/profile-upload allow-list for
           resume). */}
-      {!isVisitor ? (
+      {!isVisitor && !CAREERS_OFF ? (
         <input
           ref={resumeInputRef}
           type="file"
@@ -2704,7 +2716,8 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
           (full-screen on phone). State carries which one is open, the
           parent owns the save handler so a successful save refreshes
           the user object via the existing /api/me/profile-bootstrap. */}
-      {editingPortfolio === "experience" && user ? (
+      {/* Careers off (career-off.ts): neither editor opens. */}
+      {editingPortfolio === "experience" && user && !CAREERS_OFF ? (
         <ExperienceEditSheet
           initial={user.workExperience ?? []}
           initialManualOrder={!!user._workOrderManual}
@@ -2719,7 +2732,7 @@ export function ProfileMobile({ targetHandle }: Props = {}) {
           }}
         />
       ) : null}
-      {editingPortfolio === "current-on" && user ? (
+      {editingPortfolio === "current-on" && user && !CAREERS_OFF ? (
         <WorkingOnEditSheet
           initial={user.currentlyOn ?? []}
           onClose={() => setEditingPortfolio(null)}
@@ -2908,7 +2921,8 @@ function ProfileTabs({
 }) {
   const tabs: Array<{ id: ProfileTab; label: string; icon: React.ReactNode }> = [
     { id: "posts", label: "Posts", icon: <IconGrid /> },
-    { id: "portfolio", label: "Portfolio", icon: <IconResume /> },
+    // "About" while careers are off (career-off.ts): the tab is Clubs then.
+    { id: "portfolio", label: secondTabLabel(), icon: CAREERS_OFF ? <IconAbout /> : <IconResume /> },
   ];
   // The underline slides to the open tab (motion pass, Oct 18 2026), by hand
   // as on the campus strip (CampusMobile TabStrip): it lives in the active
@@ -4075,8 +4089,21 @@ function PortfolioPane({
       return (
         <EmptyTab
           title="Nothing here yet"
-          body={`${ownerName} hasn't added projects, experience, skills, or a resume yet.`}
+          body={
+            CAREERS_OFF
+              ? `${ownerName} isn't showing any clubs yet.`
+              : `${ownerName} hasn't added projects, experience, skills, or a resume yet.`
+          }
         />
+      );
+    }
+    // Careers off: Clubs is the whole tab for the owner, so there is
+    // nothing else to prompt for, and no nag about the hidden sections.
+    if (CAREERS_OFF) {
+      return (
+        <div style={{ display: "flex", flexDirection: "column", gap: 22 }}>
+          {order.includes("clubs") ? clubs : null}
+        </div>
       );
     }
     return (
@@ -5091,8 +5118,14 @@ function ArrangeProfileSheet({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // Careers off (career-off.ts): the career widgets keep their slots in the
+  // saved order but get no row, and up/down skip past them.
   const move = (id: WidgetId, dir: -1 | 1) =>
-    setDraft((d) => ({ ...d, order: moveWidget(d.order, id, dir) }));
+    setDraft((d) => ({
+      ...d,
+      order: CAREERS_OFF ? moveAmongShown(d.order, id, dir) : moveWidget(d.order, id, dir),
+    }));
+  const rows = withoutCareerWidgets(draft.order);
   const toggleHidden = (id: WidgetId) =>
     setDraft((d) => ({
       ...d,
@@ -5165,7 +5198,7 @@ function ArrangeProfileSheet({
         but you.
       </p>
       <div role="list" style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        {draft.order.map((id, i) => {
+        {rows.map((id, i) => {
           const hidden = draft.hidden.includes(id);
           return (
             <ArrangeRow
@@ -5174,7 +5207,7 @@ function ArrangeProfileSheet({
               hidden={hidden}
               status={widgetStatusLine(id, hidden, counts[id])}
               canUp={i > 0}
-              canDown={i < draft.order.length - 1}
+              canDown={i < rows.length - 1}
               onMove={(dir) => move(id, dir)}
               onToggle={() => toggleHidden(id)}
             />
@@ -5953,6 +5986,15 @@ function IconResume() {
       <rect x="2" y="4" width="12" height="10" rx="2" stroke="currentColor" strokeWidth="1.3" />
       <path d="M6 4V3a1 1 0 011-1h2a1 1 0 011 1v1" stroke="currentColor" strokeWidth="1.3" />
       <path d="M5 8h6M5 11h4" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+    </svg>
+  );
+}
+/** The "About" tab's mark while careers are off: a person, not a résumé. */
+function IconAbout() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden>
+      <circle cx="8" cy="5.5" r="2.6" stroke="currentColor" strokeWidth="1.3" />
+      <path d="M3 13.5c.6-2.4 2.6-3.8 5-3.8s4.4 1.4 5 3.8" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
     </svg>
   );
 }

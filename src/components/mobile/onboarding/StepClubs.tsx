@@ -24,7 +24,7 @@ import {
 import { inviteSubText, orgRowView } from "@/lib/orgs/join-copy";
 
 import { ONB_COPY, fillCampus } from "./onb-copy";
-import { COLORS, h2Style, inputStyle, subIntroStyle } from "./onb-theme";
+import { COLORS, TAG, h2Style, inputStyle, subIntroStyle } from "./onb-theme";
 
 /**
  * Onboarding step 5, "Follow clubs" (wave plan
@@ -380,9 +380,10 @@ const chipStyle: CSSProperties = {
   borderRadius: 999,
   padding: "2px 7px",
   whiteSpace: "nowrap",
-  color: COLORS.lavender,
-  background: "rgba(200,184,255,.12)",
-  border: "1px solid rgba(200,184,255,.30)",
+  // Dec 9: coral like the campus tag (onboarding.html's .pick-chip twin).
+  color: TAG.ink,
+  background: TAG.bg,
+  border: `1px solid ${TAG.line}`,
 };
 
 const metaStyle: CSSProperties = {

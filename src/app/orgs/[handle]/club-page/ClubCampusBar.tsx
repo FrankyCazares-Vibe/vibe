@@ -17,7 +17,7 @@ import {
   withCampus,
 } from "@/components/campus/viewing-campus";
 import { vibeRequest } from "@/lib/feedback/request";
-import { campusRowById } from "@/lib/iu/campuses";
+import { campusRowById, listedCampusRowById } from "@/lib/iu/campuses";
 
 import { clubCampusPickHref, clubCampusTabHref } from "./club-campus-bar";
 
@@ -62,8 +62,9 @@ export function ClubCampusBar({
   const homeId = canonicalCampusId(viewerCampus.campusId);
   // The campus on screen: the one being visited, else home. Until home is
   // known a visited campus reads as visiting, the same safe direction as
-  // Campus (viewing-campus.ts).
-  const viewingId = canonicalCampusId(visitedCampusId) ?? homeId;
+  // Campus (viewing-campus.ts). Only a listed campus can be visited (Dec 9:
+  // Indianapolis and Bloomington); a hidden one reads as home.
+  const viewingId = listedCampusRowById(visitedCampusId)?.id ?? homeId;
   const isVisiting = isVisitingCampus(viewingId, homeId);
   const campusView = useMemo<CampusView>(
     () => ({
@@ -113,7 +114,7 @@ export function ClubCampusBar({
           hideChat={hideChat}
           onOpenCampuses={() => setBrowseOpen(true)}
         />
-        {/* "Look around.": every campus, grouped Shared · IU · Purdue.
+        {/* "Look around.": the listed campuses (browsePickerGroups).
             Picking one opens its Orgs list; picking home drops `campus`,
             as Campus's own picker does. */}
         <CampusBrowsePicker

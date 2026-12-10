@@ -50,9 +50,11 @@ export const ONB_COPY = freezeDeep({
     title: "which campus is yours?",
     ottoIu:
       "“your school email says IU. pick your campus. Indianapolis is shared with Purdue students.”",
+    // Dec 9: Purdue students have Indianapolis only, already chosen.
     ottoPurdue:
-      "“your school email says Purdue. pick your campus. Indianapolis is shared with IU students.”",
+      "“your school email says Purdue. your campus is Indianapolis, shared with IU students.”",
     note: "Your school email shows you're at {system}. You can move to another {system} campus later in Settings.",
+    noteSingle: "Your school email shows you're at {system}.",
     fromEmailTag: "from your school email",
     notOpen: "not open yet",
     required: "Pick your campus to continue.",
@@ -88,7 +90,6 @@ export const ONB_COPY = freezeDeep({
       department: "Department / school (optional)",
       year: "Year (optional)",
       interests: "Interests & projects (optional)",
-      skills: "Skills (optional)",
       lookingFor: "What are you here for? (optional)",
     },
     majorHintList: "From the {label} list, or type your own",
@@ -129,11 +130,12 @@ export const ONB_COPY = freezeDeep({
     sparseNoCampus:
       "Clubs are just getting started here. Follow the ones you like to get their updates and events.",
     emptyTitle: "no clubs here yet",
+    // Dec 9: Start a club works on the phone too (the Clubs tab).
     emptyBody:
-      "“you could be the first. clubs can be started from vibe on a computer, and they'll show up for everyone at {campus}.”",
+      "“you could be the first. start one from the Clubs tab and it'll show up for everyone at {campus}.”",
     // Critic M7: the no-campus fallback, so nobody invents a literal later.
     emptyBodyNoCampus:
-      "“you could be the first. clubs can be started from vibe on a computer, and they'll show up for everyone here.”",
+      "“you could be the first. start one from the Clubs tab and it'll show up for everyone here.”",
     loadFailed: "Couldn't load clubs.",
     continue: "Continue →",
     skipForNow: "Skip for now",

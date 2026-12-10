@@ -40,6 +40,7 @@ import {
 } from "@/lib/orgs/join-state";
 import { officerGate } from "@/lib/orgs/hidden-gate";
 import { loadBoardReadable } from "@/lib/orgs/board-facts";
+import { deleteClubAndFiles, UPCOMING_EVENT_PEOPLE_GOING } from "@/lib/orgs/delete-club";
 import { MOD_READONLY } from "@/lib/orgs/join-copy";
 import { loadViewerOrgContext } from "@/lib/orgs/membership";
 import { isPickableBackdrop } from "@/lib/orgs/backdrops";
@@ -52,10 +53,6 @@ import {
   storedMeetingDay,
   storedMeetingStart,
 } from "@/lib/orgs/meeting-schedule";
-import {
-  purgeDeletedClubMedia,
-  type DeletedPostRow,
-} from "@/lib/posts/delete-media-store";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { loadHiddenUsers } from "@/lib/safety/hidden-users";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -1003,9 +1000,16 @@ export async function PATCH(req: Request, { params }: Params) {
  *    campus, even when the removal lands after this route read the club's
  *    posts. posts_update_own / posts_delete_own stop its author editing or
  *    deleting it.
- *  - This route is the only way to delete a club: authenticated holds no
- *    DELETE on orgs (same migration), so the checks below can't be skipped
- *    through the data API.
+ *  - Only the server deletes a club: authenticated holds no DELETE on orgs
+ *    (same migration), so the checks below can't be skipped through the data
+ *    API. Two routes do it, through one helper (deleteClubAndFiles,
+ *    src/lib/orgs/delete-club.ts): this one, and DELETE /api/me for a club
+ *    whose only owner deletes their account and which has nobody else in it
+ *    (Dec 9, B6).
+ *  - B7 (Dec 9): while an event of the club that hasn't ended has someone
+ *    going or maybe (other than the owner), the answer is 409
+ *    `upcoming_event_has_people`: the cascade would drop the event and its
+ *    RSVPs with no notice, and cancelling the event is what tells people.
  *  - After the delete, the club's files go (best-effort, never fails the
  *    answer): the own files of each post that really went, then the club's
  *    R2 folder `orgs/<id>/` (logo, banner, post media, stale uploads),
@@ -1075,51 +1079,16 @@ export async function DELETE(_req: Request, { params }: Params) {
     return fail(403, "club_hidden", "You can't delete this club right now.");
   }
 
-  // The club's posts, read before the cascade takes them (their file refs).
-  const { data: postRows, error: postsErr } = await service
-    .from("posts")
-    .select("id, user_id, org_id, media_url, media_thumbnail_url, removed_at")
-    .eq("org_id", org.id);
-  if (postsErr) {
-    console.error("[orgs/[slug] DELETE posts read]", postsErr);
-    return fail(500, "delete_failed", "Failed to delete");
-  }
-  const clubPosts = (postRows ?? []) as Array<DeletedPostRow & { removed_at: string | null }>;
-  const removedPosts = clubPosts.filter((p) => p.removed_at !== null);
-  const livePosts = clubPosts.filter((p) => p.removed_at === null);
-
-  // Moderator-removed posts need no step here: the database detaches them
-  // inside this delete (trigger orgs_keep_removed_posts), before the cascade.
-  const { error } = await service.from("orgs").delete().eq("id", org.id);
-  if (error) {
-    console.error("[orgs/[slug] DELETE]", error);
-    return fail(500, "delete_failed", "Failed to delete");
-  }
-
-  // Files only for the posts that really went with the club (CASCADE). A post
-  // that is still there kept its files: under the old SET NULL that is every
-  // post (touch nothing), and under CASCADE it is one a moderator removed
-  // after the read above (the trigger kept it). A read error touches nothing.
-  const survivors: DeletedPostRow[] = [];
-  let checked = true;
-  for (let i = 0; i < livePosts.length; i += 100) {
-    const { data: left, error: leftErr } = await service
-      .from("posts")
-      .select("id, user_id, org_id, media_url, media_thumbnail_url")
-      .in("id", livePosts.slice(i, i + 100).map((p) => p.id));
-    if (leftErr) {
-      console.error("[orgs/[slug] DELETE posts check]", leftErr);
-      checked = false;
-      break;
+  // B7, then the cascade and the files: one code path with the account
+  // delete (src/lib/orgs/delete-club.ts). A club with an event that hasn't
+  // ended and has people going stays until the event is cancelled, because
+  // cancelling is what tells them.
+  const done = await deleteClubAndFiles(service, org.id, user.id);
+  if (!done.ok) {
+    if (done.reason === "upcoming_event") {
+      return fail(409, "upcoming_event_has_people", UPCOMING_EVENT_PEOPLE_GOING);
     }
-    survivors.push(...((left ?? []) as DeletedPostRow[]));
-  }
-  const survived = new Set(survivors.map((p) => p.id));
-  const gonePosts = livePosts.filter((p) => !survived.has(p.id));
-  if (checked && (livePosts.length === 0 || gonePosts.length > 0)) {
-    await purgeDeletedClubMedia(service, org.id, gonePosts, [...removedPosts, ...survivors]);
-  } else {
-    console.warn("[orgs/[slug] DELETE] club posts outlived the club; files left in place", org.id);
+    return fail(500, "delete_failed", "Failed to delete");
   }
   return NextResponse.json({ ok: true });
 }

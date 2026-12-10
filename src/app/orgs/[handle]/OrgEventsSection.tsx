@@ -1,12 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type CSSProperties } from "react";
 
-import { CreateEventModal, type EligibleOrg, EventCard } from "@/app/campus/campus-home";
+import {
+  CreateEventModal,
+  type EligibleOrg,
+  EventCard,
+} from "@/app/campus/campus-home";
 import { LoadFailed } from "@/components/feedback/LoadFailed";
 import { vbButton } from "@/components/ui/vibe-button";
 import { useHideTabBar } from "@/lib/chat/use-hide-tabbar";
 
+import "@/components/campus/events/events-tab.css";
+
+import { SectionHead } from "./club-page/ClubHeader";
 import { useClubEvents } from "./club-page/ClubEventsProvider";
 import { LinkedFlash, LinkedFocusStyle, useLinkedEvent } from "./linked-event";
 
@@ -16,10 +23,14 @@ import { LinkedFlash, LinkedFocusStyle, useLinkedEvent } from "./linked-event";
  * pinned Up next card reads too (the club's view, wave 2): events from this
  * org whatever the viewer's school, `/api/events?org_id=<id>`.
  *
- * Admins / owners of a checked club get a "New event" button at the top
+ * Admins / owners of a verified club get a "New event" button at the top
  * that opens the same CreateEventModal used on /campus, pre-scoped to this
- * club. An unchecked club gets no button: POST /api/events refuses it
+ * club. An unverified club gets no button: POST /api/events refuses it
  * (org_unverified), so the empty line says why instead, as SetupList does.
+ *
+ * "Coming up." and its events as the Events tab's rows since Dec 9, 2026
+ * (cohesion 2.2 and 2.11), in place of the "UPCOMING EVENTS" card of full
+ * event cards.
  *
  * `rsvpAtHomeOnly` (S67 wave 4, now on the provider): the club is on a
  * campus that isn't the viewer's home, so every card renders its RSVP off
@@ -50,7 +61,16 @@ export function OrgEventsSection({
   orgVerified: boolean;
   viewerRole: string | null;
 }) {
-  const { events, loadErr, retry, refresh, remove, update, rev, rsvpAtHomeOnly } = useClubEvents();
+  const {
+    events,
+    loadErr,
+    retry,
+    refresh,
+    remove,
+    update,
+    rev,
+    rsvpAtHomeOnly,
+  } = useClubEvents();
   const [createOpen, setCreateOpen] = useState(false);
 
   const canManage = viewerRole === "owner" || viewerRole === "admin";
@@ -62,102 +82,77 @@ export function OrgEventsSection({
     events === null ? (loadErr ? "unknown" : null) : events.map((e) => e.id),
   );
 
+  const headingId = `org-${orgHandle}-coming-up`;
   return (
-    <section
-      style={{
-        padding: "clamp(12px, 3.6vw, 16px)",
-        borderRadius: 16,
-        background: "rgba(255,255,255,0.04)",
-        border: "1px solid rgba(255,255,255,0.1)",
-        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.14)",
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
-          marginBottom: 12,
-        }}
-      >
-        <span
-          style={{
-            fontSize: 10.5,
-            fontWeight: 700,
-            letterSpacing: "0.16em",
-            textTransform: "uppercase",
-            color: "rgba(255,255,255,0.55)",
-          }}
-        >
-          Upcoming events
-        </span>
-        {canPostEvent ? (
-          <button
-            type="button"
-            onClick={() => setCreateOpen(true)}
-            // The line: the club page's one key is the header row's (+ Post).
-            className={vbButton({ variant: "secondary", size: "sm" })}
-          >
-            New event
-          </button>
-        ) : null}
-      </div>
+    <section aria-labelledby={headingId}>
+      <SectionHead
+        id={headingId}
+        title="Coming up."
+        aside={
+          canPostEvent ? (
+            <button
+              type="button"
+              onClick={() => setCreateOpen(true)}
+              // The line: the club page's one key is the header row's (+ Post).
+              className={vbButton({ variant: "secondary", size: "sm" })}
+            >
+              New event
+            </button>
+          ) : null
+        }
+      />
 
       {events === null && loadErr ? (
-        <LoadFailed
-          tone="dark"
-          failure={loadErr}
-          onRetry={retry}
-        />
+        <LoadFailed tone="dark" failure={loadErr} onRetry={retry} />
       ) : events === null ? (
         <Skeleton />
       ) : events.length === 0 ? (
-        <p
-          style={{
-            margin: 0,
-            color: "rgba(255,255,255,0.6)",
-            fontSize: 13,
-            lineHeight: 1.55,
-          }}
-        >
+        <p style={emptyStyle}>
           {canPostEvent
-            ? "No events scheduled yet. Tap New event to post one."
+            ? "No events yet. Tap New event to post one."
             : canManage
-              ? "No events scheduled yet. Events open once Vibe checks your club."
-              : "No events scheduled yet. Check back soon."}
+              ? "No events yet. Events open once Vibe verifies your club."
+              : "No events yet."}
         </p>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        // The Events tab's rows (Dec 9, 2026, cohesion 2.11): EventCard's
+        // "pick" variant on hairlines, the same row, RSVP, opened event and
+        // officer menu as For you. The full card is Up next's alone.
+        <>
           {linkedId ? <LinkedFocusStyle /> : null}
-          {events.map((ev) => (
-            // The anchor `?event=` scrolls to (EVENT_ANCHOR_ATTR).
-            // Keyed on the Up next card's changes too (`rev.list`), so an
-            // RSVP made there redraws this copy from the fresh list.
-            <div
-              key={`${ev.id}:${rev.list}`}
-              data-event-anchor={ev.id}
-              tabIndex={ev.id === linkedId ? -1 : undefined}
-              // No `outline: none` (Oct 19, 2026 repair): LinkedFocusStyle
-              // keeps a coral outline while the wrapper has focus, after the
-              // flash has faded.
-              style={{ position: "relative", borderRadius: 16 }}
-            >
-              {ev.id === linkedId ? <LinkedFlash /> : null}
-              <EventCard
-                ev={ev}
-                onMutate={() => void refresh("list")}
-                // An officer's Cancel / Delete / Edit (S68): the list changes
-                // at once, no refetch.
-                onRemoved={remove}
-                onUpdated={(next) => update(next, "list")}
-                visiting={rsvpAtHomeOnly}
-                // The club page is Night in both looks.
-                night
-              />
-            </div>
-          ))}
-        </div>
+          <ul className="ev-list">
+            {events.map((ev) => (
+              // The anchor `?event=` scrolls to (EVENT_ANCHOR_ATTR).
+              // Keyed on the Up next card's changes too (`rev.list`), so an
+              // RSVP made there redraws this copy from the fresh list.
+              <li
+                key={`${ev.id}:${rev.list}`}
+                data-event-anchor={ev.id}
+                tabIndex={ev.id === linkedId ? -1 : undefined}
+                // No `outline: none` (Oct 19, 2026 repair): LinkedFocusStyle
+                // keeps a coral outline while the row has focus, after the
+                // flash has faded.
+                style={{ position: "relative", borderRadius: 12 }}
+              >
+                {ev.id === linkedId ? (
+                  <LinkedFlash radius={12} inset="0 -10px" />
+                ) : null}
+                <EventCard
+                  ev={ev}
+                  variant="pick"
+                  onMutate={() => void refresh("list")}
+                  // An officer's Cancel / Delete / Edit (S68): the list changes
+                  // at once, no refetch.
+                  onRemoved={remove}
+                  onUpdated={(next) => update(next, "list")}
+                  visiting={rsvpAtHomeOnly}
+                  // The club page is Night in both looks.
+                  night
+                />
+              </li>
+            ))}
+          </ul>
+        </>
       )}
 
       {createOpen ? <HideTabBar /> : null}
@@ -195,17 +190,31 @@ function HideTabBar(): null {
   return null;
 }
 
+const emptyStyle: CSSProperties = {
+  margin: "6px 0 0",
+  padding: "12px 0",
+  color: "var(--ink-2)",
+  fontSize: 14,
+  lineHeight: "20px",
+};
+
 function Skeleton() {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+    <div
+      style={{
+        display: "flex",
+        flexDirection: "column",
+        gap: 10,
+        marginTop: 10,
+      }}
+    >
       {[0, 1].map((i) => (
         <div
           key={i}
           style={{
-            height: 96,
-            borderRadius: 14,
-            background: "rgba(255,255,255,0.05)",
-            border: "1px solid rgba(255,255,255,0.06)",
+            height: 64,
+            borderRadius: 12,
+            background: "rgba(var(--scrim-rgb),0.05)",
           }}
         />
       ))}

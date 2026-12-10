@@ -18,7 +18,7 @@ import type { ClubRole, EventRef, FollowedBoard, RoomKind, RoomState, SpaceAnswe
 import { eventTime, eventTimeShort, isSoon, moreDays, rowTime, rowTimeSpoken } from "@/lib/chat/when";
 import { ORG_COPY, fillCopy, type OrgRelation } from "@/lib/orgs/join-copy";
 
-/** `org_members.role` → the product's word (1.1 "Your hat"); "" for null. */
+/** `org_members.role` → the product's word (1.1 "Your hat", on screen "Your title" since Dec 9); "" for null. */
 export function roleWord(role: ClubRole | null | undefined): string {
   switch (role) {
     case "owner":
@@ -42,9 +42,9 @@ export function countWord(n: number, one: string, many = `${one}s`): string {
   return `${n} ${n === 1 ? one : many}`;
 }
 
-/** `Your hat: <Owner|Officer|Member> · <N> members` (1.2). */
+/** `Your title: <Owner|Officer|Member> · <N> members` (1.2). */
 export function hatLine(role: ClubRole | null | undefined, memberCount: number): string {
-  return `Your hat: ${roleWord(role)} · ${countWord(memberCount, "member")}`;
+  return `Your title: ${roleWord(role)} · ${countWord(memberCount, "member")}`;
 }
 
 // ── Followers (club model, Franky's calls of Oct 16) ─────────────────────────

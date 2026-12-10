@@ -4,6 +4,16 @@
 <script>(function(){try{var k="vibe_theme",p=null;try{p=localStorage.getItem(k)}catch(e){}if(p!=="light"&&p!=="dark"&&p!=="system")p="system";if(p==="system")p=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.dataset.theme=p}catch(e){}})();</script>
 
 <meta charset="UTF-8">
+<script>
+// Careers off (Dec 9, 2026). The twin of CAREERS_OFF in
+// src/lib/profile/career-off.ts (a static page can't import it;
+// career-off.test.ts pins the two together). While on, Experience, Skills,
+// Working on and the résumé are not drawn for anyone, the owner included,
+// and their editors don't open. The data stays: the owner's sync still
+// sends the lists it loaded, and the layout keeps their slots and eyes.
+var VIBE_CAREERS_OFF = true;
+if (VIBE_CAREERS_OFF) document.documentElement.classList.add('careers-off');
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <!-- This file is the desktop body of /profile and /profile/<handle>, never
      an address of its own: search engines index those (the canonical link
@@ -953,6 +963,20 @@ body.owner-mode.edit-mode .shared-section[hidden] {
   background:rgba(var(--glass-rgb),0.35);
 }
 body.otto-tour-active [data-widget][hidden] { display:block !important; }
+
+/* Careers off (VIBE_CAREERS_OFF, top of <head>): the four career cards, their
+   subnav pills and the résumé viewer are gone for everyone, in edit mode and
+   during the Otto tour too. :not(#careers-off) lifts these above the
+   edit-mode and tour rules just above, which are !important as well. */
+html.careers-off [data-widget=experience]:not(#careers-off),
+html.careers-off [data-widget=skills]:not(#careers-off),
+html.careers-off [data-widget=working_on]:not(#careers-off),
+html.careers-off [data-widget=resume]:not(#careers-off),
+html.careers-off #docModal:not(#careers-off),
+html.careers-off #workModal:not(#careers-off),
+html.careers-off #currentModal:not(#careers-off),
+html.careers-off .profile-subnav a[href="#experience"]:not(#careers-off),
+html.careers-off .profile-subnav a[href="#skills"]:not(#careers-off) { display:none !important; }
 
 /* Empty widgets are not drawn for visitors (the phone's rule); the owner
    keeps them so they know where things go. "View as visitor" flips the
@@ -3394,7 +3418,7 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
         <path d="M10 10l2.5 2.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
       </svg>
       <input class="prof-search-input" id="profSearchInput"
-        placeholder="Search for people, clubs, events, orgs"
+        placeholder="Search for people, clubs and events"
         autocomplete="off"
         autocorrect="off"
         autocapitalize="off"
@@ -3525,13 +3549,29 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
       <div class="profile-top-stats" id="profileTopStats">
         <a href="#" class="profile-stat" onclick="openConnectionsModal('followers'); return false;">
           <span class="profile-stat-num" id="statFollowers">0</span>
-          <span class="profile-stat-label">Followers</span>
+          <span class="profile-stat-label" id="statFollowersLabel">Followers</span>
         </a>
         <a href="#" class="profile-stat profile-stat--prominent" onclick="openConnectionsModal('connections'); return false;">
           <span class="profile-stat-num" id="statConnections">0</span>
           <span class="profile-stat-label">Connections</span>
         </a>
       </div>
+      <script>
+      // "1 Follower", not "1 Followers": the label follows whatever writes
+      // the number (bootstrap, a follow, a reset). Mirror of followersLabel
+      // in src/lib/profile/career-off.ts.
+      (function () {
+        var num = document.getElementById('statFollowers');
+        var label = document.getElementById('statFollowersLabel');
+        if (!num || !label) return;
+        var paint = function () {
+          var word = Number((num.textContent || '').trim()) === 1 ? 'Follower' : 'Followers';
+          if (label.textContent !== word) label.textContent = word;
+        };
+        paint();
+        new MutationObserver(paint).observe(num, { childList: true, characterData: true, subtree: true });
+      })();
+      </script>
 
       <!-- Viewer-only: Follow button + Mutual pill, side
            by side. Sits BELOW stats so the column's bottom edge holds
@@ -3814,7 +3854,7 @@ body.empty-profile-mode #profileEmpty { display: flex !important; }
         <div class="profile-composer owner-only" style="margin-bottom:16px">
           <div class="composer-header">
             <div class="composer-mini-avatar" id="composerMiniAvatar">?</div>
-            <textarea class="composer-field" id="profilePostInput" placeholder="What are you working on? Use #hashtags for tags." rows="1" maxlength="2000" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,180)+'px'"></textarea>
+            <textarea class="composer-field" id="profilePostInput" placeholder="What's happening on campus? Use #hashtags for tags." rows="1" maxlength="2000" oninput="this.style.height='auto';this.style.height=Math.min(this.scrollHeight,180)+'px'"></textarea>
           </div>
           <!-- Optional post image — picked via toolbar, previewed inline -->
           <input type="file" id="composerPostImage" accept="image/jpeg,image/png,image/webp,image/gif" hidden onchange="composerOnImagePicked(this)">
@@ -4783,6 +4823,7 @@ function saveTag(){
 const skillSuggestions = ['Python','JavaScript','React','Figma','Notion','SQL','Leadership','Public Speaking','Copy Writing','Branding','Data Analysis','Storytelling','SEO','Video Editing'];
 
 function addSkill(){
+  if (VIBE_CAREERS_OFF) return; // careers off: no career editor opens
   if(!editMode) return;
   // populate suggestions
   const sg = document.getElementById('skill-suggestions');
@@ -4816,6 +4857,7 @@ function removeSkill(btn){ btn.closest('.skill-pill').remove(); showToast('Skill
 // Work logo system — see saveWork() and triggerLogoUpload()
 
 function openWorkModal(){
+  if (VIBE_CAREERS_OFF) return; // careers off: no career editor opens
   // Reset logo preview state
   pendingWorkLogo = null;
   const prev = document.getElementById('workLogoPreview');
@@ -5028,6 +5070,7 @@ const currentIcons=['📱','📖','🍞','✈️','🎵','🎮','🏋️','🧪'
 let selectedCurrentIcon = '📱';
 
 function openCurrentModal(){
+  if (VIBE_CAREERS_OFF) return; // careers off: no career editor opens
   const ip = document.getElementById('currentIconPicker');
   ip.innerHTML='';
   currentIcons.forEach(em=>{
@@ -5212,6 +5255,7 @@ function _dataUrlToUint8(dataUrl) {
 const MAX_RESUME_DOCS = 2;
 
 async function handleResumeUpload(input) {
+  if (VIBE_CAREERS_OFF) return; // careers off: no career editor opens
   const files = Array.from(input.files || []);
   if (!files.length) return;
 
@@ -5358,6 +5402,7 @@ function renderResumeCard() {
 }
 
 function openDocumentViewer() {
+  if (VIBE_CAREERS_OFF) return; // careers off: no career editor opens
   const modal = document.getElementById('docModal');
   if (!modal) return;
   renderDocViewer();
@@ -8385,7 +8430,8 @@ function _rebuildSectionNav() {
   const nav = document.getElementById('profileSectionsNav');
   if (!nav || typeof sectionNavLinks === 'undefined') return;
   const viewer = document.body.classList.contains('viewer-mode');
-  const shown = (card) => !card.classList.contains('widget-hidden') && !(viewer && card.classList.contains('widget-empty'));
+  const careerOff = (card) => VIBE_CAREERS_OFF && ['experience', 'skills', 'working_on', 'resume'].includes(card.dataset.widget);
+  const shown = (card) => !careerOff(card) && !card.classList.contains('widget-hidden') && !(viewer && card.classList.contains('widget-empty'));
   const pillFor = { experience: 'experience', skills: 'skills', posts: 'vibes' };
   const ids = ['overview'];
   document.querySelectorAll('.profile-left > [data-widget]').forEach(card => {

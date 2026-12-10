@@ -9,6 +9,7 @@ import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 import { vbButton } from "@/components/ui/vibe-button";
 
+import { SectionHead } from "./ClubHeader";
 import { useClubEvents } from "./ClubEventsProvider";
 import { DONE_KEY, HIDDEN_KEY, markedIds, readMarksRaw, setMark, subscribeMarks, type MarkKey } from "./up-next-memory";
 import { pickUpNext, upNextFoldedLine, type UpNextPick } from "./up-next-steps";
@@ -106,7 +107,7 @@ function useMarkedIds(key: MarkKey): Set<string> {
 }
 
 /**
- * Up next's frame: the "UP NEXT" eyebrow with Hide at its right, over the
+ * Up next's frame: the "Up next." heading with Hide at its right, over the
  * card. Hidden, the row becomes one quiet line ("Up next · Blitz Night · Thu
  * 7 PM") and the button says Show. The card stays mounted under `hidden`,
  * so the toggle keeps focus and aria-controls always points at something.
@@ -130,11 +131,12 @@ function UpNextSection({
   return (
     // tabIndex -1: Finish hands focus here when the card it was on goes away.
     <section ref={sectionRef} tabIndex={-1} aria-label="Up next" style={{ marginTop: 18, outline: "none" }}>
-      <div style={{ ...eyebrowRowStyle, marginBottom: folded ? 0 : 8 }}>
+      <div style={{ ...headRowStyle, marginBottom: folded ? 0 : 10 }}>
         {folded ? (
           <span style={foldedLineStyle}>{upNextFoldedLine(ev, nowMs)}</span>
         ) : (
-          <span style={eyebrowStyle}>Up next</span>
+          // The house heading (Dec 9, 2026, cohesion 2.2), not "UP NEXT".
+          <SectionHead title="Up next." style={{ flex: "1 1 auto" }} />
         )}
         <button
           type="button"
@@ -144,7 +146,7 @@ function UpNextSection({
           aria-expanded={!folded}
           aria-controls={bodyId}
           onClick={() => setMark(HIDDEN_KEY, ev.id, !folded)}
-          // Pulled out by its own padding, so the row stays an eyebrow's
+          // Pulled out by its own padding, so the row stays the heading's
           // height and the word lines up with the card's right edge.
           style={{ margin: "-9px -8px -9px 0", flexShrink: 0 }}
         >
@@ -158,20 +160,12 @@ function UpNextSection({
   );
 }
 
-const eyebrowRowStyle: CSSProperties = {
+const headRowStyle: CSSProperties = {
   display: "flex",
   alignItems: "center",
   justifyContent: "space-between",
   gap: 10,
-  minHeight: 18,
-};
-
-const eyebrowStyle: CSSProperties = {
-  fontSize: 10.5,
-  fontWeight: 700,
-  letterSpacing: "0.16em",
-  textTransform: "uppercase",
-  color: "var(--ink-muted)",
+  minHeight: 28,
 };
 
 const foldedLineStyle: CSSProperties = {
@@ -195,14 +189,14 @@ function NoEventHint({ canPostEvents, landingRef }: { canPostEvents: boolean; la
         padding: "12px 14px",
         borderRadius: 14,
         border: "1px dashed var(--hairline)",
-        color: "var(--ink-muted)",
-        fontSize: 13,
-        lineHeight: 1.45,
+        color: "var(--ink-2)",
+        fontSize: 13.5,
+        lineHeight: "19px",
       }}
     >
-      {/* Only a club Vibe checked can post events (the + sheet's New event
+      {/* Only a club Vibe verified can post events (the + sheet's New event
           is off otherwise): review F6. */}
-      {canPostEvents ? "No event coming up. Post one with +." : "No event coming up. Events need a checked club."}
+      {canPostEvents ? "No event coming up. Post one with +." : "No event coming up. Events need a verified club."}
     </p>
   );
 }

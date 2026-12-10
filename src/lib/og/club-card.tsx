@@ -3,6 +3,7 @@ import { ImageResponse } from "next/og";
 import { campusRowById } from "@/lib/iu/campuses";
 import { isSupabaseHttpsUrl } from "@/lib/org-asset-url";
 import { backdropCss } from "@/lib/orgs/backdrops";
+import { clubMarkStops } from "@/lib/orgs/club-color";
 import { ORG_ASSET_KEY_PREFIX, signOrgAssetGetUrl } from "@/lib/r2";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 
@@ -60,10 +61,13 @@ const CACHE_CONTROL =
 const LOGO_MAX_BYTES = 4 * 1024 * 1024;
 const LOGO_TIMEOUT_MS = 3000;
 
-const CLUB_COLUMNS = "handle, name, description, logo_url, backdrop_preset, hidden_at, campus_id";
+const CLUB_COLUMNS = "id, handle, name, description, logo_url, backdrop_preset, hidden_at, campus_id";
+
+/** The row as read here: the card's columns, plus the id its colour is keyed on. */
+type ClubRow = ClubCardRow & { id?: string | null };
 
 /** The club, or null when there is none or the read failed (the generic card either way). */
-async function readClub(handle: string): Promise<ClubCardRow | null> {
+async function readClub(handle: string): Promise<ClubRow | null> {
   try {
     const { data, error } = await createSupabaseServiceClient()
       .from("orgs")
@@ -74,7 +78,7 @@ async function readClub(handle: string): Promise<ClubCardRow | null> {
       console.error("[club-card] club read failed:", error.message);
       return null;
     }
-    return (data as ClubCardRow | null) ?? null;
+    return (data as ClubRow | null) ?? null;
   } catch (err) {
     console.error("[club-card] club read failed:", err instanceof Error ? err.message : err);
     return null;
@@ -162,8 +166,13 @@ async function loadCardFonts(c: ClubCardContent): Promise<FontSpec> {
   }
 }
 
-/** The logo, or the initials on the header's coral-into-violet (ClubHeader.tsx). */
-function Tile({ c, logo }: { c: ClubCardContent; logo: string | null }) {
+/**
+ * The logo, or the initials on the club's one colour (club-color.ts, Dec 9,
+ * 2026): the same tile the club page, the Clubs tab and the Events rows
+ * draw. A row without an id (it can't happen for a real club) gets the
+ * site's coral.
+ */
+function Tile({ c, logo, clubId }: { c: ClubCardContent; logo: string | null; clubId: string | null }) {
   const box = { width: 148, height: 148, borderRadius: 34, flexShrink: 0 } as const;
   if (logo) {
     return (
@@ -184,7 +193,7 @@ function Tile({ c, logo }: { c: ClubCardContent; logo: string | null }) {
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        backgroundImage: "linear-gradient(135deg, #FF5C35 0%, #7B5FE0 100%)",
+        backgroundImage: tileGradient(clubId),
         fontFamily: "Fraunces",
         fontWeight: 900,
         fontSize: 58,
@@ -196,7 +205,13 @@ function Tile({ c, logo }: { c: ClubCardContent; logo: string | null }) {
   );
 }
 
-function ClubCard({ c, logo }: { c: ClubCardContent; logo: string | null }) {
+function tileGradient(clubId: string | null): string {
+  if (!clubId) return `linear-gradient(135deg, ${CORAL} 0%, ${CORAL} 100%)`;
+  const { from, to } = clubMarkStops(clubId);
+  return `linear-gradient(135deg, ${from} 0%, ${to} 100%)`;
+}
+
+function ClubCard({ c, logo, clubId }: { c: ClubCardContent; logo: string | null; clubId: string | null }) {
   return (
     <div
       style={{
@@ -226,7 +241,7 @@ function ClubCard({ c, logo }: { c: ClubCardContent; logo: string | null }) {
       </div>
 
       <div style={{ display: "flex", flex: 1, alignItems: "center", minHeight: 0 }}>
-        <Tile c={c} logo={logo} />
+        <Tile c={c} logo={logo} clubId={clubId} />
         <div style={{ display: "flex", flexDirection: "column", flex: 1, minWidth: 0, marginLeft: 44 }}>
           <div
             style={{
@@ -307,7 +322,7 @@ export async function renderClubCard(handle: string): Promise<Response> {
   const [logo, fonts] = await Promise.all([logoDataUrl(content.logo), loadCardFonts(content)]);
   for (const attempt of logo ? [logo, null] : [null]) {
     try {
-      const png = await new ImageResponse(<ClubCard c={content} logo={attempt} />, {
+      const png = await new ImageResponse(<ClubCard c={content} logo={attempt} clubId={row?.id ?? null} />, {
         ...CLUB_CARD_SIZE,
         fonts,
       }).arrayBuffer();

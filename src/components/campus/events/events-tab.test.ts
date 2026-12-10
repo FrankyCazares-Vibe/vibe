@@ -320,8 +320,8 @@ test("For you: no picks and the read answered → the no-picks card, then 'All e
   assert.ok(words.includes(EVENTS_COPY.noPicks), words);
   assert.match(out, /<button type="button" class="ev-nopicks-btn[^"]*"[^>]*>Find clubs<\/button>/);
   assert.equal(count(out, "ev-nopicks-btn"), 1, "the one coral button");
-  // The end: "That's your picks." and the outline button to All events.
-  assert.ok(words.includes("That's your picks."), words);
+  // The end: "That's all for you." and the outline button to All events.
+  assert.ok(words.includes("That's all for you."), words);
   assert.match(out, /<button type="button" class="ev-end-btn[^"]*" aria-label="All events · 12"/);
   assert.ok(words.endsWith("All events · 12 →"), words);
   // "More from clubs." hides when it's empty.

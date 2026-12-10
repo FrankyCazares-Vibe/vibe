@@ -514,7 +514,7 @@ function LoginForm() {
           <p className="vibe-auth-tail">
             New to Vibe?{" "}
             <Link href="/auth/signup" className="vibe-auth-link vibe-auth-link--tap">
-              Create an account
+              Sign up
             </Link>
           </p>
         ) : (
@@ -534,7 +534,7 @@ function LoginForm() {
                 className="vibe-auth-link--tap"
                 style={{ display: "inline-block", color: "inherit", textDecoration: "underline", textUnderlineOffset: 3 }}
               >
-                Got an access code? Create your account
+                Sign up
               </Link>
             </p>
           </>

@@ -30,6 +30,10 @@ import {
  *   re-read the preference, so they can't undo a Settings tap.
  * - The landing ("/") is always Night: syncThemeColorMeta paints its meta
  *   dark in either theme (NIGHT_ONLY_PATHS in theme.ts).
+ * - A new device still takes the account's pick only when Settings opens.
+ *   B10 (ask the account once per tab) waits on a GET for
+ *   /api/me/otto/settings, which only has PATCH; the rules are ready in
+ *   src/lib/theme/account-theme.ts.
  */
 export function ThemeSync(): null {
   const pathname = usePathname();

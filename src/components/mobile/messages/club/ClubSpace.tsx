@@ -46,7 +46,7 @@ import { UpNext } from "./UpNext";
  *   follows); `initialRoomKind === "event"` → the space on its Lounge with
  *   `EventChat` on top (11.6).
  * - Layout: the 52px header + safe area (Back, the 40px avatar, the name,
- *   `Your hat: … · N members`, the club-page link), Up next, the chips, the
+ *   `Your title: … · N members`, the club-page link), Up next, the chips, the
  *   Board strip (every room but the Board), the room (BoardView / RoomThread),
  *   the composer (RoomComposer: nothing while `viewer` is null).
  * - History (2.3): a chip tap `replaceState`s the room's id at the current
@@ -554,7 +554,7 @@ export function ClubSpace({ orgHandle, initialRoomId, initialRoomKind, initialPa
  * The 11.3 header, 52px + `env(safe-area-inset-top)`: Back (44px circle,
  * `aria-label="Back to Messages"`), the 40px club avatar (the logo, or
  * initials on `clubGradient`), the `<h1>` name 20px/800 Fraunces on one line,
- * `Your hat: … · N members`, and the club-page link (`aria-label="Open
+ * `Your title: … · N members`, and the club-page link (`aria-label="Open
  * <club>'s page"` → `/orgs/<handle>`; 14.15). Bars and discs while the space
  * read is out. Mockup chrome from `W0_Club:15-27` (MK:0.2).
  */
@@ -600,7 +600,7 @@ function ClubHeader({ night, onClose, orgHandle, space }: { night: boolean; onCl
                 followerHatLine(org.member_count)
               ) : (
                 <>
-                  {`Your hat: ${roleWord(space.viewer.role)}`}
+                  {`Your title: ${roleWord(space.viewer.role)}`}
                   {typeof org.member_count === "number" ? <span style={{ color: t.muted }}>{` · ${countWord(org.member_count, "member")}`}</span> : null}
                 </>
               )}

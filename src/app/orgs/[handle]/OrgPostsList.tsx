@@ -1,15 +1,17 @@
 "use client";
 
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 
 import { ConfirmDialog, useReportedPostIds } from "@/app/campus/campus-home";
 import { ReportSheet } from "@/components/safety/ReportSheet";
-import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
+import { clubInitials, clubMarkPaint } from "@/lib/orgs/club-color";
 
 /**
- * A club's "Recent posts" on /orgs/<handle>, with Report on each post.
+ * A club's posts on /orgs/<handle>, with Report and Delete in each post's
+ * ⋯ menu (Dec 9, 2026, cohesion 2.3: rows like the feed's, not cards in a
+ * card with a "Report post" button under each).
  *
  * WHY IT IS A CLIENT FILE. The page is a server component, so a Report button
  * (state plus ReportSheet) and the `vibe:content-reported` listener can't live
@@ -63,7 +65,7 @@ export type OrgPostItem = {
   id: string;
   content: string;
   media_url: string | null;
-  /** "Sep 24, 2026", formatted by the server page. */
+  /** The short age, "2d" or "Nov 3" (the feed's), worked out by the server page. */
   date_label: string;
   /** Every edited published post says so (founder decision). */
   edited: boolean;
@@ -76,12 +78,15 @@ export type OrgPostItem = {
 
 export function OrgPostsList({
   posts,
+  orgId,
   orgName,
   orgLogoUrl,
   viewerId,
   officerMayDelete,
 }: {
   posts: OrgPostItem[];
+  /** The club's id: its one colour behind the initials (club-color.ts). */
+  orgId: string;
   orgName: string;
   orgLogoUrl: string | null;
   /** The signed-in viewer; null for a signed-out visitor, who gets no Report. */
@@ -134,130 +139,77 @@ export function OrgPostsList({
   );
   useReportedPostIds(dropReportedPost);
 
-  const orgInitials = orgName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((s) => s[0])
-    .join("")
-    .toUpperCase();
-  const visible = posts.filter(
-    (p) =>
-      !reported.has(p.id) && !deleted.has(p.id),
-  );
+  const visible = posts.filter((p) => !reported.has(p.id) && !deleted.has(p.id));
 
   return (
     <>
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-        {visible.map((p) => (
-          <article
-            key={p.id}
-            style={{
-              padding: 14,
-              borderRadius: 12,
-              background: "rgba(255,255,255,0.04)",
-              border: "1px solid rgba(255,255,255,0.08)",
-            }}
-          >
-            {/* Posts on the org page belong to the org, not the admin who
-                hit publish. Surface the org's identity here; we still
-                surface the admin in fine print after the org name. */}
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-              <div
+      {/* The feed's shape (Dec 9, 2026, cohesion 2.3): one post per row on a
+          hairline, the club's mark in its one colour, its name, the short
+          age ("2d"), the words and the photo. Report and Delete live in the
+          ⋯ menu, not as a serif button under every post. */}
+      <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {visible.map((p, i) => (
+          <li key={p.id} style={i > 0 ? { borderTop: "1px solid var(--hairline)" } : undefined}>
+            <article style={{ padding: "14px 0", display: "flex", gap: 12, minWidth: 0 }}>
+              <span
+                aria-hidden
                 style={{
-                  width: 32,
-                  height: 32,
-                  borderRadius: 8,
-                  background: orgLogoUrl
-                    ? `url(${orgLogoUrl}) center/cover`
-                    : "linear-gradient(135deg, #FF5C35 0%, #7B5FE0 100%)",
-                  display: "flex",
+                  width: 40,
+                  height: 40,
+                  borderRadius: 10,
+                  flexShrink: 0,
+                  display: "inline-flex",
                   alignItems: "center",
                   justifyContent: "center",
-                  fontFamily: "Fraunces, serif",
+                  background: clubMarkPaint(orgId, orgLogoUrl),
+                  fontFamily: "var(--font-display)",
                   fontWeight: 800,
-                  fontSize: 12,
-                  color: "#fff",
-                  flexShrink: 0,
-                  border: "1px solid rgba(255,255,255,0.18)",
+                  fontSize: 14,
+                  color: "var(--charcoal)",
                 }}
               >
-                {!orgLogoUrl ? orgInitials : null}
-              </div>
+                {!orgLogoUrl ? clubInitials(orgName) : null}
+              </span>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontSize: 14, fontWeight: 700, color: "#fff" }}>{orgName}</div>
-              </div>
-              <div style={{ fontSize: 11, color: "rgba(255,255,255,0.5)" }}>
-                {p.date_label}
-                {p.edited ? " · Edited" : null}
-              </div>
-            </div>
-            <p
-              style={{
-                margin: 0,
-                fontSize: 14,
-                lineHeight: 1.55,
-                whiteSpace: "pre-wrap",
-              }}
-            >
-              {p.content}
-            </p>
-            {p.media_url ? (
-              <img
-                src={p.media_url}
-                alt={`Photo posted by ${orgName}`}
-                style={{
-                  display: "block",
-                  width: "100%",
-                  height: "auto",
-                  marginTop: 12,
-                  borderRadius: 10,
-                  border: "1px solid rgba(255,255,255,0.08)",
-                }}
-              />
-            ) : null}
-            {/* Signed out there is nobody to file a report as. On your own
-                post the route answers 400 "You can't report something of
-                your own", and every other surface keeps Report off your own
-                things rather than letting the route say no. Delete: an owner
-                or admin on any post here, anyone on their own (C5). */}
-            {viewerId ? (
-              <div
-                style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}
-              >
-                {!p.mine ? (
-                  <button
-                    type="button"
-                    onClick={() => setReportFor(p)}
-                    className={vbButton({ variant: "quiet", size: "sm" })}
-                  >
-                    Report post
-                  </button>
-                ) : null}
-                {officerMayDelete || p.mine ? (
-                  <button
-                    type="button"
-                    aria-haspopup="dialog"
-                    onClick={(e) => {
-                      deleteTriggerRef.current = e.currentTarget;
-                      setDeleteFor(p);
-                    }}
-                    // Words alone, like Report: the dialog it opens holds the red Delete.
-                    className={vbButton({ variant: "quiet", size: "sm" })}
-                  >
-                    Delete post
-                  </button>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, minHeight: 24, minWidth: 0 }}>
+                  <span style={nameStyle}>{orgName}</span>
+                  <span style={ageStyle}>
+                    {p.date_label ? `· ${p.date_label}` : null}
+                    {p.edited ? " · Edited" : null}
+                  </span>
+                  <span style={{ flex: 1 }} />
+                  {/* Signed out there is nobody to file a report as; on your
+                      own post the route says no, so Report is off there.
+                      Delete: an owner or admin on any post here, anyone on
+                      their own (C5). */}
+                  {viewerId ? (
+                    <PostMenu
+                      report={!p.mine ? () => setReportFor(p) : null}
+                      remove={
+                        officerMayDelete || p.mine
+                          ? (trigger) => {
+                              deleteTriggerRef.current = trigger;
+                              setDeleteFor(p);
+                            }
+                          : null
+                      }
+                    />
+                  ) : null}
+                </div>
+                <p style={bodyStyle}>{p.content}</p>
+                {p.media_url ? (
+                  <img src={p.media_url} alt={`Photo posted by ${orgName}`} style={photoStyle} />
                 ) : null}
               </div>
-            ) : null}
-          </article>
+            </article>
+          </li>
         ))}
-        {visible.length === 0 ? (
-          <p style={{ margin: 0, fontSize: 13, color: "rgba(255,255,255,0.55)" }}>
-            No other posts to show.
-          </p>
-        ) : null}
-      </div>
+      </ul>
+      {visible.length === 0 ? (
+        <p style={{ margin: 0, padding: "12px 0", fontSize: 14, lineHeight: "20px", color: "var(--ink-2)" }}>
+          No other posts to show.
+        </p>
+      ) : null}
 
       {reportFor ? (
         // Bottom sheet on the phone layout, centered dialog on the desktop
@@ -293,3 +245,191 @@ export function OrgPostsList({
     </>
   );
 }
+
+/**
+ * A post's ⋯ menu: Report post (not on your own), Delete post (yours, or
+ * any post for an officer). The club ⋯ menu's pattern (OrgMenu.tsx): a 44px
+ * round trigger, a menu under it, arrow keys between the rows, Escape or a
+ * tap outside closes it and focus goes back to the trigger. Nothing to
+ * offer, no button.
+ */
+function PostMenu({
+  report,
+  remove,
+}: {
+  report: (() => void) | null;
+  /** Gets the trigger, so the confirm can hand focus back to it. */
+  remove: ((trigger: HTMLButtonElement | null) => void) | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const menuId = useId();
+
+  useEffect(() => {
+    if (!open) return;
+    const rows = () => Array.from(wrapRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+    rows()[0]?.focus();
+    const onDown = (e: PointerEvent) => {
+      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      const list = rows();
+      const at = list.indexOf(document.activeElement as HTMLButtonElement);
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const step = e.key === "ArrowDown" ? 1 : -1;
+        list[(at + step + list.length) % list.length]?.focus();
+        return;
+      }
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
+    document.addEventListener("pointerdown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  if (!report && !remove) return null;
+  return (
+    <div ref={wrapRef} style={{ position: "relative", flexShrink: 0, margin: "-10px -10px -10px 0" }}>
+      <button
+        ref={triggerRef}
+        type="button"
+        aria-label="Post options"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
+        onClick={() => setOpen((v) => !v)}
+        className="vibe-press"
+        style={triggerStyle}
+      >
+        <svg width="18" height="18" viewBox="0 0 16 16" aria-hidden>
+          <circle cx="3.5" cy="8" r="1.4" fill="currentColor" />
+          <circle cx="8" cy="8" r="1.4" fill="currentColor" />
+          <circle cx="12.5" cy="8" r="1.4" fill="currentColor" />
+        </svg>
+      </button>
+      {open ? (
+        <div id={menuId} role="menu" aria-label="Post options" style={menuStyle}>
+          {report ? (
+            <button
+              type="button"
+              role="menuitem"
+              style={itemStyle}
+              onClick={() => {
+                setOpen(false);
+                report();
+              }}
+            >
+              Report post
+            </button>
+          ) : null}
+          {remove ? (
+            <button
+              type="button"
+              role="menuitem"
+              aria-haspopup="dialog"
+              style={{ ...itemStyle, color: "var(--error-ink)" }}
+              onClick={() => {
+                setOpen(false);
+                remove(triggerRef.current);
+              }}
+            >
+              Delete post
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+// ── Looks: theme tokens (the page is a night island) ─────────────────────────
+
+const nameStyle: CSSProperties = {
+  minWidth: 0,
+  fontSize: 14.5,
+  fontWeight: 700,
+  lineHeight: "20px",
+  color: "var(--charcoal)",
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+};
+
+const ageStyle: CSSProperties = {
+  flexShrink: 0,
+  fontSize: 13,
+  lineHeight: "18px",
+  color: "var(--ink-2)",
+  whiteSpace: "nowrap",
+};
+
+const bodyStyle: CSSProperties = {
+  margin: "2px 0 0",
+  fontSize: 15,
+  lineHeight: "22px",
+  color: "var(--ink-body)",
+  whiteSpace: "pre-wrap",
+  overflowWrap: "anywhere",
+};
+
+const photoStyle: CSSProperties = {
+  display: "block",
+  width: "100%",
+  height: "auto",
+  marginTop: 10,
+  borderRadius: 12,
+  border: "1px solid var(--hairline)",
+};
+
+const triggerStyle: CSSProperties = {
+  width: 44,
+  height: 44,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  borderRadius: 999,
+  border: "none",
+  background: "transparent",
+  color: "var(--ink-2)",
+  cursor: "pointer",
+  WebkitTapHighlightColor: "transparent",
+};
+
+const menuStyle: CSSProperties = {
+  position: "absolute",
+  top: "calc(100% - 4px)",
+  right: 0,
+  zIndex: 50,
+  minWidth: 180,
+  maxWidth: "calc(100vw - 32px)",
+  padding: 6,
+  borderRadius: 14,
+  background: "var(--paper)",
+  border: "1px solid var(--hairline)",
+  boxShadow: "0 12px 32px rgba(0,0,0,0.28)",
+  display: "flex",
+  flexDirection: "column",
+};
+
+const itemStyle: CSSProperties = {
+  minHeight: 44,
+  padding: "0 14px",
+  border: "none",
+  borderRadius: 10,
+  background: "transparent",
+  textAlign: "left",
+  fontFamily: "var(--font-body)",
+  fontSize: 14,
+  fontWeight: 700,
+  color: "var(--charcoal)",
+  cursor: "pointer",
+  whiteSpace: "nowrap",
+  WebkitTapHighlightColor: "transparent",
+};

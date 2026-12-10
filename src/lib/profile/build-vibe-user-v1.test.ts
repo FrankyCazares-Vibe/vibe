@@ -213,3 +213,29 @@ test("a hidden résumé, experience and working-on ship no keys to a visitor", (
   assert.equal(Object.hasOwn(owner, "currentlyOn"), true);
   assert.equal(Object.hasOwn(owner, "_workOrderManual"), true);
 });
+
+// Dec 9, B9: with no major and no year the chips read "IU Bloomington" twice
+// (the headline fell back to the campus, and so did the location).
+test("no major and no year: the headline is empty, the campus shows once, as the location", () => {
+  const at = (extra: Record<string, unknown>) =>
+    buildVibeUserV1FromProfile(normalizeProfileView(row({ major: null, year: null, ...extra })));
+  const u = at({ school_system: "iu", campus_id: "iu-bloomington" });
+  assert.equal(u.headline, "");
+  assert.equal(u.location, "IU Bloomington");
+  // A year alone, or a major alone, is still a headline.
+  assert.equal(at({ year: 1, school_system: "iu", campus_id: "iu-bloomington" }).headline, "Year 1");
+  assert.equal(at({ major: "Biology", school_system: "iu", campus_id: "iu-bloomington" }).headline, "Biology");
+  // A legacy stored headline that is only the school is dropped; any other is kept.
+  assert.equal(at({ headline: "iu bloomington ", school_system: "iu", campus_id: "iu-bloomington" }).headline, "");
+  assert.equal(at({ headline: "Film nerd", school_system: "iu", campus_id: "iu-bloomington" }).headline, "Film nerd");
+  // Also under a custom location, and after a campus switch (the old school).
+  assert.equal(
+    at({ headline: "IU Bloomington", location_text: "Bloomington, IN", school_system: "iu", campus_id: "iu-bloomington" }).headline,
+    "",
+  );
+  assert.equal(at({ headline: "IU Bloomington", school_system: "iu", campus_id: "indianapolis" }).headline, "");
+  // No campus at all: both chips stay empty, nothing invented.
+  const none = at({ school_system: null, campus_id: null });
+  assert.equal(none.headline, "");
+  assert.equal(none.location, "");
+});

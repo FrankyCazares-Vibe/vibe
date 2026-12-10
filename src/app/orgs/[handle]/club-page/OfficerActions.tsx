@@ -35,6 +35,8 @@ import { PlusSheet } from "./PlusSheet";
 import { ShareSheet, type ShareViewer } from "./ShareSheet";
 
 type EditProps = {
+  /** The club's id: Look paints the club's own colour behind its initials (club-color.ts). */
+  orgId: string;
   orgHandle: string;
   orgName: string;
   hidden: boolean;
@@ -165,6 +167,7 @@ export function EditPageButton(props: EditProps): JSX.Element {
 
       {edit !== "closed" ? (
         <EditPageModal
+          orgId={props.orgId}
           orgHandle={orgHandle}
           hidden={hidden}
           openToCampus={props.openToCampus}

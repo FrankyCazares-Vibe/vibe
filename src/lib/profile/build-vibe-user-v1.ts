@@ -1,3 +1,4 @@
+import { campusIdFromLegacyLabel } from "@/lib/iu/campuses";
 import { hasSchoolCheck } from "@/lib/profile/badge-marks";
 import { lookingForForDisplay } from "@/lib/profile/looking-for";
 import type { ProfileCampusColumns } from "@/lib/profile/normalize-profile-view";
@@ -42,12 +43,19 @@ function headlineFromProfileParts(p: ProfileForVibeUser): string {
   // Major + year only. The campus badge already surfaces the campus on
   // the profile header, so injecting it here too was redundant
   // ("accounting · Kelley · Year 2"). Keep the chip tight.
+  // No campus fallback (Dec 9, B9): the location chip already shows the
+  // campus, so falling back to it here made the chips read the school twice.
+  // Empty means the profile shows no headline chip.
   let h = p.major ?? "";
   if (p.year != null) {
     h = h ? `${h} · Year ${p.year}` : `Year ${p.year}`;
   }
-  if (!h) h = campusLabelForDisplay(p);
   return h;
+}
+
+/** Two chip texts that would read the same ("IU Bloomington" vs "iu bloomington "). */
+function sameChipText(a: string, b: string): boolean {
+  return a !== "" && a.trim().toLowerCase() === b.trim().toLowerCase();
 }
 
 /**
@@ -70,9 +78,17 @@ export function buildVibeUserV1FromProfile(
   // (stored over derived) left users with stale "accounting · Kelley ·
   // Year 2" strings even after they picked a new major.
   const derivedHeadline = headlineFromProfileParts(profile);
-  const headline = derivedHeadline || profile.headline.trim();
   const campusLabel = campusLabelForDisplay(profile);
   const location = profile.location_text.trim() || campusLabel;
+  // A legacy stored headline that is only a school (old rows saved the campus
+  // label there) is dropped: it would repeat the location chip, or name the
+  // old school after a campus switch or under a custom location.
+  const storedHeadline = profile.headline.trim();
+  const staleSchool =
+    sameChipText(storedHeadline, location) ||
+    sameChipText(storedHeadline, campusLabel) ||
+    campusIdFromLegacyLabel(storedHeadline) !== null;
+  const headline = derivedHeadline || (staleSchool ? "" : storedHeadline);
 
   const u: Record<string, unknown> = {
     id: profile.id,

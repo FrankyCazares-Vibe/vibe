@@ -31,6 +31,18 @@ type DeleteBody = { confirm_handle?: unknown };
  *   2. Require `confirm_handle` to match the user's actual handle — guards
  *      against accidental double-clicks and confused-deputy attacks (a
  *      malicious site can't trigger this without knowing the handle).
+ *   2b. Clubs (Dec 9, B6 + B7), read before anything is removed: the only
+ *      owner of a club that has other members gets 409
+ *      `owns_club_with_members` ("To hand your club to someone else, message
+ *      Vibe."), because orgs.owner_id is ON DELETE SET NULL and the club
+ *      would be left with nobody to run it. A club with nobody else in it is
+ *      deleted with the account (after step 3, before step 4), through the
+ *      club's own delete (src/lib/orgs/delete-club.ts), so B7 applies: an
+ *      event of it that hasn't ended with people going gets 409
+ *      `upcoming_event_has_people` until it is cancelled. A club moderators
+ *      hid stays as it is. A suspended or banned owner gets the same two
+ *      refusals, worded to send them to the help address, since they can't
+ *      cancel an event or message anyone (isRestricted below).
  *   3. Stop Vibe+ billing (Stripe v1): if we ever made this account a Stripe
  *      customer, delete that customer, which cancels every subscription at
  *      once with no refund. This comes before anything is removed so a
@@ -61,6 +73,26 @@ type DeleteBody = { confirm_handle?: unknown };
  * Response: `{ ok: true, purged: { profiles, resumes, clips, messageMedia } }`
  * with the object counts removed from each location.
  */
+/**
+ * Whether the account is suspended or banned right now, read only when a club
+ * refusal (B6, B7) is about to be sent. It changes the words, never the
+ * answer: a restricted owner can't cancel an event or message anyone, so
+ * their line points to the help address (src/lib/orgs/delete-club.ts,
+ * RESTRICTED_HELP_EMAIL). A failed read gives the usual line; the refusal
+ * stands either way. Loaded here, not at the top, for the same reason as the
+ * clubs helper below.
+ */
+async function isRestricted(userId: string): Promise<boolean> {
+  try {
+    const { getActiveRestriction } = await import("@/lib/moderation/access");
+    const found = await getActiveRestriction(userId);
+    return found.ok && found.restriction !== null;
+  } catch (e) {
+    console.error("[me.DELETE restriction read]", e instanceof Error ? e.message : "failed");
+    return false;
+  }
+}
+
 export async function DELETE(req: Request) {
   const supabase = await createSupabaseServerClient();
   const {
@@ -114,9 +146,83 @@ export async function DELETE(req: Request) {
     );
   }
 
+  // Service role required: reading every club the account owns, deleting a
+  // club and deleting an auth user are all admin-scope.
+  const admin = createSupabaseServiceClient();
+
+  // B6 (Dec 9): the clubs this account owns, sorted before anything is
+  // removed, so a refusal deletes nothing. Loaded here, not at the top: only
+  // a confirmed delete needs it, and the limiter test loads this route with a
+  // fixed set of stand-ins.
+  const clubs = await import("@/lib/orgs/delete-club");
+  const owned = await clubs.planOwnedClubs(admin, user.id);
+  if (!owned.ok) {
+    return NextResponse.json({ ok: false, error: CLUBS_NOT_CHECKED }, { status: 500 });
+  }
+  if (owned.keep.length > 0) {
+    const restricted = await isRestricted(user.id);
+    return NextResponse.json(
+      {
+        ok: false,
+        code: "owns_club_with_members",
+        error: clubs.ownerRefusalLine(owned.keep.map((c) => c.name), { restricted }),
+      },
+      { status: 409 },
+    );
+  }
+  // B7 for each club that goes with the account: an event that hasn't ended
+  // with people going is cancelled first, so they hear about it.
+  for (const club of owned.remove) {
+    const upcoming = await clubs.upcomingEventHasPeople(admin, club.id, user.id);
+    if (!upcoming.ok) {
+      return NextResponse.json({ ok: false, error: CLUBS_NOT_CHECKED }, { status: 500 });
+    }
+    if (upcoming.blocked) {
+      const restricted = await isRestricted(user.id);
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "upcoming_event_has_people",
+          error: clubs.accountUpcomingEventLine(club.name, { restricted }),
+        },
+        { status: 409 },
+      );
+    }
+  }
+
   const billingStop = await stopVibePlusBilling(user.id);
   if (billingStop instanceof NextResponse) return billingStop;
   const vibePlusClosed = billingStop;
+
+  // The clubs with nobody else in them go first, through the club's own
+  // delete (src/lib/orgs/delete-club.ts: B7 again, the cascade, the club's
+  // files). A failure keeps the account; the clubs already deleted stay
+  // deleted and a retry finds fewer. A club moderators hid (`owned.frozen`)
+  // is under review and stays as it is.
+  for (const club of owned.remove) {
+    const done = await clubs.deleteClubAndFiles(admin, club.id, user.id);
+    if (done.ok) continue;
+    if (done.reason === "upcoming_event") {
+      const restricted = await isRestricted(user.id);
+      return NextResponse.json(
+        {
+          ok: false,
+          code: "upcoming_event_has_people",
+          error: clubs.accountUpcomingEventLine(club.name, { restricted }),
+        },
+        { status: 409 },
+      );
+    }
+    return NextResponse.json(
+      {
+        ok: false,
+        error: vibePlusClosed
+          ? "Your Vibe+ subscription is canceled, but we couldn't delete your club, so your account is still here. Please try again."
+          : "Couldn't delete your club, so your account is still here. Please try again.",
+      },
+      { status: 500 },
+    );
+  }
 
   // Files first, account second: once the auth user is gone we have no
   // handle on the uploads any more, so a purge failure must abort here.
@@ -128,20 +234,20 @@ export async function DELETE(req: Request) {
     return NextResponse.json(
       {
         ok: false,
-        // Once a Vibe+ subscription is closed, "nothing was deleted" would be
-        // false: say what did happen.
+        // Once a Vibe+ subscription is closed or a club deleted, "nothing was
+        // deleted" would be false: say what did happen.
         error: vibePlusClosed
           ? "Your Vibe+ subscription is canceled, but we couldn't remove your uploaded files, so your account is still here. Please try again."
-          : "Couldn't remove your uploaded files. Nothing was deleted — please try again.",
+          : owned.remove.length > 0
+            ? "Couldn't remove your uploaded files, so your account is still here. Please try again."
+            : "Couldn't remove your uploaded files. Nothing was deleted — please try again.",
       },
       { status: 500 },
     );
   }
 
-  // Service role required: deleting an auth user is admin-scope.
   // The public.users row + all FK-cascaded content (posts, connections,
-  // reactions, reposts, channel memberships, etc.) drop with it.
-  const admin = createSupabaseServiceClient();
+  // reactions, reposts, channel memberships, etc.) drop with the auth user.
 
   // The account's waitlist entry (school address, name, answers) goes too:
   // the row its access code redeemed, and any entry under its sign-in or
@@ -184,6 +290,8 @@ export async function DELETE(req: Request) {
 
   return NextResponse.json({ ok: true, purged });
 }
+
+const CLUBS_NOT_CHECKED = "Couldn't check your clubs, so nothing was deleted. Please try again.";
 
 const BILLING_NOT_CLOSED =
   "We couldn't close your Vibe+ subscription, so your account wasn't deleted. Try again in a few minutes.";

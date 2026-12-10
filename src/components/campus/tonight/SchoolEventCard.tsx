@@ -25,9 +25,10 @@ import "./tonight.css";
 import "./tonight-events.css";
 
 /**
- * An exact twin of DARK_GLASS_SURFACE in src/app/campus/campus-home.tsx
- * (6804-6816). Copied, not imported: a new file never takes runtime values
- * from campus-home (no import cycle, CONTRACT §0.8). Change both together.
+ * Once a twin of campus-home's DARK_GLASS_SURFACE, which is gone since the
+ * Events empty and failed states became token cards (Dec 9). This card keeps
+ * its own copy: a new file never takes runtime values from campus-home (no
+ * import cycle, CONTRACT §0.8).
  * These cards are dark glass in both looks, like EventCard, so their text is
  * white and the hex values here are the card's own.
  */

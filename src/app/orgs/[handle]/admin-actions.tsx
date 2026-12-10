@@ -6,6 +6,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { ImageCropperModal } from "@/components/ImageCropperModal";
+import { useNightTheme } from "@/components/mobile/messages/theme";
+import { FONT as SHEET_FONT, SERIF as SHEET_SERIF, palette } from "@/components/mobile/messages/v2-tokens";
 import { vbButton } from "@/components/ui/vibe-button";
 import { useHideTabBar } from "@/lib/chat/use-hide-tabbar";
 import { vibeRequest } from "@/lib/feedback/request";
@@ -44,10 +46,11 @@ const inputStyle: React.CSSProperties = {
   width: "100%",
   padding: "10px 12px",
   borderRadius: 10,
-  border: "1px solid rgba(255,255,255,0.14)",
-  background: "rgba(255,255,255,0.04)",
-  color: "#fff",
-  fontFamily: "DM Sans, sans-serif",
+  // Tokens: the Edit page is a night island, so they read dark there.
+  border: "1px solid rgba(var(--scrim-rgb),0.14)",
+  background: "rgba(var(--scrim-rgb),0.04)",
+  color: "var(--charcoal)",
+  fontFamily: "var(--font-body)",
   fontSize: 14,
   outline: "none",
 };
@@ -106,6 +109,7 @@ const BACKDROP_REFUSED: Record<string, string> = {
  * keeps it.
  */
 export function EditPageModal({
+  orgId,
   orgHandle,
   hidden,
   openToCampus,
@@ -128,6 +132,8 @@ export function EditPageModal({
   concealed = false,
   onClose,
 }: {
+  /** The club's id, for Look's initials tile in the club's own colour (club-color.ts). */
+  orgId?: string;
   orgHandle: string;
   hidden: boolean;
   openToCampus: OpenToCampus;
@@ -363,6 +369,7 @@ export function EditPageModal({
       footer={footer}
     >
       <LookSection
+        orgId={orgId}
         phone={phone}
         name={name}
         handle={orgHandle}
@@ -437,7 +444,7 @@ export function EditPageModal({
               style={{
                 ...scheduleControlStyle,
                 ...(meetingDay === null ? { opacity: 0.5 } : null),
-                ...(startBad ? { border: "1px solid #FF8A7A" } : null),
+                ...(startBad ? { border: "1px solid var(--error-ink)" } : null),
               }}
             />
           </div>
@@ -460,12 +467,12 @@ export function EditPageModal({
             enterKeyHint="done"
             style={{
               ...scheduleControlStyle,
-              ...(placeOver || placeBad ? { border: "1px solid #FF8A7A" } : null),
+              ...(placeOver || placeBad ? { border: "1px solid var(--error-ink)" } : null),
             }}
           />
           <div
             id={placeCountId}
-            style={{ fontSize: 11, color: placeOver ? "#FF8A7A" : "rgba(255,255,255,0.45)" }}
+            style={{ fontSize: 12, color: placeOver ? "var(--error-ink)" : "var(--ink-muted)" }}
           >
             {`${placeLength} / ${MEETING_PLACE_MAX}`}
             {placeOver ? ` · Keep it to ${MEETING_PLACE_MAX} characters.` : " · Everyone sees it on the club page."}
@@ -494,12 +501,12 @@ export function EditPageModal({
             enterKeyHint="done"
             style={{
               ...inputStyle,
-              ...(meetingOver || meetingBad ? { border: "1px solid #FF8A7A" } : null),
+              ...(meetingOver || meetingBad ? { border: "1px solid var(--error-ink)" } : null),
             }}
           />
           <div
             id={meetingCountId}
-            style={{ fontSize: 11, color: meetingOver ? "#FF8A7A" : "rgba(255,255,255,0.45)" }}
+            style={{ fontSize: 12, color: meetingOver ? "var(--error-ink)" : "var(--ink-muted)" }}
           >
             {`${meetingLength} / ${MEETING_TIME_MAX}`}
             {meetingOver ? " · Keep it to 60 characters." : " · Everyone sees it on the club page."}
@@ -610,7 +617,7 @@ export function UploadAssetModal({
       });
       const signData = await signRes.json();
       if (!signData?.ok) {
-        setErr(signData?.error || "Could not start upload");
+        setErr(signData?.error || "Couldn't start the upload. Try again.");
         return;
       }
 
@@ -622,7 +629,7 @@ export function UploadAssetModal({
         body: file,
       });
       if (!putRes.ok) {
-        setErr("Upload failed");
+        setErr("Couldn't upload that picture. Try again.");
         return;
       }
 
@@ -635,7 +642,7 @@ export function UploadAssetModal({
       });
       const patchData = await patchRes.json();
       if (!patchData?.ok) {
-        setErr(patchData?.error || "Failed to attach upload");
+        setErr(patchData?.error || "Couldn't save the picture. Try again.");
         return;
       }
 
@@ -644,7 +651,7 @@ export function UploadAssetModal({
       else onClose();
     } catch (e) {
       console.error("[orgs admin] upload", e);
-      setErr("Network error");
+      setErr("No connection. Try again.");
     } finally {
       setBusy(false);
     }
@@ -671,17 +678,17 @@ export function UploadAssetModal({
           borderRadius: 14,
           background: previewUrl
             ? `url(${previewUrl}) center/cover`
-            : "linear-gradient(135deg, rgba(255,255,255,0.10) 0%, rgba(255,255,255,0.04) 100%)",
-          border: "1px dashed rgba(255,255,255,0.2)",
+            : "rgba(var(--scrim-rgb),0.05)",
+          border: "1px dashed rgba(var(--scrim-rgb),0.2)",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          color: "rgba(255,255,255,0.55)",
+          color: "var(--ink-muted)",
           fontSize: 13,
           marginBottom: 10,
         }}
       >
-        {!previewUrl ? "Preview appears here" : null}
+        {!previewUrl ? "Your picture shows here." : null}
       </div>
 
       <label className={vbButton({ variant: "secondary" })}>
@@ -733,9 +740,10 @@ export function UploadAssetModal({
  * opens these from the cover and the header row, and a `position: fixed`
  * dialog inside a transformed or blurred box would be pinned to that box
  * instead of the screen. Out there it is outside `.vibe-tabbar-page`, so it
- * hides the phone's tab bar itself (useHideTabBar), and it carries
+ * hides the phone's tab bar itself (useHideTabBar). The Edit layout carries
  * `vibe-night-island` so theme tokens inside it read as Night, like the page
- * (and `vb-night`, so the shared buttons do too).
+ * (and `vb-night`, so the shared buttons do too); the dialog layout follows
+ * the look, as the card sheets do.
  *
  * Escape closes it when it is the top dialog (the cropper over it handles
  * its own). Focus moves into the panel and goes back where it was on close,
@@ -775,6 +783,7 @@ function ModalShell({
 }) {
   useHideTabBar();
   const phone = usePhone();
+  const night = useNightTheme();
   const rootRef = useRef<HTMLDivElement | null>(null);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const titleId = useId();
@@ -866,10 +875,16 @@ function ModalShell({
     );
   }
 
+  // The dialog layout (Change cover / Change photo): the card sheet's look
+  // (Dec 9, 2026; it was the old purple glass), following Light or Night as
+  // the New event sheet does. A phone gets a sheet from the bottom on
+  // `var(--paper)` (radius 28, the 40×5 handle, the 25px title, a 44px X); a
+  // computer a centred card on DesktopDialog's numbers.
+  const t = palette(night);
   return createPortal(
     <div
       ref={rootRef}
-      className="vibe-night-island vb-night"
+      className={night ? "vibe-night-island" : undefined}
       onClick={(e) => {
         // A portal still bubbles React events to the page that opened it.
         e.stopPropagation();
@@ -881,14 +896,12 @@ function ModalShell({
       style={{
         position: "fixed",
         inset: 0,
-        background: "rgba(8,4,16,0.62)",
-        backdropFilter: "blur(8px)",
-        WebkitBackdropFilter: "blur(8px)",
+        background: t.scrim,
         display: concealed ? "none" : "flex",
-        alignItems: "center",
+        alignItems: phone ? "flex-end" : "center",
         justifyContent: "center",
         zIndex: 1000,
-        padding: 20,
+        padding: phone ? 0 : 24,
       }}
     >
       <div
@@ -896,79 +909,70 @@ function ModalShell({
         tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
         style={{
-          width: "min(560px, 100%)",
-          maxHeight: "min(86vh, 760px)",
+          width: phone ? "100%" : "min(520px, 100%)",
+          maxHeight: phone ? "92dvh" : "min(86vh, 760px)",
           overflowY: "auto",
-          padding: 24,
-          borderRadius: 18,
-          color: "#fff",
-          fontFamily: "DM Sans, sans-serif",
-          background:
-            "linear-gradient(180deg, rgba(40,20,50,0.92) 0%, rgba(20,10,30,0.92) 100%)",
-          border: "1px solid rgba(255,255,255,0.12)",
-          boxShadow: "0 20px 64px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.16)",
+          boxSizing: "border-box",
+          padding: phone ? "8px 16px calc(16px + env(safe-area-inset-bottom, 0px))" : "14px 20px 20px",
+          color: t.ink,
+          fontFamily: SHEET_FONT,
+          background: t.surface,
+          ...(phone
+            ? {
+                borderTopLeftRadius: 28,
+                borderTopRightRadius: 28,
+                borderTop: `1px solid ${t.fieldBorder}`,
+                boxShadow: night ? "0 -18px 44px rgba(0,0,0,0.6)" : "0 -18px 44px rgba(20,20,22,0.18)",
+              }
+            : { borderRadius: 20, border: `1px solid ${t.fieldBorder}`, boxShadow: "var(--card-shadow), 0 24px 64px rgba(0,0,0,0.28)" }),
           display: "flex",
           flexDirection: "column",
           gap: 8,
           outline: "none",
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "space-between",
-            marginBottom: 6,
-          }}
-        >
+        {phone ? (
+          <div aria-hidden style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 999, background: "rgba(var(--scrim-rgb),0.24)", marginBottom: 2 }} />
+        ) : null}
+        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
           <h2
             id={titleId}
             style={{
+              flex: 1,
+              minWidth: 0,
               margin: 0,
-              fontFamily: "Fraunces, serif",
-              fontWeight: 900,
-              fontSize: 20,
-              letterSpacing: "-0.01em",
+              fontFamily: SHEET_SERIF,
+              ...(phone
+                ? { fontWeight: 800, fontSize: 25, lineHeight: 1.05, letterSpacing: -0.5, fontVariationSettings: "'SOFT' 100" }
+                : { fontWeight: 700, fontSize: 18, lineHeight: "24px", letterSpacing: "-0.2px" }),
             }}
           >
             {title}
           </h2>
-          {/* A 44px target around a 30px circle. */}
           <button
             type="button"
             onClick={onClose}
             aria-label="Close"
+            className="vibe-press"
             style={{
               width: 44,
               height: 44,
-              marginRight: -8,
+              marginRight: -6,
+              flexShrink: 0,
+              boxSizing: "border-box",
               display: "grid",
               placeItems: "center",
-              flexShrink: 0,
               padding: 0,
-              border: "none",
               borderRadius: 999,
-              background: "transparent",
-              color: "#fff",
+              border: "1px solid rgba(var(--scrim-rgb),0.10)",
+              background: "rgba(var(--scrim-rgb),0.04)",
+              color: t.secondary,
               cursor: "pointer",
             }}
           >
-            <span
-              aria-hidden
-              style={{
-                width: 30,
-                height: 30,
-                display: "grid",
-                placeItems: "center",
-                borderRadius: 999,
-                border: "1px solid rgba(255,255,255,0.14)",
-                background: "rgba(255,255,255,0.06)",
-                fontSize: 14,
-                lineHeight: 1,
-              }}
-            >
-              ✕
-            </span>
+            <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
           </button>
         </div>
         {children}
@@ -1002,7 +1006,7 @@ function FieldLabel({ id, children }: { id?: string; children: React.ReactNode }
         fontWeight: 700,
         letterSpacing: "0.12em",
         textTransform: "uppercase",
-        color: "rgba(255,255,255,0.55)",
+        color: "var(--ink-muted)",
         marginTop: 6,
       }}
     >
@@ -1013,7 +1017,7 @@ function FieldLabel({ id, children }: { id?: string; children: React.ReactNode }
 
 function Hint({ children }: { children: React.ReactNode }) {
   return (
-    <div style={{ fontSize: 11, color: "rgba(255,255,255,0.45)" }}>
+    <div style={{ fontSize: 12, lineHeight: "16px", color: "var(--ink-muted)" }}>
       {children}
     </div>
   );
@@ -1063,21 +1067,17 @@ function ChoiceGroup<V extends string>({
               padding: "8px 12px",
               borderRadius: 10,
               textAlign: "left",
-              fontFamily: "DM Sans, sans-serif",
+              fontFamily: "var(--font-body)",
               cursor: "pointer",
-              color: "#fff",
-              border: selected
-                ? "1px solid rgba(255,180,150,0.6)"
-                : "1px solid rgba(255,255,255,0.14)",
-              background: selected
-                ? "linear-gradient(180deg, rgba(255,92,53,0.42) 0%, rgba(255,92,53,0.16) 100%)"
-                : "rgba(255,255,255,0.04)",
-              boxShadow: selected ? "inset 0 1px 0 rgba(255,255,255,0.22)" : "none",
+              color: "var(--charcoal)",
+              // The app's picked chip (the coral tag tokens), not a gradient of its own.
+              border: selected ? "1px solid var(--coral)" : "1px solid rgba(var(--scrim-rgb),0.14)",
+              background: selected ? "var(--tag-bg)" : "rgba(var(--scrim-rgb),0.04)",
             }}
           >
-            <span style={{ fontSize: 13, fontWeight: 700, lineHeight: 1.3 }}>{o.label}</span>
+            <span style={{ fontSize: 14, fontWeight: 700, lineHeight: 1.3 }}>{o.label}</span>
             {o.sub ? (
-              <span style={{ fontSize: 11.5, lineHeight: 1.35, color: "rgba(255,255,255,0.6)" }}>
+              <span style={{ fontSize: 12, lineHeight: 1.35, color: "var(--ink-2)" }}>
                 {o.sub}
               </span>
             ) : null}
@@ -1091,13 +1091,15 @@ function ChoiceGroup<V extends string>({
 function ErrorBanner({ text }: { text: string }) {
   return (
     <div
+      role="alert"
       style={{
         padding: "8px 12px",
-        borderRadius: 8,
-        background: "rgba(232,77,77,0.18)",
-        border: "1px solid rgba(232,77,77,0.4)",
-        color: "#FFD0CC",
+        borderRadius: 10,
+        background: "rgba(232,77,77,0.12)",
+        border: "1px solid rgba(232,77,77,0.35)",
+        color: "var(--error-ink)",
         fontSize: 13,
+        fontWeight: 600,
       }}
     >
       {text}
@@ -1139,10 +1141,10 @@ function LinksEditor({
             display: "flex",
             alignItems: "center",
             gap: 8,
-            padding: "8px 10px",
-            borderRadius: 10,
-            background: "rgba(255,255,255,0.04)",
-            border: "1px solid rgba(255,255,255,0.08)",
+            padding: "2px 2px 2px 12px",
+            borderRadius: 12,
+            background: "rgba(var(--scrim-rgb),0.04)",
+            border: "1px solid var(--hairline)",
           }}
         >
           <span
@@ -1159,7 +1161,7 @@ function LinksEditor({
             style={{
               flex: 1,
               fontSize: 12,
-              color: "rgba(255,255,255,0.6)",
+              color: "var(--ink-2)",
               whiteSpace: "nowrap",
               overflow: "hidden",
               textOverflow: "ellipsis",
@@ -1170,21 +1172,26 @@ function LinksEditor({
           <button
             type="button"
             onClick={() => remove(idx)}
-            aria-label="Remove"
+            aria-label={`Remove ${l.label}`}
+            // A 44px quiet button (it was a 22px "×", under the tap size).
+            className="vibe-press"
             style={{
-              width: 22,
-              height: 22,
+              width: 44,
+              height: 44,
+              display: "grid",
+              placeItems: "center",
+              padding: 0,
               borderRadius: 999,
-              border: "1px solid rgba(255,255,255,0.14)",
-              background: "rgba(255,255,255,0.06)",
-              color: "#fff",
+              border: "none",
+              background: "transparent",
+              color: "var(--ink-2)",
               cursor: "pointer",
-              fontSize: 12,
-              lineHeight: 1,
               flexShrink: 0,
             }}
           >
-            ×
+            <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+              <path d="M6 6l12 12M18 6L6 18" />
+            </svg>
           </button>
         </div>
       ))}

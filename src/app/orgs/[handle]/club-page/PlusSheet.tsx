@@ -8,8 +8,8 @@
  * - Post to the page: the New post sheet (NewClubPostSheet, Dec 7, 2026:
  *   the New event sheet's frame and card, "one sheet").
  * - New event: the campus CreateEventModal, scoped to this club the way
- *   OrgEventsSection scopes it. Only a checked club may hold events (the
- *   events route refuses the rest), so for an unchecked club the row is off
+ *   OrgEventsSection scopes it. Only a verified club may hold events (the
+ *   events route refuses the rest), so for an unverified club the row is off
  *   and says why. A new event refreshes the page and tells the page's event
  *   list (CLUB_EVENTS_CHANGED) so Up next and the Events tab read it again.
  * - Board post or poll: the club's Board in Messages; left out with no Board.
@@ -221,7 +221,7 @@ function PlusRows({
         <RowFace
           icon={<EventGlyph />}
           label="New event"
-          sub={club.verified ? "It goes on the Events tab" : "Events need a checked club"}
+          sub={club.verified ? "It goes on the Events tab" : "Events need a verified club"}
         />
       </button>
       {club.boardId ? (
@@ -367,7 +367,7 @@ function CloseButton({ onClose }: { onClose: () => void }) {
 
 // ─── Looks (theme tokens; they read as Night inside vibe-night-island) ────
 
-const SANS = "DM Sans, sans-serif";
+const SANS = "var(--font-body)";
 
 const rowStyle: CSSProperties = {
   display: "flex",

@@ -36,11 +36,14 @@ import {
  * Onboarding step 3, the profile (wave plan
  * `handoffs/2026-09-16-wave-plan-follow-onboarding-edit.md` §9 B12 item 9).
  *
- * All nine profile fields, name and handle required. Only those two show:
- * the other seven fold under "Add more about you (optional)", closed (first
- * run, Oct 24 2026; handoffs/2026-10-23-onboarding-review/PLAN.md beat 4).
- * The fold changes what shows, never what is saved: every field still goes
- * through `profileStepBody`, and "Showing my work" stays among the options
+ * Eight profile fields, name and handle required. Only those two show: the
+ * other six fold under "Add more about you (optional)", closed (first run,
+ * Oct 24 2026; handoffs/2026-10-23-onboarding-review/PLAN.md beat 4).
+ * Skills are not asked any more (Dec 9: career sections are off), but the
+ * draft and `profileStepBody` still carry `skills` as they were, so a
+ * returning student's saved skills round-trip untouched and a new student
+ * sends none. The fold changes what shows, never what is saved: every field
+ * still goes through `profileStepBody`, and "Showing my work" stays among the options
  * until week 1 retires it everywhere (looking-for.test.ts). The values and every
  * error live in the parent (`OnboardingMobile`), so Back, the skip sheet and
  * a reload (through the draft) all see the same text. The root is a fragment
@@ -101,14 +104,12 @@ export const PROFILE_PLACEHOLDERS = {
   major: "e.g. Informatics",
   department: "e.g. Luddy School of Informatics…",
   interests: "Clubs, side projects, topics",
-  skills: "e.g. Figma, Python, public speaking",
 } as const;
 
 export const PROFILE_HINTS = {
   handle: "how friends find you (7-20, letters/numbers/_)",
   bio: "up to 600 characters",
   interests: "up to 10 items — comma or new-line separated",
-  skills: "up to 12 items, 30 chars each",
 } as const;
 
 export const HANDLE_CHECK_FAILED = "Couldn't check that handle.";
@@ -464,18 +465,6 @@ export function StepProfile(p: {
                 />
               </Field>
 
-              <Field label={labels.skills} hint={PROFILE_HINTS.skills} htmlFor="onbSkills">
-                <textarea
-                  id="onbSkills"
-                  value={f.skills}
-                  onChange={(e) => onField("skills", e.target.value)}
-                  maxLength={600}
-                  rows={3}
-                  placeholder={PROFILE_PLACEHOLDERS.skills}
-                  style={textareaStyle}
-                />
-              </Field>
-
               <fieldset style={fieldsetStyle}>
                 <legend style={legendStyle}>{labels.lookingFor}</legend>
                 <div style={lookingForWrapStyle}>
@@ -512,10 +501,10 @@ export function StepProfile(p: {
   );
 }
 
-/** Anything typed or saved in the seven folded fields. */
+/** Anything typed or saved in the six folded fields (skills aren't shown, so they don't open it). */
 export function hasOptionalFields(f: ProfileFields): boolean {
   return (
-    [f.bio, f.major, f.department, f.year, f.interests, f.skills].some((v) => v.trim() !== "") ||
+    [f.bio, f.major, f.department, f.year, f.interests].some((v) => v.trim() !== "") ||
     f.looking_for.length > 0
   );
 }

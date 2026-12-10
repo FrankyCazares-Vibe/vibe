@@ -27,6 +27,7 @@ import { type CSSProperties, type Ref, useCallback, useEffect, useId, useRef, us
 
 import { vbButton } from "@/components/ui/vibe-button";
 import { type Backdrop, DEFAULT_BACKDROP, backdropFor } from "@/lib/orgs/backdrops";
+import { clubInitials, clubMarkPaint } from "@/lib/orgs/club-color";
 
 import { NAME_MAX, backdropName, radioStep } from "./look-section";
 
@@ -69,6 +70,7 @@ export function useBackdropPreview(css: string): () => void {
 type AssetKind = "logo" | "banner";
 
 export function LookSection({
+  orgId,
   phone,
   name,
   handle,
@@ -81,6 +83,12 @@ export function LookSection({
   onChangeAsset,
   error,
 }: {
+  /**
+   * The club's id, for its one colour behind the initials (club-color.ts,
+   * Dec 9, 2026). Optional while Edit page doesn't pass it yet: without it
+   * the tile is a quiet neutral, never the old coral-into-violet.
+   */
+  orgId?: string;
   phone: boolean;
   /** The draft name and description, for the phone's preview card. */
   name: string;
@@ -128,11 +136,12 @@ export function LookSection({
           description={description}
           logoUrl={logoUrl}
           bannerUrl={bannerUrl}
+          orgId={orgId}
         />
       ) : null}
 
       {onChangeAsset ? (
-        <AssetRows phone={phone} name={name} logoUrl={logoUrl} bannerUrl={bannerUrl} onChangeAsset={onChangeAsset} />
+        <AssetRows orgId={orgId} phone={phone} name={name} logoUrl={logoUrl} bannerUrl={bannerUrl} onChangeAsset={onChangeAsset} />
       ) : null}
 
       <BackgroundPicker phone={phone} offered={offered} value={value} onChange={onChange} error={error} />
@@ -140,20 +149,13 @@ export function LookSection({
   );
 }
 
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((s) => s[0])
-    .join("")
-    .toUpperCase();
-}
+const initials = clubInitials;
 
-/** The club's logo as the header draws it (ClubHeader.tsx): the picture, or initials on coral into violet. */
-function logoPaint(logoUrl: string | null): CSSProperties {
+/** The club's logo as the header draws it (ClubHeader.tsx): the picture, or initials on the club's colour. */
+function logoPaint(orgId: string | undefined, logoUrl: string | null): CSSProperties {
+  if (orgId) return { background: clubMarkPaint(orgId, logoUrl) };
   return {
-    background: logoUrl ? `url("${logoUrl}") center/cover` : "linear-gradient(135deg, #FF5C35 0%, #7B5FE0 100%)",
+    background: logoUrl ? `url(${JSON.stringify(logoUrl)}) center/cover` : "rgba(var(--scrim-rgb),0.14)",
   };
 }
 
@@ -174,12 +176,14 @@ function coverPaint(bannerUrl: string | null): CSSProperties {
 const assetButtonStyle: CSSProperties = { flexShrink: 0 };
 
 function AssetRows({
+  orgId,
   phone,
   name,
   logoUrl,
   bannerUrl,
   onChangeAsset,
 }: {
+  orgId: string | undefined;
   phone: boolean;
   name: string;
   logoUrl: string | null;
@@ -192,7 +196,7 @@ function AssetRows({
       <div className="vibe-look-list">
         <button type="button" className="vibe-look-row" onClick={() => onChangeAsset("logo")}>
           <span aria-hidden className="vibe-look-row-thumb">
-            <span className="vibe-look-mini-logo" style={logoPaint(logoUrl)}>
+            <span className="vibe-look-mini-logo" style={logoPaint(orgId, logoUrl)}>
               {logoInitials}
             </span>
           </span>
@@ -215,7 +219,7 @@ function AssetRows({
   return (
     <div className="vibe-look-assets">
       <div className="vibe-look-asset">
-        <span aria-hidden className="vibe-look-asset-logo" style={logoPaint(logoUrl)}>
+        <span aria-hidden className="vibe-look-asset-logo" style={logoPaint(orgId, logoUrl)}>
           {logoInitials}
         </span>
         <span className="vibe-look-asset-text">
@@ -356,6 +360,7 @@ function LookPreview({
   description,
   logoUrl,
   bannerUrl,
+  orgId,
 }: {
   css: string;
   label: string;
@@ -364,6 +369,7 @@ function LookPreview({
   description: string;
   logoUrl: string | null;
   bannerUrl: string | null;
+  orgId: string | undefined;
 }) {
   // The last background stays under the new one while it fades in.
   const [paint, setPaint] = useState({ under: css, over: css, turn: 0 });
@@ -377,7 +383,7 @@ function LookPreview({
       <span aria-hidden className="vibe-look-preview-cover" style={coverPaint(bannerUrl)}>
         <span className="vibe-look-preview-tag">Preview</span>
       </span>
-      <span aria-hidden className="vibe-look-preview-logo" style={logoPaint(logoUrl)}>
+      <span aria-hidden className="vibe-look-preview-logo" style={logoPaint(orgId, logoUrl)}>
         {logoUrl ? null : initials(shownName)}
       </span>
       <span aria-hidden className="vibe-look-preview-id">

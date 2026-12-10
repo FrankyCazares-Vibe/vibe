@@ -12,7 +12,10 @@ import {
 import { OrgJoinControl } from "@/components/orgs/OrgJoinControl";
 import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
+import { toast } from "@/lib/feedback/toast";
 import { channelsGateCopy, type BoardCard, type OrgRelation } from "@/lib/orgs/join-copy";
+
+import { SectionHead } from "./club-page/ClubHeader";
 
 type Channel = {
   id: string;
@@ -60,7 +63,6 @@ export function ChannelsSection({
   const [loadErr, setLoadErr] = useState<LoadFailure | null>(null);
   const [loadKey, setLoadKey] = useState(0);
   const [subscribing, setSubscribing] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     if (!viewerIsMember) return;
@@ -71,7 +73,7 @@ export function ChannelsSection({
         {
           cache: "no-store",
           quiet: true,
-          failure: "Couldn't load this club's channels.",
+          failure: "Couldn't load this club's rooms.",
         },
       );
       if (cancelled) return;
@@ -79,7 +81,7 @@ export function ChannelsSection({
         setLoadErr(null);
         setChannels(r.data.channels);
       } else {
-        setLoadErr(asLoadFailure(r, "Couldn't load this club's channels."));
+        setLoadErr(asLoadFailure(r, "Couldn't load this club's rooms."));
       }
     })();
     return () => {
@@ -90,7 +92,6 @@ export function ChannelsSection({
   const joinAllPublic = useCallback(async () => {
     if (subscribing) return;
     setSubscribing(true);
-    setToast(null);
     try {
       const r = await fetch(
         `/api/orgs/${encodeURIComponent(orgHandle)}/channels/subscribe-public`,
@@ -99,23 +100,17 @@ export function ChannelsSection({
       const j = await r.json();
       if (!r.ok || !j?.ok) throw new Error(j?.error ?? "Failed");
       const n = typeof j.subscribed === "number" ? j.subscribed : 0;
-      setToast(
-        n === 0
-          ? "Already in every public channel"
-          : `Joined ${n} channel${n === 1 ? "" : "s"}`,
-      );
+      // The app's one toast (Dec 9, 2026, cohesion 3.4), not a local pill.
+      toast({
+        message: n === 0 ? "You're already in every public room." : `Joined ${n} room${n === 1 ? "" : "s"}.`,
+        tone: "info",
+      });
     } catch (e) {
-      setToast(e instanceof Error ? e.message : "Couldn't join channels");
+      toast({ message: e instanceof Error && e.message !== "Failed" ? e.message : "Couldn't join the rooms.", tone: "error" });
     } finally {
       setSubscribing(false);
     }
   }, [orgHandle, subscribing]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 2400);
-    return () => window.clearTimeout(t);
-  }, [toast]);
 
   const publicChannels =
     channels?.filter((c) => !c.is_private).sort(sortChannels) ?? [];
@@ -126,83 +121,40 @@ export function ChannelsSection({
   const gate = relation ? channelsGateCopy(relation) : null;
 
   return (
-    <section
-      style={{
-        padding: "clamp(12px, 3.6vw, 16px)",
-        borderRadius: 16,
-        background: "rgba(255,255,255,0.04)",
-        border: "1px solid rgba(255,255,255,0.1)",
-        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.14)",
-      }}
-    >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 8,
-          marginBottom: 10,
-        }}
-      >
-        <span
-          style={{
-            fontSize: 10.5,
-            fontWeight: 700,
-            letterSpacing: "0.16em",
-            textTransform: "uppercase",
-            color: "rgba(255,255,255,0.55)",
-          }}
-        >
-          Channels
-        </span>
-        {viewerIsMember && publicChannels.length > 0 ? (
-          <button
-            type="button"
-            onClick={() => void joinAllPublic()}
-            disabled={subscribing}
-            aria-busy={subscribing}
-            // The line, not the key: the club page keeps one (+ Post for
-            // officers, the way in for everyone else).
-            className={vbButton({ variant: "secondary", size: "sm" })}
-          >
-            {subscribing ? "Joining…" : "+ Join all public"}
-          </button>
-        ) : null}
-      </div>
-
-      {toast ? (
-        <div
-          style={{
-            margin: "0 0 10px",
-            padding: "6px 10px",
-            borderRadius: 10,
-            background: "rgba(255,255,255,0.06)",
-            border: "1px solid rgba(255,255,255,0.10)",
-            color: "rgba(255,255,255,0.85)",
-            fontSize: 11.5,
-            fontWeight: 600,
-            textAlign: "center",
-          }}
-        >
-          {toast}
-        </div>
-      ) : null}
+    <section aria-labelledby={`org-${orgHandle}-rooms`}>
+      {/* "Rooms." (Dec 9, 2026, cohesion 2.2 and 2.9): the house heading,
+          and the word the Messages tab uses, not "CHANNELS". */}
+      <SectionHead
+        id={`org-${orgHandle}-rooms`}
+        title="Rooms."
+        style={{ marginBottom: 6 }}
+        aside={
+          viewerIsMember && publicChannels.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => void joinAllPublic()}
+              disabled={subscribing}
+              aria-busy={subscribing}
+              // The line, not the key: the club page keeps one (+ Post for
+              // officers, the way in for everyone else).
+              className={vbButton({ variant: "secondary", size: "sm" })}
+            >
+              {subscribing ? "Joining…" : "Join all public"}
+            </button>
+          ) : null
+        }
+      />
 
       {relation === null ? (
         <LoadFailed
           tone="dark"
-          failure={{ message: "Couldn't load this club's channels." }}
+          failure={{ message: "Couldn't load this club's rooms." }}
           onRetry={() => router.refresh()}
         />
       ) : !viewerIsMember ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
           <p
-            style={{
-              margin: 0,
-              color: "rgba(255,255,255,0.6)",
-              fontSize: 13,
-              lineHeight: 1.55,
-            }}
+            style={lineStyle}
           >
             {gate?.line}
           </p>
@@ -229,29 +181,22 @@ export function ChannelsSection({
         <Skeleton />
       ) : channels.length === 0 ? (
         <p
-          style={{
-            margin: 0,
-            color: "rgba(255,255,255,0.6)",
-            fontSize: 13,
-            lineHeight: 1.55,
-          }}
+          style={lineStyle}
         >
-          No channels here yet.
+          No rooms here yet.
         </p>
       ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
           {publicChannels.length > 0 ? (
             <ChannelGroup
               label="Public"
               channels={publicChannels}
-              orgHandle={orgHandle}
             />
           ) : null}
           {privateChannels.length > 0 ? (
             <ChannelGroup
               label="Private"
               channels={privateChannels}
-              orgHandle={orgHandle}
             />
           ) : null}
         </div>
@@ -260,84 +205,51 @@ export function ChannelsSection({
   );
 }
 
-function ChannelGroup({
-  label,
-  channels,
-  orgHandle,
-}: {
-  label: string;
-  channels: Channel[];
-  orgHandle: string;
-}) {
+const lineStyle: CSSProperties = {
+  margin: 0,
+  padding: "8px 0",
+  color: "var(--ink-2)",
+  fontSize: 14,
+  lineHeight: "20px",
+};
+
+function ChannelGroup({ label, channels }: { label: string; channels: Channel[] }) {
   return (
     <div>
-      <div
-        style={{
-          padding: "0 2px 6px",
-          fontFamily: "DM Sans, sans-serif",
-          fontSize: 10.5,
-          fontWeight: 800,
-          letterSpacing: "0.10em",
-          textTransform: "uppercase",
-          color: "rgba(255,255,255,0.48)",
-        }}
-      >
-        {label}
-      </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-        {channels.map((c) => (
-          <ChannelRow key={c.id} channel={c} orgHandle={orgHandle} />
+      <h3 style={groupHeadStyle}>{label}</h3>
+      <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
+        {channels.map((c, i) => (
+          <li key={c.id} style={i > 0 ? { borderTop: "1px solid var(--hairline)" } : undefined}>
+            <ChannelRow channel={c} />
+          </li>
         ))}
-      </div>
+      </ul>
     </div>
   );
 }
 
-function ChannelRow({
-  channel,
-  orgHandle,
-}: {
-  channel: Channel;
-  orgHandle: string;
-}) {
-  const href = `/campus?tab=chat&org=${encodeURIComponent(orgHandle)}&channel=${encodeURIComponent(channel.id)}`;
+/** "Public", "Private": the Events tab's small sub-head, not tracked caps. */
+const groupHeadStyle: CSSProperties = {
+  margin: "8px 0 0",
+  fontSize: 12.5,
+  fontWeight: 700,
+  lineHeight: "17px",
+  color: "var(--ink-2)",
+};
+
+/**
+ * One room as a row on a hairline (Dec 9, 2026, cohesion 2.9 and 2.12): a
+ * neutral token tile with # or a lock (no more lavender and sky glass), the
+ * name, its topic, a chevron. It opens the room itself, `/messages?channel=`,
+ * as the Board card and the + sheet do, not the old campus chat tab.
+ */
+function ChannelRow({ channel }: { channel: Channel }) {
+  const href = `/messages?channel=${encodeURIComponent(channel.id)}`;
   return (
-    <Link
-      href={href}
-      style={{
-        padding: "10px 12px",
-        borderRadius: 10,
-        background: "rgba(255,255,255,0.04)",
-        border: "1px solid rgba(255,255,255,0.08)",
-        color: "#fff",
-        textDecoration: "none",
-        display: "flex",
-        alignItems: "center",
-        gap: 10,
-        cursor: "pointer",
-      }}
-    >
-      <span
-        aria-hidden
-        style={{
-          width: 28,
-          height: 28,
-          borderRadius: 8,
-          background: channel.is_private
-            ? "rgba(155,127,255,0.18)"
-            : "rgba(157,216,255,0.18)",
-          color: channel.is_private ? "#C6B0FF" : "#A8DAFF",
-          display: "inline-flex",
-          alignItems: "center",
-          justifyContent: "center",
-          fontFamily: "DM Sans, sans-serif",
-          fontWeight: 800,
-          fontSize: 13,
-          flexShrink: 0,
-        }}
-      >
+    <Link href={href} className="vibe-press" style={roomRowStyle}>
+      <span aria-hidden style={roomTileStyle}>
         {channel.is_private ? (
-          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" aria-hidden>
+          <svg width="14" height="14" viewBox="0 0 12 12" fill="none" aria-hidden>
             <rect x="2.5" y="5" width="7" height="5" rx="1" stroke="currentColor" strokeWidth="1.2" fill="none" />
             <path d="M4 5V3.6a2 2 0 1 1 4 0V5" stroke="currentColor" strokeWidth="1.2" fill="none" strokeLinecap="round" />
           </svg>
@@ -345,65 +257,75 @@ function ChannelRow({
           "#"
         )}
       </span>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            fontSize: 13.5,
-            fontWeight: 700,
-          }}
-        >
-          <span
-            style={{
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {channel.name}
-          </span>
-          {channel.pinned ? (
-            <span
-              aria-label="Pinned"
-              style={{
-                fontSize: 9,
-                fontWeight: 800,
-                letterSpacing: "0.06em",
-                textTransform: "uppercase",
-                color: "rgba(255,224,168,0.92)",
-                background: "rgba(240,200,74,0.16)",
-                border: "1px solid rgba(240,200,74,0.35)",
-                padding: "1px 5px",
-                borderRadius: 999,
-              }}
-            >
-              Pinned
-            </span>
-          ) : null}
-        </div>
-        {channel.topic ? (
-          <div
-            style={{
-              marginTop: 2,
-              fontSize: 11.5,
-              color: "rgba(255,255,255,0.55)",
-              whiteSpace: "nowrap",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-            }}
-          >
-            {channel.topic}
-          </div>
-        ) : null}
-      </div>
-      <span style={{ color: "rgba(255,255,255,0.45)", fontSize: 12, flexShrink: 0 }}>
-        ↗
+      <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+        <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+          <span style={roomNameStyle}>{channel.name}</span>
+          {channel.pinned ? <span style={pinnedStyle}>Pinned</span> : null}
+        </span>
+        {channel.topic ? <span style={roomTopicStyle}>{channel.topic}</span> : null}
       </span>
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden style={{ flexShrink: 0, color: "var(--ink-muted)" }}>
+        <path d="M6 3.5L10.5 8 6 12.5" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
     </Link>
   );
 }
+
+const roomRowStyle: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 12,
+  minHeight: 44,
+  padding: "10px 0",
+  color: "var(--charcoal)",
+  textDecoration: "none",
+  WebkitTapHighlightColor: "transparent",
+};
+
+const roomTileStyle: CSSProperties = {
+  width: 36,
+  height: 36,
+  borderRadius: 10,
+  flexShrink: 0,
+  display: "inline-flex",
+  alignItems: "center",
+  justifyContent: "center",
+  background: "rgba(var(--scrim-rgb),0.08)",
+  color: "var(--ink-2)",
+  fontFamily: "var(--font-body)",
+  fontWeight: 800,
+  fontSize: 15,
+};
+
+const roomNameStyle: CSSProperties = {
+  minWidth: 0,
+  fontSize: 15,
+  fontWeight: 700,
+  lineHeight: "20px",
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+};
+
+const roomTopicStyle: CSSProperties = {
+  fontSize: 13,
+  lineHeight: "18px",
+  color: "var(--ink-2)",
+  whiteSpace: "nowrap",
+  overflow: "hidden",
+  textOverflow: "ellipsis",
+};
+
+const pinnedStyle: CSSProperties = {
+  flexShrink: 0,
+  padding: "0 7px",
+  borderRadius: 999,
+  border: "1px solid var(--hairline)",
+  color: "var(--ink-2)",
+  fontSize: 11.5,
+  fontWeight: 600,
+  lineHeight: "18px",
+};
 
 function sortChannels(a: Channel, b: Channel): number {
   // Pinned first, then by position, then alphabetical.
@@ -420,12 +342,7 @@ function Skeleton() {
       {[0, 1, 2].map((i) => (
         <div
           key={i}
-          style={{
-            height: 44,
-            borderRadius: 10,
-            background: "rgba(255,255,255,0.04)",
-            border: "1px solid rgba(255,255,255,0.06)",
-          }}
+          style={{ height: 44, borderRadius: 10, background: "rgba(var(--scrim-rgb),0.05)" }}
         />
       ))}
     </div>
@@ -455,13 +372,11 @@ export function BoardSection({ card, relation }: { card: BoardCard; relation: Or
   return (
     <section
       aria-label={card.title}
+      // A row on the page, in theme tokens (Dec 9, 2026, cohesion 2.2 and
+      // 2.12), not a glass card with a tracked-caps eyebrow.
       style={{
-        marginTop: 16,
-        padding: "12px 14px",
-        borderRadius: 16,
-        background: "rgba(255,255,255,0.05)",
-        border: "1px solid rgba(255,255,255,0.1)",
-        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.14)",
+        padding: "4px 0 12px",
+        borderBottom: "1px solid var(--hairline)",
         display: "flex",
         flexWrap: "wrap",
         alignItems: "center",
@@ -472,33 +387,33 @@ export function BoardSection({ card, relation }: { card: BoardCard; relation: Or
         <span
           aria-hidden
           style={{
-            width: 36,
-            height: 36,
+            width: 40,
+            height: 40,
             borderRadius: 10,
             flexShrink: 0,
             display: "inline-flex",
             alignItems: "center",
             justifyContent: "center",
-            color: "#FFB59E",
-            background: "rgba(255,92,53,0.16)",
-            border: "1px solid rgba(255,92,53,0.32)",
+            color: "var(--coral)",
+            background: "rgba(var(--scrim-rgb),0.08)",
           }}
         >
           <MegaphoneGlyph />
         </span>
         <div style={{ minWidth: 0 }}>
-          <div
+          <h2
             style={{
-              fontSize: 10.5,
-              fontWeight: 700,
-              letterSpacing: "0.16em",
-              textTransform: "uppercase",
-              color: "rgba(255,255,255,0.55)",
+              margin: 0,
+              fontFamily: "var(--font-display)",
+              fontSize: 16,
+              fontWeight: 800,
+              lineHeight: "20px",
+              color: "var(--charcoal)",
             }}
           >
             {card.title}
-          </div>
-          <div style={{ marginTop: 2, fontSize: 13.5, lineHeight: 1.45, color: "rgba(255,255,255,0.88)" }}>
+          </h2>
+          <div style={{ marginTop: 2, fontSize: 13.5, lineHeight: "19px", color: "var(--ink-2)" }}>
             {card.line}
           </div>
         </div>

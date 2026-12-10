@@ -13,8 +13,9 @@
  * What it sends is unchanged: POST /api/orgs with name, handle,
  * description, join_policy, audience and backdrop_preset. The server's
  * refusals are shown as it words them (a 429 carries no sentence, so it
- * gets its own). On success the host hears `onCreated` with the new club's
- * row, then the person goes to the club's page, where its setup lives.
+ * gets its own). On success the cached club lists are forgotten (clubs I
+ * run, clubs I'm in), the host hears `onCreated` with the new club's row,
+ * then the person goes to the club's page, where its setup lives.
  *
  * Words never used here: "org", "Create", "Publish". The server makes a
  * Lounge, a Board and an Officers chat for every new club, so the line
@@ -33,6 +34,8 @@ import { clearLayersInto, useLayerHistory } from "@/lib/chat/use-layer-history";
 import { toast } from "@/lib/feedback/toast";
 import { isSharedCampus } from "@/lib/iu/campuses";
 import { DEFAULT_BACKDROP, pickerBackdrops, type BackdropKey } from "@/lib/orgs/backdrops";
+import { markClubsYouRunStale } from "@/lib/orgs/club-switch";
+import { clearClubsInCache } from "@/lib/orgs/clubs-in";
 import { AUDIENCE_HELP, OFFICER_FOLLOW_HELP, openToOptions, WHO_CAN_JOIN_OPTIONS } from "@/lib/orgs/join-copy";
 import type { JoinPolicy, OrgAudience } from "@/lib/orgs/join-state";
 
@@ -173,6 +176,14 @@ export function StartClubForm({ variant, onClose, onCreated }: StartClubFormProp
         return;
       }
       const club = data.org;
+      // The new club is one I run (I'm its owner): the cached list of clubs
+      // I run (two minutes, kept across pages) would leave it out of the
+      // switch, Post as, Plus and "Your clubs" until it ran out. Mark it
+      // stale so the readers on screen ask again. The clubs-in list (plain
+      // members only) never holds a club I own; it is cleared too only so
+      // the next page starts both lists fresh.
+      clearClubsInCache();
+      markClubsYouRunStale();
       const href = `/orgs/${encodeURIComponent(club.handle)}`;
       toast({ message: START_CLUB_COPY.started, tone: "info" });
       // The form's own history entry becomes the club's page (replace), so

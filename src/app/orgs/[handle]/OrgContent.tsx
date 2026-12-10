@@ -1,7 +1,9 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+
+import "@/components/campus/events/events-tab.css";
 
 export type ClubTab = "posts" | "events" | "board";
 
@@ -23,8 +25,24 @@ export function tabFromAddress(tab: string | null, event: string | null): ClubTa
 }
 
 /**
- * The club page's tabs, Posts | Events | Board, on phone and desktop alike
- * (underline style; globals.css `.vibe-club-tab`). The panels are handed in
+ * The switch's track and lit third in Night's values. events-tab.css sets
+ * them on :root from the app's look, so in Light they would be cream; the
+ * club page is a night island in both looks, so they are set here, where
+ * `--scrim-rgb` is already the island's.
+ */
+const NIGHT_SWITCH: CSSProperties = {
+  gridTemplateColumns: "repeat(3, minmax(0, 1fr))",
+  marginTop: 22,
+  ["--ev-seg" as string]: "rgba(var(--scrim-rgb), 0.07)",
+  ["--ev-seg-on" as string]: "rgba(var(--scrim-rgb), 0.10)",
+  ["--ev-seg-ring" as string]: "rgba(var(--scrim-rgb), 0.42)",
+};
+
+/**
+ * The club page's tabs, Posts | Events | Board, on phone and desktop alike.
+ * Since Dec 9, 2026 (cohesion 2.11) they are the Events and Clubs tabs' own
+ * switch, `.ev-switch` from events-tab.css (one pill track, the picked third
+ * lit), in place of the old underline tabs. The panels are handed in
  * as ReactNodes so the server page renders them with its full data context;
  * this shell owns only which one shows.
  *
@@ -75,7 +93,7 @@ export function OrgContent({
   const panels: Record<ClubTab, ReactNode> = { posts, events, board };
   return (
     <div className="vibe-org-content" data-tab={tab}>
-      <div role="tablist" aria-label="Club page" className="vibe-club-tabs">
+      <div role="tablist" aria-label="Club page" className="ev-switch" style={NIGHT_SWITCH}>
         {TABS.map((t) => (
           <button
             key={t.id}
@@ -88,7 +106,7 @@ export function OrgContent({
             aria-selected={tab === t.id}
             aria-controls={`${baseId}-${t.id}`}
             tabIndex={tab === t.id ? 0 : -1}
-            className="vibe-club-tab"
+            className="ev-switch-tab vibe-press"
             onClick={() => setTab(t.id)}
             onKeyDown={onKeyDown}
           >

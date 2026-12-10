@@ -597,7 +597,7 @@ function ClubHeader({ t, night, now, orgHandle, space, roomId, panelOn, officer,
                   {space.viewer.role === null
                     ? followerHatLine(org.member_count)
                     : panelOn || typeof org.member_count !== "number"
-                      ? `Your hat: ${roleWord(space.viewer.role)}`
+                      ? `Your title: ${roleWord(space.viewer.role)}`
                       : hatLine(space.viewer.role, org.member_count)}
                 </span>
                 {!panelOn && officer ? (

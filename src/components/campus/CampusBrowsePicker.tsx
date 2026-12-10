@@ -17,8 +17,9 @@ const SERIF = "Fraunces, serif";
 
 /**
  * The "Look around." campus picker (S67 wave 4, contracts C5, the canvas's
- * "Look around" board): every campus, both universities, grouped Shared ·
- * IU + Purdue, IU, Purdue, for BROWSING. The home campus is a different
+ * "Look around" board): the listed campuses (Dec 9: Indianapolis and
+ * Bloomington; see `browsePickerGroups`), grouped Shared · IU + Purdue, IU,
+ * Purdue, for BROWSING. The home campus is a different
  * thing (own university only, set in Settings; the DB trigger enforces it);
  * this sheet never changes it.
  *

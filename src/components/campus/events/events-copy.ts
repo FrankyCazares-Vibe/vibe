@@ -29,7 +29,7 @@ export const EVENTS_COPY = {
   reasonMember: "Your club",
   reasonFollow: (club: string): string => `You follow ${club}`,
 
-  endLine: "That's your picks.",
+  endLine: "That's all for you.",
   noPicks: "Join or follow a club and its events show up here.",
   findClubs: "Find clubs",
 

@@ -370,7 +370,17 @@ function DeleteClub({ club, onDeleted }: { club: ToolsClub; onDeleted?: () => vo
       <Group label="Owner">
         <li style={{ padding: "12px 14px" }}>
           <p style={{ ...lineStyle, color: "var(--charcoal)", fontWeight: 600, fontSize: 15 }}>Leaving</p>
-          <p style={{ ...quietStyle, marginTop: 2 }}>Owners can&rsquo;t leave. Handing the club to an officer is coming soon.</p>
+          <p style={{ ...quietStyle, marginTop: 2 }}>
+            {/* B5 (Dec 9): hand-over is after launch; until then Vibe moves owners by hand. */}
+            Owners can&rsquo;t leave. To hand the club to someone else,{" "}
+            <a
+              href="mailto:help@connectvibe.app?subject=Hand%20over%20my%20club"
+              style={{ color: "inherit", textDecoration: "underline", textUnderlineOffset: 3 }}
+            >
+              message Vibe
+            </a>
+            .
+          </p>
         </li>
         {club.hidden ? (
           <li style={{ padding: "12px 14px", borderTop: "1px solid var(--hairline)" }}>

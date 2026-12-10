@@ -36,6 +36,7 @@ import {
   allowedCampusId,
   campusBadgeFor,
   campusIdFromLegacyLabel,
+  campusInSystemId,
   campusRowById,
   isCampusAllowed,
   isSchoolSystem,
@@ -397,6 +398,9 @@ function displaySystem(p: ProfileCampusFields): SchoolSystem {
  * system dropped that profile's badge from "IU Indianapolis" to "IU verified"
  * and blanked the campus picker in every deployed editor.
  *
+ * Reads with {@link campusInSystemId}, not `allowedCampusId`: a row already
+ * stored on a campus the app no longer lists (Dec 9) keeps its own badge.
+ *
  * Display only: `ownCampusFields().campusId` stays honest to the column,
  * because every campus SCOPE read keys off `campus_id`. The row heals on the
  * next save — an old bundle echoes this label back and
@@ -405,8 +409,8 @@ function displaySystem(p: ProfileCampusFields): SchoolSystem {
 function displayCampusId(p: ProfileCampusFields): string | null {
   const system = displaySystem(p);
   return (
-    allowedCampusId(p.campus_id, system) ??
-    allowedCampusId(campusIdFromLegacyLabel(p.school), system)
+    campusInSystemId(p.campus_id, system) ??
+    campusInSystemId(campusIdFromLegacyLabel(p.school), system)
   );
 }
 

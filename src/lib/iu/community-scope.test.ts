@@ -307,15 +307,19 @@ test("lane: browsing another campus of the viewer's university shows that campus
 });
 
 test("lane: browsing the other university's campus (S67) is that campus only, no extras", () => {
-  const lane = laneFor("purdue-west-lafayette", IU_INDY);
+  const lane = laneFor("iu-bloomington", PURDUE_INDY);
   assert.deepEqual(lane, {
     kind: "scoped",
-    campusIds: ["purdue-west-lafayette"],
+    campusIds: ["iu-bloomington"],
     legacySystem: null,
     includeFollowed: false,
   });
-  // Neither IU's legacy pile nor the viewer's follows ride into a browse view.
-  assert.equal(feedLaneOrFilter(lane, [uuid(1)], [uuid(5)]), "campus_id.in.(purdue-west-lafayette)");
+  // Neither Purdue's legacy pile nor the viewer's follows ride into a browse view.
+  assert.equal(feedLaneOrFilter(lane, [uuid(1)], [uuid(5)]), "campus_id.in.(iu-bloomington)");
+});
+
+test("lane: a link to a campus the app no longer lists (Dec 9) is the home lane", () => {
+  assert.deepEqual(laneFor("purdue-west-lafayette", IU_INDY), laneFor(null, IU_INDY));
 });
 
 test("lane: no home campus means the whole allowed set (critic A7 'none')", () => {
@@ -562,9 +566,14 @@ test("forbidden scopes map to the documented statuses", () => {
   const iuViewer = { campusId: "indianapolis", system: "iu" as const };
   // S67: the other university's campus is readable now; only a viewer with
   // no university is refused a named campus (in `resolveCampusRequest`).
+  assert.deepEqual(resolveScopeV2("iu-bloomington", { campusId: "indianapolis", system: "purdue" as const }), {
+    kind: "campus",
+    campusId: "iu-bloomington",
+  });
+  // Dec 9: a campus the app no longer lists resolves to the viewer's home.
   assert.deepEqual(resolveScopeV2("purdue-west-lafayette", iuViewer), {
     kind: "campus",
-    campusId: "purdue-west-lafayette",
+    campusId: "indianapolis",
   });
   const noSystem = resolveCampusRequest("purdue-west-lafayette", { campusId: null, system: null });
   assert.equal(noSystem.kind, "forbidden");

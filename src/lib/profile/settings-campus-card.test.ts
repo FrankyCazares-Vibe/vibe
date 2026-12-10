@@ -53,7 +53,7 @@ const {
   settingsCampusCardView,
 } = await import("./settings-campus-card");
 const { CAMPUS_WRITE_COPY } = await import("./profile-campus-write");
-const { campusesForSystem } = await import("../iu/campuses");
+const { listedCampusesForSystem } = await import("../iu/campuses");
 const { CAMPUS_CHANGE_COOLDOWN_DAYS, CAMPUS_CHANGE_COOLDOWN_MS } = await import("./onboarding-prefill");
 
 /** The lock line as the student reads it, built from the one day count. */
@@ -113,7 +113,7 @@ test("join first, verify later: Vibe access picks a campus, and the check alone 
   const v = settingsCampusCardView(input, NOW);
   assert.equal(v.mode, "pick");
   assert.equal(v.unavailable, null);
-  assert.equal(v.options.length, campusesForSystem("iu").length);
+  assert.equal(v.options.length, listedCampusesForSystem("iu").length);
   assert.deepEqual(campusPickStep(v, true, "indianapolis"), {
     kind: "stage",
     title: "Make Indianapolis your campus?",
@@ -122,7 +122,7 @@ test("join first, verify later: Vibe access picks a campus, and the check alone 
   // A Purdue student without the check picks within Purdue, the same way.
   const purdue = view({ schoolSystem: "purdue", campusId: null, campusConfirmed: false });
   assert.equal(purdue.mode, "pick");
-  assert.deepEqual(purdue.options.map((o) => o.id), campusesForSystem("purdue").map((c) => c.id));
+  assert.deepEqual(purdue.options.map((o) => o.id), listedCampusesForSystem("purdue").map((c) => c.id));
 });
 
 test("campusUnavailableLine: null only with Vibe access and a known university", () => {
@@ -134,15 +134,15 @@ test("campusUnavailableLine: null only with Vibe access and a known university",
   assert.equal(campusUnavailableLine(false, null), CAMPUS_NEEDS_ACCESS_LINE);
 });
 
-test("pick: no campus → value '', options start Indianapolis then 'Fort Wayne — not open yet'", () => {
+test("pick: no campus → value '', options are Indianapolis then 'Bloomington — not open yet' (Dec 9)", () => {
   const v = view({ campusId: null, campusConfirmed: false });
   assert.equal(v.mode, "pick");
   assert.equal(v.value, "");
   assert.equal(v.shortName, null);
   assert.equal(v.sub, null);
   assert.deepEqual(v.options[0], { id: "indianapolis", label: "Indianapolis" });
-  assert.deepEqual(v.options[1], { id: "fort-wayne", label: "Fort Wayne — not open yet" });
-  assert.equal(v.options.length, campusesForSystem("iu").length);
+  assert.deepEqual(v.options[1], { id: "iu-bloomington", label: "Bloomington — not open yet" });
+  assert.equal(v.options.length, 2);
   assert.ok(!v.options.some((o) => /not set/i.test(o.label)), "no 'Not set' option");
 });
 
@@ -151,6 +151,13 @@ test("pick: a campus outside the student's university is not offered back as the
   assert.equal(v.mode, "pick");
   assert.equal(v.value, "");
   assert.equal(view({ campusId: "not-a-campus" }).mode, "pick");
+});
+
+test("pick: a row already on a hidden campus (Dec 9) asks again instead of showing it", () => {
+  const v = view({ campusId: "iu-kokomo", campusConfirmed: true });
+  assert.equal(v.mode, "pick");
+  assert.equal(v.value, "");
+  assert.ok(!v.options.some((o) => o.id === "iu-kokomo"));
 });
 
 test("confirm: a campus that was never stamped asks to be confirmed", () => {
@@ -204,13 +211,9 @@ test("not onboarded yet: the server starts no clock, so a future availableAt doe
 
 // ── options per university ───────────────────────────────────────────────
 
-test("Purdue options have no IU-only campus, and share Indianapolis + Fort Wayne first", () => {
+test("Purdue options are Indianapolis only (Dec 9): no West Lafayette, no IU-only campus", () => {
   const v = view({ schoolSystem: "purdue", campusId: "indianapolis" });
-  const ids = v.options.map((o) => o.id);
-  assert.deepEqual(ids.slice(0, 2), ["indianapolis", "fort-wayne"]);
-  assert.ok(!ids.some((id) => id.startsWith("iu-")), `IU-only campus in ${ids.join(",")}`);
-  assert.ok(ids.includes("purdue-west-lafayette"));
-  assert.ok(v.options.some((o) => o.label === "West Lafayette — not open yet"));
+  assert.deepEqual(v.options, [{ id: "indianapolis", label: "Indianapolis" }]);
   assert.equal(v.sub, "Purdue Indianapolis · one community with IU Indianapolis (formerly IUPUI)");
 });
 
@@ -247,10 +250,10 @@ test("campusPickStep: onboarded + no campus yet stages 'Make … your campus?' w
 });
 
 test("campusPickStep: onboarded + a closed campus says it isn't open yet", () => {
-  assert.deepEqual(campusPickStep(view(), true, "fort-wayne"), {
+  assert.deepEqual(campusPickStep(view(), true, "iu-bloomington"), {
     kind: "stage",
-    title: "Switch to Fort Wayne?",
-    body: `Fort Wayne isn't open yet. ${SWITCH_LINE}`,
+    title: "Switch to Bloomington?",
+    body: `Bloomington isn't open yet. ${SWITCH_LINE}`,
   });
   // pick mode, closed campus
   const pick = campusPickStep(view({ campusId: null, campusConfirmed: false }), true, "iu-bloomington");
@@ -261,14 +264,16 @@ test("campusPickStep: onboarded + a closed campus says it isn't open yet", () =>
 test("campusPickStep: confirm mode + Change to a different campus asks to switch; the same campus unstages", () => {
   const confirm = view({ campusConfirmed: false });
   assert.equal(confirm.mode, "confirm");
-  const step = campusPickStep(confirm, true, "iu-kokomo");
+  const step = campusPickStep(confirm, true, "iu-bloomington");
   assert.equal(step.kind, "stage");
-  assert.equal(step.kind === "stage" && step.title, "Switch to Kokomo?");
+  assert.equal(step.kind === "stage" && step.title, "Switch to Bloomington?");
+  // A hidden campus is never offered, so picking one does nothing.
+  assert.deepEqual(campusPickStep(confirm, true, "iu-kokomo"), { kind: "ignore" });
   assert.deepEqual(campusPickStep(confirm, true, "indianapolis"), { kind: "unstage" });
 });
 
 test("campusPickStep: before onboarding is done a pick saves straight away", () => {
-  assert.deepEqual(campusPickStep(view({ onboarded: false }), false, "fort-wayne"), { kind: "save" });
+  assert.deepEqual(campusPickStep(view({ onboarded: false }), false, "iu-bloomington"), { kind: "save" });
   assert.deepEqual(
     campusPickStep(view({ campusId: null, campusConfirmed: false, onboarded: false }), false, "indianapolis"),
     { kind: "save" },

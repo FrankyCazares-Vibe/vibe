@@ -36,6 +36,8 @@ import {
   campusByLabel,
   campusRowById,
   campusesForSystem,
+  FALLBACK_VIEW_CAMPUS_ID,
+  isListedCampus,
   isSchoolSystem,
   type SchoolSystem,
 } from "./campuses";
@@ -153,7 +155,8 @@ export function campusOrFilter(column: string, label: string): string {
 // these rows directly (plan §2.4 honesty note).
 //
 // Query contract:
-//   ?campus=<id>   → { kind: "campus" } for any known campus; unknown →
+//   ?campus=<id>   → { kind: "campus" } for any listed campus; a hidden one
+//                    (Dec 9) → home, or Indianapolis with no home; unknown →
 //                    { kind: "forbidden", reason: "unknown_campus" }
 //   ?campus=all    → { kind: "system", campusIds: allowed set }
 //   (absent)       → { kind: "campus" } on the viewer's home campus, or
@@ -236,9 +239,13 @@ export function resolveScopeV2(
     }
     const row = campusRowById(param);
     if (!row) return { kind: "forbidden", reason: "unknown_campus" };
-    // Any known campus, in or out of the viewer's university (S67): reading
+    // Any LISTED campus, in or out of the viewer's university (S67): reading
     // is open to every verified student. No `allowed` check here.
-    return { kind: "campus", campusId: row.id };
+    if (isListedCampus(row.id)) return { kind: "campus", campusId: row.id };
+    // A hidden campus (Dec 9: only Indianapolis and Bloomington are listed)
+    // falls back to the viewer's home, or Indianapolis with no home.
+    const fallback = resolveScopeV2(null, viewer);
+    return fallback.kind === "campus" ? fallback : { kind: "campus", campusId: FALLBACK_VIEW_CAMPUS_ID };
   }
 
   // A home campus outside the allowed set can only come from bypassing the

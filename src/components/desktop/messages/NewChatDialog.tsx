@@ -21,7 +21,7 @@ import { DesktopDialog } from "./DesktopDialog";
  * H8, 4.1, 6.5, section 8 W3-4-lists): ONE dialog for a direct message and a
  * group chat. Suggested people, a search, pick one or several; one picked is
  * `Message` (`POST /api/me/threads { handle }`, which also finds the dm that
- * already exists), several are `Create group` (`{ type: "group", name?,
+ * already exists), several are `Start group` (`{ type: "group", name?,
  * members }`) with an optional name. The new chat's id goes to `onCreated`;
  * the shell opens it and takes the dialog away.
  *
@@ -35,7 +35,7 @@ import { DesktopDialog } from "./DesktopDialog";
  * While two or more are picked, a person who is not a connection cannot be
  * picked (`aria-disabled`, 6.5's line under the name), and one already picked
  * carries the same line (on their chip, and on their row when the list shows
- * them; both take them out when pressed) and holds `Create group` back until
+ * them; both take them out when pressed) and holds `Start group` back until
  * they are removed. If that read fails nobody is greyed out; the server's
  * `not_connected` refusal is then the safety net: the dialog stays, names the
  * people and marks them the same way. The chips and that refusal sit with the
@@ -300,14 +300,14 @@ export function NewChatDialog({ night, onClose, onCreated }: NewChatDialogProps)
           aria-busy={creating || undefined}
           onClick={() => void create()}
         >
-          {group ? "Create group" : "Message"}
+          {group ? "Start group" : "Message"}
         </button>
       }
     >
       <style>{`${NEW_CSS}.vibe-new-row, .vibe-new-field { scroll-margin-top: ${topHeight}px; }`}</style>
       {/*
         The search, the picked people and a refusal stay in view while the people under them scroll:
-        what holds `Create group` back is never scrolled away. As wide as the card, so a row passing
+        what holds `Start group` back is never scrolled away. As wide as the card, so a row passing
         under it does not show at its sides.
       */}
       <div ref={topRef} style={{ position: "sticky", top: 0, zIndex: 1, margin: "0 -20px", padding: "0 20px 10px", background: t.surface }}>
@@ -405,7 +405,7 @@ export function NewChatDialog({ night, onClose, onCreated }: NewChatDialogProps)
             <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
               {list.map((u) => {
                 const isPicked = picked.some((p) => p.id === u.id);
-                // The rule's line shows under a picked person too (the reason `Create group` is held back,
+                // The rule's line shows under a picked person too (the reason `Start group` is held back,
                 // here in the list); only one who is not picked is unpickable: pressing a picked one takes them out.
                 const out = outside(u);
                 const barred = out && !isPicked;

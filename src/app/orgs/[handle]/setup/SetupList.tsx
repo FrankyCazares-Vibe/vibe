@@ -119,8 +119,8 @@ export function SetupList({
           </button>
         );
       } else {
-        // POST /api/events refuses a club Vibe hasn't checked.
-        sub = "Events open once Vibe checks your club.";
+        // POST /api/events refuses a club Vibe hasn't verified.
+        sub = "Events open once Vibe verifies your club.";
       }
     }
 

@@ -269,24 +269,91 @@ export function campusRowById(id: string | null | undefined): Campus | null {
 }
 
 /**
- * The allowed set for a system, in picker order: shared campuses first
- * (Indianapolis at index 0, then Fort Wayne), then by `sort` and name. Returns a fresh
- * array; an invalid system returns [].
+ * Every campus of a system's university, listed or not, in picker order:
+ * shared campuses first (Indianapolis at index 0, then Fort Wayne), then by
+ * `sort` and name. Returns a fresh array; an invalid system returns [].
+ *
+ * This is the UNIVERSITY, not the picker: `?campus=all` scoping reads it.
+ * Pickers use {@link listedCampusesForSystem}.
  */
 export function campusesForSystem(s: SchoolSystem): Campus[] {
   if (!isSchoolSystem(s)) return [];
   return CAMPUSES.filter((c) => c.systems.includes(s));
 }
 
+// ── Listed campuses (Franky, Dec 9) ──────────────────────────────────────
+//
+// Only two campuses exist in the app for now: Indianapolis (IU and Purdue)
+// and Bloomington (IU). An IU student picks one of the two; a Purdue student
+// gets Indianapolis only, already chosen. Every other campus is hidden from
+// every picker, the "Look around." list and campus links, and the server
+// refuses it as a new home (`allowedCampusId` below is what every write
+// checks). The rows stay in `CAMPUSES` and in the database (foreign keys,
+// the system trigger, the seed parity test), and a row already stored on
+// another campus keeps its badge. Reopening a campus = add its id here.
+
+/** The campuses the app shows, in picker order. */
+export const LISTED_CAMPUS_IDS: readonly string[] = Object.freeze(["indianapolis", "iu-bloomington"]);
+
+/** Where a link to a hidden campus lands when the viewer has no home. */
+export const FALLBACK_VIEW_CAMPUS_ID = "indianapolis";
+
+const LISTED = new Set(LISTED_CAMPUS_IDS);
+
+/** True when `id` (trimmed, any casing) names a listed campus. */
+export function isListedCampus(id: string | null | undefined): boolean {
+  const row = campusRowById(id);
+  return row !== null && LISTED.has(row.id);
+}
+
+/** The row for a listed campus, else null (unknown or hidden). */
+export function listedCampusRowById(id: string | null | undefined): Campus | null {
+  const row = campusRowById(id);
+  return row && LISTED.has(row.id) ? row : null;
+}
+
+/** Every listed campus, in picker order (fresh array). */
+export function listedCampuses(): Campus[] {
+  return CAMPUSES.filter((c) => LISTED.has(c.id));
+}
+
 /**
- * Canonical campus id when `id` names a campus in `s`'s allowed set, else
- * null. A null/unknown system allows nothing: an unverified student can't
- * pick a campus. Use this to validate a write.
+ * The campuses a student of `s` may choose as home, in picker order (fresh
+ * array): IU → Indianapolis and Bloomington; Purdue → Indianapolis only. An
+ * invalid system returns [].
  */
-export function allowedCampusId(id: unknown, s: SchoolSystem | null | undefined): string | null {
+export function listedCampusesForSystem(s: SchoolSystem | null | undefined): Campus[] {
+  if (!isSchoolSystem(s)) return [];
+  return campusesForSystem(s).filter((c) => LISTED.has(c.id));
+}
+
+/** The row when `id` is a campus of `s`'s university, listed or not. */
+function systemCampusRow(id: unknown, s: SchoolSystem | null | undefined): Campus | null {
   if (!isSchoolSystem(s) || typeof id !== "string") return null;
   const row = campusRowById(id);
-  return row && row.systems.includes(s) ? row.id : null;
+  return row && row.systems.includes(s) ? row : null;
+}
+
+/**
+ * Canonical id when `id` is ANY campus of `s`'s university, listed or not.
+ * For READING a stored row (a badge, "which campus am I on?") so an account
+ * already on a hidden campus keeps showing it. Never use it to validate a
+ * write: that is {@link allowedCampusId}.
+ */
+export function campusInSystemId(id: unknown, s: SchoolSystem | null | undefined): string | null {
+  return systemCampusRow(id, s)?.id ?? null;
+}
+
+/**
+ * Canonical campus id when `id` names a campus a student of `s` may choose
+ * as home today (their university's campus AND listed), else null. A
+ * null/unknown system allows nothing: an unverified student can't pick a
+ * campus. Every home write checks this (onboarding, profile, Settings,
+ * Start a club), so a hidden campus is refused server-side.
+ */
+export function allowedCampusId(id: unknown, s: SchoolSystem | null | undefined): string | null {
+  const row = systemCampusRow(id, s);
+  return row && LISTED.has(row.id) ? row.id : null;
 }
 
 /** Whether `id` is in the allowed set for `s` (same rules as {@link allowedCampusId}). */
@@ -377,7 +444,9 @@ export function campusIdFromLegacyLabel(label: string | null | undefined): strin
  */
 export function legacyLabel(id: string | null | undefined, s: SchoolSystem | null | undefined): string {
   if (!isSchoolSystem(s)) return "";
-  const row = campusRowById(allowedCampusId(id, s));
+  // Any campus of the university, listed or not: a row already stored on a
+  // hidden campus keeps its label.
+  const row = systemCampusRow(id, s);
   return row ? badgeText(row, s) : "";
 }
 
@@ -396,7 +465,8 @@ export function campusBadgeFor(
   system: SchoolSystem | null | undefined,
 ): string | null {
   if (!isSchoolSystem(system)) return null;
-  const row = campusRowById(allowedCampusId(campusId, system));
+  // Listed or not: an account already on a hidden campus keeps its badge.
+  const row = systemCampusRow(campusId, system);
   return row ? badgeText(row, system) : `${SYSTEM_LABEL[system]} verified`;
 }
 

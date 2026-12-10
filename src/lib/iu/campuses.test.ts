@@ -54,13 +54,20 @@ const {
   campusById,
   campusByLabel,
   campusIdFromLegacyLabel,
+  campusInSystemId,
   campusPickerSub,
   campusRowById,
   campusesForSystem,
+  FALLBACK_VIEW_CAMPUS_ID,
   isCampusAllowed,
+  isListedCampus,
   isSchoolSystem,
   isSharedCampus,
   legacyLabel,
+  LISTED_CAMPUS_IDS,
+  listedCampusRowById,
+  listedCampuses,
+  listedCampusesForSystem,
   normalizeCampusLabel,
   sharedWithCopy,
 } = await import("./campuses");
@@ -203,22 +210,61 @@ test("campusesForSystem: picker order, shared first (Indianapolis, then Fort Way
   assert.deepEqual(campusesForSystem("harvard" as never), []);
 });
 
-test("isCampusAllowed / allowedCampusId", () => {
+test("isCampusAllowed / allowedCampusId: only listed campuses of the student's own university", () => {
   assert.equal(isCampusAllowed("indianapolis", "iu"), true);
   assert.equal(isCampusAllowed("indianapolis", "purdue"), true);
-  assert.equal(isCampusAllowed("purdue-west-lafayette", "purdue"), true);
+  assert.equal(isCampusAllowed("iu-bloomington", "iu"), true);
+  assert.equal(allowedCampusId(" IU-Bloomington ", "iu"), "iu-bloomington"); // canonical id to store
   assert.equal(isCampusAllowed("iu-bloomington", "purdue"), false);
-  assert.equal(isCampusAllowed("fort-wayne", "iu"), true);
-  assert.equal(isCampusAllowed("fort-wayne", "purdue"), true);
+  // Hidden campuses (Dec 9): refused as a new home, in or out of the university.
+  assert.equal(isCampusAllowed("purdue-west-lafayette", "purdue"), false);
+  assert.equal(isCampusAllowed("fort-wayne", "iu"), false);
+  assert.equal(isCampusAllowed("fort-wayne", "purdue"), false);
+  assert.equal(allowedCampusId("  IU-Kokomo ", "iu"), null);
+  assert.equal(isCampusAllowed("purdue-northwest", "purdue"), false);
   assert.equal(isCampusAllowed("purdue-northwest", "iu"), false);
   assert.equal(isCampusAllowed("iu-fort-wayne", "iu"), false); // pre-Q4 split id
-  assert.equal(allowedCampusId(" Fort-Wayne ", "purdue"), "fort-wayne");
   assert.equal(isCampusAllowed("indianapolis", null), false); // unverified picks nothing
   assert.equal(isCampusAllowed(null, "iu"), false);
   assert.equal(isCampusAllowed("bloomington", "iu"), false); // legacy id isn't a campus id
-  assert.equal(allowedCampusId("  IU-Kokomo ", "iu"), "iu-kokomo"); // canonical id to store
   assert.equal(allowedCampusId(42, "iu"), null);
   assert.equal(allowedCampusId("indianapolis", "IU" as never), null);
+});
+
+test("listed campuses: Indianapolis and Bloomington; Purdue gets Indianapolis only", () => {
+  assert.deepEqual([...LISTED_CAMPUS_IDS], ["indianapolis", "iu-bloomington"]);
+  assert.deepEqual(ids(listedCampuses()), ["indianapolis", "iu-bloomington"]);
+  assert.deepEqual(ids(listedCampusesForSystem("iu")), ["indianapolis", "iu-bloomington"]);
+  assert.deepEqual(ids(listedCampusesForSystem("purdue")), ["indianapolis"]);
+  assert.deepEqual(listedCampusesForSystem(null), []);
+  assert.deepEqual(listedCampusesForSystem("harvard" as never), []);
+  // Every listed id is a real seed row (so the FK and trigger accept it).
+  for (const id of LISTED_CAMPUS_IDS) assert.ok(campusRowById(id), id);
+  // The picker list and the write check agree, for both universities.
+  for (const s of SCHOOL_SYSTEMS) {
+    for (const c of CAMPUSES) {
+      const listed = ids(listedCampusesForSystem(s)).includes(c.id);
+      assert.equal(isCampusAllowed(c.id, s), listed, `${c.id}/${s}`);
+    }
+  }
+  assert.equal(isListedCampus(" Indianapolis "), true);
+  assert.equal(isListedCampus("purdue-west-lafayette"), false);
+  assert.equal(isListedCampus("bloomington"), false); // legacy id
+  assert.equal(isListedCampus(null), false);
+  assert.equal(listedCampusRowById("IU-BLOOMINGTON")?.id, "iu-bloomington");
+  assert.equal(listedCampusRowById("iu-kokomo"), null);
+  assert.equal(FALLBACK_VIEW_CAMPUS_ID, "indianapolis");
+  assert.ok(isListedCampus(FALLBACK_VIEW_CAMPUS_ID));
+});
+
+test("a row already on a hidden campus keeps its badge and label (data stays)", () => {
+  assert.equal(campusInSystemId(" IU-Kokomo ", "iu"), "iu-kokomo");
+  assert.equal(campusInSystemId("fort-wayne", "purdue"), "fort-wayne");
+  assert.equal(campusInSystemId("iu-kokomo", "purdue"), null);
+  assert.equal(campusInSystemId("indianapolis", null), null);
+  assert.equal(campusBadgeFor("purdue-west-lafayette", "purdue"), "Purdue West Lafayette");
+  assert.equal(campusBadgeFor("iu-kokomo", "iu"), "IU Kokomo");
+  assert.equal(legacyLabel("fort-wayne", "purdue"), "Purdue Fort Wayne");
 });
 
 // ── Badges (plan §2.5) ─────────────────────────────────────────────────────
@@ -258,7 +304,7 @@ test("campusIdFromLegacyLabel: every label and id IU_CAMPUSES can produce", () =
     assert.equal(campusIdFromLegacyLabel(old.label), want, old.label);
     assert.equal(campusIdFromLegacyLabel(old.id), want, old.id); // what normalizeCampusLabel accepted
     assert.equal(campusIdFromLegacyLabel(`  ${old.label.toUpperCase()} `), want, "casing/whitespace");
-    if (want) assert.ok(isCampusAllowed(want, "iu"), `${want} must be an IU campus`);
+    if (want) assert.ok(campusRowById(want)?.systems.includes("iu"), `${want} must be an IU campus`);
   }
 });
 
@@ -375,21 +421,29 @@ test("scope: no param → home campus", () => {
   assert.deepEqual(resolveScopeV2("  ", PURDUE_WL), { kind: "campus", campusId: "purdue-west-lafayette" });
 });
 
-test("scope: explicit campus inside the allowed set", () => {
-  assert.deepEqual(resolveScopeV2("iu-kokomo", IU_INDY), { kind: "campus", campusId: "iu-kokomo" });
+test("scope: explicit listed campus", () => {
+  assert.deepEqual(resolveScopeV2("iu-bloomington", IU_INDY), { kind: "campus", campusId: "iu-bloomington" });
   assert.deepEqual(resolveScopeV2(" Indianapolis ", PURDUE_WL), { kind: "campus", campusId: "indianapolis" });
-  assert.deepEqual(resolveScopeV2("fort-wayne", IU_INDY), { kind: "campus", campusId: "fort-wayne" });
-  assert.deepEqual(resolveScopeV2("fort-wayne", PURDUE_WL), { kind: "campus", campusId: "fort-wayne" });
 });
 
-test("scope: S67 — a campus outside the viewer's university still resolves (reading is open)", () => {
-  assert.deepEqual(resolveScopeV2("purdue-west-lafayette", IU_INDY), {
-    kind: "campus",
-    campusId: "purdue-west-lafayette",
-  });
-  assert.deepEqual(resolveScopeV2("iu-kokomo", PURDUE_WL), { kind: "campus", campusId: "iu-kokomo" });
+test("scope: S67 — a listed campus outside the viewer's university still resolves (reading is open)", () => {
+  assert.deepEqual(resolveScopeV2("iu-bloomington", PURDUE_WL), { kind: "campus", campusId: "iu-bloomington" });
   // The HOME campus is still own-university: an out-of-system home is ignored.
   assert.equal(resolveScopeV2(null, { campusId: "iu-kokomo", system: "purdue" }).kind, "none");
+});
+
+test("scope: Dec 9 — a hidden campus link falls back to home, or Indianapolis with no home", () => {
+  const IU_BLOOM = { campusId: "iu-bloomington", system: "iu" } as const;
+  for (const raw of ["iu-kokomo", "fort-wayne", "purdue-west-lafayette", " Purdue-Northwest "]) {
+    assert.deepEqual(resolveScopeV2(raw, IU_BLOOM), { kind: "campus", campusId: "iu-bloomington" }, raw);
+    assert.deepEqual(resolveScopeV2(raw, IU_INDY), { kind: "campus", campusId: "indianapolis" }, raw);
+    assert.deepEqual(resolveScopeV2(raw, { campusId: null, system: "iu" }), {
+      kind: "campus",
+      campusId: "indianapolis",
+    }, raw);
+  }
+  // A home already stored on a hidden campus is still home (data stays).
+  assert.deepEqual(resolveScopeV2("iu-east", PURDUE_WL), { kind: "campus", campusId: "purdue-west-lafayette" });
 });
 
 test("scope: forbidden for unknown ids, legacy ids and labels", () => {
@@ -428,10 +482,9 @@ test("scope: null system → every campus (documented straggler fallback)", () =
   assert.deepEqual(allowedCampusIdsFor(null), every);
   assert.deepEqual(resolveScopeV2(null, viewer), { kind: "none", campusIds: every });
   assert.deepEqual(resolveScopeV2("all", viewer), { kind: "system", campusIds: every });
-  assert.deepEqual(resolveScopeV2("purdue-west-lafayette", viewer), {
-    kind: "campus",
-    campusId: "purdue-west-lafayette",
-  });
+  assert.deepEqual(resolveScopeV2("iu-bloomington", viewer), { kind: "campus", campusId: "iu-bloomington" });
+  // A hidden campus with no home lands on Indianapolis.
+  assert.deepEqual(resolveScopeV2("purdue-west-lafayette", viewer), { kind: "campus", campusId: "indianapolis" });
 });
 
 test("scope: scopeCampusIds, and results never share arrays", () => {

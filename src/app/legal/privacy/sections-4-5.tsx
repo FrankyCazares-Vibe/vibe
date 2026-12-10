@@ -111,7 +111,10 @@ export function Sections4To5() {
           ],
           [
             "Your résumé",
-            "Signed-in accounts with a verified school email, unless you hid it or one of you blocked the other",
+            <>
+              No one for now: résumés are switched off (
+              <Sec to="5c">section 5c</Sec>)
+            </>,
           ],
           ["Your messages", "Everyone in that chat, including people added later"],
           [

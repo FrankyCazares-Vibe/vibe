@@ -39,7 +39,10 @@ import { LEGAL_PAGES_DATE } from "../pages-date";
 //     identity_key (src/lib/moderation/identity.ts); moderation_actions and
 //     billing_events carry no FK; email_sends keeps recipient_domain and
 //     provider_message_id and drops recipient_hash (it never had an address
-//     column); orgs.owner_id is ON DELETE SET NULL; the signup_allowlist
+//     column); orgs.owner_id is ON DELETE SET NULL, so DELETE /api/me
+//     refuses (409) while the account is the only owner of a club with
+//     other members, and deletes a club with nobody else in it through the
+//     club's own delete (src/lib/orgs/delete-club.ts, Dec 9 B6/B7); the signup_allowlist
 //     row is deleted by DELETE /api/me; auth.audit_log_entries has no FK to auth.users;
 //     username_holds gets the handle of an account that finished setup, held
 //     90 days with user_id null (users_handle_hold_on_delete), and the daily
@@ -161,8 +164,9 @@ export default function DeleteAccountPage() {
         post, open its menu and choose <strong>Delete post</strong>. You can
         delete a message you sent from the message itself. Both are deleted
         right away, for everyone. You cannot delete a post the Vibe team
-        removed. To take a résumé file off your profile, or to replace your
-        profile photo or cover, edit your profile.
+        removed. Résumés are switched off for now: to have a résumé file
+        deleted, write to <HelpEmail /> from your sign-in email. To replace
+        your profile photo or cover, edit your profile.
       </LegalP>
       <LegalP>
         A comment has no delete button yet. Your messages in a chat or club you
@@ -249,10 +253,20 @@ export default function DeleteAccountPage() {
         </li>
       </LegalUL>
       <LegalP>
-        A club you owned stays, with no owner. Your posts and your role in it
-        are deleted. The photos and videos of posts you made as the club, and
-        the cover photos of its events you made, stay until the club is
-        deleted (Privacy Policy, section 8).
+        If you own a club that has other people in it, you can&apos;t delete
+        your account yet. To hand your club to someone else, message Vibe. A
+        club you own with nobody else in it is deleted with your account,
+        with its posts and events, unless the Vibe team has hidden it for
+        review. If one of its events hasn&apos;t ended and
+        people are going, cancel the event first, so they hear about it. If
+        your account is suspended or banned, email <Email to={HELP_EMAIL} />{" "}
+        for either one instead.
+      </LegalP>
+      <LegalP>
+        In a club someone else owns, your posts and your role in it are
+        deleted. The photos and videos of posts you made as the club, and the
+        cover photos of its events you made, stay until the club is deleted
+        (Privacy Policy, section 8).
       </LegalP>
       <LegalP>
         If you have Vibe+, it is cancelled first, with no refund, before

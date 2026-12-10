@@ -108,7 +108,7 @@ import {
  */
 
 const LOAD_LINE = "Couldn't load the rooms.";
-const CREATE_FAILURE = "Couldn't create the room.";
+const CREATE_FAILURE = "Couldn't add the room.";
 const SAVE_FAILURE = "Couldn't save the room.";
 const DELETE_FAILURE = "Couldn't delete the room.";
 const ROSTER_FAILURE = "Couldn't load the members.";
@@ -154,7 +154,7 @@ function Chevron({ open, color }: { open: boolean; color: string }) {
 /**
  * The dialog's buttons are the app's one set (vibe-button.css, Dec 2, 2026), at
  * the in-card size: `New room`, `Cancel` the line, `Delete` the danger line, a
- * form's `Save` / `Create room` and a question's answer the key.
+ * form's `Save` / `Add room` and a question's answer the key.
  */
 const LINE = vbButton({ variant: "secondary", size: "sm" });
 const DANGER = vbButton({ variant: "danger", size: "sm" });
@@ -775,7 +775,7 @@ function RoomEditor({ room, others, night, busy, onSubmit, onDelete, onCancel, c
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           {/* `aria-disabled`, not `disabled`: after a save this button is off while it still holds focus, and a disabled button would swallow Esc and Tab. */}
           <button type="submit" className={KEY} aria-disabled={!canSend || undefined} aria-busy={busy || undefined}>
-            {room ? "Save" : "Create room"}
+            {room ? "Save" : "Add room"}
           </button>
           {onCancel ? (
             <button

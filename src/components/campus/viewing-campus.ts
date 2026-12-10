@@ -3,7 +3,15 @@
 import { useCallback, useState } from "react";
 import { useSearchParams } from "next/navigation";
 
-import { CAMPUSES, SYSTEM_LABEL, campusRowById, isSharedCampus } from "@/lib/iu/campuses";
+import {
+  CAMPUSES,
+  FALLBACK_VIEW_CAMPUS_ID,
+  SYSTEM_LABEL,
+  campusRowById,
+  isSharedCampus,
+  listedCampusRowById,
+  listedCampuses,
+} from "@/lib/iu/campuses";
 import { CAMPUS_CHANGE_COOLDOWN_DAYS } from "@/lib/profile/onboarding-prefill";
 
 /**
@@ -43,13 +51,22 @@ export function isVisitingCampus(viewingId: string | null, homeId: string | null
 }
 
 /**
- * The viewed campus for a raw `?campus=` value: that campus when we know it,
- * else home. `?campus=all` and junk fall back to home here (the server still
- * answers them its own way; this page never sends them).
+ * The campus a `?campus=` value may show: a LISTED campus (Dec 9: only
+ * Indianapolis and Bloomington). A hidden campus falls back to home, or to
+ * Indianapolis with no home; `?campus=all` and junk fall back to home (the
+ * server answers them its own way; this page never sends them).
  */
+function viewableCampusId(raw: string | null, home: string | null): string | null {
+  const listed = listedCampusRowById(raw)?.id;
+  if (listed) return listed;
+  if (canonicalCampusId(raw)) return home ?? FALLBACK_VIEW_CAMPUS_ID;
+  return home;
+}
+
+/** The viewed campus for a raw `?campus=` value (see {@link viewableCampusId}). */
 function resolveViewing(raw: string | null, homeId: string | null): { viewingId: string | null; isVisiting: boolean } {
   const home = canonicalCampusId(homeId);
-  const viewingId = canonicalCampusId(raw) ?? home;
+  const viewingId = viewableCampusId(raw, home);
   return { viewingId, isVisiting: isVisitingCampus(viewingId, home) };
 }
 
@@ -182,10 +199,12 @@ export function homeChangeDay(availableAt: string | null | undefined, now: numbe
 }
 
 /**
- * The picker's rows, grouped Shared · IU · Purdue in `CAMPUSES` order (all 11,
- * both universities; each shared campus listed once). Layout per the canvas:
- * shared campuses, the home campus and the first campus of a group of more
- * than two get full rows; the rest sit in a two-column grid. `counts` is
+ * The picker's rows, grouped Shared · IU · Purdue in `CAMPUSES` order: the
+ * LISTED campuses only (Dec 9: Indianapolis and Bloomington), plus the home
+ * campus if an older account sits on a hidden one. Each shared campus is
+ * listed once; an empty group is dropped. Layout per the canvas: shared
+ * campuses, the home campus, a group's only campus and the first campus of a
+ * group of more than two get full rows; the rest sit in a two-column grid. `counts` is
  * optional: a 0 reads "No students yet · still viewable"; unknown or more
  * than 0 says nothing (no numbers on the page).
  */
@@ -204,7 +223,9 @@ export function browsePickerGroups(opts: {
     label: GROUP_LABEL[key],
     rows: [],
   }));
+  const listed = new Set(listedCampuses().map((c) => c.id));
   for (const c of CAMPUSES) {
+    if (!listed.has(c.id) && c.id !== home) continue;
     const key = isSharedCampus(c) ? "shared" : c.systems[0];
     const group = groups.find((g) => g.key === key);
     if (!group) continue;
@@ -221,7 +242,7 @@ export function browsePickerGroups(opts: {
   }
   for (const g of groups) {
     g.rows.forEach((r, i) => {
-      if (g.key === "shared" || r.isHome || (i === 0 && g.rows.length > 2)) r.size = "full";
+      if (g.key === "shared" || r.isHome || g.rows.length === 1 || (i === 0 && g.rows.length > 2)) r.size = "full";
     });
   }
   return groups.filter((g) => g.rows.length > 0);
@@ -260,7 +281,8 @@ export function useViewingCampus(homeId: string | null): ViewingCampus {
 
   const setViewing = useCallback(
     (id: string | null) => {
-      const next = canonicalCampusId(id);
+      // Only a listed campus can be looked at; anything else goes home.
+      const next = listedCampusRowById(id)?.id ?? null;
       const param = next && next !== home ? next : null;
       if (typeof window !== "undefined") {
         // `null` state on purpose: Next copies its own history state in, and

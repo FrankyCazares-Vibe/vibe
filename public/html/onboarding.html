@@ -58,6 +58,10 @@
      photo cropper's card is white in Light). This page itself is dark in
      both looks, so its own orange words keep var(--accent) (6:1 on it). */
   --on-coral:#160A06; --tag-ink:#B83A1A;
+  /* Dec 9: the campus step's tag and text links are coral, not lavender.
+     This page is dark in both looks, so they are Night's --tag-ink /
+     --tag-bg (globals.css) in both; StepCampus.tsx carries the same TAG. */
+  --onb-tag-ink:#FF8A66; --onb-tag-bg:rgba(255,92,53,.14); --onb-tag-line:rgba(255,92,53,.30);
   /* A club's gold seal, "Verified by Vibe" (src/lib/profile/badge-marks.ts).
      This page is dark in both looks, so it is the Night gold in both. */
   --club-seal:#F0B45A;
@@ -337,14 +341,14 @@ input, textarea, [contenteditable="true"] { cursor:text!important; }
   font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
   border-radius: 999px; padding: 2px 7px; white-space: nowrap;
 }
-.campus-tag { color: var(--lavender); background: rgba(200,184,255,.12); border: 1px solid rgba(200,184,255,.30); }
+.campus-tag { color: var(--onb-tag-ink); background: var(--onb-tag-bg); border: 1px solid var(--onb-tag-line); }
 .campus-soon { color: rgba(255,255,255,.55); background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.10); }
 .onb-campus-wrap { width: 100%; text-align: left; margin-top: 4px; }
 .onb-campus-wrap .pf-hint { font-style: normal; }
 .onb-text-btn {
   min-height: 44px; margin-top: 10px; padding: 10px 4px; background: none; border: none;
   font-family: 'DM Sans', sans-serif; font-size: 13px; font-weight: 500; line-height: 1.4; text-align: left;
-  color: var(--lavender); text-decoration: underline; text-underline-offset: 3px;
+  color: var(--onb-tag-ink); text-decoration: underline; text-underline-offset: 3px;
 }
 .onb-text-btn:disabled { opacity: .5; }
 .purdue-panel {
@@ -401,7 +405,7 @@ input, textarea, [contenteditable="true"] { cursor:text!important; }
 .pick-chip {
   flex-shrink: 0; font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
   border-radius: 999px; padding: 2px 7px; white-space: nowrap;
-  color: var(--lavender); background: rgba(200,184,255,.12); border: 1px solid rgba(200,184,255,.30);
+  color: var(--onb-tag-ink); background: var(--onb-tag-bg); border: 1px solid var(--onb-tag-line);
 }
 .pick-meta { font-size: 12px; line-height: 1.4; color: rgba(255,255,255,.55); overflow-wrap: anywhere; }
 .pick-sub { font-size: 12px; line-height: 1.4; color: rgba(255,255,255,.5); }
@@ -648,11 +652,6 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
         <textarea id="pfInterests" class="pf-textarea" rows="3" maxlength="600" data-placeholder="placeholders.interests"></textarea>
         <p class="pf-hint" data-local="hintInterests"></p>
       </div>
-      <div>
-        <label class="pf-label" for="pfSkills" data-copy="profile.labels.skills"></label>
-        <textarea id="pfSkills" class="pf-textarea" rows="3" maxlength="600" data-placeholder="placeholders.skills"></textarea>
-        <p class="pf-hint" data-local="hintSkills"></p>
-      </div>
       <fieldset class="pf-fieldset">
         <legend class="pf-label" data-copy="profile.labels.lookingFor"></legend>
         <!-- One checkbox per ONB_LOCAL_COPY.lookingFor, class .pf-looking. -->
@@ -866,8 +865,9 @@ const ONB_COPY = Object.freeze({
   campus: Object.freeze({
     title: "which campus is yours?",
     ottoIu: "“your school email says IU. pick your campus. Indianapolis is shared with Purdue students.”",
-    ottoPurdue: "“your school email says Purdue. pick your campus. Indianapolis is shared with IU students.”",
+    ottoPurdue: "“your school email says Purdue. your campus is Indianapolis, shared with IU students.”",
     note: "Your school email shows you're at {system}. You can move to another {system} campus later in Settings.",
+    noteSingle: "Your school email shows you're at {system}.",
     fromEmailTag: "from your school email",
     notOpen: "not open yet",
     required: "Pick your campus to continue.",
@@ -901,7 +901,6 @@ const ONB_COPY = Object.freeze({
       department: "Department / school (optional)",
       year: "Year (optional)",
       interests: "Interests & projects (optional)",
-      skills: "Skills (optional)",
       lookingFor: "What are you here for? (optional)",
     }),
     majorHintList: "From the {label} list, or type your own",
@@ -939,8 +938,8 @@ const ONB_COPY = Object.freeze({
     sparse: "Clubs are just getting started at {campus}. Follow the ones you like to get their updates and events.",
     sparseNoCampus: "Clubs are just getting started here. Follow the ones you like to get their updates and events.",
     emptyTitle: "no clubs here yet",
-    emptyBody: "“you could be the first. clubs can be started from vibe on a computer, and they'll show up for everyone at {campus}.”",
-    emptyBodyNoCampus: "“you could be the first. clubs can be started from vibe on a computer, and they'll show up for everyone here.”",
+    emptyBody: "“you could be the first. start one from the Clubs tab and it'll show up for everyone at {campus}.”",
+    emptyBodyNoCampus: "“you could be the first. start one from the Clubs tab and it'll show up for everyone here.”",
     loadFailed: "Couldn't load clubs.",
     continue: "Continue →",
     skipForNow: "Skip for now",
@@ -1192,7 +1191,6 @@ const ONB_LOCAL_COPY = Object.freeze({
   hintHandle: "how friends find you (7-20, letters/numbers/_)",
   hintBio: "up to 600 characters",
   hintInterests: "up to 10 items — comma or new-line separated",
-  hintSkills: "up to 12 items, 30 chars each",
   placeholders: Object.freeze({
     name: "How you want to appear on Vibe",
     handle: "yourhandle",
@@ -1200,7 +1198,6 @@ const ONB_LOCAL_COPY = Object.freeze({
     major: "e.g. Informatics",
     department: "e.g. Luddy School of Informatics…",
     interests: "Clubs, side projects, topics",
-    skills: "e.g. Figma, Python, public speaking",
   }),
   yearOptions: Object.freeze([
     Object.freeze({ value: "", label: "Prefer not to say" }),
@@ -1726,6 +1723,13 @@ const CAMPUS_ROWS = Object.freeze([
 ]);
 /** Former names, said once and only in the picker (plan §2.5 copy rules). */
 const CAMPUS_FORMERLY = Object.freeze({ indianapolis: "IUPUI" });
+/**
+ * The campuses the app shows (Dec 9): Indianapolis and Bloomington. An IU
+ * student picks one of the two; a Purdue student has Indianapolis only,
+ * already chosen. The other rows stay above for the data already stored.
+ * campuses.ts LISTED_CAMPUS_IDS; onboarding-campus-drift.test.ts keeps them equal.
+ */
+const LISTED_CAMPUS_IDS = Object.freeze(["indianapolis", "iu-bloomington"]);
 
 function isSchoolSystem(value) {
   return value === "iu" || value === "purdue";
@@ -1753,11 +1757,16 @@ function campusesForSystem(system) {
   });
 }
 
-/** The canonical id when `id` names a campus in `system`'s allowed set, else null. */
+/** The campuses `system`'s students may pick: its listed ones, in picker order. */
+function listedCampusesForSystem(system) {
+  return campusesForSystem(system).filter((c) => LISTED_CAMPUS_IDS.includes(c.id));
+}
+
+/** The canonical id when `id` names a listed campus in `system`'s allowed set, else null. */
 function allowedCampusId(id, system) {
   if (!isSchoolSystem(system) || typeof id !== "string") return null;
   const row = campusRowById(id);
-  return row && row.systems.includes(system) ? row.id : null;
+  return row && row.systems.includes(system) && LISTED_CAMPUS_IDS.includes(row.id) ? row.id : null;
 }
 
 /** Whether `id` is one of `system`'s campuses (a null system allows nothing). */
@@ -2204,6 +2213,8 @@ const onb = {
   /** Some profile value on screen isn't saved yet. */
   profileDirty: ONB_RESTORE.profileDirty,
   lookingFor: ONB_RESTORE.fields.looking_for.slice(),
+  /** Skills aren't asked any more (Dec 9); the restored text rides along unchanged. */
+  keptSkills: ONB_RESTORE.fields.skills,
   handleStatus: null,
   avatarUrl: safeImgSrc(ONB_PREFILL.avatarUrl),
   /** Replay's local crop preview, revoked when replaced and on pagehide. */
@@ -2617,9 +2628,14 @@ function renderCampusCards() {
     return;
   }
   const label = SYSTEM_LABEL[system];
-  $('onbCampusNote').textContent = ONB_COPY.campus.note.replace(/\{system\}/g, () => label);
-  const pre = preselectId();
-  campusesForSystem(system).forEach((c) => {
+  const choices = listedCampusesForSystem(system);
+  // One choice (a Purdue student: Indianapolis): shown already chosen, with
+  // no "from your school email" tag, since the email didn't pick it.
+  const onlyId = choices.length === 1 ? choices[0].id : null;
+  const note = onlyId ? ONB_COPY.campus.noteSingle : ONB_COPY.campus.note;
+  $('onbCampusNote').textContent = note.replace(/\{system\}/g, () => label);
+  const pre = onlyId ? null : preselectId();
+  choices.forEach((c) => {
     const card = document.createElement('label');
     card.className = 'campus-card';
     const radio = document.createElement('input');
@@ -2658,6 +2674,7 @@ function renderCampusCards() {
   });
   syncCampusCards();
   bindCursorHover();
+  if (onlyId && !onb.campusId) onPickCampus(onlyId);
 }
 
 function syncCampusCards() {
@@ -2990,7 +3007,8 @@ function readFields() {
     department: $('pfDepartment').value,
     year: asOnboardingYear($('pfYear').value),
     interests: $('pfInterests').value,
-    skills: $('pfSkills').value,
+    // Skills aren't asked any more (Dec 9); saved ones ride along untouched.
+    skills: onb.keptSkills,
     looking_for: onb.lookingFor.slice(),
   };
 }
@@ -3004,7 +3022,7 @@ function writeFields(f) {
   $('pfDepartment').value = f.department;
   $('pfYear').value = f.year;
   $('pfInterests').value = f.interests;
-  $('pfSkills').value = f.skills;
+  onb.keptSkills = f.skills;
   onb.lookingFor = f.looking_for.slice();
   document.querySelectorAll('.pf-looking').forEach((box) => { box.checked = onb.lookingFor.includes(box.value); });
   $('skipName').value = f.name;
@@ -3016,7 +3034,7 @@ function writeFields(f) {
 
 /** Anything typed or saved in the folded fields. */
 function hasOptionalFields(f) {
-  return [f.bio, f.major, f.department, f.year, f.interests, f.skills].some((v) => String(v || '').trim() !== '')
+  return [f.bio, f.major, f.department, f.year, f.interests].some((v) => String(v || '').trim() !== '')
     || f.looking_for.length > 0;
 }
 
@@ -4384,7 +4402,7 @@ function bindEvents() {
     renderPurdue();
   });
 
-  ['pfName', 'pfBio', 'pfMajor', 'pfDepartment', 'pfYear', 'pfInterests', 'pfSkills'].forEach((id) => {
+  ['pfName', 'pfBio', 'pfMajor', 'pfDepartment', 'pfYear', 'pfInterests'].forEach((id) => {
     $(id).addEventListener(id === 'pfYear' ? 'change' : 'input', () => onProfileInput(id === 'pfName' ? 'name' : id));
   });
   $('pfHandle').addEventListener('input', (e) => onHandleInput(e.target.value));

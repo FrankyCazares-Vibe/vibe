@@ -8,7 +8,7 @@
  *                      each with its honest reason ("Your club", "You follow X")
  *   Tonight.           the `tonight` slot (TonightSection, compact)
  *   More from clubs.   every other club event on campus (hidden when empty)
- *   That's your picks. [All events · N →]
+ *   That's all for you. [All events · N →]
  *
  * The "no picks" card shows only when the relations read answered
  * (`picksKnown`): after a failed read the no-picks line

@@ -18,10 +18,10 @@
  */
 
 import {
-  campusesForSystem,
   isCampusAllowed,
   isSchoolSystem,
   isSharedCampus,
+  listedCampusesForSystem,
   sharedWithCopy,
   type SchoolSystem,
 } from "@/lib/iu/campuses";
@@ -53,16 +53,16 @@ export type CampusOption = {
 };
 
 /**
- * The allowed set for a system as picker cards, shared communities first
- * (Indianapolis, then Fort Wayne), then by sort and name — the order
- * `campusesForSystem` already guarantees. An unknown/null system (an
- * unverified student) allows nothing, so the list is empty.
+ * The allowed set for a system as picker cards: the LISTED campuses only
+ * (Dec 9, `listedCampusesForSystem`): IU → Indianapolis then Bloomington,
+ * Purdue → Indianapolis alone. An unknown/null system (an unverified
+ * student) allows nothing, so the list is empty.
  */
 export function campusOptionsForSystem(
   system: SchoolSystem | null | undefined,
 ): CampusOption[] {
   if (!isSchoolSystem(system)) return [];
-  return campusesForSystem(system).map((c) => ({
+  return listedCampusesForSystem(system).map((c) => ({
     id: c.id,
     name: c.name,
     shortName: c.shortName,
@@ -78,8 +78,9 @@ export function campusOptionsForSystem(
  * "fort-wayne", @pnw.edu → "purdue-northwest"), for the VISIBLE preselect the
  * student confirms with one tap (plan §2.2, §3.4 step 2). Never a silent write.
  *
- * Returns null unless the campus is also in the student's own system's allowed
- * set, so a mismatch between the address and the stamped `school_system`
+ * A system with exactly one listed campus (Purdue → Indianapolis, Dec 9)
+ * preselects that campus whatever the address. Otherwise returns null unless
+ * the campus is also in the student's own system's allowed (listed) set, so a mismatch between the address and the stamped `school_system`
  * (a re-verify mid-flight, a hand-edited row) preselects nothing instead of
  * offering a campus the DB trigger would reject.
  */
@@ -87,8 +88,13 @@ export function preselectCampusId(
   schoolEmail: unknown,
   system: SchoolSystem | null | undefined,
 ): string | null {
-  if (typeof schoolEmail !== "string" || !schoolEmail.trim()) return null;
   if (!isSchoolSystem(system)) return null;
+  // One choice (Dec 9: a Purdue student has Indianapolis only): show it
+  // already chosen. Still visible on the campus screen, and still the
+  // student's own Next that saves it.
+  const listed = listedCampusesForSystem(system);
+  if (listed.length === 1) return listed[0].id;
+  if (typeof schoolEmail !== "string" || !schoolEmail.trim()) return null;
   const campusId = singleCampusForEmail(schoolEmail);
   return campusId && isCampusAllowed(campusId, system) ? campusId : null;
 }

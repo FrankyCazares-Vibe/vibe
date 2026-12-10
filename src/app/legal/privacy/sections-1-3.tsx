@@ -151,8 +151,8 @@ export function Sections1To3() {
         <strong>Before you verify.</strong> An account made with the quick
         sign-up can use Vibe before it verifies a school email. Like a verified
         account, it can post, comment, message, join and follow clubs, read a
-        club&apos;s Board as a follower and show up in search. It cannot open
-        other people&apos;s résumés until it verifies (
+        club&apos;s Board as a follower and show up in search. Résumés are
+        switched off for now, so no account can open one, verified or not (
         <Sec to="5c">section 5c</Sec>). An account made any other way verifies
         a school email before it can use Vibe. Verifying does not hide anything
         from other accounts. An account that has not verified can still read
@@ -256,8 +256,14 @@ export function Sections1To3() {
           <Sec to="5b">section 5b</Sec>);
         </li>
         <li>
+          your experience, skills and &ldquo;Working on&rdquo;. These are
+          switched off for now: we keep them, but they are not shown to anyone
+          (<Sec to="5a">section 5a</Sec>);
+        </li>
+        <li>
           up to three résumé or portfolio documents. Each is a file or an
-          outside link;
+          outside link. Résumés are switched off for now: we keep yours, but no
+          one can open them (<Sec to="5c">section 5c</Sec>);
         </li>
         <li>
           the redaction bars you draw on them. These are black bars that cover

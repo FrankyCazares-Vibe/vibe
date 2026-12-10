@@ -5,7 +5,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { Arrow } from "@/components/brand/Arrow";
 import { LoadFailed } from "@/components/feedback/LoadFailed";
-import { vbButton } from "@/components/ui/vibe-button";
 import { chatDesktopFor } from "@/lib/chat/flag-desktop-server";
 import { clubSetupPath } from "@/lib/club-links/redeem";
 import { loadClubSetup } from "@/lib/club-links/setup";
@@ -47,6 +46,7 @@ import { storedMeetingDay, storedMeetingPlace, storedMeetingStart } from "@/lib/
 import { headerCount, loadOfficerCounts, needsYouText, type OfficerCounts } from "@/lib/orgs/officer-counts";
 import { loadMutedOrgSet } from "@/lib/orgs/org-mutes";
 import { withPostMediaUrls } from "@/lib/post-media-url";
+import { agoLabel } from "@/lib/otto/desk";
 import { isClubPostDeleteRole } from "@/lib/posts/viewer-can-delete";
 import { loadHiddenUsers } from "@/lib/safety/hidden-users";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -54,7 +54,7 @@ import { createSupabaseServiceClient } from "@/lib/supabase/service";
 
 import { BoardSection, ChannelsSection } from "./ChannelsSection";
 import { ClubAppFrame, showsAppFrame } from "./club-frame";
-import { AboutDetails, fmtDate } from "./club-page/AboutDetails";
+import { AboutDetails } from "./club-page/AboutDetails";
 import { ClubCampusBar } from "./club-page/ClubCampusBar";
 import { ClubCover, ClubHeader, LockGlyph } from "./club-page/ClubHeader";
 import { ClubEventsProvider } from "./club-page/ClubEventsProvider";
@@ -74,6 +74,7 @@ import { SwitchChevron } from "./club-page/SwitchChevron";
 import { ClubToolsCard, NeedsYouLine } from "./club-page/ToolsCard";
 import type { ClubPageOrg } from "./club-page/types";
 import { UpNext } from "./club-page/UpNext";
+import VerifiedWatch from "./club-page/VerifiedWatch";
 import { OrgContent } from "./OrgContent";
 import { OrgEventsSection } from "./OrgEventsSection";
 import { OrgPastEvents } from "./OrgPastEvents";
@@ -560,6 +561,7 @@ export default async function OrgProfilePage({ params }: Params) {
     ) : null;
   const editPageButton = officerRole ? (
     <EditPageButton
+      orgId={org.id}
       orgHandle={org.handle}
       orgName={org.name}
       // The Look section and the Name field (Oct 22, 2026).
@@ -606,7 +608,7 @@ export default async function OrgProfilePage({ params }: Params) {
         ["--club-backdrop" as string]: backdrop,
         background: "var(--club-backdrop)",
         backgroundAttachment: "fixed",
-        fontFamily: "DM Sans, sans-serif",
+        fontFamily: "var(--font-body)",
       }}
     >
       {/* Campus's own top bar, Orgs lit (Franky's pick A, Oct 22, 2026):
@@ -647,6 +649,17 @@ export default async function OrgProfilePage({ params }: Params) {
             <ClubHeader
               org={org}
               invited={relation?.state === "invited"}
+              // The row's own line says the rule for anyone signed in outside
+              // the club; members, officers and signed-out visitors (whose
+              // line only says "Sign in") keep the chip (cohesion 2.4).
+              showJoinChip={
+                !!officerRole ||
+                relation?.state === "member" ||
+                relation?.state === "hidden" ||
+                relation?.state === "signed_out"
+              }
+              // Officers only (C12): the people who can wake the club up.
+              showDormant={!!officerRole}
               menu={menu}
               switcher={officerRole ? <SwitchChevron /> : null}
               moreAboutUs={
@@ -679,27 +692,34 @@ export default async function OrgProfilePage({ params }: Params) {
                 club={trayClub}
                 counts={toolsCounts}
               />
+            ) : officerRole ? (
+              <div className="vibe-club-actions">
+                {postButton}
+                {editPageButton}
+                {shareButton}
+                <RowClubToolsButton orgHandle={org.handle} />
+              </div>
+            ) : relation ? (
+              // Everyone else (Dec 9, 2026, cohesion 2.4): one row with one
+              // key, the way in first, then Follow and Share page, and one
+              // plain line under it. A member gets a status line. Following
+              // and joining stay two things (Franky, Oct 22, 2026).
+              <MembershipBox
+                relation={relation}
+                invite={
+                  invite
+                    ? { id: invite.id, expiresAt: invite.expires_at, inviterFirstName: invitedByName }
+                    : null
+                }
+                follow={<OrgProfileJoinButton relation={relation} />}
+                share={shareButton}
+              />
             ) : (
               <div className="vibe-club-actions">
-                {officerRole ? (
-                  <>
-                    {postButton}
-                    {editPageButton}
-                  </>
-                ) : (
-                  <div className="vibe-club-join">
-                    {relation ? (
-                      <OrgProfileJoinButton relation={relation} />
-                    ) : (
-                      <LoadFailed
-                        tone="dark"
-                        failure={{ message: "Couldn't load your membership. Try again." }}
-                      />
-                    )}
-                  </div>
-                )}
+                <div className="vibe-club-join">
+                  <LoadFailed tone="dark" failure={{ message: "Couldn't load your membership. Try again." }} />
+                </div>
                 {shareButton}
-                {officerRole ? <RowClubToolsButton orgHandle={org.handle} /> : null}
               </div>
             )}
 
@@ -710,22 +730,13 @@ export default async function OrgProfilePage({ params }: Params) {
               <NeedsYouLine handle={org.handle} text={needsYou} requests={officerCounts?.pendingRequests ?? 0} />
             ) : null}
 
-            {/* Following and joining are two things (Franky, Oct 22, 2026):
-                the row above follows; this box is how to become a member,
-                in one line and one action, the invite included. Members and
-                officers see none. The hidden-club line still shows below;
-                the "Officers approve members" notice is the box's now. */}
-            {officerRole ? null : (
-              <MembershipBox
-                relation={relation}
-                invite={
-                  invite
-                    ? { id: invite.id, expiresAt: invite.expires_at, inviterFirstName: invitedByName }
-                    : null
-                }
-              />
-            )}
+            {/* The hidden-club line; the "Officers approve members" notice is
+                the row's own line now (MembershipBox). */}
             {notice && org.hidden ? <JoinPolicyNotice text={notice} /> : null}
+
+            {/* "Verified." news for the officers of a club Vibe has just
+                verified (batch A2's component; it draws nothing otherwise). */}
+            <VerifiedWatch handle={org.handle} verified={org.verified} isOfficer={!!officerRole} />
 
             {/* Up next and the Events tab read one list, fetched once. */}
             <ClubEventsProvider orgId={org.id} rsvpAtHomeOnly={visiting} renderKey={nowMs}>
@@ -750,6 +761,7 @@ export default async function OrgProfilePage({ params }: Params) {
                       org={org}
                       viewerId={user?.id ?? null}
                       officerMayDelete={officerMayDeletePosts}
+                      nowMs={nowMs}
                     />
                   ) : (
                     <EmptyContent />
@@ -927,39 +939,49 @@ function FinishSetupLine({ href, done, total }: { href: string; done: number; to
   );
 }
 
+/**
+ * The page's top on a phone (Dec 9, 2026, cohesion 2.1): a plain back
+ * chevron, as every other pushed screen has, instead of the old "vibe."
+ * wordmark and a big "Return to Clubs" pill. A signed-out visitor, who came
+ * from a link and has no Clubs to go back to, gets the wordmark home; the
+ * row under the bio already holds their Sign in. In the app frame on a
+ * computer globals.css hides this bar (the Campus bar does its job).
+ */
 function TopNav({ signedIn, backHref }: { signedIn: boolean; backHref: string }) {
   return (
     <nav
       className="vibe-club-topnav"
-      style={{
-        display: "flex",
-        justifyContent: "space-between",
-        alignItems: "center",
-        padding: "20px 0",
-        fontSize: 13,
-      }}
+      aria-label="Club page"
+      style={{ display: "flex", alignItems: "center", minHeight: 56, padding: "6px 0" }}
     >
-      {/* Vibe logo with orange dot — matches the LeftNav treatment.
-          Oct 19, 2026: family, weight and letter-spacing come from
-          .vibe-wordmark (globals.css), the landing's soft shape. */}
-      <Link
-        href="/"
-        className="vibe-wordmark"
-        style={{
-          color: "#fff",
-          textDecoration: "none",
-          fontSize: 22,
-        }}
-      >
-        vibe<span style={{ color: "#FF5C35" }}>.</span>
-      </Link>
       {signedIn ? (
-        <Link href={backHref} className={vbButton({ variant: "secondary", size: "sm" })}>
-          <Arrow direction="left" /> Return to Clubs
+        <Link
+          href={backHref}
+          aria-label="Back to Clubs"
+          className="vibe-press"
+          style={{
+            width: 44,
+            height: 44,
+            marginLeft: -10,
+            display: "inline-flex",
+            alignItems: "center",
+            justifyContent: "center",
+            borderRadius: 999,
+            color: "var(--charcoal)",
+            textDecoration: "none",
+          }}
+        >
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden>
+            <path d="M15 5l-7 7 7 7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
         </Link>
       ) : (
-        <Link href="/auth/login" className={vbButton({ variant: "secondary", size: "sm" })}>
-          Sign in
+        <Link
+          href="/"
+          className="vibe-wordmark"
+          style={{ color: "var(--charcoal)", textDecoration: "none", fontSize: 22 }}
+        >
+          vibe<span style={{ color: "var(--coral)" }}>.</span>
         </Link>
       )}
     </nav>
@@ -967,26 +989,21 @@ function TopNav({ signedIn, backHref }: { signedIn: boolean; backHref: string })
 }
 
 /**
- * The line under the header: who can join and that anyone can follow, or
- * that the club is hidden. The text is `joinPolicyNotice`'s; open clubs and
- * members get none, so the caller renders nothing on null.
+ * The line under the header on a hidden club. The text is
+ * `joinPolicyNotice`'s. Theme tokens since Dec 9, 2026 (cohesion 2.12): the
+ * old lavender glass is gone.
  */
 function JoinPolicyNotice({ text }: { text: string }) {
   return (
     <div
       style={{
-        marginTop: 16,
-        padding: "10px 14px",
-        borderRadius: 12,
-        background:
-          "linear-gradient(180deg, rgba(155,123,255,0.18) 0%, rgba(155,123,255,0.06) 100%)",
-        border: "1px solid rgba(155,123,255,0.32)",
-        color: "rgba(255,255,255,0.88)",
-        fontSize: 13,
-        lineHeight: 1.5,
+        marginTop: 14,
         display: "flex",
         alignItems: "center",
         gap: 10,
+        color: "var(--ink-2)",
+        fontSize: 13.5,
+        lineHeight: "19px",
       }}
     >
       <span
@@ -995,12 +1012,12 @@ function JoinPolicyNotice({ text }: { text: string }) {
           width: 28,
           height: 28,
           borderRadius: 999,
-          background: "rgba(155,123,255,0.2)",
-          border: "1px solid rgba(155,123,255,0.45)",
+          background: "rgba(var(--scrim-rgb),0.08)",
+          border: "1px solid var(--hairline)",
           display: "inline-flex",
           alignItems: "center",
           justifyContent: "center",
-          color: "#C9B8FF",
+          color: "var(--ink-2)",
           flexShrink: 0,
         }}
       >
@@ -1012,109 +1029,68 @@ function JoinPolicyNotice({ text }: { text: string }) {
 }
 
 /**
- * The club's recent posts. The cards are drawn by OrgPostsList, a client file,
- * because each one carries a Report button and the list listens for
- * `vibe:content-reported`; this server side only shapes the rows. The date is
- * formatted here, on the server, exactly as before, so the HTML the server
- * sends and the client's first render say the same thing.
+ * The club's posts. The rows are drawn by OrgPostsList, a client file,
+ * because each one carries a ⋯ menu with Report and the list listens for
+ * `vibe:content-reported`; this server side only shapes them. The age is
+ * worked out here, on the server, at the moment of the request ("2d", then
+ * "Nov 3": the feed's short ages, `agoLabel`), so the HTML the server sends
+ * and the client's first render say the same thing.
+ *
+ * No "Recent posts" card around them since Dec 9, 2026 (cohesion 2.2 and
+ * 2.3): the tab already says Posts, and the rows sit on hairlines like the
+ * feed's.
  */
 function PostsSection({
   posts,
   org,
   viewerId,
   officerMayDelete,
+  nowMs,
 }: {
   posts: PostRow[];
   org: OrgProfile;
   viewerId: string | null;
   /** A current owner / admin with no restriction: Delete on every post. */
   officerMayDelete: boolean;
+  nowMs: number;
 }) {
-  const items: OrgPostItem[] = posts.map((p) => ({
-    id: p.id,
-    content: p.content,
-    media_url: p.media_url,
-    date_label: fmtDate(p.created_at),
-    edited: !!p.edited_at,
-    // A club's post speaks as the club, alone (Franky, Dec 7, 2026;
-    // src/lib/posts/club-voice.ts). These props are sent to every visitor,
-    // signed-out ones included, so the officer's id, handle and name stay
-    // here on the server; the list learns only whether the post is yours.
-    mine: !!viewerId && p.user?.id === viewerId,
-  }));
+  const items: OrgPostItem[] = posts.map((p) => {
+    const at = p.created_at ? Date.parse(p.created_at) : NaN;
+    return {
+      id: p.id,
+      content: p.content,
+      media_url: p.media_url,
+      date_label: Number.isFinite(at) ? agoLabel(at, nowMs) : "",
+      edited: !!p.edited_at,
+      // A club's post speaks as the club, alone (Franky, Dec 7, 2026;
+      // src/lib/posts/club-voice.ts). These props are sent to every visitor,
+      // signed-out ones included, so the officer's id, handle and name stay
+      // here on the server; the list learns only whether the post is yours.
+      mine: !!viewerId && p.user?.id === viewerId,
+    };
+  });
   return (
-    <SectionCard title="Recent posts">
-      <OrgPostsList
-        posts={items}
-        orgName={org.name}
-        orgLogoUrl={org.logo_url}
-        viewerId={viewerId}
-        officerMayDelete={officerMayDelete}
-      />
-    </SectionCard>
+    <OrgPostsList
+      posts={items}
+      orgId={org.id}
+      orgName={org.name}
+      orgLogoUrl={org.logo_url}
+      viewerId={viewerId}
+      officerMayDelete={officerMayDelete}
+    />
   );
 }
 
 function EmptyContent() {
   return (
-    <SectionCard title="Recent activity">
-      <div
-        style={{
-          padding: 28,
-          textAlign: "center",
-          color: "rgba(255,255,255,0.55)",
-          fontSize: 14,
-        }}
-      >
-        Nothing posted to the club yet.
-      </div>
-    </SectionCard>
+    <p style={{ margin: 0, padding: "12px 0", fontSize: 14, lineHeight: "20px", color: "var(--ink-2)" }}>
+      Nothing posted to the club yet.
+    </p>
   );
 }
 
 function PostsFailed() {
-  return (
-    <SectionCard title="Recent activity">
-      {/* Rendered from a server component, which can only pass serializable
-          props — no onRetry, so the pill reloads the page. */}
-      <LoadFailed
-        tone="dark"
-        failure={{ message: "Couldn't load this club's posts. Try again." }}
-      />
-    </SectionCard>
-  );
-}
-
-function SectionCard({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <section
-      style={{
-        padding: "clamp(12px, 3.6vw, 16px)",
-        borderRadius: 16,
-        background: "rgba(255,255,255,0.04)",
-        border: "1px solid rgba(255,255,255,0.1)",
-        boxShadow: "inset 0 1px 0 rgba(255,255,255,0.14)",
-      }}
-    >
-      <div
-        style={{
-          fontSize: 10.5,
-          fontWeight: 700,
-          letterSpacing: "0.16em",
-          textTransform: "uppercase",
-          color: "rgba(255,255,255,0.55)",
-          marginBottom: 10,
-        }}
-      >
-        {title}
-      </div>
-      {children}
-    </section>
-  );
+  // Rendered from a server component, which can only pass serializable
+  // props: no onRetry, so the pill reloads the page.
+  return <LoadFailed tone="dark" failure={{ message: "Couldn't load this club's posts. Try again." }} />;
 }
