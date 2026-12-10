@@ -55,7 +55,11 @@ export function Sections3eTo3h() {
       <LegalP>
         <strong>Notifications to your phone or browser.</strong> If you turn
         them on, we store the notification address your device gives us until
-        you sign out, turn them off or delete your account. A notification shows
+        you sign out, turn them off or delete your account. When you mark
+        Going on an event, Vibe reminds you the day before and an hour before
+        it starts, in Otto and, with notifications on, on your device; the
+        Event reminders switch in Settings turns the device reminders off. A
+        notification shows
         the sender&apos;s name and, with previews on, up to 100 characters of
         the message. Browser notifications travel encrypted through the browser
         maker&apos;s service (Google, Apple, Mozilla or Microsoft). App

@@ -2,8 +2,10 @@
  * /api/cron/push-drain (Dec 9, 2026; plan Wave 4A), run for real on
  * stand-ins. The rules:
  *
- *  - only with `Authorization: Bearer <CRON_SECRET>`: no secret, a short
- *    one, a missing header or a wrong one is a 401 and the drain never runs;
+ *  - only with `Authorization: Bearer <CRON_SECRET>`, or with the database's
+ *    token (Bearer + exactly 64 lowercase hex) that push_drain_token_ok
+ *    answers a strict true for: anything else is a 401 and the drain never
+ *    runs; a token of the wrong shape never reaches the database;
  *  - no service key is a 503, and the drain never runs;
  *  - GET and POST both drain, once, with the real dispatcher's defaults;
  *  - the answer is counts only: claimed, sent, retry and the skipped TOTAL
@@ -37,7 +39,13 @@ const STUBS: Record<string, string> = {
   "@/lib/push/dispatch": stub(
     `export async function drainPushOutbox(opts) { ${W}.drains.push(opts); if (${W}.throws) throw new Error("boom with text"); return ${W}.summary; }`,
   ),
-  "@/lib/supabase/service": stub(`export function isSupabaseServiceConfigured() { return ${W}.service; }`),
+  "@/lib/supabase/service": stub(
+    `export function isSupabaseServiceConfigured() { return ${W}.service; }
+     export function createSupabaseServiceClient() {
+       if (${W}.clientThrows) throw new Error("no client");
+       return { async rpc(fn, args) { ${W}.rpcs.push({ fn, args }); if (${W}.rpcThrows) throw new Error("network"); return ${W}.rpc; } };
+     }`,
+  ),
 };
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -60,6 +68,10 @@ const SECRET = "a-test-secret-of-32-characters!!";
 
 type World = {
   drains: unknown[];
+  rpcs: { fn: string; args: Record<string, unknown> }[];
+  rpc: { data: unknown; error: unknown };
+  rpcThrows: boolean;
+  clientThrows: boolean;
   throws: boolean;
   service: boolean;
   summary: Record<string, unknown>;
@@ -69,6 +81,10 @@ const world = globalThis as unknown as { __pd: World };
 function reset(over: Partial<World> = {}) {
   world.__pd = {
     drains: [],
+    rpcs: [],
+    rpc: { data: false, error: null },
+    rpcThrows: false,
+    clientThrows: false,
     throws: false,
     service: true,
     summary: { claimed: 7, sent: 4, retry: 1, skipped: { stale: 1, muted: 1 } },
@@ -125,6 +141,7 @@ test("refused without the secret, and the drain never runs", async () => {
       assert.equal(r.status, 401, `${method} ${secret} ${header}`);
       assert.deepEqual(r.body, { ok: false, error: "unauthorized" });
       assert.equal(world.__pd.drains.length, 0);
+      assert.equal(world.__pd.rpcs.length, 0, "no token shape, no database call");
     }
   }
 });
@@ -161,4 +178,95 @@ test("a drain that throws is a 500 with no detail", async () => {
   const r = await quiet(() => withSecret(SECRET, () => call("GET", `Bearer ${SECRET}`)));
   assert.equal(r.status, 500);
   assert.deepEqual(r.body, { ok: false, error: "drain_failed" });
+});
+
+// ---- Way in 2: the database's own token (push_drain_token_ok) ----
+
+const TOKEN = "0123456789abcdef".repeat(4);
+
+test("the database token drains when push_drain_token_ok answers true", async () => {
+  for (const secret of [SECRET, undefined]) {
+    for (const method of ["GET", "POST"] as const) {
+      reset({ rpc: { data: true, error: null } });
+      const r = await withSecret(secret, () => call(method, `Bearer ${TOKEN}`));
+      assert.equal(r.status, 200, `${method} ${secret}`);
+      assert.deepEqual(r.body, { ok: true, claimed: 7, sent: 4, retry: 1, skipped: 2 });
+      assert.deepEqual(world.__pd.rpcs, [{ fn: "push_drain_token_ok", args: { p_token: TOKEN } }]);
+      assert.equal(world.__pd.drains.length, 1);
+    }
+  }
+});
+
+test("CRON_SECRET still passes without asking the database", async () => {
+  reset({ rpc: { data: true, error: null } });
+  const r = await withSecret(SECRET, () => call("POST", `Bearer ${SECRET}`));
+  assert.equal(r.status, 200);
+  assert.equal(world.__pd.rpcs.length, 0);
+});
+
+test("a wrong token, a non-true answer or an error is a 401, and the token is never logged", async () => {
+  const answers: { rpc?: World["rpc"]; rpcThrows?: boolean; clientThrows?: boolean }[] = [
+    { rpc: { data: false, error: null } },
+    { rpc: { data: null, error: null } },
+    { rpc: { data: "true", error: null } },
+    { rpc: { data: 1, error: null } },
+    { rpc: { data: [true], error: null } },
+    { rpc: { data: true, error: { code: "42883", message: `function missing ${TOKEN}` } } },
+    { rpc: { data: null, error: { code: "PGRST202", message: "x" } } },
+    { rpcThrows: true },
+    { clientThrows: true },
+  ];
+  for (const over of answers) {
+    reset(over);
+    const logged: string[] = [];
+    const original = console.error;
+    console.error = (...args: unknown[]) => void logged.push(args.map(String).join(" "));
+    try {
+      const r = await withSecret(SECRET, () => call("POST", `Bearer ${TOKEN}`));
+      assert.equal(r.status, 401, JSON.stringify(over));
+      assert.deepEqual(r.body, { ok: false, error: "unauthorized" });
+    } finally {
+      console.error = original;
+    }
+    assert.equal(world.__pd.drains.length, 0);
+    assert.ok(!logged.join("\n").includes(TOKEN), "the token never reaches the log");
+  }
+});
+
+test("a token of the wrong shape never calls the database", async () => {
+  for (const header of [
+    `Bearer ${TOKEN.toUpperCase()}`,
+    `Bearer ${TOKEN.slice(0, -1)}`,
+    `Bearer ${TOKEN}0`,
+    `Bearer ${TOKEN.slice(0, -1)}g`,
+    `bearer ${TOKEN}`,
+    `Bearer  ${TOKEN}`,
+    // (A trailing space is trimmed by Headers itself; auth.test.ts covers the raw string.)
+    TOKEN,
+    `Basic ${TOKEN}`,
+    "Bearer ' or 1=1 --",
+  ]) {
+    reset({ rpc: { data: true, error: null } });
+    const r = await quiet(() => withSecret(SECRET, () => call("POST", header)));
+    assert.equal(r.status, 401, header);
+    assert.equal(world.__pd.rpcs.length, 0, header);
+    assert.equal(world.__pd.drains.length, 0, header);
+  }
+});
+
+test("no token at all is a 401 with no database call", async () => {
+  for (const secret of [SECRET, undefined]) {
+    reset({ rpc: { data: true, error: null } });
+    const r = await quiet(() => withSecret(secret, () => call("POST", null)));
+    assert.equal(r.status, 401);
+    assert.equal(world.__pd.rpcs.length, 0);
+  }
+});
+
+test("a token with no service key is a 401 and nothing is called", async () => {
+  reset({ service: false, rpc: { data: true, error: null } });
+  const r = await quiet(() => withSecret(SECRET, () => call("POST", `Bearer ${TOKEN}`)));
+  assert.equal(r.status, 401);
+  assert.equal(world.__pd.rpcs.length, 0);
+  assert.equal(world.__pd.drains.length, 0);
 });
