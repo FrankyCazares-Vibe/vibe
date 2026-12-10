@@ -100,10 +100,12 @@ test("2: verifying is the last step of setting up, skippable, or later in Settin
   for (const [name, text] of COPIES) {
     assert.ok(
       text.includes(
-        "To verify, type your school email at the last step of setting up, and we email a code to it. You can skip that step and verify later in Settings.",
+        "To verify, type that code at the last step of setting up, or type your school email there and we email a code to it. You can skip that step and verify later in Settings.",
       ),
       name,
     );
+    // Dec 10, 2026 (Franky): the code goes out at sign-up, so "we send no code" is gone.
+    assert.ok(!text.includes("we send no code"), `${name}: sign-up sends the code now`);
     assert.ok(!text.includes("To verify, open Settings later"), `${name}: old line gone`);
   }
 });
@@ -112,7 +114,7 @@ test("10's one more gap names both places that say a school email is taken", () 
   for (const [name, text] of COPIES) {
     assert.ok(
       text.includes(
-        'A signed-in person who types a school email at the "verify your campus" step, or at the last step of setting up, is told if that address is already on another account.',
+        'A signed-in person who types a school email at sign-up (where we email the code once the account is made), at the "verify your campus" step, or at the last step of setting up, is told if that address is already on another account.',
       ),
       name,
     );

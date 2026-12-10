@@ -175,23 +175,32 @@ test("the new screens' words: no banned words, private picks said so, no promise
   assert.equal(ONB_COPY.schoolEmail.skip, "Haven't got it? Skip for now");
 });
 
-test("the school email step: nothing filled in, the shared routes, Junk help above the code box, skip only after a send came back", () => {
+test("the school email step: only this tab's record, the shared routes, Junk help placed per mode, skip only after a send came back", () => {
   const src = read("./StepSchoolEmail.tsx");
-  // No prefill: only this tab's own record of what the student typed here.
+  // Dec 10 (Franky) replaces the Dec 1 rule ("nothing filled in, not even the
+  // address typed at sign-up"): the address comes from this tab's record,
+  // which the step's own send or sign-up's send wrote, never from the account
+  // or the server.
   assert.match(src, /const \[email, setEmail\] = useState\(kept\?\.email \?\? ""\);/);
   assert.doesNotMatch(src, /typed_school_emails|prefill|accountEmail/);
   // The routes /auth/school-email uses; no second sender.
   assert.match(src, /"\/api\/auth\/school-email\/request"/);
   assert.match(src, /"\/api\/auth\/school-email\/confirm-code"/);
-  // Junk help (words from junk-help.ts, never copied) before the code box.
+  // Junk help (words from junk-help.ts, never copied), dark like the rest of
+  // setup, one element: typing, before the code box (as on
+  // /auth/school-email); asking, after it, so the code comes first.
   assert.doesNotMatch(src, /outlook|Junk Email|Check Junk/i);
-  const junk = src.indexOf('<div className="vibe-night-island">\n              <JunkHelp email={sentTo} />');
-  assert.ok(junk > 0, "the Junk help, dark like the rest of setup");
-  assert.ok(junk < src.indexOf('id="onbSchoolCode"'));
+  assert.match(src, /const junk = sent && \([^]*?<div className="vibe-night-island">\s*<JunkHelp email=\{sentTo\} \/>/);
   assert.equal(src.split("<JunkHelp").length, 2);
+  const codeBoxAt = src.indexOf('id="onbSchoolCode"');
+  const typingJunk = src.indexOf("{!asking && junk}");
+  const askingJunk = src.indexOf("{asking && junk}");
+  assert.ok(typingJunk > 0 && typingJunk < codeBoxAt, "typing: above the code box");
+  assert.ok(askingJunk > codeBoxAt, "asking: under the code box");
+  assert.ok(askingJunk < src.indexOf("copy.resend}"), "and still above sending again");
   // "Skip for now" shows once a send came back, sent or refused (walk R6):
   // never before the student tried, never a dead end after.
-  const skipAt = src.indexOf("{sent && !haveCode ? copy.skip : copy.skipNoCode}");
+  const skipAt = src.indexOf("{asking ? copy.askContinue : sent && !haveCode ? copy.skip : copy.skipNoCode}");
   const lastSkipBlock = src.lastIndexOf("{skipShown && (", skipAt);
   assert.ok(lastSkipBlock > 0 && lastSkipBlock < skipAt);
   assert.match(src, /const skipShown = schoolEmailSkipShown\(sent, tried\);/);
@@ -202,12 +211,32 @@ test("the school email step: nothing filled in, the shared routes, Junk help abo
   assert.match(src, /placeholder=\{p\.system === "purdue" \? copy\.placeholderPurdue : copy\.placeholder\}/);
 });
 
+test("the school email step, asking (Dec 10): sign-up sent the code, so it asks only for the code", () => {
+  const src = read("./StepSchoolEmail.tsx");
+  // The mode comes from the record alone: sign-up's send, not the step's own.
+  assert.match(src, /const \[asking, setAsking\] = useState\(\(\) => schoolEmailAsksForCode\(kept\)\);/);
+  assert.match(src, /if \(kept\?\.fromSignup\) markSchoolEmailStepOpened\(userId\);/);
+  // Asking: the address shown back, no field; typing: the field, as before.
+  assert.match(src, /\{asking \? \(\s*<div style=\{sentToBoxStyle\}>\s*<p style=\{sentToLabelStyle\}>\{copy\.askSentTo\}<\/p>\s*<p style=\{sentToAddressStyle\}>\{sentTo\}<\/p>\s*<\/div>\s*\) : \(\s*<form/);
+  assert.match(src, /<h2 style=\{h2Style\}>\{asking \? copy\.askTitle : copy\.title\}<\/h2>/);
+  // "Send a new code" keeps asking; "Use a different email" ends it.
+  assert.match(src, /startSchoolEmailWait\(userId, to, false, undefined, undefined, asking\);/);
+  assert.match(src, /const useDifferent = \(\) => \{\s*clearSchoolEmailWait\(userId\);\s*setAsking\(false\);/);
+  // The words: Franky's "continue", the address said back, nothing about speed.
+  assert.equal(ONB_COPY.schoolEmail.askTitle, "did you get your code?");
+  assert.equal(ONB_COPY.schoolEmail.askContinue, "Haven't got it? Continue");
+  assert.equal(ONB_COPY.schoolEmail.askSentTo, "We sent a code to");
+  assert.match(ONB_COPY.schoolEmail.askSub, /^“.*”$/, "Otto speaks it, like the other subs");
+  assert.equal(ONB_COPY.schoolEmail.later, "You can confirm it later in Settings.");
+});
+
 test("the flow: People leads to the email step only for an unconfirmed account", () => {
   const flow = read("../OnboardingMobile.tsx").replace(/\s+/g, " ");
   assert.match(flow, /const needs = r\.ok \? r\.data\.school_verified !== true : false; setNeedsEmail\(needs\);/);
   // A reload on step 8 (kept code wait) for a confirmed account goes to People.
   assert.match(flow, /if \(r\.ok && !needs && stepRef\.current === S\.schoolEmail\) \{ clearSchoolEmailWait\(userId\); window\.history\.back\(\);/);
-  assert.match(flow, /step >= S\.clubs && step === maxStep && readSchoolEmailWait\(userId\)\) \{ step = S\.schoolEmail; maxStep = S\.schoolEmail;/);
+  // Sign-up's record (Dec 10) counts only once step 8 opened with it.
+  assert.match(flow, /step >= S\.clubs && step === maxStep && schoolEmailWaitReachedStep\(readSchoolEmailWait\(userId\)\)\) \{ step = S\.schoolEmail; maxStep = S\.schoolEmail;/);
   // A confirmed code: only outside replay is it announced, and People then finishes.
   assert.match(flow, /onConfirmed=\{\(\) => \{ \/\/ [^}]*if \(!replay\) \{ toast\(\{ message: ONB_COPY\.schoolEmail\.done, tone: "info" \}\);[^}]*setNeedsEmail\(false\); \} void finish\(\);/);
   assert.match(flow, /\} else if \(step === S\.people && needsEmail === true\) \{/);

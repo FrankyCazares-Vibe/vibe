@@ -426,6 +426,10 @@ input, textarea, [contenteditable="true"] { cursor:text!important; }
 .email-code-links { display: flex; flex-wrap: wrap; align-items: center; column-gap: 20px; }
 .email-code-links .onb-text-btn { margin-top: 0; }
 .email-later { font-size: 12px; line-height: 1.45; color: rgba(255,255,255,.5); }
+/* "Did you get your code?" (Dec 10): the address sign-up sent it to, large and exact, so a typo shows. */
+.email-sent-to { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px; border-radius: 14px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.10); }
+.email-sent-to-label { font-size: 13px; color: rgba(255,255,255,.55); }
+.email-sent-to-addr { font-size: 20px; font-weight: 700; line-height: 1.25; color: white; overflow-wrap: anywhere; }
 
 /* Steps 6–7 — club and people rows */
 .pick-list { list-style: none; display: flex; flex-direction: column; gap: 10px; width: 100%; text-align: left; }
@@ -819,8 +823,13 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
 
   <!-- ─────────── STEP 8 — School email ─────────── -->
   <!-- Dec 9, 2026: last, and only for an account whose school email isn't
-       confirmed yet. Nothing is filled in from sign-up (the Dec 1 design):
-       the person types the address. The same two routes as
+       confirmed yet. Dec 10 (Franky, replacing the Dec 1 "nothing filled in"
+       rule): sign-up sends the code to the address typed there at once and
+       keeps it in this tab's record (school-email-wait.ts), so this step
+       opens as "did you get your code?" with that address, the code box
+       first (the Junk help moves under it), "Send a new code", "Use a
+       different email" and "Haven't got it? Continue". With no record, the
+       person types the address. The same two routes as
        /auth/school-email send and check the code. The Junk help is
        src/lib/auth/junk-help.ts word for word (onboarding-into-drift.test.ts
        and junk-help.test.ts compare it), above the code box. "Skip for now"
@@ -829,9 +838,13 @@ body.owh-rising .progress-dots { animation: owh-appear 480ms var(--onb-spring-so
     <div class="otto-sm vibe-night-island">
       <span class="m-otto m-planet sk-ember" aria-hidden="true" style="width:76px;height:76px"><i class="m-aura"></i><i class="m-x1"></i><i class="m-body"><i class="m-tex"></i><i class="m-face"><i class="m-eye l"></i><i class="m-eye r"></i></i></i><i class="m-x2"></i><i class="m-x3"></i><i class="m-mark"></i></span>
     </div>
-    <h2 class="h2" data-copy="schoolEmail.title"></h2>
-    <div class="sub-intro" data-copy="schoolEmail.sub"></div>
+    <h2 class="h2" id="onbEmailTitle" data-copy="schoolEmail.title"></h2>
+    <div class="sub-intro" id="onbEmailSub" data-copy="schoolEmail.sub"></div>
     <div class="email-wrap">
+      <div class="email-sent-to" id="onbEmailSentTo" hidden>
+        <p class="email-sent-to-label" data-copy="schoolEmail.askSentTo"></p>
+        <p class="email-sent-to-addr" id="onbEmailSentToAddr"></p>
+      </div>
       <div id="onbEmailAsk">
         <label class="pf-label" for="onbEmailInput" data-copy="schoolEmail.label"></label>
         <input type="email" id="onbEmailInput" class="pf-input" autocomplete="email" autocapitalize="off" spellcheck="false">
@@ -1138,6 +1151,11 @@ const ONB_COPY = Object.freeze({
     skipNoCode: "Skip for now",
     later: "You can confirm it later in Settings.",
     done: "Your school email is confirmed.",
+    // Dec 10: the code went out at sign-up.
+    askTitle: "did you get your code?",
+    askSub: "“it went to your school email when you signed up. type it here and you're all set.”",
+    askSentTo: "We sent a code to",
+    askContinue: "Haven't got it? Continue",
   }),
   skip: Object.freeze({
     title: "Skip the rest?",
@@ -2488,6 +2506,50 @@ function intoPicksDiffer(p) {
 }
 
 // ── school-email-wait.ts ───────────────────────────────────────────────
+// The tab's record of a school code that went out: written at sign-up (Dec 10,
+// Franky: the code goes to the address typed there at once, `fromSignup`) and
+// by step 8's own sends, so step 8 opens already waiting for that address.
+// Same key, the same per-tab storage and rules as the phone: one record
+// serves both, whichever onboarding the tab opens.
+const SCHOOL_EMAIL_WAIT_KEY = 'vibe.onbSchoolCode.v1';
+const SCHOOL_EMAIL_WAIT_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+const SCHOOL_EMAIL_RESEND_SEC = 60;
+
+/** A stored record, or null when it's damaged, someone else's or too old. */
+function parseSchoolEmailWait(raw, userId, now) {
+  if (!raw || !userId) return null;
+  let r;
+  try {
+    r = JSON.parse(raw);
+  } catch (e) {
+    return null;
+  }
+  if (typeof r !== 'object' || r === null || r.userId !== userId) return null;
+  if (typeof r.email !== 'string' || r.email.length > 254 || !/^[^\s@]+@[^\s@]+$/.test(r.email)) return null;
+  if (typeof r.at !== 'number' || !(r.at <= now) || now - r.at >= SCHOOL_EMAIL_WAIT_MAX_AGE_MS) return null;
+  const code = typeof r.code === 'string' && /^\d{0,8}$/.test(r.code) ? r.code : '';
+  return {
+    userId,
+    email: r.email,
+    code,
+    at: r.at,
+    haveCode: r.haveCode === true,
+    fromSignup: r.fromSignup === true,
+    stepOpened: r.stepOpened === true,
+  };
+}
+
+/** "Did you get your code?": only for a code sent at sign-up, never after "I already have a code". */
+function schoolEmailAsksForCode(record) {
+  return record !== null && record.fromSignup && !record.haveCode;
+}
+
+/** Whole seconds until "Send a new code" works again, 0 when it does. */
+function resendSecondsLeft(sentAt, now, haveCode = false) {
+  if (sentAt === null || haveCode) return 0;
+  return Math.max(0, Math.ceil((sentAt + SCHOOL_EMAIL_RESEND_SEC * 1000 - now) / 1000));
+}
+
 /** Step 8's own "Skip for now": once a code went out, or once any send came back (R6). */
 function schoolEmailSkipShown(sent, tried) {
   return sent || tried;
@@ -2743,6 +2805,8 @@ const onb = {
   clubs: freshClubs(),
   people: freshPeople(),
   email: freshEmail(),
+  /** Step 8 has looked for the tab's school code record once (sign-up's, Dec 10). */
+  emailRestored: false,
 };
 
 /** `haveCode`: opened with an earlier code, nothing sent. `offerCode`: a send failed, so that's offered. */
@@ -2757,13 +2821,14 @@ function freshPeople() {
   return { status: 'idle', list: [], failure: null, followed: {}, busy: {}, removed: {} };
 }
 /**
- * Step 8. `sentTo`: the address the last code went to (shown back only as
- * "your school email"). `tried`: a send has come back, sent or not, so the
+ * Step 8. `sentTo`: the address the last code went to. `asking`: it opened
+ * from sign-up's record (Dec 10), so it asks "did you get your code?" with
+ * the address shown; off for good after "Use a different email". `tried`: a send has come back, sent or not, so the
  * step's own "Skip for now" shows (R6: a taken address or a failed send is
  * never a dead end).
  */
 function freshEmail() {
-  return { sending: false, verifying: false, sentTo: null, sentAt: 0, haveCode: false, offerCode: false, tried: false };
+  return { sending: false, verifying: false, sentTo: null, sentAt: 0, haveCode: false, offerCode: false, tried: false, asking: false };
 }
 
 function $(id) { return document.getElementById(id); }
@@ -2998,7 +3063,10 @@ function showStep(n) {
     renderPeopleOtto();
     if (onb.people.status === 'idle') loadPeople();
   }
-  if (n === PHONE_STEPS.schoolEmail) renderEmail();
+  if (n === PHONE_STEPS.schoolEmail) {
+    restoreEmailWait();
+    renderEmail();
+  }
 }
 
 /** Always the next step, so each step keeps one entry. */
@@ -4841,13 +4909,76 @@ async function shareVibe() {
 // Last, only while the account's school email isn't confirmed. Onboarding is
 // already marked done when it shows (finish), so leaving here, by "Skip for
 // now", a confirmed code or closing the tab, loses nothing; they can confirm
-// later in Settings. The address is typed here, never filled in from sign-up
-// (the Dec 1 design). The two routes are /auth/school-email's own. The Junk
-// help above the code box is junk-help.ts word for word, in the markup.
+// later in Settings. Dec 10 (Franky, replacing the Dec 1 rule that nothing
+// is filled in from sign-up): sign-up sends the code at once and keeps the
+// address in this tab's record (school-email-wait.ts, same key as the phone),
+// so the step opens already waiting for it: "Did you get your code?", the
+// code box, and "Haven't got it? Continue". No record (another tab, an older
+// account, a refused send at sign-up): the field, as before. The address
+// stays in sessionStorage, never in a URL or the boot. The two routes are
+// /auth/school-email's own. The Junk help above the code box is
+// junk-help.ts word for word, in the markup.
 
-/** Seconds before "Send a new code" works again, as on /auth/school-email (SCHOOL_EMAIL_RESEND_SEC). */
-const EMAIL_RESEND_SEC = 60;
 let emailTicker = null;
+/** The Junk help block of this step (it moves under the code box while asking). */
+let emailJunk = null;
+/** Who the tab's record is for: nobody in replay, which keeps nothing. */
+const EMAIL_WAIT_USER = IS_REPLAY ? null : ONB_USER_ID;
+
+function readEmailWait() {
+  if (!EMAIL_WAIT_USER) return null;
+  try {
+    return parseSchoolEmailWait(sessionStorage.getItem(SCHOOL_EMAIL_WAIT_KEY), EMAIL_WAIT_USER, Date.now());
+  } catch (e) {
+    return null;
+  }
+}
+
+function writeEmailWait(record) {
+  try {
+    sessionStorage.setItem(SCHOOL_EMAIL_WAIT_KEY, JSON.stringify(record));
+  } catch (e) { /* storage blocked: the box just won't survive a reload */ }
+}
+
+/** A code went to `email` (or, with `haveCode`, the student holds one). `asking` keeps "did you get your code?" across a resend. */
+function startEmailWait(email, haveCode = false, asking = false) {
+  if (!EMAIL_WAIT_USER) return;
+  writeEmailWait({ userId: EMAIL_WAIT_USER, email, code: '', at: Date.now(), haveCode, fromSignup: asking, stepOpened: asking });
+}
+
+function keepEmailCode(code) {
+  const record = readEmailWait();
+  if (record) writeEmailWait({ ...record, code });
+}
+
+function clearEmailWait() {
+  if (!EMAIL_WAIT_USER) return;
+  try {
+    sessionStorage.removeItem(SCHOOL_EMAIL_WAIT_KEY);
+  } catch (e) { /* nothing was kept */ }
+}
+
+/**
+ * The first time step 8 opens: a kept record opens it waiting for that code,
+ * as the phone's StepSchoolEmail does. Sign-up's record asks "did you get
+ * your code?" and is marked opened, as the phone marks it (record parity).
+ */
+function restoreEmailWait() {
+  if (onb.emailRestored) return;
+  onb.emailRestored = true;
+  if (onb.email.sentTo !== null) return;
+  const kept = readEmailWait();
+  if (!kept) return;
+  if (kept.fromSignup && !kept.stepOpened) writeEmailWait({ ...kept, stepOpened: true });
+  onb.email = {
+    ...freshEmail(),
+    sentTo: kept.email,
+    sentAt: kept.haveCode ? 0 : kept.at,
+    haveCode: kept.haveCode,
+    asking: schoolEmailAsksForCode(kept),
+  };
+  $('onbEmailCode').value = kept.code;
+}
 
 function needsSchoolEmail() {
   return !onb.schoolConfirmed;
@@ -4877,8 +5008,7 @@ function emailCanSkip() {
 
 function emailResendLeft() {
   const e = onb.email;
-  if (!e.sentAt || e.haveCode) return 0;
-  return Math.max(0, Math.ceil((e.sentAt + EMAIL_RESEND_SEC * 1000 - Date.now()) / 1000));
+  return resendSecondsLeft(e.sentAt || null, Date.now(), e.haveCode);
 }
 
 function renderEmail() {
@@ -4887,6 +5017,12 @@ function renderEmail() {
   const working = e.sending || e.verifying;
   const busy = isBusy();
   const sent = e.sentTo !== null;
+  // "did you get your code?" (Dec 10): the address shown, no field, the code box first.
+  const asking = sent && e.asking;
+  $('onbEmailTitle').textContent = asking ? copy.askTitle : copy.title;
+  $('onbEmailSub').textContent = asking ? copy.askSub : copy.sub;
+  $('onbEmailSentTo').hidden = !asking;
+  $('onbEmailSentToAddr').textContent = asking ? e.sentTo : '';
   $('onbEmailAsk').hidden = sent;
   const send = $('onbEmailSend');
   send.hidden = sent;
@@ -4902,7 +5038,15 @@ function renderEmail() {
   const msg = $('onbEmailMsg');
   const msgAfter = sent ? $('onbEmailVerify') : $('onbEmailCodeRow');
   if (msgAfter.nextElementSibling !== msg) msgAfter.after(msg);
-  $('onbEmailSent').hidden = !sent || e.haveCode;
+  // The Junk help: above the code box, as on /auth/school-email; asking,
+  // under it (and under the message), so a student who has the code types it first.
+  // Found once, while it still sits in its markup place right after the note.
+  if (!emailJunk) emailJunk = $('onbEmailHaveNote').nextElementSibling;
+  const junk = emailJunk;
+  const junkAfter = asking ? msg : $('onbEmailHaveNote');
+  if (junkAfter.nextElementSibling !== junk) junkAfter.after(junk);
+  // Asking: the box above already says where it went.
+  $('onbEmailSent').hidden = !sent || e.haveCode || asking;
   $('onbEmailHaveNote').hidden = !sent || !e.haveCode;
   const code = $('onbEmailCode');
   code.disabled = working;
@@ -4921,10 +5065,11 @@ function renderEmail() {
   have.disabled = working;
   // The step's way out shows once a send has come back (R6). "Haven't got
   // it?" only fits a code that went out; otherwise it is plain "Skip for now".
+  // A code from sign-up: "Haven't got it? Continue" (Franky's word, Dec 10).
   const canSkip = emailCanSkip();
   $('onbEmailSkipRow').hidden = !canSkip;
   $('onbEmailLater').hidden = !canSkip;
-  $('onbEmailSkip').textContent = sent && !e.haveCode ? copy.skip : copy.skipNoCode;
+  $('onbEmailSkip').textContent = asking ? copy.askContinue : sent && !e.haveCode ? copy.skip : copy.skipNoCode;
   // The logo leaves like "Skip for now", so it comes alive with it (N2).
   renderLogo();
   if (left > 0 && onb.step === PHONE_STEPS.schoolEmail) {
@@ -4943,6 +5088,7 @@ function setEmailWorking(key, value) {
 /** The code worked, or the account already had it: say so, and into the app. */
 function emailDone() {
   onb.schoolConfirmed = true;
+  clearEmailWait();
   window.vibeToast(ONB_COPY.schoolEmail.done);
   leaveAfterEmail();
 }
@@ -5000,6 +5146,7 @@ async function emailSend() {
     return;
   }
   const to = typeof r.data.sentTo === 'string' && r.data.sentTo ? r.data.sentTo : address;
+  startEmailWait(to, false, onb.email.asking);
   // A new code cancels the old one, so digits typed for it go.
   $('onbEmailCode').value = '';
   onb.email = { ...onb.email, sentTo: to, sentAt: Date.now(), haveCode: false, offerCode: false };
@@ -5012,6 +5159,7 @@ function emailHaveCode() {
   const address = $('onbEmailInput').value.trim();
   if (isBusy() || e.sentTo !== null || !e.offerCode || !address) return;
   setEmailMsg('');
+  startEmailWait(address, true);
   onb.email = { ...e, sentTo: address, sentAt: 0, haveCode: true, offerCode: false };
   renderEmail();
   $('onbEmailCode').focus();
@@ -5045,6 +5193,7 @@ async function emailVerify() {
 function emailUseOther() {
   if (onb.email.sending || onb.email.verifying) return;
   const typed = onb.email.sentTo || $('onbEmailInput').value;
+  clearEmailWait();
   // A send already came back, so the way out stays (R6).
   onb.email = { ...freshEmail(), tried: emailCanSkip() };
   $('onbEmailInput').value = typed;
@@ -5059,6 +5208,7 @@ function emailUseOther() {
 /** Onboarding is done: drop the draft, queue the campus tour, land where the server says. */
 function succeed(next, ottoConfig) {
   clearDraftNow();
+  clearEmailWait();
   try { localStorage.setItem('vibe_tour_pending', 'campus'); } catch (e) { /* the campus page still starts the tour from its URL */ }
   // _otto.js and profile.html read these caches; desktop only.
   vibeSave('vibe_otto_v1', ottoConfig);
@@ -5505,6 +5655,7 @@ function bindEvents() {
   });
   $('onbEmailCode').addEventListener('input', (e) => {
     e.target.value = e.target.value.replace(/\D/g, '').slice(0, 8);
+    keepEmailCode(e.target.value);
     renderEmail();
   });
   $('onbEmailCode').addEventListener('keydown', (e) => { if (e.key === 'Enter') void emailVerify(); });

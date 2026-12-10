@@ -9,13 +9,15 @@ import { vibeRequest } from "@/lib/feedback/request";
 import type { SchoolSystem } from "@/lib/iu/campuses";
 
 import { ONB_COPY } from "./onb-copy";
-import { fieldErrorStyle, h2Style, hintBelowStyle, inputStyle, labelStyle, subIntroStyle } from "./onb-theme";
+import { COLORS, fieldErrorStyle, h2Style, hintBelowStyle, inputStyle, labelStyle, subIntroStyle } from "./onb-theme";
 import {
   clearSchoolEmailWait,
-  schoolEmailSkipShown,
   keepSchoolEmailCode,
+  markSchoolEmailStepOpened,
   readSchoolEmailWait,
   resendSecondsLeft,
+  schoolEmailAsksForCode,
+  schoolEmailSkipShown,
   startSchoolEmailWait,
 } from "./school-email-wait";
 
@@ -23,9 +25,18 @@ import {
  * The last onboarding screen, only for an account whose school email isn't
  * confirmed yet (Franky, Dec 9 2026). After People.
  *
- * The student types their school email: nothing is filled in, not even the
- * address typed at sign-up (the Dec 1 design and its pinned test). "Send my
- * code" sends it through the same route /auth/school-email uses
+ * ASKING (Franky, Dec 10 2026; this replaces the Dec 1 rule that nothing is
+ * filled in, not even the address typed at sign-up). Sign-up already sent a
+ * code to the school email typed there and left this tab's record
+ * (school-email-wait.ts, `fromSignup`). Then the step doesn't ask for the
+ * address again: "did you get your code?", the address shown, the code box
+ * first, then the Junk help, "Send a new code", "Use a different email" (the
+ * field, filled with that address to fix) and "Haven't got it? Continue",
+ * which finishes like Skip ({@link schoolEmailAsksForCode}).
+ *
+ * TYPING. With nothing on record (the sign-up send was refused or failed,
+ * another device, an older account) the student types their school email.
+ * "Send my code" sends it through the same route /auth/school-email uses
  * (`/api/auth/school-email/request`), and the code goes to the same check
  * (`/api/auth/school-email/confirm-code`): there is no second sender. While it
  * waits, the Junk help (JunkHelp, words from src/lib/auth/junk-help.ts) sits
@@ -67,6 +78,8 @@ export function StepSchoolEmail(p: {
   const [sentAt, setSentAt] = useState<number | null>(kept?.at ?? null);
   const [haveCode, setHaveCode] = useState(kept?.haveCode ?? false);
   const [code, setCode] = useState(kept?.code ?? "");
+  /** "Did you get your code?": the code went out at sign-up. Off for good after "Use a different email". */
+  const [asking, setAsking] = useState(() => schoolEmailAsksForCode(kept));
   const [offerCode, setOfferCode] = useState(false);
   /**
    * A send came back from the server, whatever it said. From then on the
@@ -78,6 +91,11 @@ export function StepSchoolEmail(p: {
   const [verifying, setVerifying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState(() => resendSecondsLeft(sentAt, Date.now(), haveCode));
+
+  // From here on a reload comes back to this step, not to where sign-up's record would leave it.
+  useEffect(() => {
+    if (kept?.fromSignup) markSchoolEmailStepOpened(userId);
+  }, [kept, userId]);
 
   // The cursor follows to the code box on a tap, not when a reload brings it back.
   const codeBox = useRef<HTMLInputElement>(null);
@@ -149,7 +167,7 @@ export function StepSchoolEmail(p: {
     const to = typeof r.data.sentTo === "string" && r.data.sentTo ? r.data.sentTo : address;
     // Digits typed for this same address stay: a new email doesn't cancel the code.
     const keepDigits = sent && to === sentTo ? code : "";
-    startSchoolEmailWait(userId, to);
+    startSchoolEmailWait(userId, to, false, undefined, undefined, asking);
     if (keepDigits) keepSchoolEmailCode(userId, keepDigits);
     setSentTo(to);
     setSentAt(at);
@@ -198,6 +216,7 @@ export function StepSchoolEmail(p: {
 
   const useDifferent = () => {
     clearSchoolEmailWait(userId);
+    setAsking(false);
     setSentTo(null);
     setSentAt(null);
     setHaveCode(false);
@@ -211,50 +230,66 @@ export function StepSchoolEmail(p: {
   const secondary = vbButton({ variant: "secondary", block: true });
   const quiet = vbButton({ variant: "quiet", block: true });
 
+  // Typing: above the code box, as on /auth/school-email. Asking: under it,
+  // so a student who has the code types it first.
+  const junk = sent && (
+    // Profile setup is dark in both looks, so the help is too.
+    <div className="vibe-night-island">
+      <JunkHelp email={sentTo} />
+    </div>
+  );
+
   return (
     <>
-      <h2 style={h2Style}>{copy.title}</h2>
-      <p style={subIntroStyle}>{copy.sub}</p>
+      <h2 style={h2Style}>{asking ? copy.askTitle : copy.title}</h2>
+      <p style={subIntroStyle}>{asking ? copy.askSub : copy.sub}</p>
 
       <div style={panelStyle}>
-        <form
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!sent) void send(email.trim());
-          }}
-          style={stackStyle}
-        >
-          <label htmlFor="onbSchoolEmail" style={labelStyle}>
-            {copy.label}
-          </label>
-          <input
-            id="onbSchoolEmail"
-            type="email"
-            inputMode="email"
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              setOfferCode(false);
-              setError(null);
+        {asking ? (
+          <div style={sentToBoxStyle}>
+            <p style={sentToLabelStyle}>{copy.askSentTo}</p>
+            <p style={sentToAddressStyle}>{sentTo}</p>
+          </div>
+        ) : (
+          <form
+            noValidate
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!sent) void send(email.trim());
             }}
-            autoComplete="off"
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-            enterKeyHint="send"
-            placeholder={p.system === "purdue" ? copy.placeholderPurdue : copy.placeholder}
-            disabled={working || sent}
-            aria-invalid={error && !sent ? true : undefined}
-            aria-describedby={error && !sent ? "onbSchoolEmailError" : undefined}
-            style={inputStyle}
-          />
-          {!sent && (
-            <button type="submit" className={primary} disabled={working} aria-busy={sending}>
-              {sending ? copy.sending : copy.send}
-            </button>
-          )}
-        </form>
+            style={stackStyle}
+          >
+            <label htmlFor="onbSchoolEmail" style={labelStyle}>
+              {copy.label}
+            </label>
+            <input
+              id="onbSchoolEmail"
+              type="email"
+              inputMode="email"
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                setOfferCode(false);
+                setError(null);
+              }}
+              autoComplete="off"
+              autoCapitalize="off"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="send"
+              placeholder={p.system === "purdue" ? copy.placeholderPurdue : copy.placeholder}
+              disabled={working || sent}
+              aria-invalid={error && !sent ? true : undefined}
+              aria-describedby={error && !sent ? "onbSchoolEmailError" : undefined}
+              style={inputStyle}
+            />
+            {!sent && (
+              <button type="submit" className={primary} disabled={working} aria-busy={sending}>
+                {sending ? copy.sending : copy.send}
+              </button>
+            )}
+          </form>
+        )}
 
         {sent && (
           <form
@@ -265,13 +300,12 @@ export function StepSchoolEmail(p: {
             }}
             style={stackStyle}
           >
-            <p role="status" style={{ ...hintBelowStyle, marginTop: 0 }}>
-              {haveCode ? copy.haveCodeNote : copy.sent}
-            </p>
-            {/* Profile setup is dark in both looks, so the help is too. */}
-            <div className="vibe-night-island">
-              <JunkHelp email={sentTo} />
-            </div>
+            {!asking && (
+              <p role="status" style={{ ...hintBelowStyle, marginTop: 0 }}>
+                {haveCode ? copy.haveCodeNote : copy.sent}
+              </p>
+            )}
+            {!asking && junk}
             <label htmlFor="onbSchoolCode" style={labelStyle}>
               {copy.codeLabel}
             </label>
@@ -306,6 +340,8 @@ export function StepSchoolEmail(p: {
           </p>
         )}
 
+        {asking && junk}
+
         {offerCode && !sent && (
           <button type="button" className={quiet} disabled={working} onClick={openWithCode}>
             {copy.haveCode}
@@ -333,7 +369,7 @@ export function StepSchoolEmail(p: {
         {skipShown && (
           <div style={skipBoxStyle}>
             <button type="button" className={quiet} disabled={working} onClick={onSkip}>
-              {sent && !haveCode ? copy.skip : copy.skipNoCode}
+              {asking ? copy.askContinue : sent && !haveCode ? copy.skip : copy.skipNoCode}
             </button>
             <p style={{ ...hintBelowStyle, marginTop: 0, textAlign: "center" }}>{copy.later}</p>
           </div>
@@ -358,6 +394,32 @@ const stackStyle: CSSProperties = {
   display: "flex",
   flexDirection: "column",
   gap: 8,
+};
+
+/** The address the sign-up code went to, large and exact, so a typo shows. */
+const sentToBoxStyle: CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 4,
+  padding: "14px 16px",
+  borderRadius: 14,
+  background: COLORS.fieldBg,
+  border: `1px solid ${COLORS.faintBorder}`,
+};
+
+const sentToLabelStyle: CSSProperties = {
+  margin: 0,
+  fontSize: 13,
+  color: COLORS.mutedText,
+};
+
+const sentToAddressStyle: CSSProperties = {
+  margin: 0,
+  fontSize: 20,
+  fontWeight: 700,
+  lineHeight: 1.25,
+  color: "white",
+  overflowWrap: "anywhere",
 };
 
 const skipBoxStyle: CSSProperties = {

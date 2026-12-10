@@ -87,13 +87,14 @@ export function Sections1To3() {
         <strong>Making an account.</strong> The sign-up page, which this policy
         calls the quick sign-up, asks for your IU or Purdue school email, then
         a username, a password and the checkbox. Your account is made right
-        away, and we send no code. You then set up a profile. You sign in with
-        your @username and password (<Sec to="3a">section 3a</Sec>). We keep
-        the school email you typed as a private note (
-        <Sec to="3a">section 3a</Sec>). It does not verify you. To verify,
-        type your school email at the last step of setting up, and we email a
-        code to it. You can skip that step and verify later in{" "}
-        <PageLink href="/settings">Settings</PageLink>.
+        away, and we email a code to that school email at once. If you fix the
+        address there, the code goes to the fixed one. You then set up a
+        profile. You sign in with your @username and password
+        (<Sec to="3a">section 3a</Sec>). We keep the school email you typed as
+        a private note (<Sec to="3a">section 3a</Sec>). It does not verify you.
+        To verify, type that code at the last step of setting up, or type your
+        school email there and we email a code to it. You can skip that step
+        and verify later in <PageLink href="/settings">Settings</PageLink>.
       </LegalP>
       <LegalP>
         <strong>Access codes and club links.</strong> While we let people in

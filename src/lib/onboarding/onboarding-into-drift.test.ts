@@ -9,9 +9,12 @@
  *  - every word in ONB_COPY = src/components/mobile/onboarding/onb-copy.ts
  *    (JSON-equal, the parity onb-copy.ts's header promises);
  *  - the school email step: the Junk help where /auth/school-email has it
- *    (above the code box and above sending again), no address filled in
- *    from sign-up, and "Skip for now" once a code has gone out or any send
- *    came back (walk R6);
+ *    (above the code box and above sending again), the address only from
+ *    this tab's record of the code sign-up sent (Dec 10; it replaced the
+ *    Dec 1 "nothing filled in" rule) or typed by the person, never from the
+ *    server, and "Skip for now" once a code has gone out or any send came
+ *    back (walk R6). How the step opens from that record is pinned in
+ *    static-onboarding-school-email.test.ts;
  *  - the header Skip, hidden where the server would refuse it (walk R5).
  *
  * The page's ONB-PURE-MIRROR block is cut out and run here (`new Function`),
@@ -256,8 +259,13 @@ test("school email step: Junk help word for word, above the code box and above s
   }
 });
 
-test("school email step: nothing filled in from sign-up, and the address never leaves the server", () => {
-  // The field starts empty and only ever holds what the person typed.
+// Dec 10 (Franky): sign-up sends the code at once, so step 8 can open already
+// waiting for that address. This replaces the Dec 1 rule ("nothing filled in
+// from sign-up"): the address now comes from the tab's own record, still never
+// from the server's boot or a URL, and the field still starts empty.
+test("school email step: the address comes from the tab's record or the person, never the server (Dec 10)", () => {
+  // The field starts empty and only ever holds what the person typed, put
+  // back by "Use a different email" (which, asking, is sign-up's address).
   assert.match(STEP8, /<input type="email" id="onbEmailInput" class="pf-input" autocomplete="email" autocapitalize="off" spellcheck="false">/);
   const script = PAGE.slice(PAGE.indexOf("<script>\n// ═"));
   const writes = [...script.matchAll(/\$\('onbEmailInput'\)\.value = ([^;]+);/g)].map((m) => m[1]);

@@ -168,7 +168,9 @@ const SECTIONS: ReadonlyArray<{
     page: ["sections-1-3.tsx", "<SectionH2 n={2} />", "<SectionH2 n={3} />"],
     says: [
       "The sign-up page, which this policy calls the quick sign-up, asks for your IU or Purdue school email, then a username, a password and the checkbox.",
-      "Your account is made right away, and we send no code.",
+      // Dec 10, 2026 (Franky): the code goes out at sign-up.
+      "Your account is made right away, and we email a code to that school email at once.",
+      "If you fix the address there, the code goes to the fixed one.",
       "It does not verify you.",
       "While we let people in one group at a time (a wave), sign-up first asks for an access code",
       "Your new account uses the code or the link, never the school email you typed.",
