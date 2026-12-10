@@ -92,13 +92,12 @@
        moon at the ring's raised end (the wait pose) is the one coral thing
        that says something waits. Hidden at 0; _ottoPaintCorner fills it
        from the notifications count plus unread chats (_miniMessenger.js). */
+    /* A plain dot, no number (Dec 9, 2026): the twin of otto-corner.css. */
     #ottoCorner .otto-notif {
-      position: absolute; top: -5px; right: -5px; z-index: 2;
-      box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 5px;
+      position: absolute; top: 0; right: 0; z-index: 2;
+      box-sizing: border-box; width: 14px; height: 14px;
       border-radius: 999px; border: 2px solid var(--cream, #FAF7F2);
-      background: var(--charcoal, #1C1C1E); color: var(--cream, #FAF7F2);
-      font: 800 10px/16px "DM Sans", sans-serif; letter-spacing: .02em;
-      align-items: center; justify-content: center; pointer-events: none;
+      background: var(--charcoal, #1C1C1E); pointer-events: none;
       display: none;
     }
     #ottoCorner.has-unread .otto-notif, #ottoCorner.has-chats .otto-notif { display: flex; }
@@ -743,7 +742,8 @@
 
   // ── The corner's state (Wave 2B): the React corner's twin ───────────────
   // Something unseen (Otto's news, from the 30 s count poll, plus unread
-  // chats, from _miniMessenger.js) shows the count in ink and puts Otto in
+  // chats, from _miniMessenger.js) shows a plain ink dot (no number since
+  // Dec 9, 2026) and puts Otto in
   // his wait pose: his coral moon parked at the ring's raised end. The count
   // ticking up pops the puck once (still under reduced motion).
   let _ottoUnreadN = 0;
@@ -757,7 +757,7 @@
     corner.classList.toggle('has-unread', _ottoUnreadN > 0);
     corner.classList.toggle('has-chats', _ottoChatsN > 0);
     const n = corner.querySelector('.otto-notif');
-    if (n) n.textContent = total > 9 ? '9+' : (total > 0 ? String(total) : '');
+    if (n) n.textContent = '';
     const planet = corner.querySelector('.m-planet');
     if (planet) planet.classList.toggle('wait', total > 0 || _ottoPublishWait);
     corner.setAttribute('aria-expanded', String(open));
@@ -1770,9 +1770,44 @@
     });
   }
 
-  // A club's cancelled-event notice (S68). It's from the club: the club's
-  // picture, name and link, never the officer who cancelled (the route sends
-  // no actor for it). Club name and event title are officer text, escaped.
+  // The Dec 9, 2026 club kinds (migration 20261209120000): the words after
+  // the club's name, and whether the event's title follows. A hand copy of
+  // clubNoticeVerb in src/lib/notify/notice-kinds.ts: change both together.
+  const _OTTO_CLUB_VERBS = Object.assign(Object.create(null), {
+    org_role_given: ['made you an officer', false],
+    org_verified: ['is verified by Vibe', false],
+    org_verify_asked: ['asked to be verified', false],
+    board_post: ['posted on the Board', false],
+    event_new: ['added', true],
+    event_changed: ['changed', true],
+    event_reminder_day: ['reminder:', true],
+    event_reminder_hour: ['reminder:', true],
+  });
+  const _OTTO_EVENT_KINDS = ['event_new', 'event_changed', 'event_reminder_day', 'event_reminder_hour'];
+
+  // Where a Dec 9 kind opens (noticeKindHref's twin): the event on its club's
+  // page, else the club, else the Events tab; Admin > Clubs for a verify
+  // request; the post for a repost. null for every other type.
+  function _ottoKindHref(n) {
+    const handle = (n.org && n.org.handle) || '';
+    const club = handle ? '/orgs/' + encodeURIComponent(handle) : '';
+    if (_OTTO_EVENT_KINDS.indexOf(n.type) !== -1) {
+      if (club && n.event_id) return club + '?event=' + encodeURIComponent(n.event_id);
+      if (club) return club;
+      return n.event_id ? '/campus?tab=events&event=' + encodeURIComponent(n.event_id) : '/campus?tab=events';
+    }
+    if (n.type === 'org_verify_asked') return '/admin?tab=clubs';
+    if (n.type === 'repost') return n.post_id ? '/posts/' + encodeURIComponent(n.post_id) : null;
+    if (n.type === 'org_role_given' || n.type === 'org_verified' || n.type === 'board_post') {
+      return club || '/campus?tab=orgs';
+    }
+    return null;
+  }
+
+  // A club's cancelled-event notice (S68), and since Dec 9 every club kind in
+  // _OTTO_CLUB_VERBS. It's from the club: the club's picture, name and link,
+  // never the officer who sent it (the route sends no actor for it). Club
+  // name and event title are officer text, escaped.
   function _ottoRenderClubNoticeRow(n) {
     const org = n.org || {};
     const clubName = String(org.name || '').trim() || 'A club';
@@ -1783,19 +1818,23 @@
       : `<div class="otto-notif-av">${_ottoEsc(initials)}</div>`;
     const title = String(n.event_title || '').replace(/\s+/g, ' ').trim() || 'an event';
     const when = _ottoEventWhen(n.event_starts_at);
+    const kind = _OTTO_CLUB_VERBS[n.type] || ['cancelled', true];
+    const eventPart = kind[1]
+      ? ` <strong style="color:white;font-weight:600">${_ottoEsc(title)}</strong>${when ? ' · ' + _ottoEsc(when) : ''}`
+      : '';
     const click = ` onclick="window.__ottoOpenNotif('${_ottoEsc(n.id)}')"`;
     const cls = 'otto-notif-row' + (n.read_at ? '' : ' unread');
     return `<div class="${cls}"${click} data-notif-id="${_ottoEsc(n.id)}">
       ${av}
       <div class="otto-notif-body">
-        <div><span class="otto-notif-actor">${_ottoEsc(clubName)}</span> <span class="otto-notif-text">cancelled <strong style="color:white;font-weight:600">${_ottoEsc(title)}</strong>${when ? ' · ' + _ottoEsc(when) : ''}</span></div>
+        <div><span class="otto-notif-actor">${_ottoEsc(clubName)}</span> <span class="otto-notif-text">${_ottoEsc(kind[0])}${eventPart}</span></div>
         <div class="otto-notif-time">${_ottoEsc(_ottoRelTime(n.created_at))}</div>
       </div>
     </div>`;
   }
 
   function _ottoRenderNotifRow(n) {
-    if (n.type === 'event_cancelled') return _ottoRenderClubNoticeRow(n);
+    if (n.type === 'event_cancelled' || _OTTO_CLUB_VERBS[n.type]) return _ottoRenderClubNoticeRow(n);
     const a = n.actor || {};
     const initials = (a.name || a.handle || '?').split(/\s+/)
       .map(p => p[0]).filter(Boolean).join('').slice(0,2).toUpperCase();
@@ -1823,6 +1862,7 @@
       case 'org_join_request':
         verb = 'asked to join ' + _ottoEsc((n.org && n.org.name) || 'your club');
         break;
+      case 'repost':     verb = 'reposted your post';           break;
       default:           verb = '';
     }
     // Snippet content varies by type — for comments we want to show
@@ -1859,6 +1899,12 @@
     const n = (_ottoLastList || []).find(x => x.id === notifId);
     if (!n) return;
     closeOttoPanel();
+    // The Dec 9 kinds open their own place (_ottoKindHref).
+    const kindHref = _ottoKindHref(n);
+    if (kindHref) {
+      window.location.href = kindHref;
+      return;
+    }
     // A join request opens where it's answered: Club tools > Join requests
     // (OttoSidePanel.tsx's twin).
     if (n.type === 'org_join_request') {

@@ -2,9 +2,11 @@ import { NextResponse } from "next/server";
 
 import { recordClubLog } from "@/lib/club-log/record";
 import { limitFor } from "@/lib/limits/budgets";
+import { insertNotice } from "@/lib/notify/insert-notice";
 import { contentBlockedResponse, requireNotRestricted } from "@/lib/moderation/access";
 import { checkChangedText } from "@/lib/moderation/text-filter";
 import { officerGate } from "@/lib/orgs/hidden-gate";
+import { hasConfirmedSchoolEmail, schoolConfirmRefusal } from "@/lib/orgs/join-copy";
 import { isOrgRole, type OrgRole } from "@/lib/orgs/join-state";
 import { forgetOrgRemoval, recordOrgRemoval } from "@/lib/orgs/membership";
 import { isUuid } from "@/lib/pgrest";
@@ -196,7 +198,31 @@ async function patchTitle(guard: StaffGuard, actorId: string, userId: string, ra
       detail: { title: newTitle },
     });
   }
+  // A title sends no notice for now: the only role notice says "made you an
+  // officer", which a title given to a member is not. The plan's "the first
+  // title also sends the role notice" waits for words that fit both.
   return NextResponse.json({ ok: true, title: newTitle });
+}
+
+/**
+ * Whether this person confirmed a school email (D8): read before anyone is
+ * made an officer. "error" when the read failed, so the route can say so
+ * instead of guessing either way.
+ */
+async function targetConfirmed(
+  service: ReturnType<typeof createSupabaseServiceClient>,
+  userId: string,
+): Promise<boolean | "error"> {
+  const { data, error } = await service
+    .from("users")
+    .select("school_verified")
+    .eq("id", userId)
+    .maybeSingle();
+  if (error) {
+    console.error("[orgs/[slug]/members/[userId] PATCH confirm read]", error);
+    return "error";
+  }
+  return hasConfirmedSchoolEmail(data as { school_verified?: unknown } | null);
 }
 
 /**
@@ -292,6 +318,17 @@ export async function PATCH(req: Request, { params }: Params) {
     );
   }
 
+  // D8 (Franky, Dec 6, 2026): an officer has confirmed a school email. A
+  // member who hasn't stays a member; the owner is told why (409, no link:
+  // only they can confirm it). Taking an officer back to member needs nothing.
+  if (role === "admin" && target.role === "member") {
+    const confirmed = await targetConfirmed(guard.service, userId);
+    if (confirmed === "error") {
+      return NextResponse.json({ ok: false, error: "Failed to update role" }, { status: 500 });
+    }
+    if (!confirmed) return NextResponse.json(schoolConfirmRefusal("officer"), { status: 409 });
+  }
+
   // The check above read the target a moment ago; the write asks again. It
   // only touches a row the owner may still act on (never the owner's), and
   // says which rows it changed.
@@ -324,6 +361,11 @@ export async function PATCH(req: Request, { params }: Params) {
       kind: "officer_made",
       targetUserId: userId,
     });
+    // Their notice: Otto's desk, and a push under the club role switch.
+    await insertNotice(
+      { userId, type: "org_role_given", actorId: user.id, orgId: guard.org.id as string },
+      { service: guard.service },
+    );
   }
   return NextResponse.json({ ok: true });
 }

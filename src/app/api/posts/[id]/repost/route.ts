@@ -7,6 +7,7 @@ import { postAccessForCaller } from "@/lib/orgs/hidden-org-access";
 import { tooManyRequests } from "@/lib/rate-limit";
 import { loadPairBlock } from "@/lib/safety/pair-block";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseServiceClient } from "@/lib/supabase/service";
 
 const MAX_COMMENT = 500;
 
@@ -132,10 +133,57 @@ async function gatePost(
 }
 
 /**
+ * Tell the post's author someone reposted it (Dec 9, 2026: "think of
+ * Instagram"), through B1's insertNotice; the push follows from the
+ * notifications trigger and obeys the author's "Reposts" switch.
+ *
+ * - Never for your own post (insertNotice drops it too).
+ * - Never across a block: this runs only after gatePost, which answers 404
+ *   for a block pair either way, and the push is checked again at send time.
+ * - At most ONE per post per reposter, ever: only the POST whose insert
+ *   created the repost row asks (a second POST, or the loser of a double
+ *   tap, only edits the comment), and a repost after an un-repost finds the
+ *   first notice and writes nothing.
+ *
+ * Never throws and never fails the repost: a read that fails writes nothing.
+ * insertNotice is imported when needed, so the routes' stand-in tests load
+ * this file without it.
+ */
+async function noticeRepost(postId: string, reposterId: string): Promise<void> {
+  try {
+    const service = createSupabaseServiceClient();
+    const post = await service.from("posts").select("user_id").eq("id", postId).maybeSingle();
+    if (post.error) {
+      console.error("[posts/:id/repost notice post]", post.error.code ?? post.error.message);
+      return;
+    }
+    const authorId = (post.data as { user_id?: unknown } | null)?.user_id;
+    if (typeof authorId !== "string" || !authorId || authorId === reposterId) return;
+    const seen = await service
+      .from("notifications")
+      .select("id")
+      .eq("user_id", authorId)
+      .eq("actor_id", reposterId)
+      .eq("type", "repost")
+      .eq("post_id", postId)
+      .limit(1);
+    if (seen.error) {
+      console.error("[posts/:id/repost notice seen]", seen.error.code ?? seen.error.message);
+      return;
+    }
+    if (Array.isArray(seen.data) && seen.data.length > 0) return;
+    const { insertNotice } = await import("@/lib/notify/insert-notice");
+    await insertNotice({ userId: authorId, type: "repost", actorId: reposterId, postId }, { service });
+  } catch (err) {
+    console.error("[posts/:id/repost notice]", err instanceof Error ? err.message : err);
+  }
+}
+
+/**
  * Repost (with optional quote comment). Idempotent on (post_id, user_id):
  * a second POST overwrites the comment. To remove the repost, call DELETE.
  * Only on a post the caller can see (gatePost); a post deleted mid-request is
- * the same 404.
+ * the same 404. A new repost tells the author once (noticeRepost).
  */
 export async function POST(req: Request, ctx: RouteContext) {
   const { id } = await ctx.params;
@@ -165,12 +213,22 @@ export async function POST(req: Request, ctx: RouteContext) {
   const parsed = readComment(body);
   if (!parsed.ok) return parsed.res;
 
-  const { error } = await auth.supabase
+  // A plain insert, not an upsert (Dec 10, 2026): the primary key lets only
+  // ONE of two racing POSTs (a double tap, two tabs) create the row, and only
+  // that one tells the author. The other finds the row (23505) and just
+  // overwrites the comment, as the upsert did.
+  const inserted = await auth.supabase
     .from("post_reposts")
-    .upsert(
-      { post_id: id, user_id: auth.userId, comment: parsed.comment },
-      { onConflict: "post_id,user_id" },
-    );
+    .insert({ post_id: id, user_id: auth.userId, comment: parsed.comment });
+  let error = inserted.error;
+  const created = !error;
+  if (error?.code === "23505") {
+    ({ error } = await auth.supabase
+      .from("post_reposts")
+      .update({ comment: parsed.comment })
+      .eq("post_id", id)
+      .eq("user_id", auth.userId));
+  }
 
   if (error) {
     // The post was deleted after the check: a missing post, answered as one.
@@ -180,6 +238,7 @@ export async function POST(req: Request, ctx: RouteContext) {
     console.error("[posts/:id/repost POST]", error);
     return requestFailed();
   }
+  if (created) await noticeRepost(id, auth.userId);
   return NextResponse.json({ ok: true });
 }
 

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Drawer } from "vaul";
 
 import { DesktopDialog } from "@/components/desktop/messages/DesktopDialog";
+import { requestPushMoment } from "@/components/push/push-ask-view";
 import { emitCalendarChanged } from "@/lib/calendar/calendar-sync";
 import type { EventRef } from "@/lib/chat/types";
 import { useHideTabBar } from "@/lib/chat/use-hide-tabbar";
@@ -48,6 +49,12 @@ import { FONT, palette } from "../v2-tokens";
  * window (this sheet runs inside its iframe) and the viewer's other tabs
  * read it again. The middle row says "Interested"; the stored value stays
  * `maybe`.
+ *
+ * Dec 9, 2026 (plan Wave 4A): a Going that wasn't Going before is a good
+ * moment to offer notifications (changes and cancels reach the lock screen),
+ * so after the sheet closes it calls requestPushMoment("going"). The root
+ * layout's PushMomentHost decides whether anything shows (never on a
+ * computer, never when they're already on, a "Not now" holds 14 days).
  */
 export type RsvpSheetProps = {
   eventId: string;
@@ -101,6 +108,8 @@ export function RsvpSheet({ eventId, current, night, onClose, onChanged }: RsvpS
     // folded into this one (calendar-sync.ts).
     emitCalendarChanged();
     onClose();
+    // After the close, so the ask isn't under the closing sheet.
+    if (choice === "going" && current !== "going") requestPushMoment("going");
   };
 
   // The desktop form (wave-3 contract 6.3): the same three rows in a centred

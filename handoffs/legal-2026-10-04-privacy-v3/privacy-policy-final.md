@@ -78,7 +78,7 @@ Either way, you can then add a personal email in Settings if you want one (secti
 
 One exception: we can mark a test account that we run ourselves as verified by hand, such as the account an app store's reviewer signs in with. Those accounts are not students.
 
-**Before you verify.** An account made with the quick sign-up can use Vibe before it verifies a school email. Like a verified account, it can post, comment, message, join and follow clubs, read a club's Board as a follower and show up in search. It cannot open other people's résumés until it verifies (section 5c). An account made any other way verifies a school email before it can use Vibe. Verifying does not hide anything from other accounts. An account that has not verified can still read everything in section 5b. The limits on new accounts and on message requests are the same for every account, verified or not (sections 3d and 5e).
+**Before you verify.** An account made with the quick sign-up can use Vibe before it verifies a school email. Like a verified account, it can post, comment, message, join and follow clubs, read a club's Board as a follower and show up in search. To start a club, or to be made a club's owner or officer, it verifies first. It cannot open other people's résumés until it verifies (section 5c). An account made any other way verifies a school email before it can use Vibe. Verifying does not hide anything from other accounts. An account that has not verified can still read everything in section 5b. The limits on new accounts and on message requests are the same for every account, verified or not (sections 3d and 5e).
 
 ## 3. What does Vibe collect about me?
 

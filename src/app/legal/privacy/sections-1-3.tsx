@@ -151,8 +151,9 @@ export function Sections1To3() {
         <strong>Before you verify.</strong> An account made with the quick
         sign-up can use Vibe before it verifies a school email. Like a verified
         account, it can post, comment, message, join and follow clubs, read a
-        club&apos;s Board as a follower and show up in search. It cannot open
-        other people&apos;s résumés until it verifies (
+        club&apos;s Board as a follower and show up in search. To start a
+        club, or to be made a club&apos;s owner or officer, it verifies first.
+        It cannot open other people&apos;s résumés until it verifies (
         <Sec to="5c">section 5c</Sec>). An account made any other way verifies
         a school email before it can use Vibe. Verifying does not hide anything
         from other accounts. An account that has not verified can still read

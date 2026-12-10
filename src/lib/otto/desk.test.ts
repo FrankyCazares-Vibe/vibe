@@ -524,6 +524,59 @@ test("Otto saw: notifications in today's words, a cancelled event as its own kin
   assert.equal(m.saw[2].title, "Something new on your account");
 });
 
+test("Otto saw: the Dec 9 kinds speak from the club, link nobody, and open the right place", () => {
+  // Fri Nov 13 2026, 7:00 PM on campus (EST, UTC-5).
+  const START = "2026-11-14T00:00:00Z";
+  const notice = (id: string, type: string, over: Record<string, unknown> = {}) => ({
+    id, type, createdAt: at(-H), actorName: "Riley Park", actorHandle: "riley",
+    orgName: "Chess", orgHandle: "chess", postId: null, eventTitle: null, eventStartsAt: null, ...over,
+  });
+  const m = D.buildDesk(
+    studentInput({
+      notifications: [
+        notice("n1", "org_role_given"),
+        notice("n2", "org_verified"),
+        notice("n3", "org_verify_asked"),
+        notice("n4", "board_post"),
+        notice("n5", "event_new", { eventTitle: "Blitz night", eventStartsAt: START, eventId: "e5" }),
+        notice("n6", "event_changed", { eventTitle: "Blitz night", eventStartsAt: START }),
+        notice("n7", "event_reminder_hour", { eventTitle: "Blitz night", eventStartsAt: START, eventId: "e7", orgName: null, orgHandle: null }),
+        notice("n8", "repost", { postId: "p8" }),
+      ],
+    }),
+    NOW,
+  );
+  const plain = (t: string | undefined) => t?.replace(/\s/g, " ");
+  assert.deepEqual(m.saw.map((i) => i.title), [
+    "Chess made you an officer",
+    "Vibe verified Chess",
+    "Chess asked to be verified",
+    "Chess posted on the Board",
+    "Blitz night",
+    "Blitz night",
+    "Blitz night",
+    "Riley reposted your post",
+  ]);
+  assert.deepEqual(m.saw.slice(4, 7).map((i) => plain(i.detail)), [
+    "New event · Chess · Fri, Nov 13, 7:00 PM",
+    "Changed · Chess · Fri, Nov 13, 7:00 PM",
+    "Reminder · Fri, Nov 13, 7:00 PM",
+  ]);
+  assert.deepEqual(m.saw.map((i) => i.href), [
+    "/orgs/chess",
+    "/orgs/chess",
+    "/admin?tab=clubs",
+    "/orgs/chess",
+    "/orgs/chess?event=e5",
+    "/orgs/chess",
+    "/campus?tab=events&event=e7",
+    "/posts/p8",
+  ]);
+  // From the club: nobody is named or linked. A repost is a person's.
+  assert.deepEqual(m.saw.map((i) => Boolean(i.actor)), [false, false, false, false, false, false, false, true]);
+  for (const t of strings(m)) for (const bad of DISHONEST) assert.doesNotMatch(t, bad, `"${t}"`);
+});
+
 // ── Walk fixes (Nov 11) ────────────────────────────────────────────────────
 
 const personal = {

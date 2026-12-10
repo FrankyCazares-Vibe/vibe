@@ -78,8 +78,18 @@ test("the groups list every kind once, in the card's order", () => {
     V.KIND_GROUPS.map((g) => [g.title, g.rows.map((r) => r.label)]),
     [
       ["Messages", ["Direct messages", "Group chats", "Message requests"]],
-      ["Activity", ["New followers", "Likes", "Comments", "Mentions"]],
-      ["Clubs", ["Club invites", "Club requests approved"]],
+      ["Activity", ["New followers", "Likes", "Comments", "Reposts", "Mentions"]],
+      [
+        "Clubs",
+        [
+          "Club invites",
+          "Club requests approved",
+          "Club events",
+          "Club announcements",
+          "Event reminders",
+          "Your clubs: approvals and roles",
+        ],
+      ],
     ],
   );
   const mention = V.KIND_GROUPS.flatMap((g) => g.rows).find((r) => r.kind === "mention");
@@ -101,6 +111,34 @@ test("Club invites says it also covers join requests, the kind that shares its s
   const patch = V.patchForFlip(off, { kind: "org_invite", on: false });
   assert.equal(P.pushKindOn(P.parsePushPrefs(patch), "org_join_request"), false);
   assert.equal(P.pushKindOn(P.parsePushPrefs({}), "org_join_request"), true);
+});
+
+test("the new club switches carry their keys (Dec 9, 2026)", () => {
+  const byLabel = new Map(V.KIND_GROUPS.flatMap((g) => g.rows).map((r) => [r.label, r.kind]));
+  assert.equal(byLabel.get("Club events"), "event_new");
+  assert.equal(byLabel.get("Club announcements"), "board_post");
+  assert.equal(byLabel.get("Event reminders"), "event_reminder");
+  assert.equal(byLabel.get("Your clubs: approvals and roles"), "club_role");
+  assert.equal(byLabel.get("Reposts"), "repost");
+});
+
+test("always-on kinds have no switch, and the Clubs group says so in one quiet line", () => {
+  const rows = V.KIND_GROUPS.flatMap((g) => g.rows);
+  for (const kind of P.ALWAYS_ON_PUSH_KINDS) {
+    assert.ok(!rows.some((r) => r.kind === kind), `${kind} has no switch`);
+    assert.equal(P.pushKindOn(P.parsePushPrefs({ off: [...P.PUSH_KINDS, kind] }), kind), true);
+  }
+  const feet = V.KIND_GROUPS.filter((g) => g.foot);
+  assert.deepEqual(feet.map((g) => g.title), ["Clubs"]);
+  assert.match(feet[0].foot ?? "", /^Changes and cancels to events you're going to always come through\.$/);
+});
+
+test("no switch word uses a banned on-screen word", () => {
+  const words = V.KIND_GROUPS.flatMap((g) => [g.title, g.foot ?? "", ...g.rows.flatMap((r) => [r.label, r.hint ?? ""])]);
+  for (const w of words) {
+    assert.doesNotMatch(w, /\b(orgs?|organizations?|create|publish|attendees)\b/i, w);
+    assert.doesNotMatch(w, /verified org/i, w);
+  }
 });
 
 test("the previews hint never promises to hide who sent it", () => {

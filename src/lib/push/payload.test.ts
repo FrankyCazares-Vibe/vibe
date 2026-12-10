@@ -432,7 +432,8 @@ test("TTL and urgency by kind (critic item 27)", () => {
   for (const k of ["like", "follow"] as const) {
     assert.deepEqual(P.deliveryFor(k), { ttlSec: 3_600, urgency: "low" });
   }
-  assert.equal(P.PUSH_KINDS.length, 9);
+  // Nine switches, plus five from Dec 9, 2026.
+  assert.equal(P.PUSH_KINDS.length, 14);
   assert.ok(!(P.PUSH_KINDS as readonly string[]).includes("connection"), "the dead kind never pushes");
 });
 
@@ -553,7 +554,8 @@ test("a cancelled event's title passes the filter and is cut, never the date", (
 
 test("a cancelled event always pushes: no switch can turn it off, and it wakes the phone", () => {
   assert.ok(!(P.PUSH_KINDS as readonly string[]).includes("event_cancelled"), "not a Settings switch");
-  assert.deepEqual(P.ALWAYS_ON_PUSH_KINDS, ["event_cancelled"]);
+  // A changed event (Dec 9, 2026) is the same kind of receipt.
+  assert.deepEqual(P.ALWAYS_ON_PUSH_KINDS, ["event_cancelled", "event_changed"]);
   const prefs = P.parsePushPrefs({ push: { off: ["event_cancelled", "like"] } });
   assert.equal(prefs.off.has("event_cancelled" as never), false, "a saved 'off' is ignored");
   assert.equal(P.pushKindOn(prefs, "event_cancelled"), true);
@@ -625,4 +627,103 @@ test("a join request's wire shapes carry the requests page and the activity chan
   const fcm = P.toFcm(m, "token");
   assert.deepEqual(fcm.data, { url: `${ORIGIN}/orgs/chess/tools/requests`, tag: `org_join_request:${ORG}`, kind: "org_join_request" });
   assert.equal(fcm.android?.notification?.channel_id, "activity");
+});
+
+// ── The Dec 9, 2026 kinds (migration 20261209120000) ────────────────────────
+
+const EVENT = "55555555-5555-4555-8555-555555555555";
+// Fri Nov 13 2026, 7:00 PM on campus (EST, UTC-5).
+const EV_START = "2026-11-14T00:00:00Z";
+const INVITE_ONLY: PushClub = { ...PUBLIC_CLUB, join_policy: "invite" };
+const flat = (t: string) => t.replace(/\s/g, " ");
+const eventNotice = (
+  kind: "event_new" | "event_changed" | "event_reminder_day" | "event_reminder_hour",
+  club: PushClub | null = PUBLIC_CLUB,
+  title: string | null = "Blitz night",
+): PushEvent => ({ kind, eventId: EVENT, club, eventTitle: title, eventStartsAt: EV_START });
+
+test("the new switches: five keys, two of them covering several kinds; a change is always on", () => {
+  for (const k of ["event_new", "board_post", "event_reminder", "club_role", "repost"]) {
+    assert.ok((P.PUSH_KINDS as readonly string[]).includes(k), k);
+  }
+  for (const k of ["event_changed", "event_reminder_day", "event_reminder_hour", "org_role_given", "org_verified", "org_verify_asked"]) {
+    assert.ok(!(P.PUSH_KINDS as readonly string[]).includes(k), `${k} has no switch of its own`);
+  }
+  assert.equal(P.switchFor("event_reminder_day"), "event_reminder");
+  assert.equal(P.switchFor("event_reminder_hour"), "event_reminder");
+  for (const k of ["org_role_given", "org_verified", "org_verify_asked"] as const) assert.equal(P.switchFor(k), "club_role");
+  const off = P.parsePushPrefs({ push: { off: ["event_reminder", "club_role", "event_new", "event_changed"] } });
+  assert.equal(P.pushKindOn(off, "event_reminder_hour"), false);
+  assert.equal(P.pushKindOn(off, "org_verified"), false);
+  assert.equal(P.pushKindOn(off, "event_new"), false);
+  assert.equal(P.pushKindOn(off, "board_post"), true);
+  assert.equal(P.pushKindOn(off, "event_changed"), true, "a saved 'off' can't silence a change");
+});
+
+test("club kinds speak from the club, name it only when it may be named, and open the club", () => {
+  const club = (kind: "org_role_given" | "org_verified" | "org_verify_asked" | "board_post", c = PUBLIC_CLUB) =>
+    build({ kind, orgId: ORG, club: c });
+  assert.deepEqual([club("org_role_given").title, club("org_role_given").body], ["New role", "Chess Club made you an officer"]);
+  assert.equal(club("org_verified").body, "Vibe verified Chess Club");
+  assert.equal(club("board_post").body, "Chess Club posted on the Board");
+  assert.equal(club("org_verify_asked").body, "Chess Club asked to be verified");
+  assert.equal(club("org_role_given").url, `${ORIGIN}/orgs/chess`);
+  assert.equal(club("org_verify_asked").url, `${ORIGIN}/admin?tab=clubs`);
+  assert.equal(club("board_post").tag, `board_post:${ORG}`);
+  // Invite-only (the new SAE page is one), previews off, a name the filter refuses.
+  assert.equal(club("org_role_given", INVITE_ONLY).body, "You're now an officer of your club");
+  assert.equal(club("org_verified", INVITE_ONLY).body, "Vibe verified your club");
+  assert.equal(club("board_post", { ...PUBLIC_CLUB, name: BLOCKED }).body, "One of your clubs posted on the Board");
+  assert.equal(build({ kind: "org_verify_asked", orgId: ORG, club: PUBLIC_CLUB }, { previews: false }).body, "A club asked to be verified");
+  for (const k of ["org_role_given", "org_verified", "org_verify_asked", "board_post"] as const) {
+    assert.doesNotMatch(club(k).title + club(k).body, /Maya/);
+  }
+});
+
+test("event kinds: the club and the event only when nameable with previews on; the time always", () => {
+  assert.equal(flat(build(eventNotice("event_new")).body), "Chess Club: Blitz night (Fri, Nov 13, 7:00 PM)");
+  assert.equal(flat(build(eventNotice("event_changed")).body), "Chess Club changed Blitz night (now Fri, Nov 13, 7:00 PM)");
+  assert.equal(flat(build(eventNotice("event_reminder_day")).body), "Blitz night · Fri, Nov 13, 7:00 PM");
+  assert.equal(flat(build(eventNotice("event_reminder_hour")).body), "Blitz night starts at 7:00 PM");
+  assert.deepEqual(
+    (["event_new", "event_changed", "event_reminder_day", "event_reminder_hour"] as const).map((k) => build(eventNotice(k)).title),
+    ["New event", "Event changed", "Coming up", "Starting soon"],
+  );
+  // Invite-only, previews off, no club at all: no club and no event title.
+  for (const over of [{ club: INVITE_ONLY }, { previews: false }, { club: null }]) {
+    const c = "club" in over ? over.club : PUBLIC_CLUB;
+    const previews = !("previews" in over);
+    assert.equal(flat(build(eventNotice("event_new", c), { previews }).body), "One of your clubs added an event (Fri, Nov 13, 7:00 PM)");
+    assert.equal(flat(build(eventNotice("event_changed", c), { previews }).body), "An event you RSVP'd to changed (now Fri, Nov 13, 7:00 PM)");
+    assert.equal(flat(build(eventNotice("event_reminder_hour", c), { previews }).body), "An event you're going to starts at 7:00 PM");
+  }
+  // A title the filter refuses is left out, never the time.
+  assert.equal(flat(build(eventNotice("event_new", PUBLIC_CLUB, BLOCKED)).body), "Chess Club: a new event (Fri, Nov 13, 7:00 PM)");
+  // Never "tomorrow" or "in an hour": a push can land late.
+  for (const k of ["event_new", "event_changed", "event_reminder_day", "event_reminder_hour"] as const) {
+    const m = build(eventNotice(k));
+    assert.doesNotMatch(m.title + m.body, /tomorrow|in an hour/i);
+    assert.ok(Array.from(m.body).length <= P.BODY_MAX);
+  }
+});
+
+test("event kinds open the event on its club's page, else the Events tab; one tag per event", () => {
+  assert.equal(build(eventNotice("event_new")).url, `${ORIGIN}/orgs/chess?event=${EVENT}`);
+  assert.equal(build(eventNotice("event_reminder_day", null)).url, `${ORIGIN}/campus?tab=events&event=${EVENT}`);
+  assert.equal(build(eventNotice("event_changed")).tag, `event_changed:${EVENT}`);
+});
+
+test("a repost: the name and a plain line, never the post", () => {
+  const m = build({ kind: "repost", actor: MAYA, postId: POST });
+  assert.deepEqual([m.title, m.body, m.url, m.tag], ["Maya Lopez", "Reposted your post", `${ORIGIN}/posts/${POST}`, `repost:${POST}`]);
+});
+
+test("delivery for the new kinds: a change and the hour reminder wake the phone, a repost waits", () => {
+  assert.deepEqual(P.deliveryFor("event_changed"), { ttlSec: 86_400, urgency: "high" });
+  assert.deepEqual(P.deliveryFor("event_reminder_hour"), { ttlSec: 3_600, urgency: "high" });
+  assert.deepEqual(P.deliveryFor("event_reminder_day"), { ttlSec: 21_600, urgency: "normal" });
+  assert.deepEqual(P.deliveryFor("repost"), { ttlSec: 3_600, urgency: "low" });
+  for (const k of ["event_new", "board_post", "org_role_given", "org_verified", "org_verify_asked"] as const) {
+    assert.deepEqual(P.deliveryFor(k), { ttlSec: 86_400, urgency: "normal" }, k);
+  }
 });

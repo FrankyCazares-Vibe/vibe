@@ -3,7 +3,7 @@
 import { motion, useMotionTemplate, useMotionValue, useSpring } from "framer-motion";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
 import {
@@ -35,6 +35,14 @@ import { CAL_MIN_DAY_HEIGHT, chipsThatFit, monthRowCount, rowHeightFor } from "@
 import { downloadFile, vibeRequest } from "@/lib/feedback/request";
 import { glideMarker } from "@/lib/motion/nav-glide";
 import { navTransitionTypes, StayPut } from "@/lib/motion/page-transition";
+import {
+  badgeText,
+  getBadgeSnapshot,
+  getServerBadgeSnapshot,
+  markActivitySeen,
+  subscribeBadge,
+  unreadChatsLabel,
+} from "@/lib/pwa/badge";
 
 /** Site-wide "the calendar changed" (Oct 19, 2026: it now also reaches the
  *  Otto-corner window and the viewer's other tabs, calendar-sync.ts). Kept
@@ -167,6 +175,38 @@ const navItems = [
 
 const visibleNavItems = navItems;
 
+/** The unread-chats number at the end of the Messages row: coral, dark
+ *  words on it (--on-coral, readable in both looks), no taller than the
+ *  row's words, so the menu never moves when it comes or goes. */
+const NAV_COUNT_STYLE: React.CSSProperties = {
+  marginLeft: "auto",
+  minWidth: 18,
+  height: 18,
+  padding: "0 5px",
+  boxSizing: "border-box",
+  borderRadius: 9,
+  background: "var(--coral)",
+  color: "var(--on-coral, #160A06)",
+  fontSize: 11,
+  fontWeight: 700,
+  lineHeight: "18px",
+  textAlign: "center",
+  fontVariantNumeric: "tabular-nums",
+  whiteSpace: "nowrap",
+};
+
+const NAV_SR_ONLY: React.CSSProperties = {
+  position: "absolute",
+  width: 1,
+  height: 1,
+  padding: 0,
+  margin: -1,
+  overflow: "hidden",
+  clip: "rect(0,0,0,0)",
+  whiteSpace: "nowrap",
+  border: 0,
+};
+
 /**
  * Public nav item shape — shared with the mobile bottom tab bar so the two
  * surfaces never drift out of sync.
@@ -193,6 +233,29 @@ let lastIsPlatformAdmin = false;
 export default function LeftNav({ campusHref }: { campusHref?: string } = {}) {
   const pathname = usePathname();
   const [isPlatformAdmin, setIsPlatformAdmin] = useState(() => lastIsPlatformAdmin);
+  // Unread chats on Messages (Dec 9, 2026): the phone tab bar's number, from
+  // the same store (src/lib/pwa/badge.ts), which this menu keeps fresh while
+  // it is on screen. Otto's news has its own corner on desktop.
+  const badge = useSyncExternalStore(subscribeBadge, getBadgeSnapshot, getServerBadgeSnapshot);
+  const unreadChats = badge?.messages ?? 0;
+  const chatsText = badgeText(unreadChats);
+  // Opening the full /otto page is seeing Otto (Dec 10, 2026), as opening
+  // the side panel already is (OttoSidePanel.tsx): once per visit, as soon
+  // as the counts are known, mark the activity read so Otto's dot and the
+  // icon clear. The desk page itself never marks anything read.
+  const onOtto = pathname === "/otto" || pathname.startsWith("/otto/");
+  const ottoVisitDecided = useRef(false);
+  const countsKnown = badge !== null;
+  const activity = badge?.activity ?? 0;
+  useEffect(() => {
+    if (!onOtto) {
+      ottoVisitDecided.current = false;
+      return;
+    }
+    if (ottoVisitDecided.current || !countsKnown) return;
+    ottoVisitDecided.current = true;
+    if (activity > 0) void markActivitySeen();
+  }, [onOtto, countsKnown, activity]);
 
   // Cursor-tracking glow inside the sidebar. mouseX/mouseY hold the raw
   // pointer position relative to the aside; the spring versions smooth
@@ -398,6 +461,14 @@ export default function LeftNav({ campusHref }: { campusHref?: string } = {}) {
               ) : null}
               {item.icon}
               {item.label}
+              {item.href === "/messages" && chatsText ? (
+                <>
+                  <span aria-hidden="true" style={NAV_COUNT_STYLE}>
+                    {chatsText}
+                  </span>
+                  <span style={NAV_SR_ONLY}>, {unreadChatsLabel(unreadChats)}</span>
+                </>
+              ) : null}
             </Link>
           );
         })}

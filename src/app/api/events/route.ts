@@ -17,6 +17,7 @@ import {
 } from "@/lib/events/event-item";
 import { checkEventFields, readEventFields } from "@/lib/events/validate";
 import { recordClubLog } from "@/lib/club-log/record";
+import { audienceForEvent, sendClubNotice } from "@/lib/notify/club-notice";
 import { contentBlockedResponse, requireCanPublish } from "@/lib/moderation/access";
 import { isUuid } from "@/lib/pgrest";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
@@ -679,6 +680,21 @@ export async function POST(req: Request) {
     kind: "event_posted",
     subjectId: saved.id,
     detail: { title: saved.title ?? fields.title },
+  });
+
+  // The new-event notice (Dec 9, 2026, plan 4D): an "Everyone" event to the
+  // club's members and followers, a "Members only" one to its members;
+  // never the officer, a muted club, a blocked pair or a restricted account;
+  // one push a day per club per person, shared with Board posts
+  // (src/lib/notify/club-notice.ts). Awaited, never throws, only logged.
+  await sendClubNotice(service, {
+    kind: "event_new",
+    orgId,
+    authorId: user.id,
+    audience: audienceForEvent(fields.visibility),
+    eventId: saved.id,
+    eventTitle: saved.title ?? fields.title,
+    eventStartsAt: saved.starts_at ?? fields.starts_at,
   });
 
   return NextResponse.json({

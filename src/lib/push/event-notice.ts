@@ -23,8 +23,31 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const EVENT_CANCELLED = "event_cancelled";
 
-/** Types shown whoever the actor is. */
-const CLUB_NOTICE_TYPES: readonly string[] = [EVENT_CANCELLED];
+/**
+ * Types shown whoever the actor is: notices from a club (or from Vibe), never
+ * a person. The Dec 9, 2026 kinds (migration 20261209120000; words in
+ * src/lib/notify/notice-kinds.ts, which keeps the same list as
+ * NEW_CLUB_NOTICE_TYPES) join the cancelled event: a role given, a club
+ * verified, a verify request, an event added or changed, a Board post and
+ * the two reminders. Their `actor_id` (the officer, the admin, or the event's
+ * creator for a reminder) is never sent or shown. Written out here, not
+ * imported, so this file keeps no runtime import (event-notice.test.ts loads
+ * it bare).
+ */
+const CLUB_NOTICE_TYPES: readonly string[] = [
+  EVENT_CANCELLED,
+  "org_role_given",
+  "org_verified",
+  "org_verify_asked",
+  "event_changed",
+  "event_new",
+  "board_post",
+  "event_reminder_day",
+  "event_reminder_hour",
+];
+
+/** Club notices about one event that is still there: their rows carry `event_id`. */
+const EVENT_ID_TYPES: readonly string[] = ["event_changed", "event_new", "event_reminder_day", "event_reminder_hour"];
 
 /** Is this a notice from a club (shown whoever pressed the button)? */
 export function isClubNotice(type: unknown): boolean {
@@ -122,11 +145,22 @@ export function clubInitials(org: { name?: string | null } | null | undefined): 
 
 // ── The list routes ─────────────────────────────────────────────────────────
 
-export type EventNoticeFields = { event_title: string | null; event_starts_at: string | null };
+export type EventNoticeFields = {
+  event_title: string | null;
+  event_starts_at: string | null;
+  /**
+   * Only on the Dec 9 event kinds (event_changed, event_new, the reminders),
+   * whose event still exists: the tap opens it. Absent on every other row.
+   */
+  event_id?: string | null;
+};
 
 /**
  * Adds `event_title` / `event_starts_at` to a page of notification rows and
  * sets `actor: null` on every club notice (the officer is never sent).
+ *
+ * The Dec 9 event kinds also gain `event_id` (EVENT_ID_TYPES), so a tap
+ * opens the event itself.
  *
  * A SECOND READ, only when the page holds a club notice. Such a row can only
  * exist once 20260930100000_event_cancel_notices.sql has added the columns,
@@ -140,16 +174,21 @@ export async function withEventNotices<T extends { id: string; type?: string | n
   rows: T[],
 ): Promise<Array<T & EventNoticeFields>> {
   const ids = rows.filter((r) => isClubNotice(r.type)).map((r) => r.id);
+  // `event_id` exists only once 20261209120000 ran, and so do the rows that
+  // carry it: a page with none of them never names the column.
+  const withEventId = rows.some((r) => EVENT_ID_TYPES.includes(r.type ?? ""));
   const byId = new Map<string, EventNoticeFields>();
   if (ids.length > 0) {
     try {
       const { data, error } = await client
         .from("notifications")
-        .select("id,event_title,event_starts_at")
+        .select(withEventId ? "id,event_title,event_starts_at,event_id" : "id,event_title,event_starts_at")
         .in("id", ids);
       if (error) console.error("[push/event-notice]", error);
-      for (const r of (data ?? []) as Array<{ id: string } & EventNoticeFields>) {
-        byId.set(r.id, { event_title: r.event_title ?? null, event_starts_at: r.event_starts_at ?? null });
+      for (const r of (data ?? []) as unknown as Array<{ id: string } & EventNoticeFields>) {
+        const fields: EventNoticeFields = { event_title: r.event_title ?? null, event_starts_at: r.event_starts_at ?? null };
+        if (withEventId) fields.event_id = r.event_id ?? null;
+        byId.set(r.id, fields);
       }
     } catch (e) {
       console.error("[push/event-notice]", e);
@@ -157,7 +196,10 @@ export async function withEventNotices<T extends { id: string; type?: string | n
   }
   return rows.map((r) => {
     if (!isClubNotice(r.type)) return { ...r, event_title: null, event_starts_at: null };
-    const fields = byId.get(r.id) ?? { event_title: null, event_starts_at: null };
+    const got = byId.get(r.id);
+    const fields: EventNoticeFields = { event_title: got?.event_title ?? null, event_starts_at: got?.event_starts_at ?? null };
+    // Only the event kinds carry the id; a cancelled notice's event is gone.
+    if (EVENT_ID_TYPES.includes(r.type ?? "")) fields.event_id = got?.event_id ?? null;
     return { ...r, ...fields, actor: null };
   });
 }

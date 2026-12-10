@@ -47,10 +47,17 @@ export type PrefFlip = { kind: PushKind; on: boolean } | { previews: boolean };
 
 /**
  * Every kind a student can switch off, in the card's order. Same set as
- * PUSH_KINDS (tested). A club's cancelled-event notice has no switch on
- * purpose (ALWAYS_ON_PUSH_KINDS in payload.ts): it only reaches students who
- * RSVP'd, and turning it off would only mean walking to an event that isn't
- * happening. It still obeys the device switch and "Show message previews".
+ * PUSH_KINDS (tested). A club's cancelled-event and changed-event notices
+ * have no switch on purpose (ALWAYS_ON_PUSH_KINDS in payload.ts): they only
+ * reach students who RSVP'd, and turning them off would only mean walking to
+ * an event that isn't happening, or isn't where it was. They still obey the
+ * device switch and "Show message previews". The Clubs group says so in one
+ * quiet line (`foot`).
+ *
+ * Some switches cover more than one kind (Dec 9, 2026; SHARED_SWITCH in
+ * payload.ts): "Event reminders" (`event_reminder`) covers the day-before and
+ * hour-before reminders, and "Your clubs: approvals and roles" (`club_role`)
+ * covers being made an officer and a club you run being verified.
  */
 export const CARD_KINDS: readonly PushKind[] = [
   "dm",
@@ -59,13 +66,19 @@ export const CARD_KINDS: readonly PushKind[] = [
   "follow",
   "like",
   "comment",
+  "repost",
   "mention",
   "org_invite",
   "org_request_approved",
+  "event_new",
+  "board_post",
+  "event_reminder",
+  "club_role",
 ];
 
 export type KindRow = { kind: PushKind; label: string; hint?: string };
-export type KindGroup = { title: string; rows: readonly KindRow[] };
+/** `foot`: one quiet line under the group's box. */
+export type KindGroup = { title: string; rows: readonly KindRow[]; foot?: string };
 
 // Messages first (they're the urgent ones), likes and follows lower down.
 // A DM or group @mention comes with its message, so "Mentions" only covers
@@ -85,6 +98,7 @@ export const KIND_GROUPS: readonly KindGroup[] = [
       { kind: "follow", label: "New followers" },
       { kind: "like", label: "Likes" },
       { kind: "comment", label: "Comments" },
+      { kind: "repost", label: "Reposts" },
       { kind: "mention", label: "Mentions", hint: "In posts and club chats" },
     ],
   },
@@ -97,7 +111,14 @@ export const KIND_GROUPS: readonly KindGroup[] = [
       // switch only officers would ever use.
       { kind: "org_invite", label: "Club invites", hint: "Also when someone asks to join a club you run" },
       { kind: "org_request_approved", label: "Club requests approved" },
+      // Dec 9, 2026 (Franky: "literally everything"). New events and Board
+      // posts share one push a day per club; muting a club stops both.
+      { kind: "event_new", label: "Club events", hint: "New events from clubs you're in or follow" },
+      { kind: "board_post", label: "Club announcements", hint: "Board posts from clubs you're in" },
+      { kind: "event_reminder", label: "Event reminders", hint: "A day before and an hour before events you're going to" },
+      { kind: "club_role", label: "Your clubs: approvals and roles", hint: "When you're made an officer, or a club you run gets verified" },
     ],
+    foot: "Changes and cancels to events you're going to always come through.",
   },
 ];
 

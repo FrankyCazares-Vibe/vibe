@@ -3,7 +3,7 @@
 import { motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 
 import { activeMobileTab, isClubPath, type MobileTabHref } from "@/components/mobile/mobile-tab-active";
 import { ClubSwitcherSheet } from "@/components/orgs/ClubSwitcherSheet";
@@ -14,6 +14,14 @@ import { glideMarker } from "@/lib/motion/nav-glide";
 import { navTransitionTypes, StayPut } from "@/lib/motion/page-transition";
 import { SPRING_SNAPPY } from "@/lib/motion/springs";
 import { sameHandle, setSwitchedClub, useClubsYouRun, useSwitchedClub } from "@/lib/orgs/club-switch";
+import {
+  badgeText,
+  getBadgeSnapshot,
+  getServerBadgeSnapshot,
+  markActivitySeen,
+  subscribeBadge,
+  unreadChatsLabel,
+} from "@/lib/pwa/badge";
 
 /**
  * Bottom tab bar — the only mobile chrome. Renders from any mobile page
@@ -43,6 +51,13 @@ import { sameHandle, setSwitchedClub, useClubsYouRun, useSwitchedClub } from "@/
  * dot while one of my clubs has join requests. The switch is read from this
  * phone's storage (club-switch.ts), so the server and the first render are
  * always "not switched", and only a switched bar ever asks about my clubs.
+ *
+ * The badges (Dec 9, 2026, Franky's call): a coral NUMBER on Messages
+ * (unread chats, "99+" past 99) and a plain coral dot on Otto (unread
+ * activity, no number). Nothing else gets one. Both come from the page's one
+ * badge store (src/lib/pwa/badge.ts), which this bar keeps fresh while it is
+ * mounted; the server and the first paint show none. They sit over the icon
+ * (absolutely placed), so the bar never shifts when one comes or goes.
  */
 
 type MobileTab = {
@@ -167,6 +182,29 @@ export function MobileTabBar() {
     lastLitHref = activeHref;
   }, [activeHref]);
 
+  const badge = useSyncExternalStore(subscribeBadge, getBadgeSnapshot, getServerBadgeSnapshot);
+  const unreadChats = badge?.messages ?? 0;
+  const chatsText = badgeText(unreadChats);
+  const activity = badge?.activity ?? 0;
+  // Opening Otto is seeing it (Dec 10, 2026): the phone desk never marks
+  // anything read, so on arriving at /otto the bar does, once per visit, as
+  // soon as the counts are known (markActivitySeen re-reads, so the dot and
+  // the icon clear at once). Not on the Otto tab itself, the dot is hidden;
+  // what arrives during the visit lights it again once the student leaves.
+  const onOtto = litHref === "/otto";
+  const ottoVisitDecided = useRef(false);
+  const countsKnown = badge !== null;
+  useEffect(() => {
+    if (!onOtto) {
+      ottoVisitDecided.current = false;
+      return;
+    }
+    if (ottoVisitDecided.current || !countsKnown) return;
+    ottoVisitDecided.current = true;
+    if (activity > 0) void markActivitySeen();
+  }, [onOtto, countsKnown, activity]);
+  const ottoDot = activity > 0 && !onOtto;
+
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const hold = useLongPress(() => setSwitcherOpen(true), { fireOnContextMenu: true });
   // Only a switched tab asks (cached two minutes), for the dot.
@@ -198,6 +236,8 @@ export function MobileTabBar() {
         // of the Otto tour — anchor it with a stable id so the engine
         // can find it.
         const id = item.href === "/otto" ? "otto-mobile-tour-network-otto" : undefined;
+        const count = item.href === "/messages" ? chatsText : null;
+        const dot = (item.href === "/otto" && ottoDot) || (asClub !== null && needsYou);
         return (
           <Link
             key={item.href}
@@ -233,13 +273,20 @@ export function MobileTabBar() {
               initial={active && settle ? { scale: 0.9 } : false}
               animate={{ scale: 1 }}
               transition={SPRING_SNAPPY}
-              style={asClub ? { position: "relative" } : undefined}
+              style={{ position: "relative" }}
             >
               {asClub ? <ClubLogo name={asClub.name} url={asClub.logo_url} size={22} /> : item.icon}
-              {asClub && needsYou ? <span aria-hidden="true" style={dotStyle} /> : null}
+              {dot ? <span aria-hidden="true" style={dotStyle} /> : null}
+              {count ? (
+                <span aria-hidden="true" style={countStyle}>
+                  {count}
+                </span>
+              ) : null}
             </motion.span>
             {item.label}
             {asClub && needsYou ? <span style={srOnlyStyle}>, join requests to review</span> : null}
+            {count ? <span style={srOnlyStyle}>, {unreadChatsLabel(unreadChats)}</span> : null}
+            {item.href === "/otto" && ottoDot ? <span style={srOnlyStyle}>, new activity</span> : null}
           </Link>
         );
       })}
@@ -250,7 +297,8 @@ export function MobileTabBar() {
   );
 }
 
-/** "One of my clubs has people waiting": the coral dot on the club's picture. */
+/** "One of my clubs has people waiting" on the club's picture, and "something
+ *  new" on Otto: the same coral dot, no number. */
 const dotStyle: CSSProperties = {
   position: "absolute",
   top: -1,
@@ -260,6 +308,31 @@ const dotStyle: CSSProperties = {
   borderRadius: "50%",
   background: "var(--coral)",
   boxShadow: "0 0 0 2px var(--tabbar-bg)",
+};
+
+/** Unread chats on Messages: a coral pill hung off the icon's right edge,
+ *  dark words on it (--on-coral, 6.3:1 in both looks). At "99+" it reaches
+ *  about 28px right of the icon's centre, inside the narrowest tab (75px at
+ *  375px). The ring is the bar's own colour, as on the dot. */
+const countStyle: CSSProperties = {
+  position: "absolute",
+  top: -5,
+  left: 13,
+  minWidth: 16,
+  height: 16,
+  padding: "0 4px",
+  boxSizing: "border-box",
+  borderRadius: 8,
+  background: "var(--coral)",
+  color: "var(--on-coral, #160A06)",
+  fontSize: 10,
+  fontWeight: 700,
+  lineHeight: "16px",
+  textAlign: "center",
+  fontVariantNumeric: "tabular-nums",
+  whiteSpace: "nowrap",
+  boxShadow: "0 0 0 2px var(--tabbar-bg)",
+  pointerEvents: "none",
 };
 
 const srOnlyStyle: CSSProperties = {

@@ -323,6 +323,7 @@ function WhatToSend({
               />
             ))}
           </div>
+          {group.foot ? <p style={GROUP_FOOT}>{group.foot}</p> : null}
         </div>
       ))}
       <div style={{ ...BOX, marginTop: 16 }}>
@@ -528,6 +529,9 @@ const DESCRIPTION: React.CSSProperties = {
   lineHeight: 1.5,
   margin: 0,
 };
+
+/** The quiet line under a group (the always-on kinds, under Clubs). */
+const GROUP_FOOT: React.CSSProperties = { ...ROW_HINT, margin: "6px 2px 0" };
 
 const GROUP_TITLE: React.CSSProperties = {
   fontFamily: "DM Sans, sans-serif",

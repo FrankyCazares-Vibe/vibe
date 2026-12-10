@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState, type CSSProperties, type JSX } from "react";
 
+import { requestPushMoment } from "@/components/push/push-ask-view";
 import { vbButton, type VbSize, type VbVariant } from "@/components/ui/vibe-button";
 import { vibeRequest, type VibeFailure } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
@@ -62,6 +63,13 @@ import type { OrgAudience } from "@/lib/orgs/join-state";
  * actions through {@link useOrgControl}, the same taps this component makes,
  * plus Cancel request. Two controls, one relation: each tap refreshes the
  * page, so the other catches up.
+ *
+ * THE PUSH ASK AFTER JOINING (Dec 9, 2026; plan Wave 4A). A Join, an
+ * accepted invite or a sent Request that the server confirmed is a good
+ * moment to offer notifications (new events, Board posts, the approval), so
+ * the hook calls requestPushMoment("join"); the root layout's
+ * PushMomentHost decides whether anything shows. Never in replay, and never
+ * during onboarding (source "onboarding": it has its own steps to finish).
  */
 
 export type OrgJoinControlProps = {
@@ -256,6 +264,8 @@ export function useOrgControl({
     const out = joinOutcome(rel, a.kind, r);
     if (out.kind === "change") {
       apply(out.next, out.audience);
+      const joined = out.next.state === "member" || out.next.state === "requested";
+      if (joined && rel.state !== out.next.state && source !== "onboarding") requestPushMoment("join");
       if (out.welcome) toast({ message: fillCopy(ORG_COPY.control.welcome, { org: orgName }), tone: "info" });
       // "Not this time. You can ask again on Nov 5." (Oct 22, 2026): the
       // Request button just went away, so say why.

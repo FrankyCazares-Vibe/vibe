@@ -175,6 +175,7 @@ const SECTIONS: ReadonlyArray<{
       "Apart from the test accounts below, only that code verifies an account. Typing a school email at sign-up does not.",
       "An account made with the quick sign-up can use Vibe before it verifies a school email.",
       "Like a verified account, it can post, comment, message, join and follow clubs, read a club's Board as a follower and show up in search.",
+      "To start a club, or to be made a club's owner or officer, it verifies first.",
       "It cannot open other people's résumés until it verifies",
       "An account made any other way verifies a school email before it can use Vibe.",
       "The limits on new accounts and on message requests are the same for every account, verified or not",
@@ -537,6 +538,45 @@ test("access follows the words: Board and search with or without the check, rés
   const resume = readRoot("src/app/api/resume/[...path]/route.ts");
   assert.ok(resume.includes("school_verified"), "résumés read the check (5c)");
   assert.ok(!/open_access|hasVibeAccess|VIBE_ACCESS_FILTER/.test(resume), "résumés changed: update 5c and section 2 first");
+});
+
+// Section 2, D8 (Franky, Dec 6, 2026): "To start a club, or to be made a
+// club's owner or officer, it verifies first." The three ways in read the
+// emailed-code check alone, never open_access, and answer 409 with the code
+// the screens know. Only the caller's own email gets the link to confirm it.
+test("owners and officers verify first: starting a club, a setup link and being made an officer", async () => {
+  const path = "../orgs/join-copy.ts";
+  const { hasConfirmedSchoolEmail, schoolConfirmRefusal, SCHOOL_CONFIRM_CODE, SCHOOL_CONFIRM_HREF } = (await import(path)) as typeof import("../orgs/join-copy");
+  const joinFirst = { school_verified: false, open_access: true };
+  const both = { school_verified: true, open_access: true };
+  assert.equal(hasConfirmedSchoolEmail(both), true);
+  assert.equal(hasConfirmedSchoolEmail(joinFirst), false, "join first is not enough");
+  assert.equal(hasConfirmedSchoolEmail(null), false);
+  assert.equal(hasConfirmedSchoolEmail({ school_verified: "true" }), false, "only a real true");
+  for (const at of ["startClub", "setupLink"] as const) {
+    const body = schoolConfirmRefusal(at);
+    assert.equal(body.code, SCHOOL_CONFIRM_CODE);
+    assert.equal(body.href, SCHOOL_CONFIRM_HREF);
+    assert.equal(body.link, "Confirm your school email");
+    assert.match(body.error, /^Confirm your school email/);
+  }
+  const officer = schoolConfirmRefusal("officer");
+  assert.equal(officer.href, undefined, "the owner can't confirm someone else's email");
+  assert.match(officer.error, /confirm their school email/);
+
+  const routes = {
+    start: plain(readRoot("src/app/api/orgs/route.ts")),
+    setup: plain(readRoot("src/app/api/club-links/redeem/route.ts")),
+    officer: plain(readRoot("src/app/api/orgs/[slug]/members/[userId]/route.ts")),
+  };
+  assert.match(routes.start, /if \(!hasConfirmedSchoolEmail\(viewerRow\)\) \{ return NextResponse\.json\(schoolConfirmRefusal\("startClub"\), \{ status: 409 \}\);/);
+  assert.match(routes.setup, /link\.kind === "setup" && clubLinkState\(link\) === "live"/, "only a live setup link asks");
+  assert.match(routes.setup, /schoolConfirmRefusal\("setupLink"\), \{ status: 409 \}/);
+  assert.match(routes.officer, /if \(role === "admin" && target\.role === "member"\) \{ const confirmed = await targetConfirmed/);
+  assert.match(routes.officer, /schoolConfirmRefusal\("officer"\), \{ status: 409 \}/);
+  for (const [name, src] of Object.entries(routes)) {
+    assert.ok(src.includes('.select("school_verified') || src.includes("school_verified, open_access"), `${name} reads the check`);
+  }
 });
 
 // Section 13: "With the quick sign-up there is no email to confirm then, so we

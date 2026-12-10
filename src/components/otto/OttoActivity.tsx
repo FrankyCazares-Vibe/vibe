@@ -4,6 +4,7 @@ import Link from "next/link";
 
 import type { ActivityRow } from "@/app/api/me/otto/route";
 import { LoadFailed } from "@/components/feedback/LoadFailed";
+import { clubNoticeWords, noticeKindHref, type NoticeFacts } from "@/lib/notify/notice-kinds";
 import { cancelledLine, clubNameText } from "@/lib/push/event-notice";
 
 import { OttoSection } from "./OttoSection";
@@ -27,6 +28,23 @@ function relative(t: string): string {
 }
 
 /**
+ * The facts the Dec 9, 2026 kinds read (notice-kinds.ts). Without an
+ * `event_id` (a row from before the migration) a tap opens the club.
+ */
+function factsOf(n: ActivityRow): NoticeFacts {
+  const eventId = n.event_id ?? null;
+  return {
+    type: n.type,
+    orgName: n.org?.name ?? null,
+    orgHandle: n.org?.handle ?? null,
+    eventId,
+    eventTitle: n.event_title,
+    eventStartsAt: n.event_starts_at,
+    postId: n.post_id,
+  };
+}
+
+/**
  * Renders a single notification row as a natural-language line in Otto's
  * voice. Most notification.type values map cleanly to an English verb;
  * unrecognized types fall back to "did something" so we never crash.
@@ -36,6 +54,9 @@ function describe(n: ActivityRow): string {
   if (n.type === "event_cancelled") {
     return `${clubNameText(n.org)} ${cancelledLine(n.event_title, n.event_starts_at)}`;
   }
+  // The Dec 9, 2026 club kinds: from the club (or Vibe), never a person.
+  const clubWords = clubNoticeWords(factsOf(n));
+  if (clubWords) return clubWords.line;
   const actor = n.actor?.name?.split(" ")[0] || n.actor?.handle || "someone";
   switch (n.type) {
     case "like":
@@ -84,6 +105,8 @@ function describe(n: ActivityRow): string {
  * it. Every other row stays a plain line.
  */
 function hrefFor(n: ActivityRow): string | null {
+  const kindHref = noticeKindHref(factsOf(n));
+  if (kindHref) return kindHref;
   if (n.type === "org_join_request") {
     return n.org ? `/orgs/${encodeURIComponent(n.org.handle)}/tools/requests` : "/campus?tab=orgs";
   }

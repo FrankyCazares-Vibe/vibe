@@ -24,6 +24,7 @@ const { registerHooks } = nodeModule as unknown as {
 };
 if (typeof registerHooks !== "function") throw new Error("event-post-club-log.test.ts needs Node >= 22.15 (module.registerHooks)");
 const SRC_ROOT = new URL("../../", import.meta.url);
+const REAL_CLUB_NOTICE = new URL("lib/notify/club-notice.ts", SRC_ROOT).href;
 const stub = (source: string) => `data:text/javascript,${encodeURIComponent(source)}`;
 const STUBS: Record<string, string> = {
   "server-only": stub(""),
@@ -42,6 +43,12 @@ const STUBS: Record<string, string> = {
   ),
   "@/lib/club-log/record": stub(
     "export async function recordClubLog(service, entry) { const w = globalThis.__ep; w.log.push('clubLog:' + entry.kind); w.clubLog.push(entry); return true; }",
+  ),
+  // The new-event notice (Dec 9, 2026): recorded, never sent. The audience
+  // mapping is the real one.
+  "@/lib/notify/club-notice": stub(
+    `export { audienceForEvent } from ${JSON.stringify(REAL_CLUB_NOTICE)};\n` +
+      "export async function sendClubNotice(service, input) { const w = globalThis.__ep; w.log.push('notice:' + input.kind); w.notices.push(input); return { loud: 0, quiet: 0, failed: false }; }",
   ),
 };
 registerHooks({
@@ -71,6 +78,7 @@ type Row = Record<string, unknown>;
 function setup(w: { role?: string | null; insertFails?: boolean } = {}) {
   const log: string[] = [];
   const clubLog: Row[] = [];
+  const notices: Row[] = [];
   const answer = (table: string, calls: unknown[][]): { data: unknown; error: unknown } => {
     if (table === "orgs") return { data: { id: CLUB, verified: true, hidden_at: null }, error: null };
     if (table === "org_members") return { data: w.role === null ? null : { role: w.role ?? "admin" }, error: null };
@@ -101,8 +109,9 @@ function setup(w: { role?: string | null; insertFails?: boolean } = {}) {
     service: { from: chain },
     log,
     clubLog,
+    notices,
   };
-  return { log, clubLog };
+  return { log, clubLog, notices };
 }
 
 const day = 24 * 60 * 60 * 1000;
@@ -120,7 +129,7 @@ test("POST: 'posted an event' after the insert, with the new id and the title as
   const res = await post(body());
   assert.equal(res.status, 200, await res.clone().text());
   assert.equal(((await res.json()) as { event: { id: string } }).event.id, NEW_EVENT);
-  assert.deepEqual(log, ["event:insert", "clubLog:event_posted"]);
+  assert.deepEqual(log, ["event:insert", "clubLog:event_posted", "notice:event_new"]);
   assert.deepEqual(clubLog, [{ orgId: CLUB, actorId: ME, kind: "event_posted", subjectId: NEW_EVENT, detail: { title: TITLE } }]);
 });
 
@@ -129,8 +138,28 @@ test("POST: a failed insert or a member who isn't an officer writes no line", as
   const failed = setup({ insertFails: true });
   assert.equal((await post(body())).status, 500);
   assert.deepEqual(failed.clubLog, []);
+  assert.deepEqual(failed.notices, [], "no notice for an event that wasn't saved");
   const member = setup({ role: "member" });
   assert.equal((await post(body())).status, 403);
   assert.deepEqual(member.clubLog, []);
   assert.deepEqual(member.log, []);
+  assert.deepEqual(member.notices, []);
+});
+
+test("POST: the new-event notice goes out after the save: Everyone to members and followers, Members only to members", async () => {
+  for (const [visibility, audience] of [
+    ["everyone", "members_and_followers"],
+    ["members", "members"],
+    [undefined, "members_and_followers"],
+  ] as const) {
+    const { notices } = setup();
+    const b = { ...body(), ...(visibility ? { visibility } : {}) };
+    const res = await post(b);
+    assert.equal(res.status, 200, await res.clone().text());
+    assert.deepEqual(
+      notices,
+      [{ kind: "event_new", orgId: CLUB, authorId: ME, audience, eventId: NEW_EVENT, eventTitle: TITLE, eventStartsAt: b.starts_at }],
+      String(visibility),
+    );
+  }
 });

@@ -50,6 +50,8 @@ const STUBS: Record<string, string> = {
   "@/lib/safety/pair-block": dataModule(`export async function dmSendBlocked() { return { ok: true, blocked: false }; }`),
   // The Club log (Dec 7, 2026): recorded, never written.
   "@/lib/club-log/record": dataModule(`export async function recordClubLog(service, entry) { (${G}.clubLog = ${G}.clubLog || []).push(entry); return true; }`),
+  // The Board notice (Dec 9, 2026): recorded, never sent.
+  "@/lib/notify/club-notice": dataModule(`export async function sendClubNotice(service, input) { (${G}.clubNotices = ${G}.clubNotices || []).push(input); return { loud: 0, quiet: 0, failed: false }; }`),
 };
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -240,5 +242,28 @@ test("POST club log: the route writes no line; the database writes board_posted 
     t.clubLog = [];
     assert.equal((await route.POST(send(body), ctx)).status, 200);
     assert.deepEqual(t.clubLog, []);
+  }
+});
+
+// ── The Board notice (Dec 9, 2026; src/lib/notify/club-notice.ts) ───────────
+
+test("POST Board notice: only an owner's or officer's top-level Board post tells the club; a member's post, a reply and the Lounge don't", async () => {
+  for (const [room, role, body, heard] of [
+    [BOARD, "admin", { content: "Meeting moved to Thursday" }, true],
+    [BOARD, "owner", { content: "Dues are due" }, true],
+    [BOARD, "member", { content: "anyone selling a ticket?" }, false],
+    [BOARD, "admin", { content: "see you there", thread_root_id: POST }, false],
+    [BOARD, "member", { content: "count me in", thread_root_id: POST }, false],
+    [LOUNGE, "admin", { content: "hey all" }, false],
+  ] as const) {
+    sentWorld(room, role);
+    t.clubNotices = [];
+    const label = `${room.kind} ${role} ${"thread_root_id" in body ? "reply" : "post"}`;
+    assert.equal((await route.POST(send(body), ctx)).status, 200, label);
+    assert.deepEqual(
+      t.clubNotices,
+      heard ? [{ kind: "board_post", orgId: ORG, authorId: VIEWER, messageId: "new" }] : [],
+      label,
+    );
   }
 });

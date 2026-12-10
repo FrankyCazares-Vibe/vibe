@@ -19,6 +19,7 @@ import {
   type EventOrgCard,
 } from "@/lib/events/event-item";
 import { collectCancelRecipients, sendCancelNotices } from "@/lib/events/notify-cancel";
+import { sendEventChangeNotices } from "@/lib/events/notify-change";
 import {
   checkEventFields,
   eventVisibilityOf,
@@ -284,23 +285,31 @@ async function dropNonMemberRsvps(
   service: ReturnType<typeof createSupabaseServiceClient>,
   eventId: string,
   orgId: string,
-): Promise<{ ok: boolean; dropped: number }> {
+): Promise<{ ok: boolean; dropped: number; droppedRsvpIds: string[] }> {
   const tag = "[events/:id PATCH members-only rsvps]";
+  // Who was going or interested among the people taken off: they get the
+  // change notice (Dec 9, 2026; src/lib/events/notify-change.ts).
+  const rsvpd = new Set<string>();
+  const droppedRsvpIds: string[] = [];
   try {
     const userIds: string[] = [];
     for (let from = 0; from < RSVP_MAX; from += RSVP_PAGE) {
       const { data, error } = await service
         .from("rsvps")
-        .select("user_id")
+        .select("user_id,status")
         .eq("event_id", eventId)
         .order("user_id", { ascending: true })
         .range(from, from + RSVP_PAGE - 1);
       if (error) {
         console.error(tag, "read", { eventId, code: error.code });
-        return { ok: false, dropped: 0 };
+        return { ok: false, dropped: 0, droppedRsvpIds };
       }
-      const page = (data ?? []) as { user_id?: unknown }[];
-      for (const row of page) if (typeof row.user_id === "string") userIds.push(row.user_id);
+      const page = (data ?? []) as { user_id?: unknown; status?: unknown }[];
+      for (const row of page) {
+        if (typeof row.user_id !== "string") continue;
+        userIds.push(row.user_id);
+        if (row.status === "going" || row.status === "maybe") rsvpd.add(row.user_id);
+      }
       if (page.length < RSVP_PAGE) break;
     }
     const members = new Set<string>();
@@ -312,7 +321,7 @@ async function dropNonMemberRsvps(
         .in("user_id", userIds.slice(i, i + IDS_PER_REQUEST));
       if (error) {
         console.error(tag, "members", { eventId, code: error.code });
-        return { ok: false, dropped: 0 };
+        return { ok: false, dropped: 0, droppedRsvpIds };
       }
       for (const row of (data ?? []) as { user_id?: unknown }[]) {
         if (typeof row.user_id === "string") members.add(row.user_id);
@@ -329,14 +338,17 @@ async function dropNonMemberRsvps(
         .select("user_id");
       if (error) {
         console.error(tag, "delete", { eventId, code: error.code, dropped });
-        return { ok: false, dropped };
+        return { ok: false, dropped, droppedRsvpIds };
       }
-      dropped += (data ?? []).length;
+      for (const row of (data ?? []) as { user_id?: unknown }[]) {
+        dropped += 1;
+        if (typeof row.user_id === "string" && rsvpd.has(row.user_id)) droppedRsvpIds.push(row.user_id);
+      }
     }
-    return { ok: true, dropped };
+    return { ok: true, dropped, droppedRsvpIds };
   } catch (err) {
     console.error(tag, { eventId, error: err instanceof Error ? err.message : "unknown" });
-    return { ok: false, dropped: 0 };
+    return { ok: false, dropped: 0, droppedRsvpIds };
   }
 }
 
@@ -476,8 +488,9 @@ async function itemFor(
  * be sent only unchanged. Written with the SERVICE role after every check
  * (UPDATE on events is revoked from clients); the write also requires the
  * event to be the same club's and not ended, so a delete or the end landing
- * in between answers 404, never a stale edit. No notice goes out on an edit
- * (v1). `event` is null only if the edit saved but couldn't be read back.
+ * in between answers 404, never a stale edit. A new day, time or place, or
+ * the switch to Members only taking someone's RSVP off, sends the change
+ * notice (Dec 9, 2026: sendEventChangeNotices, notify-change.ts). `event` is null only if the edit saved but couldn't be read back.
  * When the title or the start changed, the stored text of the event's chat
  * cards follows (S71 F03: `refreshEventCardTexts`, awaited, its result only
  * logged; a failure there never changes this answer). The refresh is bounded
@@ -642,8 +655,10 @@ export async function PATCH(req: Request, ctx: RouteContext) {
   }
 
   // Members only now, and not before: non-members' RSVPs come off.
+  let droppedRsvpIds: string[] = [];
   if (eventVisibilityOf(saved.visibility) === "members" && eventVisibilityOf(event.visibility) !== "members") {
     const dropped = await dropNonMemberRsvps(service, event.id, event.org_id);
+    droppedRsvpIds = dropped.droppedRsvpIds;
     if (!dropped.ok) {
       console.error("[events/:id PATCH members-only] some non-member RSVPs stayed", {
         eventId: event.id,
@@ -651,6 +666,18 @@ export async function PATCH(req: Request, ctx: RouteContext) {
       });
     }
   }
+
+  // The change notice (Dec 9, 2026, plan 4C): only a new day, time or place,
+  // or losing the event to the Members only switch; at most one per event
+  // per person every 10 minutes; always on. After the RSVPs settled, so a
+  // Members only event tells only its members. Awaited, never throws, its
+  // result only logged.
+  await sendEventChangeNotices(service, {
+    before: event,
+    saved: { ...saved, id: event.id, org_id: event.org_id },
+    actorId: user.id,
+    droppedIds: droppedRsvpIds,
+  });
 
   const item = await itemFor(supabase, saved, org, user.id);
   return NextResponse.json({ ok: true, event: item });
