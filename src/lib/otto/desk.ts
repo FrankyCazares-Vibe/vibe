@@ -32,6 +32,7 @@ import {
   upNextView,
   type StepEvent,
 } from "@/app/orgs/[handle]/club-page/up-next-steps";
+import { clubNoticeWords, isNewClubNotice, noticeKindHref } from "@/lib/notify/notice-kinds";
 import { clubNameText, eventShortDate, eventTitleText } from "@/lib/push/event-notice";
 
 // ── The contract (everyone codes to these) ─────────────────────────────────
@@ -133,6 +134,8 @@ export type DeskNotice = {
   postId: string | null;
   eventTitle: string | null;
   eventStartsAt: string | null;
+  /** The Dec 9 event kinds only: the event a tap opens (else the club). */
+  eventId?: string | null;
 };
 
 /** What the desk knows about the club the officer is acting as. */
@@ -660,6 +663,9 @@ export function noticeTitle(n: DeskNotice): string {
   // "Cancelled", the club and the date are the row's detail (noticeDetail).
   // Walk fix, Nov 11.
   if (n.type === "event_cancelled") return eventTitleText(n.eventTitle);
+  // The Dec 9, 2026 club kinds: from the club, never a person.
+  const clubWords = clubNoticeWords(n);
+  if (clubWords) return clubWords.title;
   const actor = noticeActorName(n);
   const club = n.orgName?.trim() || "a club";
   switch (n.type) {
@@ -684,15 +690,21 @@ export function noticeActorName(n: Pick<DeskNotice, "actorName">): string {
   return n.actorName?.trim().split(/\s+/)[0] || "Someone";
 }
 
-/** A notification's second line: only a cancelled event has one ("Cancelled · Chess · Fri, Nov 13"). */
+/**
+ * A notification's second line: a cancelled event ("Cancelled · Chess · Fri,
+ * Nov 13"), and the Dec 9 event kinds ("New event · Chess · Fri, Nov 13,
+ * 7:00 PM", "Changed · …", "Reminder · …").
+ */
 export function noticeDetail(n: DeskNotice): string | undefined {
-  if (n.type !== "event_cancelled") return undefined;
+  if (n.type !== "event_cancelled") return clubNoticeWords(n)?.detail || undefined;
   const when = eventShortDate(n.eventStartsAt);
   return ["Cancelled", clubNameText({ name: n.orgName }), when].filter(Boolean).join(" · ");
 }
 
 /** Where a notification opens (OttoActivity.tsx's hrefFor). */
 export function noticeHref(n: DeskNotice): string | undefined {
+  const kindHref = noticeKindHref(n);
+  if (kindHref) return kindHref;
   const club = n.orgHandle ? clubPath(n.orgHandle) : null;
   if (n.type === "org_join_request") return club ? `${club}/tools/requests` : "/campus?tab=orgs";
   if (n.type === "org_invite" || n.type === "org_request_approved" || n.type === "event_cancelled") {
@@ -705,9 +717,11 @@ function sawItems(notices: DeskNotice[], nowMs: number): DeskItem[] {
   return notices.slice(0, LIST_MAX.saw).map((n) => {
     const at = ms(n.createdAt);
     const title = noticeTitle(n);
-    // A cancelled event is the club's notice: it names nobody (its actor is
-    // dropped before it reaches the desk), so nobody is linked.
-    const actor = n.type === "event_cancelled" ? {} : deskActor(title, noticeActorName(n), n.actorHandle);
+    // A cancelled event, and every Dec 9 club kind, is the club's notice: it
+    // names nobody (its actor is dropped before it reaches the desk), so
+    // nobody is linked.
+    const fromClub = n.type === "event_cancelled" || isNewClubNotice(n.type);
+    const actor = fromClub ? {} : deskActor(title, noticeActorName(n), n.actorHandle);
     return {
       id: `notification:${n.id}`,
       kind: n.type === "event_cancelled" ? ("cancelled" as const) : ("notification" as const),

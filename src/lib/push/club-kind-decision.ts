@@ -1,0 +1,200 @@
+/**
+ * Who gets the Dec 9, 2026 club pushes (migration 20261209120000), decided
+ * at send time. Pulled out of dispatch.ts so every rule is unit-tested
+ * without web-push, Next or a database (club-kind-decision.test.ts):
+ * dispatch.ts reads the rows, this file answers.
+ *
+ * PURE: plain data in, a decision out. Its imports are pure too.
+ */
+
+import { campusDay } from "@/components/campus/tonight/campus-time";
+import { mutedFrom, type MuteRoomRow, type PostMuteRow } from "@/lib/notify/club-mute";
+import { isEventNoticeType, isReminderType } from "@/lib/notify/notice-kinds";
+import { OFFICER_ROLES } from "@/lib/orgs/join-state";
+
+import type { PushClub, PushEvent } from "./payload";
+
+/** The Dec 9 kinds that send-time checks read the recipient's club role for. */
+export const ROLE_KINDS: ReadonlySet<string> = new Set(["org_role_given", "org_verified", "event_new", "board_post"]);
+/** The Dec 9 kinds a club mute silences (Franky: never a change or a cancel). */
+export const MUTABLE_KINDS: ReadonlySet<string> = new Set(["event_new", "board_post"]);
+/** The kinds that share one push a day per club per person (Franky, Dec 9). */
+export const CLUB_DAILY_KINDS: ReadonlySet<string> = MUTABLE_KINDS;
+
+/**
+ * True when a row is skipped because its actor is its recipient. A reminder's
+ * actor is only the event's creator standing in for the NOT NULL column: the
+ * creator going to their own event is still reminded.
+ */
+export function skipsSelf(type: string | null | undefined, actorId: string, recipientId: string): boolean {
+  return actorId === recipientId && !isReminderType(type);
+}
+
+/** A club as the checks read it; dispatch.ts's OrgRow fits. */
+export type ClubOrg = PushClub & { id: string; verified: boolean | null };
+/** An event a Dec 9 notice is about. */
+export type ClubEvent = {
+  id: string;
+  org_id: string | null;
+  title: string | null;
+  starts_at: string | null;
+  ends_at: string | null;
+  visibility: string | null;
+};
+/** What the Dec 9 notices are asked again at send time, keyed by the claim's ids. */
+export type ClubFacts = {
+  /** An event kind's `event_id`, by notification id. */
+  noticeEvent: Map<string, string | null>;
+  events: Map<string, ClubEvent>;
+  /** `${org}:${user}` → role, for the recipients of a club kind. */
+  roles: Map<string, string>;
+  /** `${event}:${user}` for a reminder's recipient still going or maybe. */
+  going: Set<string>;
+  /** `${org}:${user}` for a recipient who muted the club (club-mute.ts's rule). */
+  muted: Set<string>;
+};
+
+/**
+ * club-mute.ts's rule, club by club, as `${org}:${user}` keys: a muted Lounge
+ * or Board row mutes; the club page's "Mute posts" counts only for someone
+ * with no such row.
+ */
+export function clubMuteKeys(input: {
+  orgs: readonly string[];
+  recipients: readonly string[];
+  rooms: ReadonlyArray<{ id: string; org_id: string }>;
+  roomRows: ReadonlyArray<MuteRoomRow & { channel_id: string }>;
+  postMutes: ReadonlyArray<PostMuteRow & { org_id: string }>;
+  now: Date;
+}): Set<string> {
+  const orgOfRoom = new Map(input.rooms.map((r) => [r.id, r.org_id]));
+  const muted = new Set<string>();
+  for (const org of input.orgs) {
+    const roomRowsHere = input.roomRows.filter((r) => orgOfRoom.get(r.channel_id) === org);
+    const postHere = input.postMutes.filter((m) => m.org_id === org);
+    for (const user of mutedFrom(input.recipients, roomRowsHere, postHere, input.now)) muted.add(`${org}:${user}`);
+  }
+  return muted;
+}
+
+type ClubKind =
+  | "org_role_given" | "org_verified" | "org_verify_asked" | "board_post"
+  | "event_new" | "event_changed" | "event_reminder_day" | "event_reminder_hour";
+
+export type ClubDecision =
+  | { go: true; kind: ClubKind; event: PushEvent; clubId: string | null }
+  | { go: false; reason: string };
+
+const stop = (reason: string): ClubDecision => ({ go: false, reason });
+const time = (iso: string | null | undefined): number => (iso ? Date.parse(iso) : Number.NaN);
+
+/**
+ * The Dec 9 club kinds. All are from the club (their actor was never
+ * checked). Each needs its club still visible, and then:
+ * - org_role_given: the recipient is still an owner or officer;
+ * - org_verified: the club is still verified, and the recipient still runs it;
+ * - org_verify_asked: the recipient is a founder, and the club isn't verified yet;
+ * - board_post: the recipient is still a member, hasn't muted the club, and
+ *   the post (when the row names it) wasn't deleted;
+ * - an event kind: the event still exists and hasn't ended; a new event also
+ *   needs the club unmuted and, when it's Members only, the recipient a
+ *   member; a reminder needs the recipient still going or maybe. A change
+ *   always pushes, mute or not (Franky).
+ * The Settings switch is asked by the caller (pushKindOn), after this.
+ */
+export function decideClubKind(input: {
+  notice: { id: string; type: string; org_id: string | null; message_id: string | null };
+  recipient: { id: string; is_platform_admin: boolean | null };
+  orgs: ReadonlyMap<string, ClubOrg>;
+  messages: ReadonlyMap<string, { removed_at: string | null }>;
+  eventNotices: ReadonlyMap<string, { event_title: string | null; event_starts_at: string | null }>;
+  facts: ClubFacts;
+  now: number;
+}): ClubDecision {
+  const { notice: n, facts: f, orgs } = input;
+  const r = input.recipient.id;
+  const roleIn = (orgId: string) => f.roles.get(`${orgId}:${r}`) ?? null;
+  const runs = (orgId: string) => {
+    const role = roleIn(orgId);
+    return role != null && (OFFICER_ROLES as readonly string[]).includes(role);
+  };
+
+  if (!isEventNoticeType(n.type)) {
+    const org = n.org_id ? orgs.get(n.org_id) : undefined;
+    if (!org) return stop("source_gone");
+    if (org.hidden_at) return stop("hidden_club");
+    const kind = n.type as "org_role_given" | "org_verified" | "org_verify_asked" | "board_post";
+    if (kind === "org_role_given" && !runs(org.id)) return stop("not_officer");
+    if (kind === "org_verified") {
+      if (org.verified !== true) return stop("not_verified");
+      if (!runs(org.id)) return stop("not_officer");
+    }
+    if (kind === "org_verify_asked") {
+      if (input.recipient.is_platform_admin !== true) return stop("not_admin");
+      if (org.verified === true) return stop("already_verified");
+    }
+    if (kind === "board_post") {
+      if (roleIn(org.id) == null) return stop("not_member");
+      if (f.muted.has(`${org.id}:${r}`)) return stop("club_muted");
+      if (n.message_id) {
+        const msg = input.messages.get(n.message_id);
+        if (!msg || msg.removed_at) return stop("removed");
+      }
+    }
+    return { go: true, kind, event: { kind, orgId: org.id, club: org }, clubId: org.id };
+  }
+
+  const eventId = f.noticeEvent.get(n.id) ?? null;
+  const ev = eventId ? f.events.get(eventId) : undefined;
+  if (!ev) return stop("source_gone");
+  const org = ev.org_id ? orgs.get(ev.org_id) : undefined;
+  if (ev.org_id && (!org || org.hidden_at)) return stop("hidden_club");
+  if (!(time(ev.ends_at) > input.now)) return stop("ended");
+  const kind = n.type as "event_new" | "event_changed" | "event_reminder_day" | "event_reminder_hour";
+  const clubId = n.org_id ?? ev.org_id;
+  if (kind === "event_new") {
+    if (clubId && f.muted.has(`${clubId}:${r}`)) return stop("club_muted");
+    if (ev.visibility === "members" && (!clubId || roleIn(clubId) == null)) return stop("no_access");
+  }
+  if ((kind === "event_reminder_day" || kind === "event_reminder_hour") && !f.going.has(`${ev.id}:${r}`)) {
+    return stop("not_going");
+  }
+  const copy = input.eventNotices.get(n.id);
+  return {
+    go: true,
+    kind,
+    event: {
+      kind,
+      eventId: ev.id,
+      club: org ?? null,
+      eventTitle: copy?.event_title ?? ev.title,
+      eventStartsAt: copy?.event_starts_at ?? ev.starts_at,
+    },
+    clubId: clubId ?? null,
+  };
+}
+
+/**
+ * The send-time backstop for one push a day per club per person (new events
+ * and Board posts share it). The limit is meant to be spent when the notices
+ * are written (src/lib/notify/club-notice.ts sends a second one quietly);
+ * this stops a drain that raced that write. The key carries the campus day,
+ * so it starts over at campus midnight. The limiter's 86,400 s windows start
+ * at midnight UTC, so a racing pair split across that edge (7 or 8 PM on
+ * campus) can still both go: the write-time rule covers every other case.
+ * Null for any other kind, or a push with no club.
+ */
+export function clubDailyLimit(
+  kind: string,
+  clubId: string | null | undefined,
+  recipientId: string,
+  nowMs: number,
+): { key: string; limit: number; windowSec: number; reason: string } | null {
+  if (!CLUB_DAILY_KINDS.has(kind) || !clubId) return null;
+  return {
+    key: `push-club-day:${recipientId}:${clubId}:${campusDay(nowMs).key}`,
+    limit: 1,
+    windowSec: 86_400,
+    reason: "club_daily",
+  };
+}

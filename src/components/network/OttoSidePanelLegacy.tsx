@@ -13,6 +13,7 @@ import {
   eventTitleText,
   eventWhenText,
 } from "@/lib/push/event-notice";
+import { clubNoticeVerb, isNewClubNotice, noticeKindHref } from "@/lib/notify/notice-kinds";
 import { countOpen } from "@/lib/usage/touch-client";
 
 type NotifType =
@@ -24,7 +25,17 @@ type NotifType =
   | "org_invite"
   | "org_request_approved"
   | "event_cancelled"
-  | "org_join_request";
+  | "org_join_request"
+  // Dec 9, 2026 (migration 20261209120000; words in src/lib/notify/notice-kinds.ts).
+  | "org_role_given"
+  | "org_verified"
+  | "org_verify_asked"
+  | "event_changed"
+  | "event_new"
+  | "board_post"
+  | "event_reminder_day"
+  | "event_reminder_hour"
+  | "repost";
 
 type NotifActor = {
   id: string;
@@ -69,6 +80,8 @@ type NotifRow = {
   // row's `actor` is always null: it's from the club (event-notice.ts).
   event_title?: string | null;
   event_starts_at?: string | null;
+  // The Dec 9 event kinds only: the event a tap opens (else the club).
+  event_id?: string | null;
 };
 
 type CountPayload = {
@@ -984,6 +997,8 @@ function verbFor(n: NotifRow): string {
     // Without the club (it couldn't be read) it's still one of theirs.
     case "org_join_request":
       return `asked to join ${n.org?.name ?? "your club"}`;
+    case "repost":
+      return "reposted your post";
     default:
       // event_cancelled renders its own line (NotifRowView, fromClub).
       return "";
@@ -1017,7 +1032,16 @@ function NotifRowView({ n, onClose }: { n: NotifRow; onClose: () => void }) {
   const a = n.actor;
   // A cancelled-event notice is from the club: its face, name and link are
   // the club's, and the officer who cancelled is never shown (ruling 14).
-  const fromClub = n.type === "event_cancelled";
+  // So is every Dec 9, 2026 club kind (a role, a verify, a Board post, an
+  // event added or changed, a reminder): from the club, never a person.
+  const clubVerb = clubNoticeVerb(n.type);
+  const fromClub = n.type === "event_cancelled" || isNewClubNotice(n.type);
+  const kindHref = noticeKindHref({
+    type: n.type,
+    orgHandle: n.org?.handle ?? null,
+    eventId: n.event_id ?? null,
+    postId: n.post_id,
+  });
   const clubHref = n.org ? `/orgs/${encodeURIComponent(n.org.handle)}` : "/campus?tab=orgs";
   const initials = fromClub
     ? clubInitials(n.org)
@@ -1034,7 +1058,7 @@ function NotifRowView({ n, onClose }: { n: NotifRow; onClose: () => void }) {
   const picture = fromClub ? n.org?.logo_url ?? null : a?.avatar_url ?? null;
   const canOpenFace = fromClub || Boolean(a?.handle);
   const verb = verbFor(n);
-  const eventWhen = fromClub ? eventWhenText(n.event_starts_at) : null;
+  const eventWhen = n.type === "event_cancelled" || clubVerb?.event ? eventWhenText(n.event_starts_at) : null;
   const snippet = snippetFor(n);
 
   // Two click targets per row:
@@ -1058,6 +1082,13 @@ function NotifRowView({ n, onClose }: { n: NotifRow; onClose: () => void }) {
     onClose();
   };
   const openRow = () => {
+    // The Dec 9 kinds open their own place: the event, the club, Admin >
+    // Clubs for a verify request, the post for a repost.
+    if (kindHref) {
+      window.location.href = kindHref;
+      onClose();
+      return;
+    }
     // A join request opens where it's answered: Club tools > Join requests
     // (the requests page itself sends a non-officer back to the club).
     if (n.type === "org_join_request") {
@@ -1186,7 +1217,20 @@ function NotifRowView({ n, onClose }: { n: NotifRow; onClose: () => void }) {
           ) : (
             <span style={{ fontWeight: 700 }}>{display}</span>
           )}{" "}
-          {fromClub ? (
+          {clubVerb ? (
+            <span style={{ color: "rgba(255,255,255,0.65)" }}>
+              {clubVerb.verb}
+              {clubVerb.event ? (
+                <>
+                  {" "}
+                  <span style={{ color: "white", fontWeight: 700 }}>
+                    {eventTitleText(n.event_title)}
+                  </span>
+                  {eventWhen ? ` · ${eventWhen}` : null}
+                </>
+              ) : null}
+            </span>
+          ) : fromClub ? (
             <span style={{ color: "rgba(255,255,255,0.65)" }}>
               cancelled{" "}
               <span style={{ color: "white", fontWeight: 700 }}>

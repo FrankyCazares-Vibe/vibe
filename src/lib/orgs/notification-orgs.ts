@@ -35,6 +35,11 @@ import { orgAssetProxyUrl } from "@/lib/org-asset-url";
  * requests. Same rule again: a club that's hidden or gone drops it (a hidden
  * club takes no new members, and the join route refuses it anyway).
  *
+ * The Dec 9, 2026 club kinds (an officer role, a verify and a verify
+ * request, an event added or changed, a Board post, the two reminders) follow
+ * the same rule: a hidden or deleted club drops them. A reminder or a change
+ * for an event no club runs has no `org_id` and keeps `org: null`.
+ *
  * Only the club types are looked at. Any signed-in user can insert a
  * `mention` row for someone else, `org_id` included, so a drop keyed on
  * `org_id` alone would let them point rows at a hidden club and silently
@@ -56,7 +61,21 @@ type OrgRow = {
   hidden_at: string | null;
 };
 
-const CLUB_TYPES = new Set(["org_invite", "org_request_approved", "event_cancelled", "org_join_request"]);
+const CLUB_TYPES = new Set([
+  "org_invite",
+  "org_request_approved",
+  "event_cancelled",
+  "org_join_request",
+  // Dec 9, 2026 (migration 20261209120000; words in src/lib/notify/notice-kinds.ts).
+  "org_role_given",
+  "org_verified",
+  "org_verify_asked",
+  "event_changed",
+  "event_new",
+  "board_post",
+  "event_reminder_day",
+  "event_reminder_hour",
+]);
 
 function isClubRow(r: { type?: string }): boolean {
   return typeof r.type === "string" && CLUB_TYPES.has(r.type);

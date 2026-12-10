@@ -65,6 +65,11 @@ const STUBS: Record<string, string> = {
     "export async function collectCancelRecipients(service, eventId, actorId, opts) { globalThis.__ev.log.push('notices:collect'); globalThis.__ev.collectOpts.push(opts); return globalThis.__ev.collect; }\n" +
       "export async function sendCancelNotices(service, args) { globalThis.__ev.log.push('notices:send'); return globalThis.__ev.send; }",
   ),
+  // The change notice's writer (Dec 9, 2026; notify-change.ts, loaded lazily):
+  // lands in the shared log as `notices:insert` and whole in `notices`.
+  "@/lib/notify/insert-notice": stub(
+    "export async function insertNotice(rows, opts) { globalThis.__ev.log.push('notices:insert'); globalThis.__ev.notices.push(...rows); return { ok: true, inserted: rows.length, skipped: 0 }; }",
+  ),
 };
 registerHooks({
   resolve(specifier, context, nextResolve) {
@@ -128,6 +133,8 @@ type World = {
   checkinStateError?: Err;
   /** "Members only" flips (Oct 22, 2026): who RSVP'd, who of them is a member, a failing delete. */
   rsvpUserIds?: string[];
+  /** Each RSVP's status (Dec 9: going and maybe hear the change notice). Unset: no status. */
+  rsvpStatus?: Record<string, string>;
   memberIds?: string[];
   rsvpDeleteError?: Err;
   /** Event covers (Oct 23, 2026): what the cleanup and the takedown check read. */
@@ -155,6 +162,7 @@ function setup(w: World) {
   const collectOpts: unknown[] = [];
   const coverDeletes: string[] = [];
   const clubLog: Record<string, unknown>[] = [];
+  const notices: Record<string, unknown>[] = [];
   const answerService = (table: string, calls: Call[]): { data: unknown; error: unknown } => {
     const first = calls[0]?.[0];
     const eq = (column: string) => calls.find((c) => c[0] === "eq" && c[1] === column)?.[2];
@@ -200,7 +208,7 @@ function setup(w: World) {
     if (table === "rsvps" && first === "select") {
       log.push("rsvps:read");
       assert.equal(calls.find((c) => c[0] === "eq" && c[1] === "event_id")?.[2], EVENT);
-      return { data: (w.rsvpUserIds ?? []).map((user_id) => ({ user_id })), error: null };
+      return { data: (w.rsvpUserIds ?? []).map((user_id) => ({ user_id, status: w.rsvpStatus?.[user_id] })), error: null };
     }
     if (table === "org_members") {
       log.push("members:read");
@@ -216,6 +224,13 @@ function setup(w: World) {
       return { data: w.rsvpDeleteError ? null : ids.map((user_id) => ({ user_id })), error: w.rsvpDeleteError ?? null };
     }
     if (table === "orgs") return { data: { ...ORG_ROW, banner_url: w.clubBanner ?? null }, error: null };
+    // The change notice (Dec 9): nobody heard about this event lately, and
+    // the older unread ones it clears are none.
+    if (table === "notifications") {
+      assert.equal(eq("type"), "event_changed");
+      assert.equal(eq("event_id"), EVENT);
+      return { data: [], error: null };
+    }
     if (table === "messages" && first === "select") {
       log.push("cards:read");
       return { data: (w.cardIds ?? []).map((id) => ({ id })), error: w.cardsReadError ?? null };
@@ -247,7 +262,7 @@ function setup(w: World) {
   const chain = (table: string, answer: (t: string, c: Call[]) => { data: unknown; error: unknown }) => {
     const calls: Call[] = [];
     const builder: Record<string, unknown> = {};
-    for (const m of ["select", "eq", "in", "is", "order", "limit", "range", "update", "delete", "gt", "contains"]) {
+    for (const m of ["select", "eq", "in", "is", "order", "limit", "range", "update", "delete", "gt", "gte", "contains"]) {
       builder[m] = (...args: unknown[]) => {
         calls.push([m, ...args]);
         return builder;
@@ -288,8 +303,9 @@ function setup(w: World) {
     coverDeleteFails: w.coverDeleteFails,
     coverDeletes,
     clubLog,
+    notices,
   };
-  return { log, writes, updates, dropped, collectOpts, coverDeletes, clubLog };
+  return { log, writes, updates, dropped, collectOpts, coverDeletes, clubLog, notices };
 }
 
 const CTX = { params: Promise.resolve({ id: EVENT }) };
@@ -478,8 +494,9 @@ test("PATCH: an edit of the description or the place only touches no card", asyn
   });
   const res = await patch({ description: "New text", location: "Room 5" });
   assert.equal(res.status, 200);
-  // The place moved, so the Club log has a line (Dec 7); no card is touched.
-  assert.deepEqual(log, ["event:update", "clubLog:event_changed"]);
+  // The place moved, so the Club log has a line (Dec 7) and the people going
+  // hear about it (Dec 9); no card is touched.
+  assert.deepEqual(log, ["event:update", "clubLog:event_changed", "notices:collect", "notices:insert"]);
   assert.deepEqual(writes, []);
 });
 
@@ -622,6 +639,47 @@ test("PATCH to Members only: saved, then the non-members' RSVPs come off (servic
   assert.deepEqual(dropped, [[STRANGER, LEFT_CLUB]], "members keep theirs");
 });
 
+test("PATCH to Members only: a non-member going or interested whose RSVP came off gets the change notice (Dec 9)", async (t) => {
+  quiet(t);
+  const { log, dropped, notices } = setup({
+    event: EVERYONE,
+    updatedEvent: MEMBERS_ONLY,
+    rsvpUserIds: [MEMBER_A, STRANGER, LEFT_CLUB],
+    rsvpStatus: { [MEMBER_A]: "going", [STRANGER]: "going", [LEFT_CLUB]: "not_going" },
+    memberIds: [MEMBER_A],
+  });
+  assert.equal((await patch({ visibility: "members" })).status, 200);
+  assert.deepEqual(dropped, [[STRANGER, LEFT_CLUB]]);
+  // No new day, time or place: nobody else is collected; only the dropped
+  // "going" one hears, the "not going" one and the member don't.
+  assert.deepEqual(log, ["event:update", "rsvps:read", "members:read", "rsvps:delete", "notices:insert"]);
+  assert.deepEqual(notices, [
+    {
+      userId: STRANGER,
+      type: "event_changed",
+      actorId: ME,
+      orgId: ORG,
+      eventId: EVENT,
+      eventTitle: MEMBERS_ONLY.title,
+      eventStartsAt: MEMBERS_ONLY.starts_at,
+    },
+  ]);
+});
+
+test("PATCH: a moved place tells the people going (once each, never the editor); a title edit tells nobody", async (t) => {
+  quiet(t);
+  const moved = setup({ event: UPCOMING, updatedEvent: { ...UPCOMING, location: "Room 5" }, collect: { ok: true, ids: ["u1", "u2"] } });
+  assert.equal((await patch({ location: "Room 5" })).status, 200);
+  assert.deepEqual(moved.notices.map((n) => [n.userId, n.type, n.eventId]), [
+    ["u1", "event_changed", EVENT],
+    ["u2", "event_changed", EVENT],
+  ]);
+  const titled = setup({ event: UPCOMING, updatedEvent: EDITED_TITLE, cardIds: [] });
+  assert.equal((await patch({ title: "Fall Formal 2" })).status, 200);
+  assert.deepEqual(titled.notices, []);
+  assert.equal(titled.log.includes("notices:collect"), false);
+});
+
 test("PATCH that keeps Members only, or stays Everyone, or goes back to Everyone: no RSVP is touched", async (t) => {
   quiet(t);
   for (const [stored, body, saved] of [
@@ -632,8 +690,9 @@ test("PATCH that keeps Members only, or stays Everyone, or goes back to Everyone
   ] as const) {
     const { log, updates } = setup({ event: stored, updatedEvent: saved, rsvpUserIds: [STRANGER] });
     assert.equal((await patch(body)).status, 200, JSON.stringify(body));
-    // A moved place writes the Club log line (Dec 7); nothing else does.
-    const logged = "location" in body ? ["clubLog:event_changed"] : [];
+    // A moved place writes the Club log line (Dec 7) and the change notice
+    // (Dec 9); nothing else does.
+    const logged = "location" in body ? ["clubLog:event_changed", "notices:collect", "notices:insert"] : [];
     assert.deepEqual(log, ["event:update", ...logged], JSON.stringify(body));
     assert.equal(updates[0].visibility, (saved as { visibility?: string }).visibility ?? "everyone", "a field left out keeps its stored value");
   }
@@ -693,8 +752,9 @@ test("PATCH with an icon: written and answered; null takes it off; left out keep
     const { log, updates } = setup({ event: stored, updatedEvent: saved });
     const res = await patch(body);
     assert.equal(res.status, 200, JSON.stringify(body));
-    // A moved place writes the Club log line (Dec 7); an icon never does.
-    const logged = "location" in body ? ["clubLog:event_changed"] : [];
+    // A moved place writes the Club log line (Dec 7) and the change notice
+    // (Dec 9); an icon never does.
+    const logged = "location" in body ? ["clubLog:event_changed", "notices:collect", "notices:insert"] : [];
     assert.deepEqual(log, ["event:update", ...logged], JSON.stringify(body));
     assert.equal(updates[0].icon, written, JSON.stringify(body));
     const { event } = (await res.json()) as PatchAnswer;
@@ -767,7 +827,7 @@ test("PATCH keeping the cover (left out, or sent back as stored): no takedown re
     const { log, updates, coverDeletes } = setup({ event: WITH_COVER, updatedEvent: { ...WITH_COVER, location: "Room 2" } });
     assert.equal((await patch(body)).status, 200, JSON.stringify(body));
     // The place moved: the Club log line (Dec 7), and no cover work.
-    assert.deepEqual(log, ["event:update", "clubLog:event_changed"], JSON.stringify(body));
+    assert.deepEqual(log, ["event:update", "clubLog:event_changed", "notices:collect", "notices:insert"], JSON.stringify(body));
     // Not written back (Oct 23, 2026 review): a takedown in between would be undone.
     assert.equal("cover_key" in updates[0], false, JSON.stringify(body));
     assert.deepEqual(coverDeletes, []);

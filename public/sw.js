@@ -22,7 +22,7 @@
  *    every cache and unregisters itself. Its header has the drill.
  */
 
-const SW_VERSION = "2026-11-21-1";
+const SW_VERSION = "2026-12-09-1";
 
 const OFFLINE_URL = "/offline.html";
 const OFFLINE_CACHE = "vibe-offline-" + SW_VERSION;
@@ -191,9 +191,29 @@ self.addEventListener("push", (event) => {
           ),
       ),
       badge === null ? null : setBadge(badge),
+      tellWindows(),
     ]),
   );
 });
+
+// Every open window re-reads its Messages number and Otto dot
+// (src/lib/pwa/badge.ts) now rather than at its next minute. Only the word
+// PUSH_RECEIVED goes: nothing from the push itself. iOS 18.4+ never runs
+// this handler, so there the minute's read catches up. Never rejects.
+function tellWindows() {
+  return self.clients
+    .matchAll({ type: "window", includeUncontrolled: true })
+    .then((windows) => {
+      for (const client of windows) {
+        try {
+          client.postMessage({ type: "PUSH_RECEIVED" });
+        } catch {
+          // A window closing as we speak.
+        }
+      }
+    })
+    .catch(() => {});
+}
 
 // `dm:<channel>:<message>` → "dm:<channel>:", with its trailing colon so
 // channel "ab" never matches channel "abc". Anything else → null.

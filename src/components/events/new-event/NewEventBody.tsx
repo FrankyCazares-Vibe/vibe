@@ -25,6 +25,7 @@ import { ClubPicker, DiscardAsk, FieldError, PlaceChips, PostOneAgain } from "./
 import type { EligibleOrg } from "./types";
 import type { EventCover } from "./use-event-cover";
 import { WhenPicker } from "./WhenPicker";
+import { whoHearsLine } from "./who-hears";
 
 type Club = { id: string; name: string; handle: string; logo_url: string | null; verified: boolean };
 
@@ -323,6 +324,8 @@ export function NewEventBody(p: NewEventBodyProps) {
       ? "Changes show for members right away."
       : "Changes show right away."
     : p.club ? `Posting as ${p.club.name}. Your name isn't on it.` : null;
+  // Who gets a notice (Dec 9, 2026): src/components/events/new-event/who-hears.ts.
+  const hears = p.editing || p.club ? whoHearsLine({ editing: p.editing, visibility: p.visibility }) : null;
   const footer = p.asking ? null : (
     <>
       <button
@@ -338,6 +341,7 @@ export function NewEventBody(p: NewEventBodyProps) {
         {keyWords}
       </button>
       {line ? <p style={{ margin: "10px 0 0", fontSize: 12.5, lineHeight: "17px", textAlign: "center", color: t.muted }}>{line}</p> : null}
+      {hears ? <p style={{ margin: "2px 0 0", fontSize: 12.5, lineHeight: "17px", textAlign: "center", color: t.muted }}>{hears}</p> : null}
     </>
   );
 

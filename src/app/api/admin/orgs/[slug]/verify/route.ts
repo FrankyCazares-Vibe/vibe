@@ -5,6 +5,7 @@ import {
   logModerationAction,
   requirePlatformAdmin,
 } from "@/lib/auth/require-platform-admin";
+import { insertNotice } from "@/lib/notify/insert-notice";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 
@@ -30,6 +31,9 @@ type Body = { verified?: unknown };
  *
  * EVERY CHANGE IS LOGGED to `moderation_actions`. Verification is a claim Vibe
  * makes about a club in public, so who made it belongs in the trail.
+ *
+ * A FLIP TO VERIFIED sends `org_verified` to the owner and officers (Dec 9,
+ * 2026), once: verifying a club that already was sends nothing.
  */
 export async function POST(req: Request, { params }: Params) {
   const { slug } = await params;
@@ -56,6 +60,13 @@ export async function POST(req: Request, { params }: Params) {
   }
 
   const service = createSupabaseServiceClient();
+  // What it was before, so only a real flip to verified sends the notice
+  // (a second tap on Verify sends nothing). A failed read sends nothing.
+  const { data: before } = await service
+    .from("orgs")
+    .select("verified")
+    .eq("handle", slug)
+    .maybeSingle();
   const { data, error } = await service
     .from("orgs")
     .update({ verified })
@@ -80,5 +91,33 @@ export async function POST(req: Request, { params }: Params) {
     meta: { handle: org.handle },
   });
 
+  // The owner and officers hear it on Otto's desk, and as a push under the
+  // club role switch (Dec 9, 2026). Unverifying sends nothing.
+  if (verified && before && (before as { verified?: unknown }).verified !== true) {
+    await notifyStaff(service, org.id, gate.userId);
+  }
+
   return NextResponse.json({ ok: true, org: data, logged });
+}
+
+/** org_verified to the club's owner and officers. Best-effort: never fails the verify. */
+async function notifyStaff(
+  service: ReturnType<typeof createSupabaseServiceClient>,
+  orgId: string,
+  adminId: string,
+): Promise<void> {
+  const { data: staff, error } = await service
+    .from("org_members")
+    .select("user_id")
+    .eq("org_id", orgId)
+    .in("role", ["owner", "admin"]);
+  if (error) {
+    console.error("[admin/orgs/[slug]/verify staff read]", error.code || "no code");
+    return;
+  }
+  const rows = (staff ?? []) as Array<{ user_id: string }>;
+  await insertNotice(
+    rows.map((row) => ({ userId: row.user_id, type: "org_verified" as const, actorId: adminId, orgId })),
+    { service },
+  );
 }

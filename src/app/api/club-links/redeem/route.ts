@@ -1,9 +1,10 @@
 import { NextResponse } from "next/server";
 
 import { clubSetupPath, declineClubLink, redeemClubLink, redeemRefusalCopy } from "@/lib/club-links/redeem";
-import { clubLinkAskedAbout, findClubLinkByCode } from "@/lib/club-links/store";
+import { clubLinkAskedAbout, clubLinkState, findClubLinkByCode } from "@/lib/club-links/store";
 import { limitFor } from "@/lib/limits/budgets";
 import { requireCanPublish } from "@/lib/moderation/access";
+import { hasConfirmedSchoolEmail, schoolConfirmRefusal } from "@/lib/orgs/join-copy";
 import { tooManyRequests } from "@/lib/rate-limit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
@@ -38,7 +39,8 @@ function fail(status: number, code: string, error: string) {
  *
  * 200 {ok, kind: "setup"|"members", handle, next} | {ok, declined: true}.
  * Refusals: 401; 429; the publish gate's own (Terms, school email,
- * restricted); 404 link_invalid; 404 nothing_waiting; 500 failed (a setup
+ * restricted); 409 school_email_unconfirmed (a setup link, D8: owners confirm
+ * a school email, with a link to do it); 404 link_invalid; 404 nothing_waiting; 500 failed (a setup
  * place that couldn't be given back); and redeemClubLink's (link_used,
  * link_expired, link_off, link_in_use, campus_required, audience,
  * join_unavailable, failed), each with a sentence to show.
@@ -86,6 +88,26 @@ export async function POST(req: Request) {
   const gate = await requireCanPublish(user.id);
   if (gate) return gate;
   if (!link) return fail(410, "link_off", redeemRefusalCopy("link_off"));
+
+  // D8 (Franky, Dec 6, 2026): a setup link makes its owner, and owners have
+  // confirmed a school email. Join first is enough for a members' link. Only
+  // a LIVE setup link asks: a used, expired or turned-off one gets its own
+  // answer below, and the person the link already made owner (a used link,
+  // answered `already`) is never locked out of their page.
+  if (link.kind === "setup" && clubLinkState(link) === "live") {
+    const { data: me, error: meErr } = await service
+      .from("users")
+      .select("school_verified")
+      .eq("id", user.id)
+      .maybeSingle();
+    if (meErr) {
+      console.error("[club-links/redeem confirm read]", meErr.code || "no code");
+      return fail(500, "failed", redeemRefusalCopy("failed"));
+    }
+    if (!hasConfirmedSchoolEmail(me as { school_verified?: unknown } | null)) {
+      return NextResponse.json(schoolConfirmRefusal("setupLink"), { status: 409 });
+    }
+  }
 
   const outcome = await redeemClubLink(service, link, user.id, { claimed: !fromCode });
   if (!outcome.ok) return fail(outcome.status, outcome.code, outcome.message);

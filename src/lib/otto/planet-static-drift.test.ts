@@ -195,11 +195,13 @@ test("the static side panel is the desk panel: no dim, fluted glass, the header 
   assert.match(js, new RegExp(`OTTO_PANEL_SAW = ${pd.match(/PANEL_SAW_MAX = (\d+)/)?.[1]};`));
 });
 
-test("the static corner waits like the React one: an ink count and his moon at the ring's end", () => {
+test("the static corner waits like the React one: a plain ink dot and his moon at the ring's end", () => {
   const js = read("public/html/_otto.js");
   const paint = fnText(js, "_ottoPaintCorner");
   assert.match(paint, /planet\.classList\.toggle\('wait', total > 0/);
-  assert.match(paint, /total > 9 \? '9\+'/);
+  // A plain dot, never a number (Dec 9, 2026, Franky).
+  assert.doesNotMatch(paint, /'9\+'|String\(total\)/);
+  assert.doesNotMatch(read("src/components/network/OttoCorner.tsx"), /"9\+"/);
   assert.match(paint, /setAttribute\('aria-expanded'/);
   const mini = read("public/html/_miniMessenger.js");
   assert.match(mini, /window\.__ottoSetChats\(ottoTabs \? n : 0\)/, "unread chats reach the corner");

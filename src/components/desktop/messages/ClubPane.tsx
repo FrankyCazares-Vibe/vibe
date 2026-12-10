@@ -8,6 +8,7 @@ import { CALENDAR_CHANGED_EVENT } from "@/components/LeftNav";
 import { clubGradient } from "@/components/mobile/messages/avatar";
 import { BoardStrip } from "@/components/mobile/messages/club/BoardStrip";
 import { BoardView } from "@/components/mobile/messages/club/BoardView";
+import { ClubMuteButton, useClubMute } from "@/components/mobile/messages/club/ClubSpace";
 import { EventAbout } from "@/components/mobile/messages/club/EventAbout";
 import { FollowerBoard } from "@/components/mobile/messages/club/FollowerBoard";
 import { followerHatLine, hatLine, isFollower, memberSpace, roleWord } from "@/components/mobile/messages/club/helpers";
@@ -552,7 +553,8 @@ type ClubHeaderProps = {
 /**
  * The club's header, ONE row (section 8, 6.5; the board's steps 1 and 2).
  * Left: the 40px mark, the name as a link to the club's page, the hat line.
- * Right: the chips of every room, then the `+` (owner and admin: the Rooms
+ * Right: the chips of every room, then a member's mute bell (Dec 9, 2026:
+ * `useClubMute`, shared with the phone), the `+` (owner and admin: the Rooms
  * dialog) and the panel toggle.
  *
  * The name block and the chips are the two items of a wrapping row: chips
@@ -570,6 +572,8 @@ function ClubHeader({ t, night, now, orgHandle, space, roomId, panelOn, officer,
   const org = space?.org ?? null;
   const round: React.CSSProperties = { flexShrink: 0, boxSizing: "border-box", padding: 0, borderRadius: 999, border: `1px solid ${t.fieldBorder}`, color: t.secondary, display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer" };
   const oneLine: React.CSSProperties = { minWidth: 0, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
+  // A member's bell (Dec 9, 2026; the phone's hook, imported): null for a follower and until the mute is read.
+  const mute = useClubMute(space);
   return (
     <header style={{ flexShrink: 0, boxSizing: "border-box", padding: `10px ${EDGE + 12}px 4px`, display: "flex", alignItems: "flex-start", gap: 6 }}>
       <div style={{ flex: "1 1 auto", minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 12 }}>
@@ -629,6 +633,9 @@ function ClubHeader({ t, night, now, orgHandle, space, roomId, panelOn, officer,
         )}
       </div>
       <div style={{ flexShrink: 0, height: ROW, display: "flex", alignItems: "center", gap: 6 }}>
+        {org && mute ? (
+          <ClubMuteButton mute={mute} clubName={org.name} className="vibe-club-btn" style={{ ...round, width: 36, height: 36, color: mute.muted ? t.ink : t.secondary }} />
+        ) : null}
         {officer ? (
           <button type="button" className="vibe-club-btn" aria-label="Manage rooms" aria-haspopup="dialog" onClick={onManageRooms} style={{ ...round, width: 30, height: 30 }}>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">

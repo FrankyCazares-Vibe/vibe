@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 
 import { appShellOnClient } from "@/lib/native/detect";
+import { onBadgeRead, requestBadgeRefresh } from "@/lib/pwa/badge";
 import { resyncDevicePush } from "@/lib/pwa/device-push";
 import { isStandalone } from "@/lib/pwa/display-mode";
 // Imported for its side effect: it attaches the beforeinstallprompt and
@@ -29,9 +30,6 @@ const PRODUCTION_HOST = "www.connectvibe.app";
 
 /** An installed app can stay open for days; check for a new worker at most hourly. */
 const UPDATE_CHECK_MS = 60 * 60 * 1000;
-
-/** The icon count is asked for at most once a minute (plan.md §8 W10). */
-const BADGE_REFRESH_MS = 60 * 1000;
 
 type BadgeNavigator = Navigator & {
   standalone?: unknown;
@@ -85,30 +83,27 @@ export function ServiceWorkerRegistrar(): null {
     let registration: ServiceWorkerRegistration | null = null;
     let lastCheck = Date.now();
     let active = true;
-    let lastBadge = 0;
-    let badgeStopped = false;
     let cancelIdle: (() => void) | null = null;
 
     // The icon's count (plan.md §8 W10): the installed web app only, and only
     // with permission, since WebKit refuses setAppBadge without it
-    // (critic-w3.md item 25). A 401 means nobody is signed in on this page,
-    // so it stops asking until the next load.
+    // (critic-w3.md item 25). Since Dec 9, 2026 it is the page's one badge
+    // store (src/lib/pwa/badge.ts), the same read the tab bar's Messages
+    // number and Otto dot use: every answer it gets, from here or from the
+    // bar's own refreshes (a push, the 60-second timer), sets the icon. Every
+    // answer, not only a changed one (onBadgeRead): a push can set the icon
+    // without the page knowing (iOS 18.4+ declarative push writes
+    // `app_badge` with no worker code), so an answer equal to the store's
+    // last must still be written back. The store spaces reads out, and slows
+    // to once a minute after a 401.
     const refreshBadge = () => {
-      if (badgeStopped || !badgeAllowed()) return;
-      if (Date.now() - lastBadge < BADGE_REFRESH_MS) return;
-      lastBadge = Date.now();
-      fetch("/api/me/badge", { credentials: "same-origin", cache: "no-store" })
-        .then(async (res) => {
-          if (res.status === 401) {
-            badgeStopped = true;
-            return;
-          }
-          if (!res.ok || !active) return;
-          const total = readTotal(await res.json());
-          if (total !== null) await showBadge(total);
-        })
-        .catch(() => {});
+      if (!badgeAllowed()) return;
+      void requestBadgeRefresh();
     };
+    const stopIcon = onBadgeRead((counts) => {
+      if (!active || !badgeAllowed()) return;
+      showBadge(counts.total).catch(() => {});
+    });
 
     // Once register() has SETTLED, success or failure (critic-w3.md item 24):
     // on iOS 18.4+ a subscription can live on window.pushManager with no
@@ -156,6 +151,7 @@ export function ServiceWorkerRegistrar(): null {
 
     return () => {
       active = false;
+      stopIcon();
       cancelIdle?.();
       window.removeEventListener("load", register);
       document.removeEventListener("visibilitychange", onVisibilityChange);
@@ -207,12 +203,6 @@ function badgeAllowed(): boolean {
   } catch {
     return false;
   }
-}
-
-/** `total` from GET /api/me/badge, or null when it isn't a whole number. */
-function readTotal(body: unknown): number | null {
-  const total = (body as { total?: unknown } | null)?.total;
-  return typeof total === "number" && Number.isInteger(total) && total >= 0 ? total : null;
 }
 
 async function showBadge(total: number): Promise<void> {

@@ -1,5 +1,6 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useId, useRef, useState, type CSSProperties, type JSX } from "react";
 
 import { vbButton } from "@/components/ui/vibe-button";
@@ -17,14 +18,20 @@ import {
   afterTurnOn,
   ASK_COPY,
   askPossible,
+  coachShownFrom,
   dmShownFrom,
   DONE_MS,
   FIRST_DM_ASK_KEY,
+  HOME_SCREEN_COACH_KEY,
+  isMoment,
+  momentFrom,
   PUSH_ASK_KEY,
+  PUSH_MOMENT_EVENT,
   pushAskView,
   snoozedAtFor,
   withSnooze,
   type AskPlacement,
+  type MomentPlacement,
   type PushAskView,
 } from "./push-ask-view";
 
@@ -44,6 +51,10 @@ import {
  * The push button calls turnOnDevicePush() first thing in onClick: iOS only
  * shows the permission prompt when it starts inside the tap (B6). Storage
  * that can't be read or written means no ask (B5).
+ *
+ * Dec 9, 2026: "join" and "going" are mounted only by PushMomentHost (below)
+ * after a tap, as a card over the page. An iPhone tab there may get the
+ * one-time Home Screen coach instead ("Got it", no prompt).
  */
 export function PushAsk(p: {
   placement: AskPlacement;
@@ -114,18 +125,22 @@ export function PushAsk(p: {
           status: facts.status,
           snoozedAt: facts.snoozedAt,
           dmShown: facts.dmShown,
+          coachShown: facts.coachShown,
           storeUrl,
           now: facts.now,
         });
   const visible = !suppressed && phase !== "gone" && view.kind !== "none";
   const shownKind = visible ? view.kind : "none";
 
-  // The DM ask shows once per device: mark it the first time it's on screen.
+  // The DM ask and the iPhone coach show once per device: mark each the
+  // first time it's on screen.
   useEffect(() => {
-    if (placement !== "dm" || shownKind === "none" || markedRef.current) return;
+    if (shownKind === "none" || markedRef.current) return;
+    const key = shownKind === "coach" ? HOME_SCREEN_COACH_KEY : placement === "dm" ? FIRST_DM_ASK_KEY : null;
+    if (key === null) return;
     markedRef.current = true;
     try {
-      window.localStorage.setItem(FIRST_DM_ASK_KEY, "1");
+      window.localStorage.setItem(key, "1");
     } catch {
       /* the read probed a write a moment ago; at worst it shows once more */
     }
@@ -159,7 +174,7 @@ export function PushAsk(p: {
     return () => window.clearTimeout(timer);
   }, [phase]);
 
-  // (TypeScript narrows `view` through `visible`: it is "push" or "get-app" below.)
+  // (TypeScript narrows `view` through `visible`: it is "push", "get-app" or "coach" below.)
   if (!visible) return null;
 
   const finish = (result: TurnOnResult | null) => {
@@ -196,7 +211,7 @@ export function PushAsk(p: {
     setPhase("gone");
   };
 
-  const s = onDesk ? DESK_LOOK : STYLES[placement];
+  const s = onDesk ? DESK_LOOK : isMoment(placement) ? MOMENT_LOOK : STYLES[placement];
   const done = phase === "done";
 
   const action =
@@ -211,17 +226,24 @@ export function PushAsk(p: {
       >
         {view.cta}
       </button>
+    ) : view.kind === "coach" ? (
+      // The steps are the whole message; this only puts the card away.
+      <button type="button" onClick={() => setPhase("gone")} aria-describedby={titleId} className={s.secondaryClass}>
+        {view.cta}
+      </button>
     ) : (
       // A plain link: the store opens from the browser tab (never shown in the app).
       <a href={view.href} aria-describedby={titleId} className={s.primaryClass}>
         {ASK_COPY.getAppCta}
       </a>
     );
-  const notNow = (
-    <button type="button" onClick={onNotNow} className={s.secondaryClass}>
-      {ASK_COPY.notNow}
-    </button>
-  );
+  // The coach shows once and has nothing to snooze: "Got it" is its only word.
+  const notNow =
+    view.kind === "coach" ? null : (
+      <button type="button" onClick={onNotNow} className={s.secondaryClass}>
+        {ASK_COPY.notNow}
+      </button>
+    );
   // Mounted with the ask, so a screen reader hears the answer to a tap.
   const result = (
     <p
@@ -279,10 +301,80 @@ export function PushAsk(p: {
   return placement === "campus" ? <div style={{ padding: "10px 12px 0" }}>{card}</div> : card;
 }
 
+/**
+ * Where the moment asks show (Dec 9, 2026; plan Wave 4A): mounted once in
+ * the root layout, it renders nothing until a tap sends PUSH_MOMENT_EVENT
+ * (requestPushMoment: OrgJoinControl's join and request, RsvpSheet's Going).
+ * Then it mounts one <PushAsk> for that moment as a card over the page,
+ * above the phone's tab bar. A later moment replaces it (a fresh read, so a
+ * "Not now" or a shown coach is respected). It never asks on a page load:
+ * only a tap sends the event, and PushAsk decides whether anything shows
+ * (a computer, push off for this account, already on: nothing).
+ *
+ * The ask belongs to the page where the tap happened (review, Dec 10): it
+ * keeps that page's path, and once the student moves to another page it
+ * goes away for good. Leaving counts as no answer, so no "Not now" is
+ * written and a later tap can ask again.
+ */
+export function PushMomentHost(): JSX.Element | null {
+  const pathname = usePathname();
+  const pathRef = useRef(pathname);
+  const [moment, setMoment] = useState<{ placement: MomentPlacement; n: number; path: string | null } | null>(
+    null,
+  );
+
+  useEffect(() => {
+    pathRef.current = pathname;
+  }, [pathname]);
+
+  useEffect(() => {
+    const onMoment = (e: Event) => {
+      const placement = momentFrom((e as CustomEvent<unknown>).detail);
+      if (placement) setMoment((m) => ({ placement, n: (m?.n ?? 0) + 1, path: pathRef.current }));
+    };
+    window.addEventListener(PUSH_MOMENT_EVENT, onMoment);
+    return () => window.removeEventListener(PUSH_MOMENT_EVENT, onMoment);
+  }, []);
+
+  // Another page: drop the moment (React's adjust-state-while-rendering
+  // pattern), so coming back to the first page doesn't bring it back.
+  if (moment && moment.path !== pathname) {
+    setMoment(null);
+    return null;
+  }
+  if (!moment) return null;
+  return (
+    <div style={MOMENT_HOST}>
+      <div style={MOMENT_SLOT}>
+        <PushAsk key={moment.n} placement={moment.placement} />
+      </div>
+    </div>
+  );
+}
+
+// Over sheets (vaul's 1211) and the tab bar; the empty frame lets taps through.
+// One lane above the toast's (ToastHost: the same 76px or --vibe-toast-lift,
+// z 12000): a join that is an accepted invite toasts "You're in." at the same
+// moment, and the pill would otherwise sit on Turn on and Not now. 60px
+// clears a pill of up to two lines.
+const MOMENT_HOST: CSSProperties = {
+  position: "fixed",
+  left: 12,
+  right: 12,
+  bottom: "calc(env(safe-area-inset-bottom, 0px) + var(--vibe-toast-lift, 76px) + 60px)",
+  zIndex: 1300,
+  display: "flex",
+  justifyContent: "center",
+  pointerEvents: "none",
+};
+
+const MOMENT_SLOT: CSSProperties = { width: "100%", maxWidth: 440, pointerEvents: "auto" };
+
 type Facts = {
   status: DevicePushStatus;
   snoozedAt: number | null;
   dmShown: boolean;
+  coachShown: boolean;
   now: number;
 };
 
@@ -293,15 +385,20 @@ const PROBE_KEY = "vibe_push_ask_probe";
  * This placement's stored state, or null when storage can't be read or
  * written (B5: then no ask, since "Not now" and "shown once" couldn't stick).
  */
-function readStored(placement: AskPlacement): { snoozedAt: number | null; dmShown: boolean } | null {
+function readStored(
+  placement: AskPlacement,
+): { snoozedAt: number | null; dmShown: boolean; coachShown: boolean } | null {
   try {
     const ls = window.localStorage;
     const raw = ls.getItem(placement === "dm" ? FIRST_DM_ASK_KEY : PUSH_ASK_KEY);
+    // Only the moments can show the coach; elsewhere it doesn't matter.
+    const coachShown = isMoment(placement) ? coachShownFrom(ls.getItem(HOME_SCREEN_COACH_KEY)) : false;
     ls.setItem(PROBE_KEY, "1");
     ls.removeItem(PROBE_KEY);
     return {
       snoozedAt: snoozedAtFor(raw, placement),
       dmShown: placement === "dm" && dmShownFrom(raw),
+      coachShown,
     };
   } catch {
     return null;
@@ -342,7 +439,7 @@ const ROW_DM: CSSProperties = {
   flexWrap: "wrap",
 };
 
-const STYLES: Record<AskPlacement, Look> = {
+const STYLES: Record<Exclude<AskPlacement, MomentPlacement>, Look> = {
   otto: {
     card: {},
     title: {
@@ -407,6 +504,20 @@ const STYLES: Record<AskPlacement, Look> = {
     secondaryClass: vbButton({ variant: "quiet", size: "sm" }),
     result: { fontSize: 12.5, lineHeight: 1.4, color: "var(--ink-2)" },
     resultMargin: "6px 0",
+  },
+};
+
+// The moments (Dec 9): a card floating over the page, after a join or a Going.
+// Solid paper (it sits over anything), theme tokens only, so Night and Light
+// both work; the Campus card's type and the app's button set.
+const MOMENT_LOOK: Look = {
+  ...STYLES.campus,
+  card: {
+    padding: 14,
+    borderRadius: 18,
+    background: "var(--paper)",
+    border: "1px solid var(--hairline)",
+    boxShadow: "var(--card-shadow)",
   },
 };
 

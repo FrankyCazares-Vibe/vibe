@@ -289,15 +289,12 @@ export function OttoCorner() {
         e.currentTarget.style.boxShadow = "var(--card-shadow)";
       }}
     >
-      {/* The count (Nov 10, 2026): ink on the page colour, still. His
-          coral moon at the ring's raised end is the one coral thing that
-          says something waits (the board), so the coral pill, its pulse and
-          its ripple are gone. The aria-label above carries the numbers. */}
-      {unread + chats.unread > 0 ? (
-        <span aria-hidden className="otto-corner-count">
-          {unread + chats.unread > 9 ? "9+" : unread + chats.unread}
-        </span>
-      ) : null}
+      {/* The dot (Dec 9, 2026, Franky: Otto gets a plain dot, never a
+          number; the unread chats' number lives on Messages in the left
+          menu). Ink on the page colour, still. His coral moon at the ring's
+          raised end is the one coral thing that says something waits (the
+          board). The aria-label above carries the numbers. */}
+      {waiting ? <span aria-hidden className="otto-corner-count" /> : null}
 
       {/* Otto as Planet (Nov 10, 2026, Otto build wave 1): 46px, live (the
           moon's 16 s lap, a bob and a blink, when the person's look is

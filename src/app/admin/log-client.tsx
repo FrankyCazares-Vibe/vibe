@@ -78,6 +78,7 @@ const VERBS: Record<string, string> = {
   waitlist_add: "added",
   waitlist_remove: "removed",
   waitlist_reveal: "looked at the email address of",
+  org_handle_change: "changed the handle of",
 };
 
 const TYPE_WORDS: Record<string, string> = {

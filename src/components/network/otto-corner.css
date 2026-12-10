@@ -5,15 +5,14 @@
 /* The moon's cut-out ring is the puck's paper, not the page's cream. */
 #otto-corner .m-planet { --m-surface: var(--paper); }
 
-/* The unseen count: ink on the page colour, still. His coral moon at the
-   ring's raised end is the one coral thing that says something waits. */
+/* Something unseen: a plain dot, no number (Dec 9, 2026). Ink on the page
+   colour, still. His coral moon at the ring's raised end is the one coral
+   thing that says something waits. */
 #otto-corner .otto-corner-count {
-  position: absolute; top: -5px; right: -5px; z-index: 2;
-  box-sizing: border-box; min-width: 20px; height: 20px; padding: 0 5px;
+  position: absolute; top: 0; right: 0; z-index: 2;
+  box-sizing: border-box; width: 14px; height: 14px;
   border-radius: 999px; border: 2px solid var(--cream);
-  background: var(--charcoal); color: var(--cream);
-  font: 800 10px/16px "DM Sans", sans-serif; letter-spacing: 0.02em;
-  display: flex; align-items: center; justify-content: center;
+  background: var(--charcoal);
   pointer-events: none;
 }
 

@@ -11,6 +11,19 @@ import { loadHiddenUsers, type HiddenUsers } from "@/lib/safety/hidden-users";
 import { createSupabaseServiceClient, isSupabaseServiceConfigured } from "@/lib/supabase/service";
 
 import { loadBadgeCounts } from "./badge";
+import { CLUB_MUTE_ROOM_KINDS, readClubPostMutes, type MuteRoomRow } from "@/lib/notify/club-mute";
+import { isEventNoticeType, isReminderType } from "@/lib/notify/notice-kinds";
+
+import {
+  MUTABLE_KINDS,
+  ROLE_KINDS,
+  clubDailyLimit,
+  clubMuteKeys,
+  decideClubKind,
+  skipsSelf,
+  type ClubEvent,
+  type ClubFacts,
+} from "./club-kind-decision";
 import { EVENT_CANCELLED, isClubNotice, type EventNoticeFields } from "./event-notice";
 import {
   isMissingPushSchema,
@@ -60,7 +73,11 @@ import type { SendResult } from "./types";
  * switched off, the allowlist. A club's cancelled-event notice skips the
  * checks about its actor (blocks, mutes, a restricted officer): it's from the
  * club, and it always reaches the student who RSVP'd (ruling 14,
- * event-notice.ts). When a check can't run, nothing is sent: the
+ * event-notice.ts). The Dec 9, 2026 club kinds (a role, a verify, a Board
+ * post, an event added or changed, the reminders) are from the club too, and
+ * have their own send-time questions instead (club-kind-decision.ts): still an
+ * officer, still a member, still going, the event still on, the club not
+ * muted. When a check can't run, nothing is sent: the
  * row is tried again on a later claim, and ends as "check_failed" on its last.
  *
  * EVERY ROW FINISHES: `sent_at` when any device took it, or a `skipped_reason`
@@ -276,12 +293,15 @@ type OrgRow = {
   join_policy: string | null;
   audience: string | null;
   is_public: boolean | null;
+  verified: boolean | null;
 };
 type UserRow = {
   id: string;
   name: string | null;
   handle: string | null;
   otto_settings: unknown;
+  /** A founder: the only people a verify request may reach. */
+  is_platform_admin: boolean | null;
   terms_version: string | null;
   terms_accepted_at: string | null;
   age_attested_at: string | null;
@@ -307,6 +327,8 @@ type MemberRow = {
   muted_until: string | null;
 };
 type ChatMuteRow = { channel_id: string; muter_id: string; muted_user_id: string; until: string | null };
+/** An event a Dec 9 notice is about, as the send-time checks read it. */
+type EventRow = ClubEvent;
 
 // ── The drain ───────────────────────────────────────────────────────────────
 
@@ -410,6 +432,17 @@ type Batch = {
    */
   clubOfficers: Set<string>;
   pendingRequests: Set<string>;
+  /** The Dec 9 kinds (clubFactsFor): read only when a claim holds one. */
+  clubFacts: ClubFacts;
+};
+
+/** What the Dec 9, 2026 notices are asked again at send time (club-kind-decision.ts). */
+const NO_CLUB_FACTS: ClubFacts = {
+  noticeEvent: new Map(),
+  events: new Map(),
+  roles: new Map(),
+  going: new Set(),
+  muted: new Set(),
 };
 
 /** The notification type an officer gets when someone asks to join (migration 20261024100000). */
@@ -475,6 +508,9 @@ async function loadBatch(service: SupabaseClient, rows: OutboxRow[]): Promise<Ba
   const joinOrgs = unique(joinNotifs.map((n) => n.org_id));
   const joinActors = unique(joinNotifs.map((n) => n.actor_id));
 
+  // The Dec 9 kinds' own reads run beside the shared ones.
+  const clubFactsPromise = clubFactsFor(service, notifs, recipients);
+
   const [
     mentionMsgs, posts, comments, users, restrictions, follows, members, chatMutes, eventNotices,
     clubOfficers, pendingRequests,
@@ -488,7 +524,7 @@ async function loadBatch(service: SupabaseClient, rows: OutboxRow[]): Promise<Ba
     ),
     readIn<PostRow>(service, "posts", "id, org_id, content, removed_at, status", "id", unique(notifs.map((n) => n.post_id))),
     readIn<CommentRow>(service, "post_comments", "id, content, removed_at", "id", unique(notifs.map((n) => n.comment_id))),
-    readIn<UserRow>(service, "users", `id, name, handle, otto_settings, ${CONSENT_COLUMNS}`, "id", people),
+    readIn<UserRow>(service, "users", `id, name, handle, otto_settings, is_platform_admin, ${CONSENT_COLUMNS}`, "id", people),
     // getActiveRestriction's own predicate (moderation/access.ts), for many
     // people in one read: not lifted, started, and permanent or not yet over.
     people.length === 0
@@ -566,6 +602,7 @@ async function loadBatch(service: SupabaseClient, rows: OutboxRow[]): Promise<Ba
         ),
   ]);
 
+  const clubFacts = await clubFactsPromise;
   const messages = [...sourceMsgs, ...mentionMsgs];
   const channels = await readIn<ChannelRow>(
     service,
@@ -577,9 +614,14 @@ async function loadBatch(service: SupabaseClient, rows: OutboxRow[]): Promise<Ba
   const orgs = await readIn<OrgRow>(
     service,
     "orgs",
-    "id, handle, name, hidden_at, join_policy, audience, is_public",
+    "id, handle, name, hidden_at, join_policy, audience, is_public, verified",
     "id",
-    unique([...notifs.map((n) => n.org_id), ...posts.map((p) => p.org_id), ...channels.map((c) => c.org_id)]),
+    unique([
+      ...notifs.map((n) => n.org_id),
+      ...posts.map((p) => p.org_id),
+      ...channels.map((c) => c.org_id),
+      ...[...clubFacts.events.values()].map((e) => e.org_id),
+    ]),
   );
 
   const devicesByUser = new Map<string, DeviceRow[]>();
@@ -600,6 +642,78 @@ async function loadBatch(service: SupabaseClient, rows: OutboxRow[]): Promise<Ba
     eventNotices: new Map(eventNotices.map((e) => [e.id, e])),
     clubOfficers: new Set(clubOfficers.map((m) => `${m.org_id}:${m.user_id}`)),
     pendingRequests: new Set(pendingRequests.map((r) => `${r.org_id}:${r.user_id}`)),
+    clubFacts,
+  };
+}
+
+/**
+ * The send-time facts for the Dec 9 kinds, in at most three rounds, and none
+ * at all for a claim without one (so a database before 20261209120000 is
+ * never asked for `event_id`: no such row can exist there). Any error
+ * throws, and the batch fails closed like the rest of loadBatch.
+ */
+async function clubFactsFor(service: SupabaseClient, notifs: NotificationRow[], recipients: string[]): Promise<ClubFacts> {
+  const eventNotifs = notifs.filter((n) => isEventNoticeType(n.type));
+  const roleNotifs = notifs.filter((n) => ROLE_KINDS.has(n.type) && n.org_id);
+  const mutable = notifs.filter((n) => MUTABLE_KINDS.has(n.type) && n.org_id);
+  if (eventNotifs.length === 0 && roleNotifs.length === 0) return NO_CLUB_FACTS;
+  const none = <T>() => Promise.resolve([] as T[]);
+  const roleOrgs = unique(roleNotifs.map((n) => n.org_id));
+  const muteOrgs = unique(mutable.map((n) => n.org_id));
+
+  const [withEvent, roles, rooms, postMutes] = await Promise.all([
+    readIn<{ id: string; event_id: string | null }>(service, "notifications", "id, event_id", "id", eventNotifs.map((n) => n.id)),
+    roleOrgs.length === 0 || recipients.length === 0
+      ? none<{ org_id: string; user_id: string; role: string }>()
+      : rowsOf<{ org_id: string; user_id: string; role: string }>(
+          service.from("org_members").select("org_id, user_id, role").in("org_id", roleOrgs).in("user_id", recipients),
+        ),
+    muteOrgs.length === 0
+      ? none<{ id: string; org_id: string }>()
+      : rowsOf<{ id: string; org_id: string }>(
+          service.from("channels").select("id, org_id").in("org_id", muteOrgs).in("kind", [...CLUB_MUTE_ROOM_KINDS]),
+        ),
+    muteOrgs.length === 0 || recipients.length === 0
+      ? none<{ org_id: string; user_id: string }>()
+      : readClubPostMutes(service, muteOrgs, recipients),
+  ]);
+
+  const noticeEvent = new Map(withEvent.map((r) => [r.id, r.event_id]));
+  const eventIds = unique(withEvent.map((r) => r.event_id));
+  const reminderEvents = unique(
+    eventNotifs.filter((n) => isReminderType(n.type)).map((n) => noticeEvent.get(n.id) ?? null),
+  );
+  const [events, rsvps, roomRows] = await Promise.all([
+    readIn<EventRow>(service, "events", "id, org_id, title, starts_at, ends_at, visibility", "id", eventIds),
+    reminderEvents.length === 0 || recipients.length === 0
+      ? none<{ event_id: string; user_id: string }>()
+      : rowsOf<{ event_id: string; user_id: string }>(
+          service
+            .from("rsvps")
+            .select("event_id, user_id")
+            .in("event_id", reminderEvents)
+            .in("user_id", recipients)
+            .in("status", ["going", "maybe"]),
+        ),
+    rooms.length === 0 || recipients.length === 0
+      ? none<MuteRoomRow & { channel_id: string }>()
+      : rowsOf<MuteRoomRow & { channel_id: string }>(
+          service
+            .from("channel_members")
+            .select("channel_id, user_id, muted_until")
+            .in("channel_id", rooms.map((r) => r.id))
+            .in("user_id", recipients),
+        ),
+  ]);
+
+  const muted = clubMuteKeys({ orgs: muteOrgs, recipients, rooms, roomRows, postMutes, now: new Date() });
+
+  return {
+    noticeEvent,
+    events: byId(events),
+    roles: new Map(roles.map((r) => [`${r.org_id}:${r.user_id}`, r.role])),
+    going: new Set(rsvps.map((r) => `${r.event_id}:${r.user_id}`)),
+    muted,
   };
 }
 
@@ -615,6 +729,8 @@ type Go = {
   previews: boolean;
   /** For the request limiter (critic item 8). */
   channelId?: string;
+  /** A new event's or Board post's club, for the one-a-day backstop. */
+  clubId?: string;
 };
 type Stop = { go: false; outcome: Outcome };
 const skip = (reason: string): Stop => ({ go: false, outcome: { kind: "skip", reason } });
@@ -625,6 +741,9 @@ const unsure = (row: OutboxRow): Stop =>
 const NOTIFICATION_KINDS: ReadonlySet<string> = new Set([
   "follow", "like", "comment", "mention", "org_invite", "org_request_approved", EVENT_CANCELLED,
   ORG_JOIN_REQUEST,
+  // Dec 9, 2026 (migration 20261209120000; decideClubKind below).
+  "org_role_given", "org_verified", "org_verify_asked", "board_post",
+  "event_new", "event_changed", "event_reminder_day", "event_reminder_hour", "repost",
 ]);
 
 type Memo = {
@@ -666,7 +785,8 @@ async function decide(
   // 2. The checks every kind shares.
   if (!(now - createdAt <= STALE_MS)) return skip("stale");
   if (!pushAllowedFor(recipientId, process.env)) return skip("not_allowed");
-  if (actorId === recipientId) return skip("self");
+  // A reminder still reaches the event's creator (club-kind-decision.ts).
+  if (skipsSelf(notif?.type, actorId, recipientId)) return skip("self");
   const recipient = b.users.get(recipientId);
   const actor = b.users.get(actorId);
   if (!recipient || (!actor && !fromClub)) return skip("source_gone");
@@ -723,6 +843,33 @@ async function decide(
         eventTitle: ev?.event_title ?? null,
         eventStartsAt: ev?.event_starts_at ?? null,
       });
+    }
+    case "repost": {
+      const post = postGate(b, n.post_id);
+      if (typeof post === "string") return skip(post);
+      return ready("repost", { kind: "repost", actor: who, postId: post.id });
+    }
+    case "org_role_given":
+    case "org_verified":
+    case "org_verify_asked":
+    case "board_post":
+    case "event_new":
+    case "event_changed":
+    case "event_reminder_day":
+    case "event_reminder_hour":
+    {
+      const d = decideClubKind({
+        notice: n,
+        recipient,
+        orgs: b.orgs,
+        messages: b.messages,
+        eventNotices: b.eventNotices,
+        facts: b.clubFacts,
+        now,
+      });
+      if (!d.go) return skip(d.reason);
+      const res = ready(d.kind, d.event);
+      return res.go && d.clubId ? { ...res, clubId: d.clubId } : res;
     }
     case ORG_JOIN_REQUEST: {
       // To an owner or officer: "<name> asked to join <club>". The org_invite
@@ -931,7 +1078,8 @@ async function processBatch(service: SupabaseClient, rows: OutboxRow[], origin: 
  * read the badge, send. The limits are spent here, last, and only on a row's
  * first try, so a re-claimed row never pays twice (critic item 10). Each
  * limit spends one unit even when it says no, so they run one at a time and
- * the first "no" stops the rest. Most specific first.
+ * the first "no" stops the rest. Most specific first, except the club's
+ * one-a-day backstop, which runs last (limitsFor).
  */
 async function deliver(
   service: SupabaseClient,
@@ -949,7 +1097,7 @@ async function deliver(
 
   const draft = buildPushMessage(go.event, { origin, previews: go.previews, badge: null });
   if ((row.attempts ?? 1) <= 1) {
-    for (const l of limitsFor(go, draft)) {
+    for (const l of limitsFor(go, draft, now)) {
       const res = await rateLimit(l.key, { limit: l.limit, windowSec: l.windowSec });
       if (!res.allowed) return { kind: "skip", reason: l.reason };
     }
@@ -987,11 +1135,12 @@ async function deliver(
 type Limit = { key: string; limit: number; windowSec: number; reason: string };
 
 /** Critic items 8–10. Keys never repeat the mention budget (`mention:<actor>`). */
-function limitsFor(go: Go, m: PushMessage): Limit[] {
+function limitsFor(go: Go, m: PushMessage, now: number): Limit[] {
   const r = go.recipientId;
   const limits: Limit[] = [];
-  // Likes and follows buzz once per tag per 10 minutes; the in-app row stays.
-  if (go.kind === "like" || go.kind === "follow") {
+  // Likes, follows and reposts buzz once per tag per 10 minutes, and so do
+  // several edits to one event (the tag is per event); the in-app row stays.
+  if (go.kind === "like" || go.kind === "follow" || go.kind === "repost" || go.kind === "event_changed") {
     limits.push({ key: `push-tag:${r}:${m.tag}`, limit: 1, windowSec: 600, reason: "throttled" });
   }
   // A request nobody has accepted buzzes once per 6 hours.
@@ -1005,6 +1154,11 @@ function limitsFor(go: Go, m: PushMessage): Limit[] {
       ? { key: `push:${r}:chat`, limit: 30, windowSec: 600, reason: "recipient_limit" }
       : { key: `push:${r}:activity`, limit: 20, windowSec: 600, reason: "recipient_limit" },
   );
+  // One new event or Board post a day per club per person: spent at write
+  // time (club-notice.ts); this only stops a drain that raced that write.
+  // Last, so a "no" above never spends the day on a push that didn't go.
+  const daily = clubDailyLimit(go.kind, go.clubId, r, now);
+  if (daily) limits.push(daily);
   return limits;
 }
 

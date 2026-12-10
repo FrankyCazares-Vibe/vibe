@@ -9,11 +9,12 @@ import { CustomCursor } from "@/components/CustomCursor";
 import { ToastHost } from "@/components/feedback/ToastHost";
 import { MotionRoot } from "@/lib/motion/MotionRoot";
 import { NativeBridge } from "@/components/native/NativeBridge";
+import { PushMomentHost } from "@/components/push/PushAsk";
 import { ServiceWorkerRegistrar } from "@/components/pwa/ServiceWorkerRegistrar";
 import { ActivityTouch } from "@/components/usage/ActivityTouch";
 import { NONCE_HEADER } from "@/lib/security/csp";
 import { GOOGLE_FONTS_HREF } from "@/lib/theme/fonts";
-import { THEME_BOOT_SCRIPT } from "@/lib/theme/theme";
+import { THEME_BOOT_SCRIPT, THEME_META_COLORS } from "@/lib/theme/theme";
 import { FIRST_LIGHT_BOOT_SCRIPT, FIRST_LIGHT_ON_ATTR } from "@/lib/tour/first-light";
 import { ThemeSync } from "@/lib/theme/ThemeSync";
 
@@ -60,11 +61,18 @@ export const metadata: Metadata = {
     apple: `/apple-icon.png${ICON_VERSION}`,
   },
   // Home Screen app on iPhone. The manifest link isn't set here on purpose:
-  // src/app/manifest.ts adds it by existing. "default" keeps the status bar
-  // opaque; black-translucent has reported standalone bugs with
-  // viewportFit "cover" on iOS 26/27. No startup (splash) images in v1, so
-  // iOS shows a plain screen until first paint.
-  appleWebApp: { capable: true, title: "Vibe", statusBarStyle: "default" },
+  // src/app/manifest.ts adds it by existing. No startup (splash) images in
+  // v1, so iOS shows a plain screen until first paint.
+  //
+  // "black-translucent" since Dec 9, 2026 (plan Wave 4A, cohesion 3.5): the
+  // page draws under a see-through status bar, so Night pages no longer sit
+  // under an opaque cream bar ("default" painted it cream over every Night
+  // page). The pages already pad for it (env(safe-area-inset-top) in the
+  // phone shells and globals.css). The bar's text is white in this style
+  // whatever the theme, so in Light a dark band sits under it
+  // (STATUS_BAR_BAND_CSS below). CHECK ON A REAL IPHONE, both themes: earlier
+  // notes reported standalone bugs with viewportFit "cover" on iOS 26/27.
+  appleWebApp: { capable: true, title: "Vibe", statusBarStyle: "black-translucent" },
   // Next 16 renders `capable` as the new `mobile-web-app-capable` only. The
   // apple- name is the one iOS has always read, and Apple has always tied
   // the status-bar style to it (unverified whether iOS 26+ still does), so
@@ -72,12 +80,33 @@ export const metadata: Metadata = {
   other: { "apple-mobile-web-app-capable": "yes" },
 };
 
+// A light/dark pair (Dec 9, 2026; cohesion 3.5): before any script runs the
+// browser bars follow the phone's own setting, which is what Auto (the
+// default) resolves to, so a dark phone no longer flashes cream bars. After
+// mount ThemeSync paints both tags with the student's resolved theme
+// (theme.ts syncThemeColorMeta), so a chosen Light or Night still wins.
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
-  themeColor: "#FAF7F2",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: THEME_META_COLORS.light },
+    { media: "(prefers-color-scheme: dark)", color: THEME_META_COLORS.dark },
+  ],
 };
+
+// The white status-bar text over Light (review, Dec 10): black-translucent
+// always draws the clock and battery in white, and a Light page top is cream.
+// So in Light, only in the iPhone Home Screen app (standalone, and the
+// iOS-only -webkit-touch-callout), a band of the bar's height in the dark ink
+// token sits under it, like an opaque dark bar. Night needs none: its pages
+// are dark. Safari tabs and Android report no top inset here, and Android's
+// bar follows theme-color instead, so they are left alone. Above the toast
+// (12000); taps go through.
+const STATUS_BAR_BAND_CSS =
+  "@media (display-mode: standalone){@supports (-webkit-touch-callout: none){" +
+  'html[data-theme="light"] body::before{content:"";position:fixed;top:0;left:0;right:0;' +
+  "height:env(safe-area-inset-top,0px);background:var(--charcoal);z-index:13000;pointer-events:none}}}";
 
 export default async function RootLayout({
   children,
@@ -129,6 +158,8 @@ export default async function RootLayout({
             No JetBrains Mono here since Oct 19, 2026: only the landing draws
             it, so it loads there (components/landing/soft-font.ts). */}
         <link href={GOOGLE_FONTS_HREF} rel="stylesheet" />
+        {/* The Light band under the iPhone status bar (STATUS_BAR_BAND_CSS). */}
+        <style dangerouslySetInnerHTML={{ __html: STATUS_BAR_BAND_CSS }} />
       </head>
       <body>
         {/* The theme after first paint: the theme-color meta, Auto following
@@ -166,6 +197,10 @@ export default async function RootLayout({
             totals (src/lib/usage/touch.ts). Renders nothing; does nothing
             signed out or inside a frame. */}
         <ActivityTouch />
+        {/* The push ask at the right moments (Dec 9, 2026): renders nothing
+            until a join or a Going sends its event, then one card over the
+            page (src/components/push/PushAsk.tsx). Never on a page load. */}
+        <PushMomentHost />
       </body>
     </html>
   );
