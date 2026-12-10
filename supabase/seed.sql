@@ -18,3 +18,20 @@ update public.app_settings
    set value = 'true'::jsonb, updated_at = now()
  where key = 'signup_open'
    and not exists (select 1 from auth.users);
+
+-- Event reminders (20261210120000_event_reminders.sql) on a local stack: that
+-- file makes push_drain_url point at PRODUCTION and switches the 5-minute job
+-- on. Here a fresh local stack points the URL at the local dev server
+-- (`npm run dev`, port 3000) and switches the job off, so a local run can never
+-- call production and never writes reminder rows for local events. To test the
+-- job, switch it on by hand (cron.alter_job(..., active := true)). Neither
+-- statement reads a secret. The same guard as above: only a database with no
+-- accounts, so a mistaken --include-seed leaves production alone.
+select vault.update_secret(s.id, 'http://host.docker.internal:3000/api/cron/push-drain')
+  from vault.secrets s
+ where s.name = 'push_drain_url'
+   and not exists (select 1 from auth.users);
+select cron.alter_job(j.jobid, active := false)
+  from cron.job j
+ where j.jobname = 'vibe-event-reminders'
+   and not exists (select 1 from auth.users);

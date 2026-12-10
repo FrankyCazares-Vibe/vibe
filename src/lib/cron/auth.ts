@@ -29,3 +29,22 @@ export function cronAuthorization(
   const want = createHash("sha256").update(`Bearer ${secret}`, "utf8").digest();
   return timingSafeEqual(got, want) ? "ok" : "denied";
 }
+
+/**
+ * The database's own drain token (20261210120000_event_reminders.sql): 32
+ * random bytes made inside Postgres, kept in Vault as 'push_drain_token' and
+ * checked there by public.push_drain_token_ok. pg_net sends it as
+ * `Authorization: Bearer <64 lowercase hex>`.
+ *
+ * This only checks the SHAPE, so junk never reaches the database: exactly
+ * "Bearer ", one space, then 64 characters of 0-9 a-f and nothing else.
+ * Returns the token, or null for anything else. Whether the token is the
+ * right one is decided only by push_drain_token_ok.
+ */
+export const DRAIN_TOKEN_HEADER = /^Bearer ([0-9a-f]{64})$/;
+
+export function drainTokenFromHeader(header: string | null | undefined): string | null {
+  if (typeof header !== "string") return null;
+  const match = DRAIN_TOKEN_HEADER.exec(header);
+  return match ? match[1] : null;
+}
