@@ -14,6 +14,7 @@ import {
 import { type VibeResult, vibeRequest } from "@/lib/feedback/request";
 import { IU_SCHOOLS, schoolForMajorIn } from "@/lib/iu/majors";
 import { PURDUE_INDIANAPOLIS_SCHOOLS } from "@/lib/iu/majors-purdue-indianapolis";
+import { bubbleLabelFit } from "@/lib/campus/map-label";
 
 /**
  * Mobile-native campus social map.
@@ -116,21 +117,6 @@ const BUBBLE_MAX = 48;
 // "you" node on a phone screen.
 const YOU_KEEPOUT = 38;
 
-/**
- * A bubble label's width and size (R13, Dec 10, 2026): the box is the
- * bubble's middle chord less its padding, and the size shrinks (9px down to
- * 7px, up to 11px on a big bubble) until the longest word fits on one line,
- * so "Mechanical Engineering" reads as two whole words, never "Mechanic / al".
- * 0.66em is a wide DM Sans 800 letter (measured about 0.63), so the
- * estimate errs on fitting.
- */
-function bubbleLabelFit(name: string, r: number): { width: number; fontSize: number } {
-  const width = Math.min(r * 1.8, r * 2 - 8);
-  const longest = Math.max(1, ...name.split(/\s+/).map((w) => w.length));
-  const base = Math.max(9, Math.min(11, r * 0.18));
-  const fontSize = Math.max(7, Math.min(base, width / (longest * 0.66)));
-  return { width, fontSize: Math.round(fontSize * 10) / 10 };
-}
 
 function bubbleR(total: number): number {
   return BUBBLE_MIN + Math.min(BUBBLE_MAX - BUBBLE_MIN, total * 0.4);
@@ -692,13 +678,13 @@ function MajorBubble({
 }) {
   const school = schoolForMajorIn(campusId, null, major.name);
   const hasSignal = major.connected > 0 || major.mutuals > 0;
-  const label = bubbleLabelFit(major.name, r);
+  const label = bubbleLabelFit(major.name, r, hasSignal ? 2 : 1);
 
   return (
     <button
       type="button"
       onClick={onTap}
-      aria-label={`${major.name} — ${major.total} students`}
+      aria-label={`${major.name} — ${major.total} ${major.total === 1 ? "student" : "students"}`}
       style={{
         position: "absolute",
         left: x - r,
@@ -725,29 +711,29 @@ function MajorBubble({
         fontFamily: "DM Sans, sans-serif",
       }}
     >
-      <div
-        style={{
-          fontSize: label.fontSize,
-          fontWeight: 800,
-          letterSpacing: "-0.01em",
-          textAlign: "center",
-          lineHeight: 1.1,
-          maxWidth: label.width,
-          overflow: "hidden",
-          textOverflow: "ellipsis",
-          display: "-webkit-box",
-          WebkitLineClamp: 2,
-          WebkitBoxOrient: "vertical",
-          // Words stay whole (R13, Dec 10, 2026): no mid-word break, no
-          // hyphen. The size above fits the longest word; one still too
-          // long is clipped, never split.
-          wordBreak: "normal",
-          overflowWrap: "normal",
-          hyphens: "none",
-        }}
-      >
-        {major.name}
-      </div>
+      {label.text ? (
+        // aria-hidden: the button's aria-label says the full name, so a
+        // short form ("Mech. Eng.") is never read out.
+        <div
+          aria-hidden
+          style={{
+            fontSize: label.fontSize,
+            fontWeight: 800,
+            letterSpacing: "-0.01em",
+            textAlign: "center",
+            lineHeight: 1.1,
+            maxWidth: label.width,
+          }}
+        >
+          {/* bubbleLabelFit chose the size and the break against the circle;
+              each line is drawn as measured, never re-wrapped by the browser. */}
+          {label.lines.map((line, i) => (
+            <div key={i} style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              {line}
+            </div>
+          ))}
+        </div>
+      ) : null}
       <div
         style={{
           marginTop: 2,

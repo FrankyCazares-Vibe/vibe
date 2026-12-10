@@ -548,15 +548,17 @@ test("Otto saw: the Dec 9 kinds speak from the club, link nobody, and open the r
   );
   const plain = (t: string | undefined) => t?.replace(/\s/g, " ");
   assert.deepEqual(m.saw.map((i) => i.title), [
-    "Chess gave you a new role",
-    "Vibe verified Chess",
-    "Chess asked to be verified",
-    "Chess posted on the Board",
+    "You have a new role",
+    "Verified by Vibe",
+    "Asked to be verified",
+    "New on the Board",
     "Blitz night",
     "Blitz night",
     "Blitz night",
     "Riley reposted your post",
   ]);
+  // What happened leads; the club name is the detail, so a long name is what gets cut.
+  assert.deepEqual(m.saw.slice(0, 4).map((i) => plain(i.detail)), ["Chess", "Chess", "Chess", "Chess"]);
   assert.deepEqual(m.saw.slice(4, 7).map((i) => plain(i.detail)), [
     "New event · Fri, Nov 13, 7:00 PM · Chess",
     "New time or place · Fri, Nov 13, 7:00 PM · Chess",

@@ -42,14 +42,17 @@ registerHooks({
 const {
   ONBOARDING_DRAFT_FIELD_KEYS,
   ONBOARDING_DRAFT_KEY_PREFIX,
+  ONBOARDING_PROFILE_TEXT_KEYS,
   ONBOARDING_DRAFT_SAVE_DELAY_MS,
   ONBOARDING_DRAFT_TTL_MS,
   ONBOARDING_STEPS,
   clearDraft,
   createDraftSaver,
   draftFieldWins,
+  draftFillsSavedBlank,
   draftListOver,
   draftTextOver,
+  draftTrailsServer,
   flushDraftOnHide,
   isDraftBehindServer,
   loadDraft,
@@ -492,4 +495,63 @@ test("a draft parked past a step never beats the server there; at or before it, 
   assert.equal(draftFieldWins(onInto, P), false);
   assert.equal(draftFieldWins(onInto, I), true);
   assert.equal(draftFieldWins(null, P), false, "no draft: nothing to win");
+});
+
+// ── Walk N1 (Dec 10): a reload on the profile step keeps the typing ─────────
+
+// A new account: a real handle from sign-up and a confirmed campus, so the
+// saved answers alone resume at step 4. No name or major saved yet.
+const NEW_ACCOUNT = { campusId: "indianapolis", campusConfirmed: true, hasRealHandle: true };
+const BLANK = { name: "", bio: "", major: "", department: "", year: "", interests: "", skills: "" };
+
+test("N1: a step-3 draft with unsaved typing is not behind; the restore opens step 3 with it", () => {
+  const storage = memoryStorage();
+  const opts = { storage, now: at(T0) };
+  saveDraft(USER, { step: 3, maxStep: 3, fields: { name: "Typed Name", major: "Typed Major" } }, opts);
+  const loaded = loadDraft(USER, opts);
+  assert.ok(loaded);
+  assert.equal(draftTrailsServer(loaded, NEW_ACCOUNT), true, "it trails the server's own start step");
+  assert.equal(isDraftBehindServer(loaded, NEW_ACCOUNT, BLANK), false, "but it holds typing the server lacks");
+  assert.equal(onboardingResumeStep(loaded, NEW_ACCOUNT), 3);
+  const d = typedDraftFields(loaded.fields);
+  const wins = draftFieldWins(loaded, ONBOARDING_STEPS.profile, NEW_ACCOUNT);
+  assert.equal(draftTextOver(d.name, BLANK.name, wins), "Typed Name");
+  assert.equal(draftTextOver(d.major, BLANK.major, wins), "Typed Major");
+  assert.equal(storage.map.size, 1, "the draft stays");
+});
+
+test("N1 keeps R7: an empty or stale trailing draft is still behind, and a kept one only fills blanks", () => {
+  // R7's case: the old empty draft from before another browser went on.
+  assert.equal(isDraftBehindServer({ maxStep: 1, fields: { name: "", major: "" } }, NEW_ACCOUNT, { ...BLANK, name: "Walk Tester" }), true);
+  // Whitespace and "" year say nothing.
+  assert.equal(isDraftBehindServer({ maxStep: 3, fields: { name: "  ", year: "" } }, NEW_ACCOUNT, BLANK), true);
+  // Stale: the other device saved a name; this draft's older name is not unsaved typing.
+  const other = { ...BLANK, name: "Saved Elsewhere", major: "Chemistry" };
+  assert.equal(isDraftBehindServer({ maxStep: 3, fields: { name: "Old Name", major: "Biology" } }, NEW_ACCOUNT, other), true);
+  // One blank filled keeps it, but the saved answers stand where they exist.
+  const mixed = { step: 3, maxStep: 3, fields: { name: "Old Name", bio: "New bio" } };
+  assert.equal(isDraftBehindServer(mixed, NEW_ACCOUNT, other), false);
+  const wins = draftFieldWins(mixed, ONBOARDING_STEPS.profile, NEW_ACCOUNT);
+  assert.equal(wins, false, "a kept trailing draft never beats a saved value");
+  assert.equal(draftTextOver("Old Name", other.name, wins), "Saved Elsewhere");
+  assert.equal(draftTextOver("New bio", other.bio, wins), "New bio");
+  // Without savedFields the old rule holds, so a caller that can't say is safe.
+  assert.equal(isDraftBehindServer({ maxStep: 3, fields: { name: "Typed" } }, NEW_ACCOUNT), true);
+  // A draft that doesn't trail is never behind, and keeps winning on its own step.
+  assert.equal(isDraftBehindServer({ maxStep: 4, fields: {} }, NEW_ACCOUNT, BLANK), false);
+  assert.equal(draftFieldWins({ step: 3, maxStep: 5 }, ONBOARDING_STEPS.profile, NEW_ACCOUNT), true);
+  assert.equal(draftFieldWins({ step: 3, maxStep: 5 }, ONBOARDING_STEPS.profile), true);
+  assert.equal(draftFieldWins(null, ONBOARDING_STEPS.profile, NEW_ACCOUNT), false);
+});
+
+test("N1: what counts as unsaved typing", () => {
+  assert.deepEqual([...ONBOARDING_PROFILE_TEXT_KEYS], ["name", "bio", "major", "department", "year", "interests", "skills"]);
+  assert.equal(draftFillsSavedBlank({ year: "2" }, BLANK), true);
+  assert.equal(draftFillsSavedBlank({ year: "2" }, { ...BLANK, year: "3" }), false);
+  assert.equal(draftFillsSavedBlank({ interests: "climbing" }, BLANK), true);
+  // The handle and the campus never count: the server wins for both.
+  assert.equal(draftFillsSavedBlank({ handle: "typed_handle", campus_id: "bloomington" }, BLANK), false);
+  assert.equal(draftFillsSavedBlank({ year: 2 as unknown as string }, BLANK), false, "a malformed value is ignored");
+  assert.equal(draftFillsSavedBlank(null, BLANK), false);
+  assert.equal(draftFillsSavedBlank({ major: "Nursing" }, {}), true, "a missing saved key is blank");
 });

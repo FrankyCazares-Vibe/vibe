@@ -15,6 +15,7 @@
  */
 import { useRef, useState } from "react";
 
+import { AskVerifyButton } from "@/components/orgs/AskVerifyButton";
 import { OrgInviteSheet } from "@/components/orgs/OrgInviteSheet";
 import { quietStyle } from "@/components/orgs/club-tool-styles";
 import { copyText } from "@/lib/feedback/request";
@@ -55,6 +56,9 @@ export type ToolsIndexTarget =
   | "edit"
   | "events"
   | "settings";
+
+/** Above "Ask Vibe to verify" for a club Vibe hasn't checked yet. */
+export const VERIFY_LINE = "Vibe checks a club before it gets a members’ link and events.";
 
 /** The club page's phone breakpoint (`admin-actions.tsx`): a sheet below it, a window above. */
 const PHONE_QUERY = "(max-width: 720px)";
@@ -122,6 +126,18 @@ export function ToolsIndex({
             <NavRow icon={<LinkIcon />} label="Members' link" {...go("members_link", `${clubPath}/setup#members-link`)} />
           ) : null}
         </Group>
+      )}
+
+      {club.verified ? null : (
+        // An unchecked club asks for Vibe here too (Dec 10, 2026, re-walk N7):
+        // its Members' link row is hidden until Vibe checks it, so this was
+        // the one officers' page with no way to ask. The button reads its own
+        // state, keeps in step with the page's copy (VERIFY_ASKED_EVENT) and
+        // draws nothing for anyone the route won't answer.
+        <div style={{ display: "grid", gap: 8, margin: "0 0 18px" }}>
+          <p style={{ ...quietStyle, margin: "0 2px", fontSize: 13 }}>{VERIFY_LINE}</p>
+          <AskVerifyButton slug={club.handle} />
+        </div>
       )}
 
       <Group label="People">

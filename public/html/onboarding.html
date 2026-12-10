@@ -2076,11 +2076,33 @@ function onboardingStartStep(draft, saved) {
  * draft.ts isDraftBehindServer (R7, Dec 10): a draft that never reached the
  * step the saved answers resume at. It was left in this browser before the
  * person went on in another one; its empty fields would hide (and on
- * Continue, clear) the saved answers, so it is dropped whole.
+ * Continue, clear) the saved answers, so it is dropped whole. With
+ * `savedFields`, one that holds unsaved typing (a value where the saved one
+ * is blank) is kept (N1, Dec 10): a reload on step 3 keeps the typed name.
  */
-function isDraftBehindServer(draft, saved) {
+function isDraftBehindServer(draft, saved, savedFields) {
+  if (!draft || !draftTrailsServer(draft, saved)) return false;
+  return !(savedFields && draftFillsSavedBlank(draft.fields, savedFields));
+}
+
+/** draft.ts draftTrailsServer: maxStep (else step) is short of the saved answers' start step. */
+function draftTrailsServer(draft, saved) {
   if (!draft) return false;
-  return draft.maxStep < onboardingStartStep(null, saved);
+  const reached = typeof draft.maxStep === "number" ? draft.maxStep : draft.step;
+  return typeof reached === "number" && reached < onboardingStartStep(null, saved);
+}
+
+/** draft.ts ONBOARDING_PROFILE_TEXT_KEYS: the profile step's typed keys a restore can bring back. */
+const PROFILE_TEXT_KEYS = Object.freeze(["name", "bio", "major", "department", "year", "interests", "skills"]);
+
+/** draft.ts draftFillsSavedBlank: a typed profile value where the saved one is blank (N1). */
+function draftFillsSavedBlank(fields, savedFields) {
+  const d = typedDraftFields(fields);
+  return PROFILE_TEXT_KEYS.some((key) => {
+    const typed = d[key];
+    const had = savedFields[key];
+    return typeof typed === "string" && typed.trim() !== "" && !(typeof had === "string" && had.trim() !== "");
+  });
 }
 
 /**
@@ -2104,10 +2126,12 @@ function draftListOver(draft, saved, draftWins = true) {
 /**
  * draft.ts draftFieldWins: the draft beats a saved value only while it sits
  * on or before that field's step. Leaving a step forward saves it, so a draft
- * parked past it holds nothing unsaved there (R7 review, Dec 10).
+ * parked past it holds nothing unsaved there (R7 review, Dec 10). With
+ * `saved`, a kept draft that trails the server never wins: it fills blanks (N1).
  */
-function draftFieldWins(draft, fieldStep) {
-  return !!draft && draft.step <= fieldStep;
+function draftFieldWins(draft, fieldStep, saved) {
+  if (!draft || draft.step > fieldStep) return false;
+  return !(saved && draftTrailsServer(draft, saved));
 }
 
 /** The draft's typed fields: text keys as strings, a valid year, a deduplicated looking_for. */
@@ -2256,15 +2280,17 @@ function restoreOnboarding(input) {
     hasRealHandle: p.hasRealHandle,
     systemKnown: !!system,
   };
-  const given = replay ? null : input.draft || null;
-  const draft = isDraftBehindServer(given, saved) ? null : given;
-  const d = typedDraftFields(draft ? draft.fields : null);
   const base = prefillFields(p);
+  const given = replay ? null : input.draft || null;
+  // A trailing draft with unsaved typing is this browser's own place (N1).
+  const draft = isDraftBehindServer(given, saved, base) ? null : given;
+  const d = typedDraftFields(draft ? draft.fields : null);
   // An empty draft value never hides a saved one (R7): the profile save
   // sends every key, so an empty field on Continue would clear it. A draft
-  // parked past a step only fills blanks there (draftFieldWins).
-  const profileWins = draftFieldWins(draft, PHONE_STEPS.profile);
-  const intoWins = draftFieldWins(draft, PHONE_STEPS.into);
+  // parked past a step, or one kept that trails the server, only fills
+  // blanks there (draftFieldWins with `saved`).
+  const profileWins = draftFieldWins(draft, PHONE_STEPS.profile, saved);
+  const intoWins = draftFieldWins(draft, PHONE_STEPS.into, saved);
   const text = (k) => draftTextOver(d[k], base[k], profileWins);
 
   const fields = {
@@ -2418,13 +2444,37 @@ function isIntoRefusal(code) {
  * Is the header's Skip offered on this step (R5, Dec 10)? Replay always
  * (its Skip only leaves); never on steps 1-2; and for a new account
  * (`intoRequired`) only once step 4's answers are saved or can be sent with
- * the skip (`intoSendable`). `step` is PHONE_STEPS' number.
+ * the skip (`intoSendable`); never while step 4 holds changed picks that
+ * aren't complete (`intoHeld`, N3). `step` is PHONE_STEPS' number.
  */
 function headerSkipOffered(p) {
   if (p.replay) return true;
   if (p.step <= PHONE_STEPS.campus) return false;
+  if (p.intoHeld) return false;
   if (p.intoRequired && !p.intoSaved && !p.intoSendable) return false;
   return true;
+}
+
+/**
+ * onb-into.ts intoHeldBack (N3): step 4's picks changed but aren't complete,
+ * so a Skip would drop them under a sheet that says everything is saved.
+ */
+function intoHeldBack(p) {
+  return p.maxStep >= PHONE_STEPS.into && p.intoDirty && !p.intoReady;
+}
+
+/**
+ * onb-into.ts intoPicksDiffer: step 4's picks differ from the saved ones
+ * (order aside). Worked out on every tap, so a pick undone and put back is
+ * clean again and the header Skip returns.
+ */
+function intoPicksDiffer(p) {
+  const differ = (a, b) => {
+    const sa = new Set(a);
+    const sb = new Set(b);
+    return sa.size !== sb.size || [...sa].some((v) => !sb.has(v));
+  };
+  return differ(p.lookingFor, p.savedLookingFor) || differ(p.kinds, p.savedKinds);
 }
 
 // ── school-email-wait.ts ───────────────────────────────────────────────
@@ -2585,16 +2635,19 @@ function loadStoredDraft() {
  * The stored draft unless it is behind the server (R7: left here before the
  * person went on in another browser). A stale one is removed, so it can't
  * come back on the next visit; the page then starts from the saved answers.
+ * One holding unsaved typing (a value where the saved one is blank) stays (N1).
  */
+/** What the server already holds, for the draft rules (R7, N1). */
+const ONB_SAVED_PROGRESS = {
+  campusId: ONB_PREFILL.campusId,
+  campusConfirmed: ONB_PREFILL.campusConfirmed,
+  hasRealHandle: ONB_PREFILL.hasRealHandle,
+};
+
 function freshStoredDraft() {
   const record = loadStoredDraft();
   if (!record) return null;
-  const saved = {
-    campusId: ONB_PREFILL.campusId,
-    campusConfirmed: ONB_PREFILL.campusConfirmed,
-    hasRealHandle: ONB_PREFILL.hasRealHandle,
-  };
-  if (!isDraftBehindServer(record, saved)) return record;
+  if (!isDraftBehindServer(record, ONB_SAVED_PROGRESS, prefillFields(ONB_PREFILL))) return record;
   try { localStorage.removeItem(draftKey(ONB_USER_ID)); } catch (e) { /* storage blocked */ }
   return null;
 }
@@ -2618,7 +2671,7 @@ function restoreInterestKinds() {
   const fields = !IS_REPLAY && ONB_DRAFT ? ONB_DRAFT.fields : null;
   // An empty list in the draft never hides the saved picks (R7).
   const kept = fields && Array.isArray(fields.interest_kinds) ? cleanKinds(fields.interest_kinds, isClubKind) : undefined;
-  return draftListOver(kept, ONB_SAVED_KINDS, draftFieldWins(fields ? ONB_DRAFT : null, PHONE_STEPS.into));
+  return draftListOver(kept, ONB_SAVED_KINDS, draftFieldWins(fields ? ONB_DRAFT : null, PHONE_STEPS.into, ONB_SAVED_PROGRESS));
 }
 const ONB_RESTORED_KINDS = restoreInterestKinds();
 const ONB_SAVED_LOOKING = prefillFields(ONB_PREFILL).looking_for;
@@ -2646,6 +2699,9 @@ const onb = {
   /** Step 4 has picks on screen that aren't saved yet. */
   intoDirty: !sameProfileValue(ONB_RESTORED_KINDS, ONB_SAVED_KINDS)
     || !sameProfileValue(ONB_RESTORE.fields.looking_for, ONB_SAVED_LOOKING),
+  /** Step 4's picks as the server holds them; each tap compares with these (intoPicksDiffer). */
+  savedKinds: ONB_SAVED_KINDS.slice(),
+  savedLooking: ONB_SAVED_LOOKING.slice(),
   /** Step 4's line under the chips after a refused Continue. */
   intoError: null,
   /** False until the emailed code is used (boot, then the Purdue switch or step 8). */
@@ -2784,7 +2840,11 @@ function bindCursorHover() {
   document.querySelectorAll('button, a, input, select, textarea, .pf-looking-row, .campus-card').forEach(el => {
     if (el.dataset.cursorBound) return;
     el.dataset.cursorBound = '1';
-    el.addEventListener('mouseenter', () => { cursorHoverEl = el; cur.classList.add('hover'); ring.classList.add('hover'); });
+    el.addEventListener('mouseenter', () => {
+      // A link with nothing to do (the header logo, N2) doesn't grow the cursor.
+      if (el.tagName === 'A' && !el.hasAttribute('href')) return;
+      cursorHoverEl = el; cur.classList.add('hover'); ring.classList.add('hover');
+    });
     el.addEventListener('mouseleave', () => { if (cursorHoverEl === el) cursorHoverEl = null; cur.classList.remove('hover'); ring.classList.remove('hover'); });
   });
   // A re-render can remove the element under the pointer, which never gets
@@ -2842,6 +2902,7 @@ function skipOfferedNow() {
     intoRequired: intoRequired,
     intoSaved: onb.intoSaved,
     intoSendable: onb.maxStep >= PHONE_STEPS.into && intoIsReady(),
+    intoHeld: intoHeldBack({ maxStep: onb.maxStep, intoDirty: onb.intoDirty, intoReady: intoIsReady() }),
   });
 }
 
@@ -2854,6 +2915,33 @@ function skipOfferedNow() {
 function renderHeaderSkip() {
   const n = onb.step;
   $('onbSkip').hidden = !skipOfferedNow() || n === PHONE_STEPS.schoolEmail;
+  renderLogo();
+}
+
+/** Would a click on the header logo do anything here (leaveViaLogo)? */
+function logoLeads() {
+  if (IS_REPLAY) return true;
+  if (onb.step === PHONE_STEPS.schoolEmail) return emailCanSkip();
+  return onb.step > PHONE_STEPS.campus && skipOfferedNow();
+}
+
+/**
+ * The header logo looks like what it does (N2, Dec 10). Where a click would
+ * do nothing (steps 1-2, a Skip not offered yet, step 8 before a send came
+ * back) it is plain text, as on the phone: no link, no hover grow.
+ */
+function renderLogo() {
+  const logo = $('onbLogo');
+  if (logoLeads()) {
+    logo.setAttribute('href', '/campus');
+    return;
+  }
+  logo.removeAttribute('href');
+  if (cursorHoverEl === logo) {
+    cursorHoverEl = null;
+    cur.classList.remove('hover');
+    ring.classList.remove('hover');
+  }
 }
 
 /**
@@ -3866,7 +3954,13 @@ function renderIntoFooter() {
 }
 
 function onIntoChanged() {
-  onb.intoDirty = true;
+  // Against the saved picks, not "ever tapped": a pick put back is clean again.
+  onb.intoDirty = intoPicksDiffer({
+    lookingFor: onb.lookingFor,
+    kinds: onb.interestKinds,
+    savedLookingFor: onb.savedLooking,
+    savedKinds: onb.savedKinds,
+  });
   if (onb.intoError && intoIsReady()) setIntoError('');
   scheduleDraft();
   renderInto();
@@ -3898,6 +3992,8 @@ function postInto() {
 function markIntoSaved() {
   onb.intoSaved = true;
   onb.intoDirty = false;
+  onb.savedKinds = onb.interestKinds.slice();
+  onb.savedLooking = onb.lookingFor.slice();
   renderHeaderSkip();
 }
 
@@ -4818,6 +4914,8 @@ function renderEmail() {
   $('onbEmailSkipRow').hidden = !canSkip;
   $('onbEmailLater').hidden = !canSkip;
   $('onbEmailSkip').textContent = sent && !e.haveCode ? copy.skip : copy.skipNoCode;
+  // The logo leaves like "Skip for now", so it comes alive with it (N2).
+  renderLogo();
   if (left > 0 && onb.step === PHONE_STEPS.schoolEmail) {
     if (!emailTicker) emailTicker = setInterval(renderEmail, 1000);
   } else if (emailTicker) {

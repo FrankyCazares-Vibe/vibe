@@ -1,6 +1,6 @@
 /**
  * The in-app badges (Dec 9, 2026, Franky's call): a NUMBER on the Messages
- * tab (unread chats) and a plain dot on Otto (unread activity). Nothing else
+ * tab (unread chats and clubs) and a plain dot on Otto (unread activity). Nothing else
  * gets a badge. The counts come from GET /api/me/badge, which reads them by
  * the one rule in src/lib/push/badge.ts that every push also carries, so the
  * tab, the app icon and the push never disagree.
@@ -63,9 +63,13 @@ export function badgeText(n: number | null | undefined): string | null {
   return c > BADGE_CAP ? `${BADGE_CAP}+` : String(c);
 }
 
-/** What a screen reader hears after "Messages": the real number, never "99+". */
-export function unreadChatsLabel(n: number): string {
-  return n === 1 ? "1 unread chat" : `${n} unread chats`;
+/**
+ * What a screen reader hears after "Messages": "Messages, 3 unread". The
+ * number counts unread chats AND clubs (src/lib/push/badge.ts), so the label
+ * names neither (N5, Dec 10, 2026). The real number, never "99+".
+ */
+export function unreadMessagesLabel(n: number): string {
+  return `${n} unread`;
 }
 
 /** True for the service worker's "a push arrived" message. */

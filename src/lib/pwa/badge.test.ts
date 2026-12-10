@@ -21,7 +21,7 @@ const {
   createBadgeStore,
   isPushReceived,
   readBadgeCounts,
-  unreadChatsLabel,
+  unreadMessagesLabel,
 } = (await import(specifier)) as typeof import("./badge");
 
 test("readBadgeCounts: the route's answer, notifications as Otto's activity", () => {
@@ -46,10 +46,11 @@ test("badgeText: nothing for zero, the number up to 99, then 99+", () => {
   assert.equal(badgeText(4000), "99+");
 });
 
-test("unreadChatsLabel: singular, plural, and the real number past the cap", () => {
-  assert.equal(unreadChatsLabel(1), "1 unread chat");
-  assert.equal(unreadChatsLabel(3), "3 unread chats");
-  assert.equal(unreadChatsLabel(140), "140 unread chats");
+test("unreadMessagesLabel: chats and clubs alike, the real number past the cap", () => {
+  assert.equal(unreadMessagesLabel(1), "1 unread");
+  assert.equal(unreadMessagesLabel(3), "3 unread");
+  assert.equal(unreadMessagesLabel(140), "140 unread", "never 99+");
+  for (const n of [1, 2, 3, 140]) assert.doesNotMatch(unreadMessagesLabel(n), /chat/, "the count includes clubs");
 });
 
 test("isPushReceived: only the worker's message", () => {

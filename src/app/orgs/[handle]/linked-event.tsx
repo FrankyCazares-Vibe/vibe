@@ -118,8 +118,15 @@ function pageTop(el: HTMLElement): number {
  * at once (no smooth: it is a correction). The person's own scroll, tap or
  * key ends the watch, so the page never fights them. Returns the cleanup,
  * which says whether it was still watching.
+ *
+ * `place` puts the anchor back; the default centres it (a linked event). The
+ * club page's tab bar uses it too (OrgContent.tsx, Dec 10, 2026, re-walk N9),
+ * putting the tabs back at the top of the screen.
  */
-function keepInView(el: HTMLElement): () => boolean {
+export function keepInView(
+  el: HTMLElement,
+  place: () => void = () => el.scrollIntoView({ block: "center", behavior: "auto" }),
+): () => boolean {
   if (typeof ResizeObserver !== "function") return () => false;
   let top = pageTop(el);
   let done = false;
@@ -128,7 +135,7 @@ function keepInView(el: HTMLElement): () => boolean {
     const now = pageTop(el);
     if (!anchorShifted(top, now)) return;
     top = now;
-    el.scrollIntoView({ block: "center", behavior: "auto" });
+    place();
   });
   const stop = (): boolean => {
     if (done) return false;

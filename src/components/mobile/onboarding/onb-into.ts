@@ -113,6 +113,10 @@ export function isIntoRefusal(code: string | null | undefined): boolean {
  *     step-4 answers are on the server, or can be sent with the skip
  *     (`intoSendable`: step 4 was reached and both groups have a pick, which
  *     the Skip saves first). Until then the step's Continue is the way on.
+ *   - step-4 picks changed on screen but not complete (`intoHeld`: an
+ *     unpick, or one group still empty): no, whatever is saved. The Skip
+ *     would drop them, and its sheet says everything added is saved (walk
+ *     N3). Completing the picks (or putting them back) brings it back.
  * A missing name or handle doesn't hide it: the skip sheet asks for those.
  * `step` is the flow's own number (PHONE_STEPS), not the header's count.
  */
@@ -122,11 +126,42 @@ export function headerSkipOffered(p: {
   intoRequired: boolean;
   intoSaved: boolean;
   intoSendable: boolean;
+  intoHeld?: boolean;
 }): boolean {
   if (p.replay) return true;
   if (p.step <= PHONE_STEPS.campus) return false;
+  if (p.intoHeld) return false;
   if (p.intoRequired && !p.intoSaved && !p.intoSendable) return false;
   return true;
+}
+
+/**
+ * `intoHeld` for {@link headerSkipOffered}: step 4 was reached and its picks
+ * changed on screen without being complete, so a Skip (which only sends
+ * complete picks) would quietly drop the change (walk N3).
+ */
+export function intoHeldBack(p: { maxStep: number; intoDirty: boolean; intoReady: boolean }): boolean {
+  return p.maxStep >= PHONE_STEPS.into && p.intoDirty && !p.intoReady;
+}
+
+/**
+ * The `intoDirty` for {@link intoHeldBack} and step 4's saves: the picks on
+ * screen differ from the ones the server holds (order aside). Worked out on
+ * every tap, not set once, so a pick undone and put back is clean again and
+ * the header Skip returns (an older account that taps a kind and untaps it).
+ */
+export function intoPicksDiffer(p: {
+  lookingFor: readonly string[];
+  kinds: readonly string[];
+  savedLookingFor: readonly string[];
+  savedKinds: readonly string[];
+}): boolean {
+  const differ = (a: readonly string[], b: readonly string[]) => {
+    const sa = new Set(a);
+    const sb = new Set(b);
+    return sa.size !== sb.size || [...sa].some((v) => !sb.has(v));
+  };
+  return differ(p.lookingFor, p.savedLookingFor) || differ(p.kinds, p.savedKinds);
 }
 
 // ── Follow clubs, sorted by the picks ───────────────────────────────────────

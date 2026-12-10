@@ -235,3 +235,43 @@ test("header Skip: never offered where the server will refuse the skip (walk R5)
   // An older account (no step-4 rule on the server): offered from step 3.
   assert.equal(into.headerSkipOffered({ ...base, step: S.profile, intoRequired: false }), true);
 });
+
+test("header Skip: hidden while step 4 holds changed picks that aren't complete (walk N3)", () => {
+  const S = into.PHONE_STEPS;
+  const saved = { replay: false, intoRequired: true, intoSaved: true, intoSendable: false };
+  // The walk: picks saved earlier, then every kind unpicked on step 4.
+  assert.equal(into.headerSkipOffered({ ...saved, step: S.into, intoHeld: true }), false);
+  assert.equal(into.headerSkipOffered({ ...saved, step: S.profile, intoHeld: true }), false, "Back to step 3 keeps it hidden");
+  assert.equal(into.headerSkipOffered({ ...saved, step: S.into, intoHeld: false }), true, "picks complete again: back");
+  assert.equal(into.headerSkipOffered({ ...saved, step: S.into }), true, "intoHeld left out: the old rule");
+  assert.equal(into.headerSkipOffered({ ...saved, step: S.into, intoRequired: false, intoHeld: true }), false, "an older account too");
+  assert.equal(into.headerSkipOffered({ ...saved, step: S.into, replay: true, intoHeld: true }), true, "replay saves nothing");
+
+  assert.equal(into.intoHeldBack({ maxStep: S.into, intoDirty: true, intoReady: false }), true);
+  assert.equal(into.intoHeldBack({ maxStep: S.photo, intoDirty: true, intoReady: false }), true);
+  assert.equal(into.intoHeldBack({ maxStep: S.into, intoDirty: true, intoReady: true }), false, "complete: the Skip sends them");
+  assert.equal(into.intoHeldBack({ maxStep: S.into, intoDirty: false, intoReady: false }), false, "nothing changed");
+  assert.equal(into.intoHeldBack({ maxStep: S.profile, intoDirty: true, intoReady: false }), false, "step 4 not reached");
+});
+
+test("step 4 dirty: against the saved picks, so a pick put back offers Skip again", () => {
+  const S = into.PHONE_STEPS;
+  const differ = (lookingFor: string[], kinds: string[], savedLookingFor: string[], savedKinds: string[]) =>
+    into.intoPicksDiffer({ lookingFor, kinds, savedLookingFor, savedKinds });
+  // An older account with nothing saved taps a kind, then untaps it.
+  assert.equal(differ([], ["sports"], [], []), true, "one kind tapped");
+  const undone = differ([], [], [], []);
+  assert.equal(undone, false, "untapped: matches the saved nothing");
+  const held = into.intoHeldBack({ maxStep: S.into, intoDirty: undone, intoReady: false });
+  assert.equal(held, false);
+  assert.equal(
+    into.headerSkipOffered({ step: S.into, replay: false, intoRequired: false, intoSaved: false, intoSendable: false, intoHeld: held }),
+    true,
+    "Skip offered again",
+  );
+  // Saved picks: an unpick is dirty; the re-pick (now last) is clean again.
+  assert.equal(differ(["friends"], ["arts"], ["friends"], ["arts", "sports"]), true, "unpick");
+  assert.equal(differ(["friends"], ["arts", "sports"], ["friends"], ["sports", "arts"]), false, "order aside");
+  assert.equal(differ(["friends", "career"], ["arts"], ["friends"], ["arts"]), true, "a Here for added");
+  assert.equal(differ([], ["arts"], ["friends"], ["arts"]), true, "a Here for removed");
+});

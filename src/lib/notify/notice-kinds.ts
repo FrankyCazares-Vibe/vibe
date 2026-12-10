@@ -101,8 +101,10 @@ export type NoticeFacts = {
 /**
  * The words for one of the Dec 9 club kinds, or null for any other type.
  * - `title`: the desk row's title. An event kind is titled with the event's
- *   name, so a narrow row never cuts it off (the cancelled row's rule).
- * - `detail`: the desk row's second line, when there is one.
+ *   name, so a narrow row never cuts it off (the cancelled row's rule); a
+ *   club kind with what happened ("New on the Board"), never the club.
+ * - `detail`: the desk row's second line: an event kind's label, time and
+ *   club; a club kind's club name (the part a narrow row cuts).
  * - `line`: one sentence for the plain lists (OttoActivity, the legacy panel).
  */
 export function clubNoticeWords(f: NoticeFacts): { title: string; detail?: string; line: string } | null {
@@ -117,24 +119,23 @@ export function clubNoticeWords(f: NoticeFacts): { title: string; detail?: strin
     detail: dot(label, when, f.orgName?.trim() ? club : null),
     line: dot(line, when),
   });
+  // A club kind leads with what happened and puts the club on the second line
+  // (N8, Dec 10): a phone row cuts each line at two, so a long club name in
+  // the title cut the verb ("Riverside Night Photo / Collective posted on…")
+  // and the Board and role rows read alike. Now the name is what gets cut.
+  // A club that couldn't be read keeps the one sentence ("A club gave you…").
+  const clubRow = (title: string, line: string) =>
+    f.orgName?.trim() ? { title, detail: club, line } : { title: line, line };
   switch (f.type) {
-    case "org_role_given": {
+    case "org_role_given":
       // Officer or a first title (Dec 10, 2026): words that fit both.
-      const t = `${club} gave you a new role`;
-      return { title: t, line: t };
-    }
-    case "org_verified": {
-      const t = `Vibe verified ${club}`;
-      return { title: t, line: t };
-    }
-    case "org_verify_asked": {
-      const t = `${club} asked to be verified`;
-      return { title: t, line: t };
-    }
-    case "board_post": {
-      const t = `${club} posted on the Board`;
-      return { title: t, line: t };
-    }
+      return clubRow("You have a new role", `${club} gave you a new role`);
+    case "org_verified":
+      return clubRow("Verified by Vibe", `Vibe verified ${club}`);
+    case "org_verify_asked":
+      return clubRow("Asked to be verified", `${club} asked to be verified`);
+    case "board_post":
+      return clubRow("New on the Board", `${club} posted on the Board`);
     case "event_new":
       return eventRow("New event", `${club} added ${event}`);
     case "event_changed":

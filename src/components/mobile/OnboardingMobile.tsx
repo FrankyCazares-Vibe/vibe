@@ -47,6 +47,8 @@ import {
   headerSkipOffered,
   headerStep,
   hereForChoices,
+  intoHeldBack,
+  intoPicksDiffer,
   intoReady,
   intoStepBody,
   isIntoRefusal,
@@ -244,7 +246,8 @@ type Boot = {
  * never blanks a saved one), but only for a step the draft hasn't left
  * forward (draftFieldWins: past it, the draft fills blanks only); the server wins for a claimed handle and a
  * confirmed campus. A draft behind the server (it never got as far as the
- * saved answers resume) is dropped and its key removed (walk R7, Dec 10).
+ * saved answers resume) is dropped and its key removed (walk R7, Dec 10),
+ * unless it holds unsaved typing: then it stays and fills blanks (walk N1).
  * Replay neither loads nor saves a draft.
  */
 function computeBoot(p: {
@@ -261,18 +264,21 @@ function computeBoot(p: {
     hasRealHandle: prefill?.hasRealHandle,
     systemKnown: !!system,
   };
+  const base = prefillFields(prefill);
   let draft = !replay && userId ? loadDraft(userId) : null;
-  if (draft && isDraftBehindServer(draft, saved)) {
+  // A trailing draft with unsaved typing (a value where the saved one is
+  // blank) is this browser's own place, not a stale one (walk N1).
+  if (draft && isDraftBehindServer(draft, saved, base)) {
     clearDraft(userId);
     draft = null;
   }
   const d = typedDraftFields(draft?.fields);
-  const base = prefillFields(prefill);
 
   // A draft parked past a step holds nothing unsaved there (leaving forward
-  // saves), so past it the server wins and the draft only fills blanks.
-  const profileWins = draftFieldWins(draft, S.profile);
-  const intoWins = draftFieldWins(draft, S.into);
+  // saves), so past it the server wins and the draft only fills blanks; so
+  // does a kept draft that trails the server (draftFieldWins with `saved`).
+  const profileWins = draftFieldWins(draft, S.profile, saved);
+  const intoWins = draftFieldWins(draft, S.into, saved);
   const fields: ProfileFields = {
     name: draftTextOver(d.name, base.name, profileWins),
     handle: prefill?.hasRealHandle ? base.handle : (d.handle ?? ""),
@@ -454,8 +460,12 @@ export function OnboardingMobile({
   );
   /** A step-4 pick on screen isn't saved yet. */
   const intoDirty = useRef(boot.intoDirty);
+  /** intoDirty for the render (the header Skip, walk N3); set beside every write to the ref. */
+  const [intoEdited, setIntoEdited] = useState(boot.intoDirty);
   /** The student tapped a step-4 chip this visit. */
   const intoTouched = useRef(false);
+  /** Step 4's picks as the server holds them; each tap compares with these (intoPicksDiffer). */
+  const intoSavedPicks = useRef({ lookingFor: prefillFields(prefill).looking_for, kinds: prefillKinds(prefill) });
   const intoOk = intoReady(fields.looking_for, kinds, HERE_FOR_SHOWN, isClubKind);
   /**
    * The server needs step 4's answers before it takes a Skip (a new account,
@@ -616,13 +626,17 @@ export function OnboardingMobile({
       if (r.data.interestsRequired === false) setIntoRequired(false);
       const saved = cleanKinds(r.data.interestKinds, isClubKind);
       if (saved.length === 0) return;
+      intoSavedPicks.current = { ...intoSavedPicks.current, kinds: saved };
       // The server has both answers whatever this browser's draft says.
       if ((prefill?.looking_for ?? []).some((v) => HERE_FOR_SHOWN.includes(v))) setIntoSaved(true);
       if (intoTouched.current) return;
       if (!boot.kindsYield && (boot.kinds.length > 0 || intoDirty.current)) return;
       setKinds(saved);
       // A parked draft's kinds gave way: only "Here for" can still be unsaved.
-      if (boot.kindsYield) intoDirty.current = boot.lookingForDirty;
+      if (boot.kindsYield) {
+        intoDirty.current = boot.lookingForDirty;
+        setIntoEdited(boot.lookingForDirty);
+      }
     });
     return () => {
       live = false;
@@ -783,16 +797,28 @@ export function OnboardingMobile({
     setHandleError(null);
   };
 
+  /** Step 4 differs from the saved picks: worked out per tap, so a pick put back is clean again. */
+  const markIntoEdit = (lookingFor: readonly string[], nextKinds: readonly string[]) => {
+    const differs = intoPicksDiffer({
+      lookingFor,
+      kinds: nextKinds,
+      savedLookingFor: intoSavedPicks.current.lookingFor,
+      savedKinds: intoSavedPicks.current.kinds,
+    });
+    intoDirty.current = differs;
+    setIntoEdited(differs);
+  };
+
   const onLookingFor = (next: string[]) => {
     setFields((f) => ({ ...f, looking_for: next }));
-    intoDirty.current = true;
+    markIntoEdit(next, kinds);
     intoTouched.current = true;
     setIntoError(null);
   };
 
   const onKinds = (next: string[]) => {
     setKinds(next);
-    intoDirty.current = true;
+    markIntoEdit(fields.looking_for, next);
     intoTouched.current = true;
     setIntoError(null);
   };
@@ -940,7 +966,9 @@ export function OnboardingMobile({
     setSavingInto(false);
     if (r.ok) {
       intoDirty.current = false;
+      setIntoEdited(false);
       setIntoSaved(true);
+      intoSavedPicks.current = { lookingFor: fields.looking_for, kinds };
       afterInto();
       return;
     }
@@ -1044,7 +1072,9 @@ export function OnboardingMobile({
         return;
       }
       intoDirty.current = false;
+      setIntoEdited(false);
       setIntoSaved(true);
+      intoSavedPicks.current = { lookingFor: fields.looking_for, kinds };
     }
 
     // No university on record means no campus can ever be allowed, so that
@@ -1157,7 +1187,9 @@ export function OnboardingMobile({
       const ri = await postInto();
       if (ri.ok) {
         intoDirty.current = false;
+        setIntoEdited(false);
         setIntoSaved(true);
+        intoSavedPicks.current = { lookingFor: fields.looking_for, kinds };
       }
     }
 
@@ -1531,6 +1563,8 @@ export function OnboardingMobile({
           intoRequired,
           intoSaved,
           intoSendable: maxStep >= S.into && intoOk,
+          // Changed picks that aren't complete: a Skip would drop them (walk N3).
+          intoHeld: intoHeldBack({ maxStep, intoDirty: intoEdited, intoReady: intoOk }),
         })}
         backDisabled={busy}
         skipDisabled={busy || skipOpen}

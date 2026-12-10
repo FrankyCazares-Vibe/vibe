@@ -751,6 +751,17 @@
   let _ottoShownN = 0;
   let _ottoPublishWait = false;   // the post-publish ask bubble is up
   const _ottoBornAt = Date.now();
+  // The corner's spoken name: only the counts above zero, so it never says
+  // "0 new" beside an unread chat (N10, Dec 10). A hand copy of
+  // ottoCornerLabel in src/lib/otto/desk.ts (without its Messages wording):
+  // change both together (notice-kinds.test.ts checks they agree).
+  function _ottoCornerLabel(open, news, chats) {
+    if (open) return 'Close Otto';
+    const parts = [];
+    if (news > 0) parts.push(news.toLocaleString('en-US') + ' new');
+    if (chats > 0) parts.push(chats.toLocaleString('en-US') + ' unread ' + (chats === 1 ? 'chat' : 'chats'));
+    return parts.length > 0 ? 'Open Otto · ' + parts.join(', ') : 'Open Otto';
+  }
   function _ottoPaintCorner() {
     const total = _ottoUnreadN + _ottoChatsN;
     const open = _ottoPanelOpen();
@@ -764,9 +775,7 @@
     // Points at the panel only while it shows, as the React corner does.
     if (open) corner.setAttribute('aria-controls', 'ottoPanel');
     else corner.removeAttribute('aria-controls');
-    corner.setAttribute('aria-label', open ? 'Close Otto'
-      : total > 0 ? 'Open Otto · ' + _ottoUnreadN + ' new' + (_ottoChatsN > 0 ? ', ' + _ottoChatsN + ' unread ' + (_ottoChatsN === 1 ? 'chat' : 'chats') : '')
-      : 'Open Otto');
+    corner.setAttribute('aria-label', _ottoCornerLabel(open, _ottoUnreadN, _ottoChatsN));
     // Not on the cold load (something already unseen when the page opens).
     if (total > _ottoShownN && Date.now() - _ottoBornAt > 5000) {
       corner.classList.remove('otto-pop');

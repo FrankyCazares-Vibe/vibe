@@ -313,13 +313,42 @@ test("header Skip: not offered where the server refuses the skip (walk R5), same
     | typeof intoTs.headerSkipOffered
     | null;
   if (!mirrored) return;
+  // N3: the page passes intoHeld, from the same intoHeldBack.
+  assert.match(PAGE, /intoHeld: intoHeldBack\(\{ maxStep: onb\.maxStep, intoDirty: onb\.intoDirty, intoReady: intoIsReady\(\) \}\)/);
+  assert.match(PHONE, /intoHeld: intoHeldBack\(\{ maxStep, intoDirty: intoEdited, intoReady: intoOk \}\)/);
+  const held = new Function(`${BLOCK}\nreturn intoHeldBack;`)() as typeof intoTs.intoHeldBack;
+  // Both platforms work intoDirty out per tap against the saved picks, not a
+  // sticky "ever tapped" flag: a pick put back offers the Skip again.
+  assert.match(PAGE, /function onIntoChanged\(\) \{[\s\S]{0,200}?onb\.intoDirty = intoPicksDiffer\(/);
+  assert.match(PHONE, /intoDirty\.current = differs;/);
+  assert.doesNotMatch(PHONE, /intoDirty\.current = true;/);
+  const differ = new Function(`${BLOCK}\nreturn intoPicksDiffer;`)() as typeof intoTs.intoPicksDiffer;
+  const lists = [[], ["a"], ["b"], ["a", "b"], ["b", "a"]];
+  for (const lookingFor of lists) {
+    for (const savedLookingFor of lists) {
+      for (const kinds of [[], ["x"], ["x", "y"]]) {
+        const q = { lookingFor, kinds, savedLookingFor, savedKinds: ["y", "x"] };
+        assert.equal(differ(q), intoTs.intoPicksDiffer(q), JSON.stringify(q));
+      }
+    }
+  }
+  for (const maxStep of [3, 4, 5]) {
+    for (const intoDirty of [false, true]) {
+      for (const intoReady of [false, true]) {
+        const q = { maxStep, intoDirty, intoReady };
+        assert.equal(held(q), intoTs.intoHeldBack(q), JSON.stringify(q));
+      }
+    }
+  }
   for (let step = 1; step <= 8; step++) {
     for (const replay of [false, true]) {
       for (const intoRequired of [false, true]) {
         for (const intoSaved of [false, true]) {
           for (const intoSendable of [false, true]) {
-            const q = { step, replay, intoRequired, intoSaved, intoSendable };
-            assert.equal(mirrored(q), intoTs.headerSkipOffered(q), JSON.stringify(q));
+            for (const intoHeld of [undefined, false, true]) {
+              const q = { step, replay, intoRequired, intoSaved, intoSendable, intoHeld };
+              assert.equal(mirrored(q), intoTs.headerSkipOffered(q), JSON.stringify(q));
+            }
           }
         }
       }
@@ -368,11 +397,16 @@ test("the handle hint: one wording on both platforms, with the en dash every oth
 
 test("the restore rules (walk R7): the page's draft helpers answer as draft.ts does, case for case", async () => {
   const draftTs = (await import(new URL("./draft.ts", import.meta.url).href)) as typeof import("./draft");
-  const mirror = new Function(`${BLOCK}\nreturn { draftTextOver, draftListOver, draftFieldWins, isDraftBehindServer };`)() as {
+  const mirror = new Function(
+    `${BLOCK}\nreturn { draftTextOver, draftListOver, draftFieldWins, isDraftBehindServer, draftTrailsServer, draftFillsSavedBlank, PROFILE_TEXT_KEYS };`,
+  )() as {
     draftTextOver(d: string | undefined, s: string, w?: boolean): string;
     draftListOver(d: string[] | undefined, s: string[], w?: boolean): string[];
-    draftFieldWins(d: { step: number } | null, f: number): boolean;
-    isDraftBehindServer(d: { maxStep: number } | null, s: Record<string, unknown>): boolean;
+    draftFieldWins(d: { step: number; maxStep?: number } | null, f: number, s?: Record<string, unknown>): boolean;
+    isDraftBehindServer(d: { maxStep: number; fields?: Record<string, unknown> } | null, s: Record<string, unknown>, f?: Record<string, string>): boolean;
+    draftTrailsServer(d: { step?: number; maxStep?: number } | null, s: Record<string, unknown>): boolean;
+    draftFillsSavedBlank(d: Record<string, unknown> | null, f: Record<string, string>): boolean;
+    PROFILE_TEXT_KEYS: readonly string[];
   };
   for (const draft of [undefined, "", "  ", "Biology"]) {
     for (const saved of ["", "Chemistry"]) {
@@ -403,4 +437,36 @@ test("the restore rules (walk R7): the page's draft helpers answer as draft.ts d
       );
     }
   }
+
+  // Walk N1: a trailing draft with unsaved typing is kept, and only fills blanks.
+  assert.deepEqual([...mirror.PROFILE_TEXT_KEYS], [...draftTs.ONBOARDING_PROFILE_TEXT_KEYS]);
+  const blank = { name: "", bio: "", major: "", department: "", year: "", interests: "", skills: "" };
+  const fieldCases = [blank, { ...blank, name: "Saved Name" }, { ...blank, name: "Saved Name", major: "Chemistry" }];
+  const draftFields: Record<string, string>[] = [{}, { name: "" }, { name: "  " }, { name: "Typed Name", major: "Typed Major" }, { major: "Biology" }, { year: "2" }, { handle: "typed_handle" }];
+  for (const saved of savedCases) {
+    for (const savedFields of [undefined, ...fieldCases]) {
+      for (const fields of draftFields) {
+        for (const reach of [{ step: 3, maxStep: 3 }, { step: 1, maxStep: 1 }, { step: 3, maxStep: 5 }]) {
+          const draft = { ...reach, fields };
+          const label = `${JSON.stringify(draft)} vs ${JSON.stringify(saved)} / ${JSON.stringify(savedFields)}`;
+          assert.equal(mirror.isDraftBehindServer(draft, saved, savedFields), draftTs.isDraftBehindServer(draft, saved, savedFields), label);
+          assert.equal(mirror.draftTrailsServer(draft, saved), draftTs.draftTrailsServer(draft, saved), label);
+          if (savedFields) assert.equal(mirror.draftFillsSavedBlank(fields, savedFields), draftTs.draftFillsSavedBlank(fields, savedFields), label);
+          for (const field of [3, 4]) {
+            assert.equal(mirror.draftFieldWins(draft, field, saved), draftTs.draftFieldWins(draft, field, saved), `${label}@${field}`);
+          }
+        }
+      }
+    }
+  }
+  // The walk's own case, on the page: kept, opens on 3, the typing stands.
+  const typed = { step: 3, maxStep: 3, fields: { name: "Typed Name", major: "Typed Major" } };
+  const newAccount = { campusId: "c", campusConfirmed: true, hasRealHandle: true };
+  assert.equal(mirror.isDraftBehindServer(typed, newAccount, blank), false);
+  // Both restores pass the prefill's fields and the saved progress.
+  assert.match(PAGE, /isDraftBehindServer\(given, saved, base\)/);
+  assert.match(PAGE, /isDraftBehindServer\(record, ONB_SAVED_PROGRESS, prefillFields\(ONB_PREFILL\)\)/);
+  assert.match(PAGE, /draftFieldWins\(draft, PHONE_STEPS\.profile, saved\)/);
+  assert.match(PHONE, /isDraftBehindServer\(draft, saved, base\)/);
+  assert.match(PHONE, /draftFieldWins\(draft, S\.profile, saved\)/);
 });

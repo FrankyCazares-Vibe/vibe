@@ -7,7 +7,8 @@
  *   node --test src/lib/notify/notice-kinds.test.ts
  *
  * WHY THE RESOLVE HOOK: notice-kinds.ts imports "../push/event-notice" with no
- * extension, which Node's type stripping doesn't resolve.
+ * extension, which Node's type stripping doesn't resolve; desk.ts (the
+ * static twin's check) imports "@/..." paths.
  */
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -19,8 +20,11 @@ const { registerHooks } = nodeModule as unknown as {
   registerHooks?: (hooks: { resolve: (s: string, c: unknown, n: NextResolve) => unknown }) => void;
 };
 if (typeof registerHooks !== "function") throw new Error("notice-kinds.test.ts needs Node >= 22.15");
+const SRC_ROOT = new URL("../../", import.meta.url);
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    // "@/": desk.ts, loaded only by the static-twin test at the end.
+    if (specifier.startsWith("@/")) return nextResolve(new URL(`${specifier.slice(2)}.ts`, SRC_ROOT).href, context);
     try {
       return nextResolve(specifier, context);
     } catch (err) {
@@ -80,8 +84,16 @@ test("words: club kinds name the club, event kinds lead with the event", () => {
   assert.equal(K.clubNoticeWords({ ...f, type: "org_role_given" })?.line, "Chess gave you a new role");
   assert.equal(K.clubNoticeVerb("org_role_given")?.verb, "gave you a new role");
   assert.equal(K.clubNoticeWords({ ...f, type: "org_verified" })?.line, "Vibe verified Chess");
-  assert.equal(K.clubNoticeWords({ ...f, type: "org_verify_asked" })?.title, "Chess asked to be verified");
-  assert.equal(K.clubNoticeWords({ ...f, type: "board_post" })?.title, "Chess posted on the Board");
+  // N8: a club kind's title is what happened; the club is the second line.
+  assert.deepEqual(K.clubNoticeWords({ ...f, type: "org_role_given" }), {
+    title: "You have a new role", detail: "Chess", line: "Chess gave you a new role",
+  });
+  assert.equal(K.clubNoticeWords({ ...f, type: "org_verified" })?.title, "Verified by Vibe");
+  assert.equal(K.clubNoticeWords({ ...f, type: "org_verify_asked" })?.title, "Asked to be verified");
+  assert.equal(K.clubNoticeWords({ ...f, type: "org_verify_asked" })?.line, "Chess asked to be verified");
+  assert.equal(K.clubNoticeWords({ ...f, type: "board_post" })?.title, "New on the Board");
+  assert.equal(K.clubNoticeWords({ ...f, type: "board_post" })?.detail, "Chess");
+  assert.equal(K.clubNoticeWords({ ...f, type: "board_post" })?.line, "Chess posted on the Board");
   const added = K.clubNoticeWords({ ...f, type: "event_new" });
   assert.equal(added?.title, "Blitz night");
   assert.equal(plain(added?.detail), "New event · Fri, Nov 13, 7:00 PM · Chess");
@@ -95,6 +107,10 @@ test("words: club kinds name the club, event kinds lead with the event", () => {
   assert.equal(plain(K.clubNoticeWords({ ...f, type: "event_reminder_day" })?.line), "Reminder: Blitz night · Fri, Nov 13, 7:00 PM");
   // A club that couldn't be read, an event that lost its title.
   assert.equal(K.clubNoticeWords({ type: "org_verified" })?.line, "Vibe verified A club");
+  // No club name: the one sentence is the title, and there is no second line.
+  assert.deepEqual(K.clubNoticeWords({ type: "board_post", orgName: "  " }), {
+    title: "A club posted on the Board", line: "A club posted on the Board",
+  });
   assert.equal(K.clubNoticeWords({ type: "event_reminder_hour" })?.line, "Reminder: an event");
   assert.equal(K.clubNoticeWords({ type: "event_reminder_hour" })?.detail, "Reminder");
   // Not one of the new club kinds.
@@ -182,4 +198,59 @@ test("a long title is cut to the 120-character column cap, by code point", () =>
   const long = { ...EVENT, title: "🎉".repeat(130) };
   const row = K.planNoticeRows([{ userId: U(1), type: "event_new", eventId: EVENT.id }], new Map([[EVENT.id, long]])).rows[0];
   assert.equal(Array.from(row.event_title ?? "").length, 120);
+});
+
+// ── Long club names (N8, Dec 10) ────────────────────────────────────────────
+
+test("a long club name never pushes the verb out of a club kind's title", () => {
+  // 40 characters, and the 50-character name limit.
+  for (const orgName of ["Society of Hispanic Engineers at Indy 26", "Riverside Night Photo Collective of Indianapolis!"]) {
+    const kinds = ["org_role_given", "org_verified", "org_verify_asked", "board_post"];
+    const titles = kinds.map((type) => {
+      const w = K.clubNoticeWords({ type, orgName });
+      assert.ok(w, type);
+      assert.ok(!w.title.includes(orgName), `${type}: the title leads with what happened`);
+      assert.ok(w.title.length <= 24, `${type}: "${w.title}" fits a 375px row's two lines`);
+      assert.equal(w.detail, orgName, `${type}: the club is the second line`);
+      assert.ok(w.line.includes(orgName), `${type}: the one sentence still names the club`);
+      return w.title;
+    });
+    assert.equal(new Set(titles).size, kinds.length, "the Board, role and verify rows read differently");
+  }
+});
+
+// ── The static profile's hand copies (public/html/_otto.js) ─────────────────
+
+const OTTO_JS = readFileSync(new URL("../../../public/html/_otto.js", import.meta.url), "utf8");
+
+test("the static verbs match clubNoticeVerb", () => {
+  const block = OTTO_JS.match(/const _OTTO_CLUB_VERBS = Object\.assign\(Object\.create\(null\), \{([\s\S]*?)\}\);/)?.[1];
+  assert.ok(block, "_otto.js defines _OTTO_CLUB_VERBS");
+  const rows = [...block.matchAll(/(\w+): \['([^']*)', (true|false)\]/g)];
+  assert.deepEqual(rows.map((m) => m[1]), NEW_CLUB_KINDS);
+  for (const [, type, verb, event] of rows) {
+    assert.deepEqual({ verb, event: event === "true" }, K.clubNoticeVerb(type), type);
+  }
+});
+const NEW_CLUB_KINDS = [
+  "org_role_given", "org_verified", "org_verify_asked", "board_post",
+  "event_new", "event_changed", "event_reminder_day", "event_reminder_hour",
+];
+
+test("the static Otto corner's label matches ottoCornerLabel: never '0 new' (N10)", async () => {
+  const src = OTTO_JS.match(/function _ottoCornerLabel\(open, news, chats\) \{[\s\S]*?\n {2}\}/)?.[0];
+  assert.ok(src, "_otto.js defines _ottoCornerLabel");
+  const staticLabel = new Function(`${src}; return _ottoCornerLabel;`)() as (o: boolean, n: number, c: number) => string;
+  const D = (await import(new URL("../otto/desk.ts", import.meta.url).href)) as typeof import("../otto/desk");
+  for (const open of [false, true]) {
+    for (const news of [0, 1, 2, 1200]) {
+      for (const chats of [0, 1, 3]) {
+        // The static panel never says "and Messages" (the React corner's empty label).
+        const want = D.ottoCornerLabel(open, news, chats, false);
+        assert.equal(staticLabel(open, news, chats), want, `open=${open} news=${news} chats=${chats}`);
+      }
+    }
+  }
+  assert.equal(staticLabel(false, 0, 1), "Open Otto · 1 unread chat");
+  assert.doesNotMatch(OTTO_JS, /\+ ' new' \+ \(_ottoChatsN/, "the old label builder is gone");
 });

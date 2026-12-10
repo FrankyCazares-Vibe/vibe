@@ -12125,12 +12125,15 @@ function AttendeeList({
               style={{
                 display: "flex",
                 alignItems: "center",
-                // With "Mark as here" the buttons move under the name when
-                // the row is narrow (a 375 px phone): the name is how an
-                // officer finds someone at the door, so it never gets
-                // under 120 px (it had about 60).
+                // One line per person (N6, Dec 10, 2026): at 375 px the name
+                // and both buttons share the line, so your own row (no
+                // Message) is as tall as everyone else's. The gaps are 8 and
+                // the name may go down to 88 px (it ellipsizes, and still
+                // gets ~95 px beside "Mark as here", ~120 beside "Here").
+                // Only a narrower phone still moves the buttons under the
+                // name, as one group on the right.
                 flexWrap: here ? "wrap" : undefined,
-                columnGap: 10,
+                columnGap: 8,
                 rowGap: 6,
                 padding: "6px 0",
                 borderBottom: "1px solid var(--hairline)",
@@ -12156,7 +12159,7 @@ function AttendeeList({
               >
                 {!a.user.avatar_url ? initials : null}
               </div>
-              <div style={{ flex: "1 1 120px", minWidth: 0 }}>
+              <div style={{ flex: "1 1 88px", minWidth: 0 }}>
                 <div
                   style={{
                     fontSize: 14,
@@ -12170,14 +12173,23 @@ function AttendeeList({
                   {name}
                 </div>
                 {sub ? (
-                  <div style={{ fontSize: 12, color: "var(--ink-muted)" }}>
+                  <div
+                    style={{
+                      fontSize: 12,
+                      color: "var(--ink-muted)",
+                      // One line, like the name, so rows stay one height.
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                    }}
+                  >
                     {sub}
                   </div>
                 ) : null}
               </div>
               {/* One group, so on a narrow row both buttons wrap together
                   and sit at the right, where they are on a wide one. */}
-              <div style={{ display: "flex", alignItems: "center", gap: 10, marginLeft: "auto", flexShrink: 0 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginLeft: "auto", flexShrink: 0 }}>
                 {here ? (
                   <HereToggle
                     eventId={here.eventId}

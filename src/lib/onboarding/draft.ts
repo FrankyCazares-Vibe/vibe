@@ -16,6 +16,8 @@
  * ({@link isDraftBehindServer}) is dropped whole, and an empty draft value
  * never overrides a saved one ({@link draftTextOver}, {@link draftListOver}),
  * and a draft parked past a field's step never overrides it ({@link draftFieldWins}).
+ * A draft that trails the server but holds unsaved typing (a value where the
+ * saved one is blank) is kept and only fills blanks (walk N1).
  *
  * STORAGE CONTRACT, shared with the desktop page (public/html/onboarding.html
  * mirrors it in plain JS: same origin, same key, same schema; change both
@@ -497,14 +499,71 @@ export function onboardingResumeStep(
  *
  * Measured against {@link onboardingStartStep} with no draft: 4 once a
  * confirmed campus and a real handle are saved, 3 with only the campus.
+ * With `savedFields`, a trailing draft that holds unsaved typing (it fills a
+ * saved blank, {@link draftFillsSavedBlank}) is not behind (walk N1): it is
+ * kept, opens its own step, and only fills blanks.
  * Same rule in public/html/onboarding.html (the storage contract above).
  */
 export function isDraftBehindServer(
-  draft: Pick<OnboardingDraft, "maxStep"> | null | undefined,
+  draft: (Pick<OnboardingDraft, "maxStep"> & { fields?: OnboardingDraftFields }) | null | undefined,
+  saved: { campusId?: string | null; campusConfirmed?: boolean; hasRealHandle?: boolean },
+  savedFields?: Partial<Record<OnboardingProfileTextKey, string>> | null,
+): boolean {
+  if (!draft || !draftTrailsServer(draft, saved)) return false;
+  // Unsaved typing from this browser is never "behind" (walk N1, Dec 10).
+  return !(savedFields && draftFillsSavedBlank(draft.fields, savedFields));
+}
+
+/**
+ * The draft never reached the step the saved answers resume at
+ * (`maxStep` < {@link onboardingStartStep} with no draft). Alone this doesn't
+ * drop it: see {@link isDraftBehindServer}.
+ */
+export function draftTrailsServer(
+  draft: Partial<Pick<OnboardingDraft, "step" | "maxStep">> | null | undefined,
   saved: { campusId?: string | null; campusConfirmed?: boolean; hasRealHandle?: boolean },
 ): boolean {
   if (!draft) return false;
-  return draft.maxStep < onboardingStartStep(null, saved);
+  const reached = typeof draft.maxStep === "number" ? draft.maxStep : draft.step;
+  return typeof reached === "number" && reached < onboardingStartStep(null, saved);
+}
+
+/**
+ * The profile step's typed keys a restore can bring back over the server
+ * (the handle and campus aren't: the server wins for a claimed handle and a
+ * confirmed campus). Same list in public/html/onboarding.html.
+ */
+export const ONBOARDING_PROFILE_TEXT_KEYS = Object.freeze([
+  "name",
+  "bio",
+  "major",
+  "department",
+  "year",
+  "interests",
+  "skills",
+] as const);
+export type OnboardingProfileTextKey = (typeof ONBOARDING_PROFILE_TEXT_KEYS)[number];
+
+/**
+ * True when the draft holds typing the server doesn't have: a profile value
+ * that says something where the saved one is blank (walk N1, Dec 10). Every
+ * new account has a real handle from sign-up, so once the campus is
+ * confirmed the server alone resumes at step 4; a reload on the profile step
+ * with an unsaved name and major must still open step 3 with them. A draft
+ * value where the server already has one is stale, not unsaved: the saved one
+ * wins ({@link draftFieldWins} with `saved`). `savedFields` is the prefill in
+ * the draft's own text form (year "1".."5", interests joined).
+ */
+export function draftFillsSavedBlank(
+  fields: OnboardingDraftFields | null | undefined,
+  savedFields: Partial<Record<OnboardingProfileTextKey, string>>,
+): boolean {
+  const d = typedDraftFields(fields);
+  return ONBOARDING_PROFILE_TEXT_KEYS.some((key) => {
+    const typed = d[key];
+    const had = savedFields[key];
+    return typeof typed === "string" && typed.trim() !== "" && !(typeof had === "string" && had.trim() !== "");
+  });
 }
 
 /**
@@ -542,11 +601,17 @@ export function draftListOver(
  * server lacks. The case: a draft left at step 5 in one browser while a
  * second device changed the major; the old major must not come back and be
  * written over the newer one at Finish (walk R7 review, Dec 10).
+ *
+ * With `saved`, a draft that trails the server ({@link draftTrailsServer},
+ * kept only because it fills blanks, walk N1) never wins either: it fills
+ * what the server lacks and the saved answers stand.
  * Same rule in public/html/onboarding.html (the storage contract above).
  */
 export function draftFieldWins(
-  draft: Pick<OnboardingDraft, "step"> | null | undefined,
+  draft: (Pick<OnboardingDraft, "step"> & Partial<Pick<OnboardingDraft, "maxStep">>) | null | undefined,
   fieldStep: number,
+  saved?: { campusId?: string | null; campusConfirmed?: boolean; hasRealHandle?: boolean } | null,
 ): boolean {
-  return !!draft && draft.step <= fieldStep;
+  if (!draft || draft.step > fieldStep) return false;
+  return !(saved && draftTrailsServer(draft, saved));
 }

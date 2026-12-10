@@ -41,7 +41,7 @@ import {
   getServerBadgeSnapshot,
   markActivitySeen,
   subscribeBadge,
-  unreadChatsLabel,
+  unreadMessagesLabel,
 } from "@/lib/pwa/badge";
 
 /** Site-wide "the calendar changed" (Oct 19, 2026: it now also reaches the
@@ -466,7 +466,7 @@ export default function LeftNav({ campusHref }: { campusHref?: string } = {}) {
                   <span aria-hidden="true" style={NAV_COUNT_STYLE}>
                     {chatsText}
                   </span>
-                  <span style={NAV_SR_ONLY}>, {unreadChatsLabel(unreadChats)}</span>
+                  <span style={NAV_SR_ONLY}>, {unreadMessagesLabel(unreadChats)}</span>
                 </>
               ) : null}
             </Link>

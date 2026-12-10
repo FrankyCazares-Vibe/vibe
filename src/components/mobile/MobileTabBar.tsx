@@ -20,7 +20,7 @@ import {
   getServerBadgeSnapshot,
   markActivitySeen,
   subscribeBadge,
-  unreadChatsLabel,
+  unreadMessagesLabel,
 } from "@/lib/pwa/badge";
 
 /**
@@ -286,7 +286,7 @@ export function MobileTabBar() {
             </motion.span>
             {item.label}
             {asClub && needsYou ? <span style={srOnlyStyle}>, join requests to review</span> : null}
-            {count ? <span style={srOnlyStyle}>, {unreadChatsLabel(unreadChats)}</span> : null}
+            {count ? <span style={srOnlyStyle}>, {unreadMessagesLabel(unreadChats)}</span> : null}
             {item.href === "/otto" && ottoDot ? <span style={srOnlyStyle}>, new activity</span> : null}
           </Link>
         );
