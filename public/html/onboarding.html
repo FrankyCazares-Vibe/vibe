@@ -5205,7 +5205,36 @@ function emailUseOther() {
 
 // ── Finish and Skip ───────────────────────────────────────────────────────
 
-/** Onboarding is done: drop the draft, queue the campus tour, land where the server says. */
+/**
+ * The push ask comes next (Franky, Dec 11, 2026: "have push notification
+ * request be the next thing they see when finishing onboarding"). This page
+ * is a frame on /onboarding, so the app page around it draws the ask
+ * (PushMomentHost and OnboardedAsk.tsx: the same rules as the phone, and
+ * Turn on's prompt starts there, inside the tap). We send it
+ * ONBOARDED_PUSH_EVENT with `done` and wait; it calls `done` once the ask is
+ * over, or at once when this device has nothing to ask. Nobody took it (no
+ * frame, an old app page): go on now. `go` runs exactly once either way.
+ */
+const ONBOARDED_PUSH_EVENT = 'vibe:push-onboarded';
+function askPushThen(go) {
+  let called = false;
+  const once = function () {
+    if (called) return;
+    called = true;
+    go();
+  };
+  try {
+    const host = window.parent;
+    if (!host || host === window || typeof host.CustomEvent !== 'function') { once(); return; }
+    const detail = { done: once, taken: false };
+    host.dispatchEvent(new host.CustomEvent(ONBOARDED_PUSH_EVENT, { detail }));
+    if (detail.taken !== true) once();
+  } catch (e) {
+    once();
+  }
+}
+
+/** Onboarding is done (SAVED): drop the draft, queue the campus tour, then the push ask, then the app. */
 function succeed(next, ottoConfig) {
   clearDraftNow();
   clearEmailWait();
@@ -5215,7 +5244,7 @@ function succeed(next, ottoConfig) {
   vibeSave('vibe_user_v1', { name: $('pfName').value.trim(), tagline: '', headline: '', location: '', vibeTags: [], _onboarded: true });
   // Used verbatim: the server's path already carries the welcome flag.
   const dest = typeof next === 'string' && isSafeRelativePath(next) ? next : '/campus?welcome=1';
-  leaveForApp(function () { window.__vibeTopNav(dest); });
+  askPushThen(function () { leaveForApp(function () { window.__vibeTopNav(dest); }); });
 }
 
 /** Replay's Finish (and its school email step): back to the app, nothing saved. */
