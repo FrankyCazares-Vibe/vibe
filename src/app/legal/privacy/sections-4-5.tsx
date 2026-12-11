@@ -135,12 +135,20 @@ export function Sections4To5() {
             "The club's current owner and officers",
           ],
           [
-            "A club's follower list, who RSVP'd to its events and who checked in at them",
+            "A club's follower list, who RSVP'd to its events, who asked to go to its By request events and who checked in at them",
             "The club's owner and officers. The people in an event's chat also see who is in it, and the first few who marked Going (up to 8)",
           ],
           [
             "Club events, with Going and Interested totals",
-            "Any signed-in account, except an event its club marks \u201cMembers only\u201d, which only the club's members see",
+            "Any signed-in account, except an event its club marks \u201cMembers only\u201d, which only the club's members see, or shows only to clubs it invites, which only the members of those clubs and of the club see. An event the club deleted after it ended, or after people checked in, only its owner and officers see",
+          ],
+          [
+            "Your request to go to a By request event",
+            "You, and the club's owner and officers. Nobody else sees who asked or how many did",
+          ],
+          [
+            "Which clubs an event invites",
+            "The club's owner and officers. A member of an invited club sees that their club is invited",
           ],
           [
             "How many people checked in at an event",

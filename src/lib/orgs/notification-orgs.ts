@@ -40,6 +40,10 @@ import { orgAssetProxyUrl } from "@/lib/org-asset-url";
  * the same rule: a hidden or deleted club drops them. A reminder or a change
  * for an event no club runs has no `org_id` and keeps `org: null`.
  *
+ * The two request kinds (Dec 11, 2026: "New requests to go to <event>" to the
+ * officers, "<Club> approved your request to go to <event>" to the asker)
+ * follow it too: a hidden or deleted club drops them.
+ *
  * Only the club types are looked at. Any signed-in user can insert a
  * `mention` row for someone else, `org_id` included, so a drop keyed on
  * `org_id` alone would let them point rows at a hidden club and silently
@@ -75,6 +79,10 @@ const CLUB_TYPES = new Set([
   "board_post",
   "event_reminder_day",
   "event_reminder_hour",
+  // Dec 11, 2026 (migration 20261211180000): a request to go (to officers;
+  // the tap opens Club tools > Requests) and an approved one (to the asker).
+  "event_request",
+  "event_request_approved",
 ]);
 
 function isClubRow(r: { type?: string }): boolean {

@@ -64,6 +64,16 @@ test("needsYouText: the line, its plurals, and nothing when there is nothing", (
   for (const [p, f] of [[0, 0], [null, null], [0, null], [null, 0]] as const) assert.equal(t(p, f), null);
 });
 
+test("needsYouText: asks to go sit between join requests and followers (Dec 11, 2026)", () => {
+  const t = (pendingRequests: number | null, pendingEventRequests: number | null, newFollowersThisWeek: number | null) =>
+    needsYouText({ pendingRequests, pendingEventRequests, newFollowersThisWeek });
+  assert.equal(t(0, 1, 0), "1 asking to go");
+  assert.equal(t(2, 3, 6), "2 want to join · 3 asking to go · +6 followers this week");
+  assert.equal(t(null, 4, null), "4 asking to go");
+  assert.equal(t(1, 0, 1), "1 wants to join · +1 follower this week");
+  for (const [p, e, f] of [[0, 0, 0], [null, null, null], [0, null, 0]] as const) assert.equal(t(p, e, f), null);
+});
+
 // ── The reads ────────────────────────────────────────────────────────────────
 
 type Call = [string, ...unknown[]];
@@ -76,7 +86,7 @@ function fakeService(answers: Record<string, Answer>) {
       const q = { table, calls: [] as Call[] };
       queries.push(q);
       const chain: Record<string, unknown> = {};
-      for (const m of ["select", "eq", "gte", "not", "in"]) {
+      for (const m of ["select", "eq", "gte", "gt", "is", "not", "in"]) {
         chain[m] = (...args: unknown[]) => (q.calls.push([m, ...args]), chain);
       }
       chain.then = (ok: (v: unknown) => unknown, bad: (e: unknown) => unknown) => {
@@ -106,7 +116,7 @@ const quietly = async <T,>(fn: () => Promise<T>) => {
 
 test("loadOfficerCounts: pending requests and first follows of the last 7 days, head counts only", async () => {
   const { client, queries } = fakeService({ org_join_requests: { count: 2 }, org_followers: { count: 6 } });
-  assert.deepEqual(await loadOfficerCounts(client, ORG, NOW), { pendingRequests: 2, newFollowersThisWeek: 6 });
+  assert.deepEqual(await loadOfficerCounts(client, ORG, NOW), { pendingRequests: 2, pendingEventRequests: null, newFollowersThisWeek: 6 });
   const req = queries.find((q) => q.table === "org_join_requests")!;
   assert.deepEqual(req.calls, [
     ["select", "id", { count: "exact", head: true }],
@@ -126,15 +136,17 @@ test("loadOfficerCounts: a failed read is null, never zero, and the other still 
   const errored = fakeService({ org_join_requests: { error: { message: "boom" } }, org_followers: { count: 0 } });
   assert.deepEqual(await quietly(() => loadOfficerCounts(errored.client, ORG, NOW)), {
     pendingRequests: null,
+    pendingEventRequests: null,
     newFollowersThisWeek: 0,
   });
   const thrown = fakeService({ org_join_requests: { count: 1 }, org_followers: { throws: true } });
   assert.deepEqual(await quietly(() => loadOfficerCounts(thrown.client, ORG, NOW)), {
     pendingRequests: 1,
+    pendingEventRequests: null,
     newFollowersThisWeek: null,
   });
   const noClock = fakeService({ org_join_requests: { count: 1 }, org_followers: { count: 9 } });
-  assert.deepEqual(await loadOfficerCounts(noClock.client, ORG, Number.NaN), { pendingRequests: 1, newFollowersThisWeek: null });
+  assert.deepEqual(await loadOfficerCounts(noClock.client, ORG, Number.NaN), { pendingRequests: 1, pendingEventRequests: null, newFollowersThisWeek: null });
   assert.equal(noClock.queries.some((q) => q.table === "org_followers"), false, "no read without a clock");
 });
 
@@ -184,7 +196,7 @@ test("loadOfficerCounts: block pairs and officers are left out together, each on
     org_followers: { count: 3 },
     org_members: { data: [{ user_id: OWNER }, { user_id: blocked }] },
   });
-  assert.deepEqual(await loadOfficerCounts(client, ORG, NOW, [blocked]), { pendingRequests: 1, newFollowersThisWeek: 3 });
+  assert.deepEqual(await loadOfficerCounts(client, ORG, NOW, [blocked]), { pendingRequests: 1, pendingEventRequests: null, newFollowersThisWeek: 3 });
   const fol = queries.find((q) => q.table === "org_followers")!;
   assert.deepEqual(fol.calls.at(-1), ["not", "user_id", "in", `(${blocked},${OWNER})`]);
 });
@@ -198,6 +210,7 @@ test("loadOfficerCounts: a failed officers read leaves the follower count null, 
     });
     assert.deepEqual(await quietly(() => loadOfficerCounts(client, ORG, NOW)), {
       pendingRequests: 2,
+      pendingEventRequests: null,
       newFollowersThisWeek: null,
     });
     assert.equal(queries.some((q) => q.table === "org_followers"), false, "no follower read without the officers");
@@ -207,4 +220,26 @@ test("loadOfficerCounts: a failed officers read leaves the follower count null, 
 test("excludedIdList: uuids only, each once, in first-seen order", () => {
   assert.deepEqual(excludedIdList([OWNER, "x),status.eq.denied"], new Set([OFFICER, OWNER])), [OWNER, OFFICER]);
   assert.deepEqual(excludedIdList(), []);
+});
+
+test("loadOfficerCounts: waiting asks on the club's upcoming, not deleted events, block pairs left out", async () => {
+  const blocked = "77777777-7777-4777-8777-777777777777";
+  const { client, queries } = fakeService({ org_join_requests: { count: 0 }, org_followers: { count: 0 }, event_requests: { count: 3 } });
+  const counts = await loadOfficerCounts(client, ORG, NOW, [blocked]);
+  assert.equal(counts.pendingEventRequests, 3);
+  const asks = queries.find((q) => q.table === "event_requests")!;
+  assert.deepEqual(asks.calls, [
+    ["select", "event_id, events!inner(id)", { count: "exact", head: true }],
+    ["eq", "status", "pending"],
+    ["eq", "events.org_id", ORG],
+    ["gt", "events.ends_at", new Date(NOW).toISOString()],
+    ["is", "events.deleted_at", null],
+    ["not", "user_id", "in", `(${blocked})`],
+  ]);
+  assert.equal(needsYouText(counts), "3 asking to go");
+  const failed = fakeService({ event_requests: { error: { message: "boom" } } });
+  assert.equal((await quietly(() => loadOfficerCounts(failed.client, ORG, NOW))).pendingEventRequests, null);
+  const noClock = fakeService({ event_requests: { count: 9 } });
+  assert.equal((await loadOfficerCounts(noClock.client, ORG, Number.NaN)).pendingEventRequests, null);
+  assert.equal(noClock.queries.some((q) => q.table === "event_requests"), false, "no read without a clock");
 });

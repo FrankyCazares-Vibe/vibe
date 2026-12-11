@@ -48,7 +48,7 @@ import {
   wallToMs,
   type CampusDay,
 } from "@/components/campus/tonight/campus-time";
-import { isMembersOnly } from "@/components/events/members-only";
+import { isClosedEvent } from "@/components/events/members-only";
 import { relativeDay } from "@/lib/events/new-event-form";
 import { compareClubNames, compareText, meetingClock } from "./all-clubs";
 import { CLUBS_COPY } from "./clubs-copy";
@@ -174,9 +174,12 @@ function isTheirs(
   return !!row && (row.role != null || row.join_state === "member" || row.org_follow_state === "following");
 }
 
-/** An event anyone can walk into this week, whoever's club it is. */
+/**
+ * An event anyone can walk into this week, whoever's club it is. Members
+ * only, invited and By request events (Dec 11, 2026) are not walk-ins.
+ */
 function eventInWindow(ev: CampusEvent, now: number, end: number): boolean {
-  if (!ev.org || isMembersOnly(ev) || !clubKept(ev, now)) return false;
+  if (!ev.org || isClosedEvent(ev) || ev.admission === "request" || !clubKept(ev, now)) return false;
   const span = spanOf(ev.starts_at, ev.ends_at);
   return span !== null && span.start < end;
 }

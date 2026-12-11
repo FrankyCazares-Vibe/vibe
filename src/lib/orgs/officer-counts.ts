@@ -1,13 +1,15 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { REQUEST_COPY } from "@/lib/events/request-copy";
 import { FOLLOWER_COUNT_FLOOR } from "@/lib/orgs/following";
 import { isUuid } from "@/lib/pgrest";
 
 /**
  * The numbers a club's officers see on its page (the club's view, wave 2;
  * handoffs/2026-10-20-club-view/WAVE2-DESIGN.md C7): the header's two counts,
- * exact for them, and the "needs you" line under it ("2 want to join · +6
- * followers this week").
+ * exact for them, and the "needs you" line under it ("2 want to join · 3
+ * asking to go · +6 followers this week"; the asks are requests to go to the
+ * club's By request events, Dec 11, 2026).
  *
  * SERVER ONLY, with the SERVICE client (the COUNTS RULE in `following.ts`:
  * under a user's client these reads are 1-or-0). No `import "server-only"`,
@@ -16,7 +18,12 @@ import { isUuid } from "@/lib/pgrest";
  * and a null is never shown as zero.
  */
 
-export type OfficerCounts = { pendingRequests: number | null; newFollowersThisWeek: number | null };
+export type OfficerCounts = {
+  pendingRequests: number | null;
+  /** Requests to go still waiting on the club's events that haven't ended and weren't deleted. */
+  pendingEventRequests: number | null;
+  newFollowersThisWeek: number | null;
+};
 
 /**
  * "This week": people who first followed in the last 7 days
@@ -95,6 +102,10 @@ export function excludedIdList(...groups: Iterable<string>[]): string[] {
  * The new-followers count also leaves out the club's own owner and officers
  * (walk R18): their follow came with running the club. If that read fails,
  * the count is null (no line), never one that counts them.
+ *
+ * The asks to go (Dec 11, 2026): waiting `event_requests` on this club's
+ * events that haven't ended and weren't deleted (hidden), with the same
+ * block pairs left out, as the event's Requests list leaves them out.
  */
 export async function loadOfficerCounts(
   service: SupabaseClient,
@@ -128,8 +139,22 @@ export async function loadOfficerCounts(
         });
       })
     : Promise.resolve(null);
-  const [pendingRequests, newFollowersThisWeek] = await Promise.all([pending, followers]);
-  return { pendingRequests, newFollowersThisWeek };
+  const nowIso = Number.isFinite(nowMs) ? new Date(nowMs).toISOString() : null;
+  const asks = nowIso
+    ? headCount("event asks", () => {
+        let q = service
+          .from("event_requests")
+          .select("event_id, events!inner(id)", { count: "exact", head: true })
+          .eq("status", "pending")
+          .eq("events.org_id", orgId)
+          .gt("events.ends_at", nowIso)
+          .is("events.deleted_at", null);
+        if (excluded.length > 0) q = q.not("user_id", "in", `(${excluded.join(",")})`);
+        return q;
+      })
+    : Promise.resolve(null);
+  const [pendingRequests, pendingEventRequests, newFollowersThisWeek] = await Promise.all([pending, asks, followers]);
+  return { pendingRequests, pendingEventRequests, newFollowersThisWeek };
 }
 
 /** The header's number: exact for officers, else null below FOLLOWER_COUNT_FLOOR (5); null stays null. */
@@ -142,12 +167,19 @@ export function headerCount(raw: number | null, exact: boolean): number | null {
 
 const fmt = (n: number) => n.toLocaleString("en-US");
 
-/** "2 want to join · +6 followers this week", or null when both are 0 or unknown. "1 wants to join". */
-export function needsYouText(c: OfficerCounts): string | null {
+/**
+ * "2 want to join · 3 asking to go · +6 followers this week" (that order), or
+ * null when all are 0 or unknown. "1 wants to join", "1 asking to go".
+ */
+export function needsYouText(
+  c: Omit<OfficerCounts, "pendingEventRequests"> & { pendingEventRequests?: number | null },
+): string | null {
   const pending = asCount(c.pendingRequests) ?? 0;
+  const asks = asCount(c.pendingEventRequests) ?? 0;
   const fresh = asCount(c.newFollowersThisWeek) ?? 0;
   const parts: string[] = [];
   if (pending > 0) parts.push(`${fmt(pending)} ${pending === 1 ? "wants" : "want"} to join`);
+  if (asks > 0) parts.push(REQUEST_COPY.askingLine(asks));
   if (fresh > 0) parts.push(`+${fmt(fresh)} ${fresh === 1 ? "follower" : "followers"} this week`);
   return parts.length > 0 ? parts.join(" · ") : null;
 }

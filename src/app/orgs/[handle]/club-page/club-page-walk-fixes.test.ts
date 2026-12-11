@@ -170,7 +170,7 @@ test("R22: the provider skips its reads signed out, and the page mounts no past 
   assert.match(src, /loadErr: signedOutErr \?\? loadErr/);
   const page = read("app/orgs/[handle]/page.tsx");
   assert.match(page, /<ClubEventsProvider [^>]*signedIn=\{!!user\}>/);
-  assert.match(page, /\{user \? <OrgPastEvents orgId=\{org\.id\} orgHandle=\{org\.handle\} \/> : null\}/);
+  assert.match(page, /\{user \? <OrgPastEvents orgId=\{org\.id\} orgHandle=\{org\.handle\} officer=\{isSettingsOfficer\(viewerRole\)\} \/> : null\}/);
 });
 
 // ── R16: "Ask Vibe to verify" where a club with no setup list can find it ────

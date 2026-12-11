@@ -30,7 +30,10 @@
  * MEMBERS-ONLY event (Oct 22, 2026; 20261025100000) goes out to a follower
  * with `event: null`, as if cancelled, and its event is never read for them:
  * the Board page drops such a card before it gets here
- * (`readFollowerPage`), and this is the second wall.
+ * (`readFollowerPage`), and this is the second wall. Since Dec 11, 2026
+ * (20261211180000) that is any CLOSED event (`eventIsClosed`: Members only
+ * and invited clubs alike), and a HIDDEN event (`deleted_at` set, call 14)
+ * goes out to everyone with `event: null`, as if cancelled.
  *
  * `null` = a read failed (logged); the caller answers 503 `try_again`,
  * never a page with a card-less poll. On a database without migration B
@@ -42,9 +45,10 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { createSupabaseServerClient } from "@/lib/supabase/server";
+import { eventIsClosed } from "@/lib/events/admission";
 import { createSupabaseServiceClient, isSupabaseServiceConfigured } from "@/lib/supabase/service";
 
-import { EVENT_REF_COLUMNS, eventRefsFor, type EventRow } from "../event-refs";
+import { EVENT_REF_COLUMNS, eventRefsFor, eventRowHidden, type EventRow } from "../event-refs";
 import { roomState } from "../room-state";
 import { isMissingChatSchema, warnMissingChatSchemaOnce } from "../schema";
 import type { Card, MessageKind, Person, PollCard, PollCardOption, Room } from "../types";
@@ -263,6 +267,7 @@ export async function hydrateCards(
     readAll<NoteRow>("notes", cardIds, (chunk) =>
       service.from("chat_event_cards").select("message_id, note").in("message_id", chunk),
     ),
+    // EVENT_REF_COLUMNS names `deleted_at`: a hidden event is `gone` below.
     readAll<EventRow>("events", eventIds, (chunk) =>
       service.from("events").select(EVENT_REF_COLUMNS).in("id", chunk),
     ),
@@ -285,9 +290,12 @@ export async function hydrateCards(
   const voterIds = opts.countsOnly === true
     ? []
     : Array.from(new Set(votes.filter((vote) => !anonymousPolls.has(vote.poll_id)).map((vote) => vote.user_id)));
-  // A follower is never handed a members-only event (see the header): its
-  // ref is not even built for them.
-  const shownEvents = opts.countsOnly === true ? events.filter((event) => event.visibility !== "members") : events;
+  // A follower is never handed a closed event (see the header): its ref is
+  // not even built for them. A hidden event is built for nobody.
+  const gone = new Set(events.filter((event) => eventRowHidden(event)).map((event) => event.id));
+  const shownEvents = events.filter(
+    (event) => !gone.has(event.id) && !(opts.countsOnly === true && eventIsClosed(event.visibility)),
+  );
   const [people, refs] = await Promise.all([
     readAll<unknown>("voters", voterIds, (chunk) =>
       client.from("users").select("id, handle, name, avatar_url").in("id", chunk),
@@ -295,7 +303,7 @@ export async function hydrateCards(
     shownEvents.length > 0 ? eventRefsFor(shownEvents, viewerId, { now }) : Promise.resolve(new Map()),
   ]);
   const membersOnly = new Set(
-    opts.countsOnly === true ? events.filter((event) => event.visibility === "members").map((event) => event.id) : [],
+    opts.countsOnly === true ? events.filter((event) => eventIsClosed(event.visibility)).map((event) => event.id) : [],
   );
   if (typeof people === "string" || refs === null) return null;
   const personById = new Map<string, Person>();
@@ -326,9 +334,9 @@ export async function hydrateCards(
     // No side row (never after B: the RPC writes both in one transaction): no card.
     if (!noteOf.has(row.id)) continue;
     const note = noteOf.get(row.id) ?? null;
-    if (row.card_event_id === null || membersOnly.has(row.card_event_id)) {
-      // The event was cancelled (the FK set the column null), or it is
-      // members-only and the viewer a follower: the same card, no event.
+    if (row.card_event_id === null || membersOnly.has(row.card_event_id) || gone.has(row.card_event_id)) {
+      // The event was cancelled (the FK set the column null), it is closed
+      // and the viewer a follower, or it was hidden: the same card, no event.
       cards.set(row.id, { type: "event", note, event: null });
       continue;
     }

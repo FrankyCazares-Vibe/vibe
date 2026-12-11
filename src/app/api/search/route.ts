@@ -190,6 +190,8 @@ export async function GET(req: Request) {
           "org:orgs(id,handle,name,logo_url,verified)",
       )
       .gte("ends_at", new Date().toISOString())
+      // Hidden while under way (call 14): never a search result, an officer's too.
+      .is("deleted_at", null)
       .or(eventsContains)
       .order("starts_at", { ascending: true })
       .limit(limit);

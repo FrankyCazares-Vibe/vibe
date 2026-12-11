@@ -343,7 +343,10 @@ async function madeEventWithPeople(
     .from("events")
     .select("id, org_id, title, ends_at")
     .eq("creator_id", userId)
-    .gt("ends_at", new Date(nowMs).toISOString());
+    .gt("ends_at", new Date(nowMs).toISOString())
+    // A hidden event (call 14) can't be cancelled any more, so it never
+    // holds up deleting the account (critique 7).
+    .is("deleted_at", null);
   if (error) {
     console.error("[me.DELETE made events read]", { code: error.code });
     return { ok: false };

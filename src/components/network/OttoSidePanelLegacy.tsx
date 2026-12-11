@@ -35,6 +35,9 @@ type NotifType =
   | "board_post"
   | "event_reminder_day"
   | "event_reminder_hour"
+  // Dec 11, 2026 (migration 20261211180000): a request to go, and an approved one.
+  | "event_request"
+  | "event_request_approved"
   | "repost";
 
 type NotifActor = {
@@ -1033,7 +1036,8 @@ function NotifRowView({ n, onClose }: { n: NotifRow; onClose: () => void }) {
   // A cancelled-event notice is from the club: its face, name and link are
   // the club's, and the officer who cancelled is never shown (ruling 14).
   // So is every Dec 9, 2026 club kind (a role, a verify, a Board post, an
-  // event added or changed, a reminder): from the club, never a person.
+  // event added or changed, a reminder) and both request kinds (Dec 11:
+  // never the person who asked, never the officer who approved).
   const clubVerb = clubNoticeVerb(n.type);
   const fromClub = n.type === "event_cancelled" || isNewClubNotice(n.type);
   const kindHref = noticeKindHref({
@@ -1083,7 +1087,8 @@ function NotifRowView({ n, onClose }: { n: NotifRow; onClose: () => void }) {
   };
   const openRow = () => {
     // The Dec 9 kinds open their own place: the event, the club, Admin >
-    // Clubs for a verify request, the post for a repost.
+    // Clubs for a verify request, the post for a repost; a request to go
+    // opens Club tools > Requests, an approved one the event.
     if (kindHref) {
       window.location.href = kindHref;
       onClose();

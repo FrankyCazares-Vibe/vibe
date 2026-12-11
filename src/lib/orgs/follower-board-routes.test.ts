@@ -796,7 +796,16 @@ const ref = (id: string, name: string) => ({ id, handle: name.toLowerCase(), nam
 const row = (id: number, channel: string, user: string, at: string) =>
   ({ id: uuid(id, "e"), channel_id: channel, content: `post ${id}`, created_at: at, user_id: user, kind: "text", thread_root_id: null });
 
-type BoardsSetup = { follows?: string[]; rows?: unknown[]; fail?: string; schemaMissing?: boolean; membersOnly?: string[] };
+type BoardsSetup = {
+  follows?: string[];
+  rows?: unknown[];
+  fail?: string;
+  schemaMissing?: boolean;
+  membersOnly?: string[];
+  /** Dec 11, 2026: invited-clubs events, and hidden ones (`deleted_at`, call 14). */
+  invited?: string[];
+  hidden?: string[];
+};
 const MEMBERS = [
   { org_id: ORG, user_id: OFFICER, role: "admin" },
   { org_id: ORG_B, user_id: AUTHOR, role: "member" },
@@ -820,11 +829,18 @@ function boardsWorld(s: BoardsSetup = {}) {
         return { data: MEMBERS.filter((m) => roles.includes(m.role)) };
       }
       if (q.table === "rpc:chat_latest_per_channel") return { data: s.rows ?? [] };
-      // The previews' Event cards' events (Oct 22, 2026): the members-only ones among those asked.
+      // The previews' Event cards' events (Oct 22, 2026): each asked one with
+      // its visibility and deleted_at (Dec 11, 2026); the route decides.
       if (q.table === "events") {
-        assert.ok(has(q, "eq", "visibility", "members"));
+        assert.match(String(q.calls.find((c) => c[0] === "select")?.[1]), /visibility.*deleted_at/);
         const asked = (q.calls.find((c) => c[0] === "in" && c[1] === "id")?.[2] ?? []) as string[];
-        return { data: (s.membersOnly ?? []).filter((id) => asked.includes(id)).map((id) => ({ id })) };
+        return {
+          data: asked.map((id) => ({
+            id,
+            visibility: s.membersOnly?.includes(id) ? "members" : s.invited?.includes(id) ? "invited" : "everyone",
+            deleted_at: s.hidden?.includes(id) ? "2026-10-13T00:00:00Z" : null,
+          })),
+        };
       }
       // The shared window a refused function falls back to (latest-per-room.ts).
       if (q.table === "messages") return { data: [] };
@@ -951,6 +967,13 @@ test("club-boards: a members-only event's card never previews; an Everyone one d
 
   boardsWorld({ rows: [card(1, EV_EVERYONE, "2026-10-14T00:00:00Z")], membersOnly: [EV_MEMBERS] });
   assert.equal((await boardsOf()).find((b) => b.org.name === "SAE")!.latest?.id, uuid(1, "e"), "an Everyone event's card previews");
+
+  // Dec 11, 2026: an invited-clubs event is closed like a members-only one,
+  // and a hidden Everyone event (call 14) is gone: neither previews.
+  for (const over of [{ invited: [EV_EVERYONE] }, { hidden: [EV_EVERYONE] }]) {
+    boardsWorld({ rows: [card(1, EV_EVERYONE, "2026-10-14T00:00:00Z"), row(2, BOARD_ID, OFFICER, "2026-10-13T00:00:00Z")], ...over });
+    assert.equal((await boardsOf()).find((b) => b.org.name === "SAE")!.latest?.id, uuid(2, "e"), JSON.stringify(over));
+  }
 
   const quiet = console.error;
   console.error = () => {};

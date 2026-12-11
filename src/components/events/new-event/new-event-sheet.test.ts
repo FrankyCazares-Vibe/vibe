@@ -35,7 +35,8 @@ test("the sheet's own words, as the boards have them", () => {
     assert.ok(body.includes(w), `NewEventBody says ${w}`);
   }
   assert.match(body, /`Posting as \$\{p\.club\.name\}\. Your name isn't on it\.`/);
-  assert.match(read("More.tsx"), />More<\/span>[\s\S]*Picture, members only/);
+  // The hint under More names all three (Dec 11, 2026): REQUEST_COPY.moreHint.
+  assert.match(read("More.tsx"), />More<\/span>[\s\S]*\{REQUEST_COPY\.moreHint\}/);
   assert.match(read("SheetParts.tsx"), /Post one again/);
   assert.match(read("NewEventSheet.tsx"), /message: "Posted\. It's in Events\."/);
 });
@@ -45,7 +46,47 @@ test("the key: the line style while off, the ink key when ready; never while a p
   assert.match(body, /variant: p\.ready \|\| p\.busy \? "primary" : "secondary", block: true/);
   assert.match(body, /if \(p\.ready\) p\.onSubmit\(\);/);
   const sheet = read("NewEventSheet.tsx");
-  assert.match(sheet, /const ready = !busy && !cover\.uploading && !!club && canPost\(title, when\) && \(!editing \|\| dirty\);/);
+  // "Clubs you invite" with no club picked keeps it off too (Dec 11, 2026), and the line under it says so.
+  assert.match(sheet, /const ready = !busy && !cover\.uploading && !!club && canPost\(title, when\) && \(!editing \|\| dirty\) && inviteOk;/);
+  assert.match(sheet, /const inviteOk = !inviteChecked \|\| inviteListOk\(visibility, values\.invitedOrgIds \?\? \[\]\);/);
+  // Checked only when this edit chose "Clubs you invite" or touched the list: a title edit still saves.
+  assert.match(sheet, /const inviteChecked = visibility === "invited" && \(!editing \|\| initial\.visibility !== "invited" \|\| inviteTouched\);/);
+  assert.match(sheet, /inviteMissing=\{inviteChecked && invited\.length === 0\}/);
+  assert.match(body, /const line = p\.inviteMissing\s*\? REQUEST_COPY\.pickOne/);
+});
+
+test("Post sends who can see it, By request, and the invited clubs only for Clubs you invite", () => {
+  const sheet = read("NewEventSheet.tsx");
+  const post = sheet.slice(sheet.indexOf('"/api/events", {'), sheet.indexOf('failure: "Couldn\'t post the event."'));
+  assert.match(post, /org_id: orgId,\s*visibility,\s*admission: values\.admission,/);
+  assert.match(post, /visibility === "invited" \? \{ invited_org_ids: sortedIds\(values\.invitedOrgIds\) \} : \{\}/);
+  // Members only is never By request: the value sent goes through admissionFor.
+  assert.match(sheet, /admission: admissionFor\(visibility, admission\),/);
+  // An edit sends only what changed, the invite list compared as a set (editChanges).
+  assert.match(sheet, /editChanges\(initialValues, values\)/);
+  // A list that couldn't be read is never sent and its picker isn't drawn.
+  assert.match(sheet, /const inviteListUnknown = !!editing && initial\.visibility === "invited" && !Array\.isArray\(editing\.invited_clubs\);/);
+  assert.match(sheet, /if \(inviteListUnknown\) delete changes\.invited_org_ids;/);
+  assert.match(sheet, /picker: club && !inviteListUnknown \? \(\s*<InvitedClubsPicker\s*key=\{club\.id\}/);
+  // Another host club drops the invites.
+  assert.match(sheet, /setOrgId\(id\)/);
+  assert.match(sheet, /setInvited\(\[\]\);/);
+});
+
+test("the invite picker searches the host's campus, offers only checked clubs, and stops at 10", () => {
+  const picker = read("InvitedClubsPicker.tsx");
+  // Always pinned to a campus: without &campus= the route widens a search to the whole school.
+  assert.match(picker, /\/api\/orgs\?filter=discover&q=\$\{encodeURIComponent\(q\)\}&campus=\$\{encodeURIComponent\(campusId\)\}/);
+  assert.match(picker, /window\.setTimeout\([\s\S]{0,600}\}, 250\);/, "debounced 250 ms");
+  assert.match(picker, /if \(q\.length < 2 \|\| full \|\| !campusId\) return;/, "2 letters first, and a campus");
+  // A failed search draws nothing, not "No clubs match".
+  assert.match(picker, /rows: r\.ok \? asClubs\(r\.data\.orgs\) : null/);
+  assert.match(picker, /o\.verified === true && o\.id !== hostOrgId && !taken\.has\(o\.id\)/);
+  assert.match(picker, /const full = chosen\.length >= INVITED_CLUBS_MAX;/);
+  assert.match(picker, /aria-label=\{REQUEST_COPY\.removeChip\(c\.name\)\}/);
+  for (const key of ["inviteLabel", "searchPlaceholder", "inviteButton", "inviteMax", "noMatches"]) {
+    assert.match(picker, new RegExp(`REQUEST_COPY\\.${key}\\b`), key);
+  }
 });
 
 test("Post sends no icon (new events have none) and only a picture that uploaded", () => {

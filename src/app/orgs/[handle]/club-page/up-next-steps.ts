@@ -15,7 +15,7 @@
  * screen and Tonight name them.
  */
 import { campusClock, campusDay, campusHour, campusLongDay } from "@/components/campus/tonight/campus-time";
-import { isMembersOnly } from "@/components/events/members-only";
+import { isClosedEvent } from "@/components/events/members-only";
 import { CHECKIN_COPY, checkinPhase } from "@/lib/events/event-checkin";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -141,7 +141,7 @@ export function pickUpNext<E extends StepEvent>({
     (e) => Number.isFinite(ms(e.starts_at)) && Number.isFinite(ms(e.ends_at)) && !finished?.has(e.id),
   );
   const notStarted = all.filter((e) => ms(e.starts_at) > nowMs).sort(byStart);
-  const nextAfter = (e: E) => notStarted.find((n) => n.id !== e.id && !isMembersOnly(n)) ?? null;
+  const nextAfter = (e: E) => notStarted.find((n) => n.id !== e.id && !isClosedEvent(n)) ?? null;
 
   const open = all
     .filter((e) => checkinPhase(e.starts_at, e.ends_at, nowMs) === "open")
@@ -370,17 +370,18 @@ function dayInSentence(atMs: number, nowMs: number): string {
  * is a post on the club page, which visitors and signed-out people read, so
  * a Members only event thanked is "everyone who came!" with no title, and
  * one coming up is left out (pickUpNext already skips it for `nextUp`).
+ * An invited event (Dec 11, 2026) is closed the same way (`isClosedEvent`).
  */
 export function thankYouStarter(
   thanked: Pick<StepEvent, "title" | "visibility">,
   nextUp: Pick<StepEvent, "title" | "starts_at" | "visibility"> | null,
   nowMs: number,
 ): string {
-  const head = isMembersOnly(thanked)
+  const head = isClosedEvent(thanked)
     ? "Thank you to everyone who came!"
     : `Thank you to everyone who came to ${inSentence(thanked.title)}!`;
   const at = nextUp ? ms(nextUp.starts_at) : NaN;
-  if (!nextUp || isMembersOnly(nextUp) || !Number.isFinite(at)) return head;
+  if (!nextUp || isClosedEvent(nextUp) || !Number.isFinite(at)) return head;
   return `${head} Next up: ${inSentence(nextUp.title)}, ${dayInSentence(at, nowMs)}.`;
 }
 

@@ -83,7 +83,7 @@ type Row = Record<string, unknown>;
 type Tables = Record<string, Row[]>;
 type Filter = (row: Row) => boolean;
 
-/** In-memory PostgREST: select / delete with eq, neq, gt, in, limit, and head counts. */
+/** In-memory PostgREST: select / delete with eq, neq, gt, is, in, limit, and head counts. */
 function fakeClient(tables: Tables, fail: Set<string>, log: string[]) {
   const query = (table: string) => {
     const filters: Filter[] = [];
@@ -96,6 +96,7 @@ function fakeClient(tables: Tables, fail: Set<string>, log: string[]) {
     b.eq = (c: string, v: unknown) => (filters.push((r) => r[c] === v), b);
     b.neq = (c: string, v: unknown) => (filters.push((r) => r[c] !== v), b);
     b.gt = (c: string, v: string) => (filters.push((r) => String(r[c]) > v), b);
+    b.is = (c: string, v: unknown) => (filters.push((r) => (r[c] ?? null) === v), b);
     b.in = (c: string, vs: unknown[]) => (filters.push((r) => vs.includes(r[c])), b);
     b.limit = (n: number) => ((max = n), b);
     const run = () => {
@@ -230,11 +231,13 @@ test("B7 inside the account delete: the alone club's upcoming event with people 
   assert.deepEqual(w.log, ["restriction-read"]);
 });
 
-test("B7 lets it through for the person's own RSVP or an event that ended", async () => {
+test("B7 lets it through for the person's own RSVP, an event that ended, or a hidden one", async () => {
   const ended = { id: EVENT, org_id: SOLO, starts_at: at(-4 * HOUR), ends_at: at(-HOUR) };
   for (const c of [
     { events: [upcomingOf(SOLO)], rsvps: [{ event_id: EVENT, user_id: ME, status: "going" }] },
     { events: [ended], rsvps: [{ event_id: EVENT, user_id: GUEST, status: "going" }] },
+    // Hidden while under way (call 14): it can't be cancelled, so it never holds up the delete.
+    { events: [{ ...upcomingOf(SOLO), deleted_at: at(-HOUR) }], rsvps: [{ event_id: EVENT, user_id: GUEST, status: "going" }] },
   ]) {
     const w = world({ clubs: [{ id: SOLO, name: "Film" }], ...c });
     assert.equal((await del()).status, 200);

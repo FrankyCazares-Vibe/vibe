@@ -74,6 +74,13 @@ async function readState(ctx: RouteContext): Promise<Response> {
  * web interface it would skip this limiter. `p_user` is the signed-in
  * account, never anything from the body. No campus rule (D9): the code
  * proves the person is at the door.
+ *
+ * WHO MAY (Dec 11, 2026; design 2.5): the function asks event_part_state,
+ * the one rule behind RSVPs too. Someone taken out of the club or blocked
+ * by one of its owner or officers (call 13) gets 403 `event_unavailable`;
+ * at a By request event, someone who isn't in the club and wasn't approved
+ * gets 409 `ask_first` (an officer can approve them at the door). A hidden
+ * (deleted) event is 404 `not_found`.
  */
 export async function POST(req: Request, ctx: RouteContext) {
   return noStore(await checkIn(req, ctx));

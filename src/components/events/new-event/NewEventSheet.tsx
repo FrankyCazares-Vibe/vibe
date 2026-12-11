@@ -7,7 +7,7 @@
  * The title is typed on the card; each empty line is a quiet row ("Add a
  * time", "Add a place", "Add details"); the tile and the time row open the
  * day and time on the sheet. Then "Post one again" (a club that has posted
- * before), More (picture, members only), the key and one line.
+ * before), More (picture, who can see it, By request), the key and one line.
  *
  * Edit is the same sheet ("Edit event.", "Save changes"), sending only what
  * changed. The server's rules stay the truth: a refusal's sentence goes
@@ -21,6 +21,7 @@ import { useEffect, useState } from "react";
 
 import { useCampusNow } from "@/components/campus/tonight/use-campus-now";
 import { eventVisibility, type EventVisibility } from "@/components/events/members-only";
+import { eventAdmissionOf, type EventAdmission } from "@/lib/events/admission";
 import { useNightTheme } from "@/components/mobile/messages/theme";
 import { shareClubEvent } from "@/app/orgs/[handle]/club-page/share-event";
 import { eventShareWhen } from "@/app/orgs/[handle]/club-page/up-next-steps";
@@ -28,12 +29,18 @@ import { useLayerHistory } from "@/lib/chat/use-layer-history";
 import {
   DEFAULT_LENGTH_MIN,
   EMPTY_WHEN,
+  admissionFor,
+  admissionHint,
   againRows,
+  audienceHint,
+  audienceNarrows,
   canPost,
   copyAgain,
   editChanges,
   eventFormFailure,
+  inviteListOk,
   recentPlaces,
+  sortedIds,
   whenFromEvent,
   whenToInstants,
   type DraftWhen,
@@ -45,6 +52,7 @@ import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 import { useIsMobile } from "@/lib/use-is-mobile";
 
+import { InvitedClubsPicker, type InvitedClub } from "./InvitedClubsPicker";
 import { NewEventBody } from "./NewEventBody";
 import type { NewEventSheetProps } from "./types";
 import { useEventCover } from "./use-event-cover";
@@ -62,8 +70,12 @@ export function NewEventSheet(props: NewEventSheetProps) {
     description: editing?.description ?? "",
     location: editing?.location ?? "",
     when: editing ? whenFromEvent(editing.starts_at, editing.ends_at) : EMPTY_WHEN,
-    // An edit keeps the event's own choice; a new event starts at Everyone.
+    // An edit keeps the event's own choice; a new event starts at Everyone, open.
     visibility: eventVisibility(editing),
+    admission: eventAdmissionOf(editing?.admission),
+    // Officers' rows carry the invite list (GET /api/events, PATCH); not an
+    // array means it couldn't be read (inviteListUnknown, below).
+    invited: (Array.isArray(editing?.invited_clubs) ? editing.invited_clubs : []).map((c): InvitedClub => ({ id: c.id, name: c.name, handle: c.handle, logo_url: null })),
     startMs: editing ? Date.parse(editing.starts_at) : null,
     endMs: editing ? Date.parse(editing.ends_at) : null,
   }));
@@ -73,12 +85,16 @@ export function NewEventSheet(props: NewEventSheetProps) {
   const [when, setWhen] = useState<DraftWhen>(initial.when);
   const [whenTouched, setWhenTouched] = useState(false);
   const [visibility, setVisibility] = useState<EventVisibility>(initial.visibility);
+  const [admission, setAdmission] = useState<EventAdmission>(initial.admission);
+  const [invited, setInvited] = useState<InvitedClub[]>(initial.invited);
   const [orgId, setOrgId] = useState<string>(editing?.org_id ?? eligibleOrgs[0]?.id ?? "");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [placeOpen, setPlaceOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  // More starts open on an edit that has a picture or is members only.
-  const [moreOpen, setMoreOpen] = useState(() => !!editing && (!!editing.cover_url || initial.visibility === "members"));
+  // More starts open on an edit that has a picture, isn't for everyone, or is By request.
+  const [moreOpen, setMoreOpen] = useState(
+    () => !!editing && (!!editing.cover_url || initial.visibility !== "everyone" || initial.admission === "request"),
+  );
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{ message: string; field: EventFormField | null } | null>(null);
@@ -121,10 +137,23 @@ export function NewEventSheet(props: NewEventSheetProps) {
     startMs: instants?.startMs ?? null,
     endMs: instants?.endMs ?? null,
     visibility,
+    admission: admissionFor(visibility, admission),
+    invitedOrgIds: invited.map((c) => c.id),
   };
-  const changes: Record<string, string | null> = editing
-    ? { ...editChanges({ ...initial, startMs: initial.startMs, endMs: initial.endMs }, values), ...(cover.change !== undefined ? { cover_key: cover.change } : {}) }
+  const initialValues: EventFormValues = { ...initial, invitedOrgIds: initial.invited.map((c) => c.id) };
+  // An invited event whose stored list couldn't be read: the picker isn't drawn
+  // and the list is never sent, so a save can't replace clubs it never saw.
+  const inviteListUnknown = !!editing && initial.visibility === "invited" && !Array.isArray(editing.invited_clubs);
+  const changes: Record<string, string | string[] | null> = editing
+    ? { ...editChanges(initialValues, values), ...(cover.change !== undefined ? { cover_key: cover.change } : {}) }
     : {};
+  if (inviteListUnknown) delete changes.invited_org_ids;
+  // "Clubs you invite" needs a club before the key turns on (design 4.1), but
+  // only when this edit chose it or touched the list: a title change on an
+  // invited event whose clubs are all gone still saves.
+  const inviteTouched = sortedIds(values.invitedOrgIds).join() !== sortedIds(initialValues.invitedOrgIds).join();
+  const inviteChecked = visibility === "invited" && (!editing || initial.visibility !== "invited" || inviteTouched);
+  const inviteOk = !inviteChecked || inviteListOk(visibility, values.invitedOrgIds ?? []);
   const dirty = editing
     ? Object.keys(changes).length > 0 || cover.uploading
     : !!(title.trim() || description.trim() || location.trim()) ||
@@ -132,10 +161,11 @@ export function NewEventSheet(props: NewEventSheetProps) {
       when.startMin !== null ||
       when.lengthMin !== DEFAULT_LENGTH_MIN ||
       visibility !== "everyone" ||
+      admission !== "open" ||
       cover.coverKey != null ||
       cover.uploading;
   // An upload in flight holds the key: its key isn't known yet.
-  const ready = !busy && !cover.uploading && !!club && canPost(title, when) && (!editing || dirty);
+  const ready = !busy && !cover.uploading && !!club && canPost(title, when) && (!editing || dirty) && inviteOk;
 
   const changeWhen = (next: DraftWhen) => {
     setWhen(next);
@@ -186,6 +216,9 @@ export function NewEventSheet(props: NewEventSheetProps) {
             ends_at: new Date(instants.endMs).toISOString(),
             org_id: orgId,
             visibility,
+            admission: values.admission,
+            // Only for "Clubs you invite": the route stores the pairs after the event.
+            ...(visibility === "invited" ? { invited_org_ids: sortedIds(values.invitedOrgIds) } : {}),
             // Only with a photo: none is the column's default.
             ...(typeof cover.coverKey === "string" ? { cover_key: cover.coverKey } : {}),
           },
@@ -199,7 +232,7 @@ export function NewEventSheet(props: NewEventSheetProps) {
       if (next.field === "times") setPickerOpen(true);
       if (next.field === "location") setPlaceOpen(true);
       if (next.field === "description") setDetailsOpen(true);
-      if (next.field === "cover") setMoreOpen(true);
+      if (next.field === "cover" || next.field === "audience") setMoreOpen(true);
       // Signed out, Terms, a restriction: the fix is a page, so the toast carries the button the line can't.
       if (r.action) toast({ message: r.message, tone: "error", action: r.action });
       return;
@@ -241,6 +274,8 @@ export function NewEventSheet(props: NewEventSheetProps) {
         // A new picture lives in the club's own folder: another club drops it, and says so.
         cover.dropForOtherClub();
         setRecent([]);
+        // Invites belong to the old host's campus (and might name the new host).
+        setInvited([]);
         setOrgId(id);
       }}
       title={title}
@@ -279,9 +314,33 @@ export function NewEventSheet(props: NewEventSheetProps) {
       moreOpen={moreOpen}
       setMoreOpen={setMoreOpen}
       cover={club ? cover : null}
-      visibility={visibility}
-      onVisibility={setVisibility}
-      flipping={!!editing && initial.visibility === "everyone" && visibility === "members"}
+      audience={{
+        visibility,
+        onVisibility: (v) => {
+          setVisibility(v);
+          clearField("audience");
+        },
+        hint: audienceHint({ visibility, clubName: club?.name, narrowing: !!editing && audienceNarrows(initialValues, values) }),
+        byRequest: values.admission === "request",
+        onByRequest: (on) => {
+          setAdmission(on ? "request" : "open");
+          clearField("audience");
+        },
+        byRequestHint: admissionHint({ visibility, admission: values.admission ?? "open", initial: editing ? initial.admission : null, clubName: club?.name }),
+        picker: club && !inviteListUnknown ? (
+          <InvitedClubsPicker
+            key={club.id}
+            night={night}
+            hostOrgId={club.id}
+            chosen={invited}
+            onChange={(next) => {
+              setInvited(next);
+              clearField("audience");
+            }}
+          />
+        ) : null,
+      }}
+      inviteMissing={inviteChecked && invited.length === 0}
       canBeMembersOnly={!editing || !!editing.org_id}
       asking={asking}
       onKeep={() => setAsking(false)}

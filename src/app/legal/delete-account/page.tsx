@@ -223,7 +223,8 @@ export default function DeleteAccountPage() {
         <li>
           <strong>Your activity:</strong> likes, saves, poll votes, follows and
           followers, club memberships and roles, join requests and invites,
-          RSVPs, event check-ins and personal calendar entries, blocks and
+          requests to go, RSVPs, event check-ins and personal calendar
+          entries, blocks and
           mutes, message requests and your New message requests setting,
           notifications, and the records of what you viewed and of who viewed
           you.

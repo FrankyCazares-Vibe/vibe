@@ -142,6 +142,13 @@ export function NotDeletedYet() {
           days.
         </li>
         <li>
+          A request to go to an event once the club&apos;s owner or officers
+          have answered it. While it is still waiting you can take it back. If
+          the club declines it, you cannot ask again for that event. It goes
+          when the event, the club or your account is deleted, or when the club
+          deletes the event after it ends or after people checked in.
+        </li>
+        <li>
           The date you first followed a club. It stays after you unfollow,
           until the club or your account is deleted. While you are not
           following, no other user is shown it. If you follow again, the

@@ -39,8 +39,15 @@ export type ClubYouRun = {
   /** "admin" is shown as "Officer". */
   role: "owner" | "admin";
   title: string | null;
-  /** Pending join requests; null when that read failed. */
+  /**
+   * Everything waiting for this club's officers: pending join requests plus
+   * requests to go to its By request events (Dec 11, 2026), so every dot and
+   * "n to review" covers both (the tools page is "Requests" for both). Null
+   * when the join requests read failed.
+   */
   requests: number | null;
+  /** The requests to go alone (`event_requests` in the answer); null when unknown or not sent. */
+  event_requests?: number | null;
   /** The club is checked (`orgs.verified`): only a checked club may hold events. Missing reads as false. */
   verified: boolean;
   /** The club's Board (`channels`, kind 'board'); null when it has none or that read failed. */
@@ -96,12 +103,15 @@ export function parseClubYouRun(raw: unknown): ClubYouRun | null {
   if (!o || !club || typeof o.org_id !== "string" || !o.org_id) return null;
   if (o.role !== "owner" && o.role !== "admin") return null;
   const title = typeof o.title === "string" && o.title.trim() ? o.title.trim() : null;
-  const n = o.requests;
-  const requests = typeof n === "number" && Number.isInteger(n) && n >= 0 ? n : null;
+  const count = (n: unknown) => (typeof n === "number" && Number.isInteger(n) && n >= 0 ? n : null);
+  const join = count(o.requests);
+  // An answer without the field (an older server) adds nothing.
+  const event_requests = count(o.event_requests);
+  const requests = join === null ? null : join + (event_requests ?? 0);
   // Older answers (a page loaded before this field) lack both: no events, no Board row.
   const verified = o.verified === true;
   const board_id = typeof o.board_id === "string" && BOARD_ID_SHAPE.test(o.board_id) ? o.board_id : null;
-  return { org_id: o.org_id, ...club, role: o.role, title, requests, verified, board_id };
+  return { org_id: o.org_id, ...club, role: o.role, title, requests, event_requests, verified, board_id };
 }
 
 /** The route's body → its clubs; null when it isn't that shape. */

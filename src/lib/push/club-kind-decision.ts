@@ -8,14 +8,20 @@
  */
 
 import { campusDay } from "@/components/campus/tonight/campus-time";
+import { eventIsClosed } from "@/lib/events/admission";
 import { mutedFrom, type MuteRoomRow, type PostMuteRow } from "@/lib/notify/club-mute";
 import { isEventNoticeType, isReminderType } from "@/lib/notify/notice-kinds";
 import { OFFICER_ROLES } from "@/lib/orgs/join-state";
 
 import type { PushClub, PushEvent } from "./payload";
 
-/** The Dec 9 kinds that send-time checks read the recipient's club role for. */
-export const ROLE_KINDS: ReadonlySet<string> = new Set(["org_role_given", "org_verified", "event_new", "board_post"]);
+/**
+ * The kinds that send-time checks read the recipient's club role for (Dec 9;
+ * Dec 11 adds `event_request`: only a current owner or officer hears it).
+ */
+export const ROLE_KINDS: ReadonlySet<string> = new Set([
+  "org_role_given", "org_verified", "event_new", "board_post", "event_request",
+]);
 /** The Dec 9 kinds a club mute silences (Franky: never a change or a cancel). */
 export const MUTABLE_KINDS: ReadonlySet<string> = new Set(["event_new", "board_post"]);
 /** The kinds that share one push a day per club per person (Franky, Dec 9). */
@@ -40,6 +46,10 @@ export type ClubEvent = {
   starts_at: string | null;
   ends_at: string | null;
   visibility: string | null;
+  /** Set when the club deleted it after it ended or after check-ins (call 14): it sends nothing. */
+  deleted_at?: string | null;
+  /** "open" | "request" (By request). */
+  admission?: string | null;
 };
 /** What the Dec 9 notices are asked again at send time, keyed by the claim's ids. */
 export type ClubFacts = {
@@ -52,6 +62,15 @@ export type ClubFacts = {
   going: Set<string>;
   /** `${org}:${user}` for a recipient who muted the club (club-mute.ts's rule). */
   muted: Set<string>;
+  /**
+   * `${event}:${user}` for a recipient who may still see the event and take
+   * part (`event_part_state` is "ok" or "ask", not "outside" or "kept_out"),
+   * read by dispatch with the service role for a new event that isn't open
+   * to everyone and for every "You're in". Missing means no push.
+   */
+  access: Set<string>;
+  /** Event ids with at least one request to go still waiting. */
+  pendingAsks: Set<string>;
 };
 
 /**
@@ -77,9 +96,10 @@ export function clubMuteKeys(input: {
   return muted;
 }
 
-type ClubKind =
-  | "org_role_given" | "org_verified" | "org_verify_asked" | "board_post"
-  | "event_new" | "event_changed" | "event_reminder_day" | "event_reminder_hour";
+type EventKind =
+  | "event_new" | "event_changed" | "event_reminder_day" | "event_reminder_hour"
+  | "event_request" | "event_request_approved";
+type ClubKind = "org_role_given" | "org_verified" | "org_verify_asked" | "board_post" | EventKind;
 
 export type ClubDecision =
   | { go: true; kind: ClubKind; event: PushEvent; clubId: string | null }
@@ -96,10 +116,13 @@ const time = (iso: string | null | undefined): number => (iso ? Date.parse(iso) 
  * - org_verify_asked: the recipient is a founder, and the club isn't verified yet;
  * - board_post: the recipient is still a member, hasn't muted the club, and
  *   the post (when the row names it) wasn't deleted;
- * - an event kind: the event still exists and hasn't ended; a new event also
- *   needs the club unmuted and, when it's Members only, the recipient a
- *   member; a reminder needs the recipient still going or maybe. A change
- *   always pushes, mute or not (Franky).
+ * - an event kind: the event still exists, hasn't ended and wasn't deleted
+ *   (hidden, call 14); a new event also needs the club unmuted and, when it
+ *   isn't open to everyone (Members only, invited clubs), the recipient's
+ *   access (`facts.access`); a reminder needs the recipient still going or
+ *   maybe. A change always pushes, mute or not (Franky).
+ * - event_request (Dec 11): the recipient still runs the club and a request
+ *   to go still waits; event_request_approved: the asker's access.
  * The Settings switch is asked by the caller (pushKindOn), after this.
  */
 export function decideClubKind(input: {
@@ -146,16 +169,23 @@ export function decideClubKind(input: {
 
   const eventId = f.noticeEvent.get(n.id) ?? null;
   const ev = eventId ? f.events.get(eventId) : undefined;
-  if (!ev) return stop("source_gone");
+  if (!ev || ev.deleted_at) return stop("source_gone");
   const org = ev.org_id ? orgs.get(ev.org_id) : undefined;
   if (ev.org_id && (!org || org.hidden_at)) return stop("hidden_club");
   if (!(time(ev.ends_at) > input.now)) return stop("ended");
-  const kind = n.type as "event_new" | "event_changed" | "event_reminder_day" | "event_reminder_hour";
+  const kind = n.type as EventKind;
   const clubId = n.org_id ?? ev.org_id;
+  const access = f.access.has(`${ev.id}:${r}`);
   if (kind === "event_new") {
     if (clubId && f.muted.has(`${clubId}:${r}`)) return stop("club_muted");
-    if (ev.visibility === "members" && (!clubId || roleIn(clubId) == null)) return stop("no_access");
+    // Fail closed: anything but exactly "everyone" needs the database's yes.
+    if (eventIsClosed(ev.visibility) && !access) return stop("no_access");
   }
+  if (kind === "event_request") {
+    if (!clubId || !runs(clubId)) return stop("not_officer");
+    if (!f.pendingAsks.has(ev.id)) return stop("request_closed");
+  }
+  if (kind === "event_request_approved" && !access) return stop("no_access");
   if ((kind === "event_reminder_day" || kind === "event_reminder_hour") && !f.going.has(`${ev.id}:${r}`)) {
     return stop("not_going");
   }

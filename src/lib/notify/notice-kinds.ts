@@ -3,8 +3,9 @@
  * on Dec 9, 2026 (migration 20261209120000_notice_kinds.sql; Franky:
  * "literally everything, think of Instagram").
  *
- * PURE AND CLIENT-SAFE: one runtime import, event-notice.ts (pure, the campus
- * clock), so the Otto renderers can use it and node:test can load it.
+ * PURE AND CLIENT-SAFE: two runtime imports, event-notice.ts (pure, the campus
+ * clock) and request-copy.ts (pure words), so the Otto renderers can use it
+ * and node:test can load it.
  * public/html/_otto.js (the static profile's Otto) hand-copies the words:
  * change both together.
  *
@@ -18,9 +19,13 @@
  * it may be read long after it landed.
  */
 
+import { REQUEST_COPY } from "../events/request-copy";
 import { clubNameText, eventTitleText, eventWhenText } from "../push/event-notice";
 
-/** Every type `notifications_type_check` allows after 20261209120000, old ones first. */
+/**
+ * Every type `notifications_type_check` allows after 20261211180000, old ones
+ * first: the Dec 9 kinds (20261209120000), then the two "By request" kinds.
+ */
 export const NOTICE_TYPES = [
   "follow",
   "connection",
@@ -40,11 +45,25 @@ export const NOTICE_TYPES = [
   "event_reminder_day",
   "event_reminder_hour",
   "repost",
+  "event_request",
+  "event_request_approved",
 ] as const;
 export type NoticeType = (typeof NOTICE_TYPES)[number];
 
 /** The nine kinds 20261209120000 adds, in the CHECK's order. */
-export const NEW_NOTICE_TYPES = NOTICE_TYPES.slice(9) as readonly NoticeType[];
+export const NEW_NOTICE_TYPES = NOTICE_TYPES.slice(9, 18) as readonly NoticeType[];
+
+/**
+ * The two kinds 20261211180000 adds ("By request" events, Dec 11, 2026):
+ * - `event_request`: to a club's owner and officers, "New requests to go to
+ *   <event>". It never names who asked (the list is one tap away, behind the
+ *   officer check); its `actor_id` is the first asker only because the
+ *   column is NOT NULL, and is never sent or shown.
+ * - `event_request_approved`: to the asker, "<Club> approved your request to
+ *   go to <event>." Its `actor_id` is the officer, never shown.
+ * Both are club notices and both carry the event and its club.
+ */
+export const REQUEST_NOTICE_TYPES: readonly NoticeType[] = ["event_request", "event_request_approved"];
 
 /** The two reminder kinds: one each per student per event (a unique index). */
 export const REMINDER_TYPES: readonly NoticeType[] = ["event_reminder_day", "event_reminder_hour"];
@@ -55,6 +74,8 @@ export const EVENT_NOTICE_TYPES: readonly NoticeType[] = [
   "event_new",
   "event_reminder_day",
   "event_reminder_hour",
+  "event_request",
+  "event_request_approved",
 ];
 
 /** Kinds about one club: the row carries `org_id`. */
@@ -64,10 +85,18 @@ export const ORG_NOTICE_TYPES: readonly NoticeType[] = [
   "org_verify_asked",
   "event_new",
   "board_post",
+  "event_request",
+  "event_request_approved",
 ];
 
-/** The new kinds that are from a club (or Vibe), never a person: all but `repost`. */
-export const NEW_CLUB_NOTICE_TYPES: readonly NoticeType[] = NEW_NOTICE_TYPES.filter((t) => t !== "repost");
+/**
+ * The new kinds that are from a club (or Vibe), never a person: the Dec 9
+ * kinds but `repost`, and both request kinds.
+ */
+export const NEW_CLUB_NOTICE_TYPES: readonly NoticeType[] = [
+  ...NEW_NOTICE_TYPES.filter((t) => t !== "repost"),
+  ...REQUEST_NOTICE_TYPES,
+];
 
 const has = (list: readonly string[], t: unknown): boolean => typeof t === "string" && list.includes(t);
 
@@ -80,7 +109,7 @@ export function isReminderType(t: unknown): boolean {
 export function isEventNoticeType(t: unknown): boolean {
   return has(EVENT_NOTICE_TYPES, t);
 }
-/** One of the Dec 9 club kinds (not `event_cancelled`, which has its own words). */
+/** One of the Dec 9 or request club kinds (not `event_cancelled`, which has its own words). */
 export function isNewClubNotice(t: unknown): boolean {
   return has(NEW_CLUB_NOTICE_TYPES, t);
 }
@@ -146,6 +175,16 @@ export function clubNoticeWords(f: NoticeFacts): { title: string; detail?: strin
     case "event_reminder_day":
     case "event_reminder_hour":
       return eventRow("Reminder", `Reminder: ${event}`);
+    case "event_request":
+      // Never the person who asked: the officers' list is one tap away.
+      return eventRow(REQUEST_COPY.noticeAskTitle, REQUEST_COPY.noticeAskDesk(event));
+    case "event_request_approved": {
+      const said = f.orgName?.trim()
+        ? REQUEST_COPY.noticeApprovedNamed(club, event)
+        : REQUEST_COPY.noticeApprovedGeneric(event);
+      // The sentence's full stop goes when the time follows it.
+      return eventRow(REQUEST_COPY.noticeApprovedTitle, said.replace(/\.$/, ""));
+    }
     default:
       return null;
   }
@@ -166,6 +205,8 @@ export function clubNoticeVerb(type: string): { verb: string; event: boolean } |
     case "event_changed": return { verb: "changed the time or place of", event: true };
     case "event_reminder_day":
     case "event_reminder_hour": return { verb: "reminder:", event: true };
+    case "event_request": return { verb: "has new requests to go to", event: true };
+    case "event_request_approved": return { verb: "approved your request to go to", event: true };
     default: return null;
   }
 }
@@ -178,6 +219,8 @@ const enc = encodeURIComponent;
  * Where one of the Dec 9 kinds opens, or null for any other type:
  * - an event kind opens the event on its club's page (`/orgs/<h>?event=<id>`,
  *   clubEventPath's shape), else the club, else the Events tab;
+ * - a request to go opens the club's Requests (`/orgs/<h>/tools/requests`),
+ *   else the Clubs tab; an approved one opens the event like any event kind;
  * - a verify request opens Admin > Clubs (only founders get one);
  * - a repost opens the post;
  * - a Board post opens the club on its Board tab (`?tab=board`);
@@ -186,6 +229,7 @@ const enc = encodeURIComponent;
 export function noticeKindHref(f: NoticeFacts): string | null {
   const handle = f.orgHandle?.trim() || null;
   const club = handle ? `/orgs/${enc(handle)}` : null;
+  if (f.type === "event_request") return club ? `${club}/tools/requests` : "/campus?tab=orgs";
   if (isEventNoticeType(f.type)) {
     if (club && f.eventId) return `${club}?event=${enc(f.eventId)}`;
     if (club) return club;

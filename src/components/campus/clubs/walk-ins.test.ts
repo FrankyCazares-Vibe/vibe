@@ -178,6 +178,15 @@ test("members-only events never show, not even to a founder whose list carries t
   assert.deepEqual(rows(m), []);
 });
 
+test("invited and By request events are not walk-ins either (Dec 11, 2026)", () => {
+  const invited = ev("inv", CHESS, NOW + 24 * HOUR, { visibility: "invited" } as Partial<CampusEvent>);
+  const asked = ev("ask", CHESS, NOW + 24 * HOUR, { visibility: "everyone", admission: "request" } as Partial<CampusEvent>);
+  assert.deepEqual(rows(build({ events: [invited] })), []);
+  assert.deepEqual(rows(build({ events: [asked] })), []);
+  const open = ev("open", CHESS, NOW + 24 * HOUR, { visibility: "everyone", admission: "open" } as Partial<CampusEvent>);
+  assert.equal(rows(build({ events: [open] })).length, 1);
+});
+
 test("clubs the viewer follows or is in are out, by the relations read or by the row itself", () => {
   const events = [ev("e1", CHESS, NOW + HOUR), ev("e2", CLIMB, NOW + 2 * HOUR), ev("e3", DATA, NOW + 3 * HOUR), ev("e4", ANIME, NOW + 4 * HOUR)];
   const clubs = [club(DATA, { role: "member", join_state: "member" }), club(ANIME, { org_follow_state: "following" })];

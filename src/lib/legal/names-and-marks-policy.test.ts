@@ -97,7 +97,7 @@ test("a club from a setup link starts unchecked, and only Verify club in the adm
   assert.equal(unchecked.UNCHECKED_CLUB_LINE, "Vibe hasn't checked this club. Its officers can see your name.");
   assert.ok(
     community().includes(
-      "A club made with a setup link starts unchecked, with no seal, until a founder checks it. If you're not in an unchecked club, Vibe reminds you that its officers can see your name before you RSVP or check in at one of its events.",
+      "A club made with a setup link starts unchecked, with no seal, until a founder checks it. If you're not in an unchecked club, Vibe reminds you that its officers can see your name before you RSVP, ask to go or check in at one of its events.",
     ),
   );
   for (const [name, copy] of [["text", plain(readRoot(TEXT_FILE))], ["page", plain(pageCopy())]] as const) {

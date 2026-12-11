@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { hasDeletedShape } from "@/lib/chat/deleted-note";
+import { eventIsClosed } from "@/lib/events/admission";
 import { chatV2For } from "@/lib/chat/flag-server";
 import { readLatestPerRoom } from "@/lib/chat/latest-per-room";
 import { latestShownPerRoom, orderFollowedBoards, type PreviewRow } from "@/lib/chat/reads";
@@ -160,9 +161,10 @@ export async function GET() {
 }
 
 /**
- * Which of the previews' Event cards point at a MEMBERS-ONLY event (Oct 22,
- * 2026; 20261025100000), read with the service role by the cards' event ids.
- * Null when the read fails: the caller then leaves every Event card out.
+ * Which of the previews' Event cards point at a CLOSED event (Members only,
+ * Oct 22, 2026; invited clubs, Dec 11, 2026: `eventIsClosed`) or a HIDDEN one
+ * (`deleted_at` set, call 14), read with the service role by the cards' event
+ * ids. Null when the read fails: the caller then leaves every Event card out.
  */
 async function membersOnlyEventsOf(
   service: ReturnType<typeof createSupabaseServiceClient>,
@@ -173,14 +175,16 @@ async function membersOnlyEventsOf(
   for (let i = 0; i < ids.length; i += EVENTS_PER_READ) {
     const { data, error } = await service
       .from("events")
-      .select("id")
-      .in("id", ids.slice(i, i + EVENTS_PER_READ))
-      .eq("visibility", "members");
+      .select("id, visibility, deleted_at")
+      .in("id", ids.slice(i, i + EVENTS_PER_READ));
     if (error) {
       console.error(`[${TAG} members-only events]`, error.code, error.message);
       return null;
     }
-    for (const row of (data ?? []) as { id?: unknown }[]) if (typeof row.id === "string") found.add(row.id);
+    for (const row of (data ?? []) as { id?: unknown; visibility?: unknown; deleted_at?: unknown }[]) {
+      if (typeof row.id !== "string") continue;
+      if (eventIsClosed(row.visibility) || (row.deleted_at !== null && row.deleted_at !== undefined)) found.add(row.id);
+    }
   }
   return found;
 }

@@ -7,7 +7,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState, type CSSPrope
 import { OrgInviteSheet } from "@/components/orgs/OrgInviteSheet";
 import { SPRING_SNAPPY, SPRING_SOFT } from "@/lib/motion/springs";
 
-import { planetCount, planetLabel, type ArcCounts, type ArcToolId } from "./club-tools-arc";
+import { planetCount, planetLabel, requestsCount, type ArcCounts, type ArcToolId } from "./club-tools-arc";
 import { openEditPage } from "./club-tools-launcher";
 import { EventsCard, InviteCard, MembersCard, OfficersCard, SettingsCard, type ArcClub, type RosterRead } from "./ClubToolsLauncherCards";
 import { FollowersCard } from "./ClubToolsLauncherFollowers";
@@ -25,7 +25,7 @@ import { PHONE_QUERY } from "./use-phone";
  *
  * The row's Club tools pill is a toggle now, not a link: pressed (coral)
  * while open, its chevron flipped, the coral count of waiting join requests
- * on its little planet. The tray opens right under the row, inside the page
+ * and requests to go on its little planet. The tray opens right under the row, inside the page
  * (no overlay, no dimming), and pushes the rest of the page down: Needs you
  * (the oldest request, Approve and Decline), then the seven tools as small
  * bubbles with their names, and All Club tools. A tool opens its card in
@@ -163,7 +163,7 @@ export function ClubToolsTrayRow({
           ref={pillRef}
           type="button"
           className="vibe-press vibe-club-row-tools"
-          aria-label={planetLabel(live.requests)}
+          aria-label={planetLabel(live.requests, live.eventRequests)}
           aria-expanded={open}
           aria-controls={open ? trayId : undefined}
           onClick={() => (open ? close(false) : show())}
@@ -175,7 +175,7 @@ export function ClubToolsTrayRow({
           style={pillStyle}
         >
           <motion.span aria-hidden initial={false} animate={{ opacity: open ? 1 : 0 }} transition={SPRING_SNAPPY} style={pressedStyle} />
-          <TrayPlanet count={planetCount(live.requests)} />
+          <TrayPlanet count={planetCount(requestsCount(live))} />
           <span style={{ position: "relative", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>Club tools</span>
           <motion.svg
             aria-hidden

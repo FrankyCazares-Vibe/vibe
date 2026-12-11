@@ -2,18 +2,21 @@ import type { Metadata } from "next";
 
 import { RequestsScreen } from "@/components/orgs/tools/RequestsScreen";
 import { ToolsHeader } from "@/components/orgs/tools/tools-ui";
+import { REQUEST_COPY } from "@/lib/events/request-copy";
 
 import { ToolsFailed, ToolsPage } from "../frame";
 import { loadOfficerClub, toolsPath } from "../load-officer-club";
 
 /**
  * `/orgs/<handle>/tools/requests`: the club's join requests, to approve or
- * deny (Club tools, the club's view wave 2, C10). The owner and officers
- * only (`loadOfficerClub`); the list itself comes from the officer-only
- * route, so names and photos never reach anyone else.
+ * deny (Club tools, the club's view wave 2, C10), and since Dec 11, 2026
+ * its events' requests to go (By request events, design 4.4): "Requests."
+ * The owner and officers only (`loadOfficerClub`); the lists themselves
+ * come from the officer-only routes, so names and photos never reach anyone
+ * else. The `event_request` notice opens this page.
  */
 export const metadata: Metadata = {
-  title: "Join requests · Vibe",
+  title: "Requests · Vibe",
   robots: { index: false },
 };
 
@@ -30,9 +33,9 @@ export default async function ClubRequestsPage({ params }: Props) {
       <ToolsHeader
         backHref={toolsPath(club.handle)}
         backLabel="Club tools"
-        title="Join requests."
+        title={REQUEST_COPY.sheetTitle}
         club={club}
-        sub="Approve or deny each one"
+        sub={REQUEST_COPY.toolsSub}
       />
       <RequestsScreen club={club} />
     </ToolsPage>

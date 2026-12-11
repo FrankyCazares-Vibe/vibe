@@ -531,7 +531,12 @@ export async function POST(req: Request, { params }: Params) {
  * members-only events that haven't ended (`dropMembersOnlyRsvpsOnLeave`,
  * service role, best-effort: a failure is logged and the leave stands). The
  * confirms warned first (GET above), and `rsvps_dropped` says how many Going
- * or Interested ones came off, for the toast.
+ * or Interested ones came off, for the toast. Invited-club and By request
+ * events (Dec 11, 2026) need no step here: the database's
+ * `org_members_event_access_on_leave` trigger (20261211180000) drops what the
+ * leaver can no longer reach and keeps a By request Going with an approval.
+ * A hidden event (call 14) keeps its RSVPs (`dropMembersOnlyRsvpsOnLeave`
+ * skips it).
  *
  * Leaving counts against the same `org-join:<uid>` budget as joining
  * (limits wave 3), before the first read: joining and leaving in a loop

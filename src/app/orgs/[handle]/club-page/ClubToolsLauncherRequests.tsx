@@ -1,16 +1,18 @@
 "use client";
 
-import type { JSX, ReactNode } from "react";
+import Link from "next/link";
+import type { CSSProperties, JSX, ReactNode } from "react";
 
 import { LoadFailed } from "@/components/feedback/LoadFailed";
 import { ineligibleLine } from "@/components/orgs/tools/member-rules";
 import type { RequestRow } from "@/components/orgs/tools/types";
 import { vbButton } from "@/components/ui/vibe-button";
+import { REQUEST_COPY } from "@/lib/events/request-copy";
 import { ORG_COPY, shortDateText } from "@/lib/orgs/join-copy";
 
 import { arcTool, displayName, requestsSub } from "./club-tools-arc";
 import { panelOpener, type ArcCardProps } from "./ClubToolsLauncherCards";
-import { ArcCardFrame, ArcNote, ArcPageLink, ArcPersonRow, ArcRise, ArcSkeleton } from "./ClubToolsLauncherParts";
+import { ARC_ICON, ArcCardFrame, ArcGlyph, ArcNote, ArcPageLink, ArcPersonRow, ArcRise, ArcSkeleton } from "./ClubToolsLauncherParts";
 import { useJoinRequests } from "./use-join-requests";
 
 /**
@@ -24,6 +26,11 @@ import { useJoinRequests } from "./use-join-requests";
  * the planet follows (`onCount`), and the page is read again when the arc
  * closes (`onChanged`), so its member count and "needs you" line catch up.
  * The read and the answers are `useJoinRequests` (use-join-requests.ts).
+ *
+ * Requests to go (Dec 11, 2026): the bubble's count adds the people asking
+ * to go to the club's By request events, so while any wait the card opens
+ * with one line, "2 asking to go", to Club tools › Requests, which lists and
+ * answers them (in place, in the panel, on a computer).
  */
 
 /** How many people the card shows; the rest are a tap away on the Requests page. */
@@ -31,6 +38,7 @@ const SHOWN = 4;
 
 export function RequestsCard({
   club,
+  counts,
   onClose,
   onLeave,
   onPanel,
@@ -81,6 +89,9 @@ export function RequestsCard({
   }
 
   const more = rows && rows.length > SHOWN ? rows.length : 0;
+  const requestsHref = `/orgs/${encodeURIComponent(club.handle)}/tools/requests`;
+  const openRequests = panelOpener(onPanel, { screen: "requests" });
+  const asks = counts.eventRequests ?? 0;
   return (
     <ArcCardFrame
       tool={arcTool("requests")}
@@ -89,13 +100,32 @@ export function RequestsCard({
       onClose={onClose}
       footer={
         <ArcPageLink
-          href={`/orgs/${encodeURIComponent(club.handle)}/tools/requests`}
+          href={requestsHref}
           label={more ? `See all ${more.toLocaleString("en-US")} requests` : "Open Join requests"}
           onLeave={onLeave}
-          onOpen={panelOpener(onPanel, { screen: "requests" })}
+          onOpen={openRequests}
         />
       }
     >
+      {asks > 0 ? (
+        <ArcRise index={0}>
+          <Link
+            href={requestsHref}
+            className="vibe-arc-row"
+            onNavigate={(e) => {
+              if (openRequests) {
+                e.preventDefault();
+                openRequests();
+              } else onLeave(requestsHref);
+            }}
+            style={asksRowStyle}
+          >
+            <ArcGlyph d={ARC_ICON.events} size={16} />
+            <span style={{ flex: 1, minWidth: 0 }}>{REQUEST_COPY.askingLine(asks)}</span>
+            <ArcGlyph d="M9 6l6 6-6 6" size={14} />
+          </Link>
+        </ArcRise>
+      ) : null}
       {body}
     </ArcCardFrame>
   );
@@ -175,3 +205,22 @@ function RequestLine({
     />
   );
 }
+
+/** The asks-to-go line: a quiet coral row over the join requests, the whole row a link. */
+const asksRowStyle: CSSProperties = {
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+  minHeight: 44,
+  width: "calc(100% + 20px)",
+  boxSizing: "border-box",
+  margin: "0 -10px 6px",
+  padding: "0 10px",
+  borderRadius: 12,
+  color: "var(--tag-ink)",
+  fontFamily: "DM Sans, sans-serif",
+  fontSize: 13.5,
+  fontWeight: 700,
+  textDecoration: "none",
+  WebkitTapHighlightColor: "transparent",
+};

@@ -223,3 +223,13 @@ test("check-in stays on the Events card, once; the event-chat line is in the ope
   assert.match(parts, /\{chatLine \? OPENED_COPY\.chatLine : null\}/, "the chat line sits under the counts");
   assert.doesNotMatch(parts, /CheckinSlot/);
 });
+
+test("the two Dec 11 refusals read the same words as REQUEST_COPY (request-copy.ts)", async () => {
+  const copySpec = "./request-copy.ts";
+  const { REQUEST_COPY } = (await import(copySpec)) as typeof import("./request-copy");
+  assert.equal(m.CHECKIN_ERRORS.event_unavailable, REQUEST_COPY.checkinUnavailable);
+  assert.equal(m.CHECKIN_ERRORS.ask_first, REQUEST_COPY.checkinAskFirst);
+  for (const s of [m.CHECKIN_ERRORS.event_unavailable, m.CHECKIN_ERRORS.ask_first]) {
+    assert.doesNotMatch(s, /block|removed|taken out/i, "never names a block or a removal");
+  }
+});

@@ -113,6 +113,8 @@ export default async function CheckinPage({ params, searchParams }: Props) {
     .from("events")
     .select("id,title,starts_at,ends_at,location,org_id")
     .eq("id", id)
+    // A hidden event (call 14) reads as missing, to its officers too: nobody checks in.
+    .is("deleted_at", null)
     .maybeSingle();
   if (error) console.error("[campus/checkin page] event read", error.code);
   const row = (data ?? null) as EventRow | null;

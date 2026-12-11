@@ -59,7 +59,8 @@ export function Sections5aTo5d() {
       <LegalP>
         These need a signed-in account, or more (<Sec to="5b">5b</Sec> to{" "}
         <Sec to="5g">5g</Sec>): your reposts, follower and following lists,
-        chats, RSVP lists, event check-in lists and member lists. A club the
+        chats, RSVP lists, requests to go, event check-in lists and member
+        lists. A club the
         Vibe team has hidden, or the profile of a suspended or banned account,
         looks like a page that does not exist.
       </LegalP>
@@ -68,6 +69,10 @@ export function Sections5aTo5d() {
         signed in. Signed out, they still see your public profile and posts.
         Vibe does not notify a person you block. If they open your profile while
         signed in, though, Vibe tells them this account has restricted them.
+        If a club&apos;s owner or one of its officers blocks you, you cannot
+        RSVP, ask to go or check in at that club&apos;s events while the block
+        stands, and your RSVPs and requests for its upcoming events are taken
+        off. You still see the events any student sees.
       </LegalP>
 
       <SubH3 n="5b" />
@@ -88,8 +93,18 @@ export function Sections5aTo5d() {
           Club events, with Going and Interested totals and, once at least 5
           people have checked in at one, how many did. One exception: an event
           its club marks &ldquo;Members only&rdquo;, which only its members
-          see. Only they can RSVP to it or check themselves in. An
-          event&apos;s cover photo is shown to whoever can see the event.
+          see. Only they can RSVP to it or check themselves in. A club can
+          also show an event only to clubs it invites: then only the members
+          of those clubs and of the club see it, RSVP to it or check
+          themselves in. On an event marked By request, people who are not in
+          the club tap Ask to go instead of Going. Only the club&apos;s owner
+          and officers see who asked, and you see only your own request. If
+          they approve it, you are Going and Vibe tells you. Without an
+          approval you cannot check yourself in at its door. Someone the club
+          took out, or one of its owner or officers blocked, still sees the
+          events any student sees, but cannot RSVP, ask to go or check in at
+          the club&apos;s events. An event&apos;s cover photo is shown to
+          whoever can see the event.
         </li>
         <li>
           Search finds accounts that finished setting up, verified or not,

@@ -142,7 +142,12 @@ test("a visible Everyone event's cover: 307 to an hour-long signed link, kept fi
 
 test("a Members only event, or any event of a hidden club: private, no-store", async (t) => {
   quiet(t);
-  for (const w of [{ row: { ...ROW, visibility: "members" } }, { hidden: true, member: true }, { hidden: true, admin: true }] as World[]) {
+  for (const w of [
+    { row: { ...ROW, visibility: "members" } },
+    { row: { ...ROW, visibility: "invited" } },
+    { hidden: true, member: true },
+    { hidden: true, admin: true },
+  ] as World[]) {
     setup(w);
     const res = await get();
     assert.equal(res.status, 307, JSON.stringify(w));
@@ -220,4 +225,14 @@ test("a failed event read is a 500 logged with its code only; storage not config
   const off = setup({ r2: false });
   assert.equal((await get()).status, 503);
   assert.deepEqual(off.signed, []);
+});
+
+test("a hidden (deleted) event (Dec 11, 2026, call 14): the same 404, nothing signed, no service read", async (t) => {
+  quiet(t);
+  const { reads, signed } = setup({ row: { ...ROW, deleted_at: "2026-10-02T00:00:00Z" } });
+  const res = await get();
+  assert.equal(res.status, 404);
+  assert.deepEqual(await res.json(), { ok: false, error: "Not found", code: "not_found" });
+  assert.deepEqual(signed, []);
+  assert.deepEqual(reads, ["cookie:events"]);
 });

@@ -12,14 +12,19 @@ import { test } from "node:test";
 const specifier = "./club-tools-arc.ts";
 const arc = (await import(specifier)) as typeof import("./club-tools-arc");
 const { ARC, ARC_TOOLS } = arc;
+const copySpecifier = "../../../../lib/events/request-copy.ts";
+const { REQUEST_COPY } = (await import(copySpecifier)) as typeof import("../../../../lib/events/request-copy");
 
-test("seven tools in the board's order, Join requests the one hot bubble in the middle", () => {
+test("seven tools in the board's order, Requests the one hot bubble in the middle", () => {
   assert.deepEqual(
     ARC_TOOLS.map((t) => t.id),
     ["invite", "members", "followers", "requests", "officers", "events", "settings"],
   );
   assert.deepEqual(ARC_TOOLS.filter((t) => t.hot).map((t) => t.id), ["requests"]);
   assert.equal(ARC_TOOLS[3].id, "requests");
+  // It counts join requests and asks to go (Dec 11, 2026), so it says what
+  // Club tools' row and panel say.
+  assert.equal(arc.arcTool("requests").name, REQUEST_COPY.menuItem);
 });
 
 test("a tall window draws the board's arc: radius 236 round the planet 36px in from the right edge", () => {
@@ -104,18 +109,40 @@ test("counts on the bubbles and the planet", () => {
   assert.equal(arc.planetLabel(0), "Club tools");
   assert.equal(arc.planetLabel(1), "Club tools, 1 wants to join");
   assert.equal(arc.planetLabel(2), "Club tools, 2 want to join");
+  // Asks to go (Dec 11, 2026): said after the join requests, in REQUEST_COPY's words.
+  assert.equal(arc.planetLabel(2, 1), `Club tools, 2 want to join, ${REQUEST_COPY.askingLine(1)}`);
+  assert.equal(arc.planetLabel(0, 3), `Club tools, ${REQUEST_COPY.askingLine(3)}`);
+  assert.equal(arc.planetLabel(null, null), "Club tools");
+});
+
+test("the Requests count adds the asks to go to the join requests", () => {
+  assert.equal(arc.requestsCount({ requests: 2, eventRequests: 3 }), 5);
+  assert.equal(arc.requestsCount({ requests: 0, eventRequests: 2 }), 2);
+  // A caller that doesn't read the asks: join only.
+  assert.equal(arc.requestsCount({ requests: 4 }), 4);
+  // A failed read is never half a number.
+  assert.equal(arc.requestsCount({ requests: null, eventRequests: 3 }), null);
+  assert.equal(arc.requestsCount({ requests: 2, eventRequests: null }), null);
+  const counts = { requests: 1, members: 4, followers: 9, eventRequests: 2 };
+  assert.equal(arc.toolCount("requests", counts), 3);
+  assert.equal(arc.toolCount("members", counts), 4);
+  assert.equal(arc.toolCount("followers", counts), 9);
+  assert.equal(arc.toolCount("events", counts), null);
+  assert.equal(arc.planetCount(arc.requestsCount(counts)), "3");
+  // Only asks waiting: the bubble still says someone is.
+  assert.equal(arc.bubbleLabel("requests", { requests: 0, members: null, followers: null, eventRequests: 2 }), "Requests, 2 waiting");
 });
 
 test("each bubble's name, said and shown", () => {
   const counts = { requests: 1, members: 4, followers: 1200 };
-  assert.equal(arc.bubbleLabel("requests", counts), "Join requests, 1 waiting");
+  assert.equal(arc.bubbleLabel("requests", counts), "Requests, 1 waiting");
   assert.equal(arc.bubbleLabel("members", counts), "Members, 4");
   assert.equal(arc.bubbleLabel("followers", counts), "Followers, 1,200");
   assert.equal(arc.bubbleLabel("events", counts), "Past events, who came");
   assert.equal(arc.bubbleLabel("settings", counts), "Club settings");
-  assert.equal(arc.bubbleLabel("requests", { requests: 0, members: null, followers: null }), "Join requests, no one waiting");
+  assert.equal(arc.bubbleLabel("requests", { requests: 0, members: null, followers: null }), "Requests, no one waiting");
   // A failed read says nothing rather than a zero.
-  assert.equal(arc.bubbleLabel("requests", { requests: null, members: null, followers: null }), "Join requests");
+  assert.equal(arc.bubbleLabel("requests", { requests: null, members: null, followers: null }), "Requests");
   assert.equal(arc.bubbleLabel("members", { requests: null, members: null, followers: null }), "Members");
 });
 

@@ -115,9 +115,9 @@ export function accountUpcomingEventLine(name: unknown, opts: { restricted?: boo
 export type UpcomingCheck = { ok: true; blocked: boolean } | { ok: false };
 
 /**
- * B7's read: does any event of the club that hasn't ended have someone other
- * than `actorId` going or maybe? A read error is `{ ok: false }`: the caller
- * must not delete then.
+ * B7's read: does any event of the club that hasn't ended (and isn't hidden,
+ * call 14) have someone other than `actorId` going or maybe? A read error is
+ * `{ ok: false }`: the caller must not delete then.
  */
 export async function upcomingEventHasPeople(
   service: SupabaseClient,
@@ -129,7 +129,10 @@ export async function upcomingEventHasPeople(
     .from("events")
     .select("id, ends_at")
     .eq("org_id", orgId)
-    .gt("ends_at", new Date(nowMs).toISOString());
+    .gt("ends_at", new Date(nowMs).toISOString())
+    // A hidden event (call 14) can't be cancelled any more, so it never
+    // holds up deleting the club (critique 7).
+    .is("deleted_at", null);
   if (error) {
     console.error("[club delete] events read", { orgId, code: error.code });
     return { ok: false };

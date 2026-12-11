@@ -70,8 +70,8 @@ type Tables = Record<string, Row[]>;
 type Filter = (row: Row) => boolean;
 
 /**
- * An in-memory PostgREST stand-in: select / delete with eq, neq, gt, in and
- * limit; `count: "exact", head: true` answers a count. `fail` names a
+ * An in-memory PostgREST stand-in: select / delete with eq, neq, gt, in, is
+ * and limit; `count: "exact", head: true` answers a count. `fail` names a
  * "table:select" or "table:delete" that answers an error instead.
  */
 function fakeClient(user: string | null, tables: Tables, fail: Set<string>, log: string[]) {
@@ -87,6 +87,7 @@ function fakeClient(user: string | null, tables: Tables, fail: Set<string>, log:
     b.neq = (c: string, v: unknown) => (filters.push((r) => r[c] !== v), b);
     b.gt = (c: string, v: string) => (filters.push((r) => String(r[c]) > v), b);
     b.in = (c: string, vs: unknown[]) => (filters.push((r) => vs.includes(r[c])), b);
+    b.is = (c: string, v: unknown) => (filters.push((r) => (r[c] ?? null) === v), b);
     b.limit = (n: number) => ((max = n), b);
     const run = () => {
       log.push(`${table}:${op}`);
@@ -213,13 +214,15 @@ test("B7: a maybe counts too (the cancel notice tells maybes), and so does an ev
   assert.equal((await del()).status, 409);
 });
 
-test("B7 doesn't stop it: an ended event, a 'no', the owner's own RSVP, or nobody at all", async () => {
+test("B7 doesn't stop it: an ended event, a 'no', the owner's own RSVP, a hidden event, or nobody at all", async () => {
   const ended = { id: EVENT, org_id: ORG, starts_at: at(-5 * HOUR), ends_at: at(-HOUR) };
   const cases: Opts[] = [
     { events: [ended], rsvps: [{ event_id: EVENT, user_id: GUEST, status: "going" }] },
     { events: [upcoming()], rsvps: [{ event_id: EVENT, user_id: GUEST, status: "no" }] },
     { events: [upcoming()], rsvps: [{ event_id: EVENT, user_id: OWNER, status: "going" }] },
     { events: [upcoming()], rsvps: [] },
+    // A hidden event (the club deleted it after check-ins) can't be cancelled, so it never blocks.
+    { events: [{ ...upcoming(-HOUR), deleted_at: at(-HOUR) }], rsvps: [{ event_id: EVENT, user_id: GUEST, status: "going" }] },
     {},
   ];
   for (const [i, c] of cases.entries()) {

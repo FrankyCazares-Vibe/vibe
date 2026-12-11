@@ -18,8 +18,9 @@ import { vbButton } from "@/components/ui/vibe-button";
 import { campusDay } from "@/components/campus/tonight/campus-time";
 import { campusInstant, dateTile, setDay, setStart, startIsPast, startTooFar, stepEnd, timeRange, wallTimeExists, type AgainRow, type DraftWhen, type EventFormField } from "@/lib/events/new-event-form";
 import { EVENT_MAX_DESCRIPTION, EVENT_MAX_LOCATION, EVENT_MAX_TITLE } from "@/lib/events/manage";
+import { REQUEST_COPY } from "@/lib/events/request-copy";
 
-import { MorePanel, MoreToggle } from "./More";
+import { MorePanel, MoreToggle, type AudienceProps } from "./More";
 import { NewEventFrame } from "./NewEventFrame";
 import { ClubPicker, DiscardAsk, FieldError, PlaceChips, PostOneAgain } from "./SheetParts";
 import type { EligibleOrg } from "./types";
@@ -58,9 +59,10 @@ export type NewEventBodyProps = {
   moreOpen: boolean;
   setMoreOpen: (open: boolean) => void;
   cover: EventCover | null;
-  visibility: "everyone" | "members";
-  onVisibility: (v: "everyone" | "members") => void;
-  flipping: boolean;
+  /** Who can see it, By request and the invite picker (More.tsx's AudienceProps). */
+  audience: AudienceProps;
+  /** "Clubs you invite" with no club picked: the key is off and the line under it says so. */
+  inviteMissing: boolean;
   canBeMembersOnly: boolean;
   asking: boolean;
   onKeep: () => void;
@@ -258,7 +260,7 @@ export function NewEventBody(p: NewEventBodyProps) {
               : { text: p.description.trim() || null, placeholder: "Add details", onPress: openDetails },
           }}
           cover={p.cover?.preview ? { src: p.cover.preview } : null}
-          membersOnly={p.visibility === "members"}
+          membersOnly={p.audience.visibility === "members"} // fail-open-scan: ok composer state: the chip for the picked choice
           ariaLabel="The event, as members will see it"
           onClick={open ? () => p.setPickerOpen(false) : undefined}
           // The sheet is var(--paper): in Night the card is lifted a step, as the board draws it.
@@ -303,14 +305,11 @@ export function NewEventBody(p: NewEventBodyProps) {
                 coverInvalid={bad("cover")}
                 errorId={errId}
                 busy={p.busy}
-                membersOnly={p.visibility === "members"}
                 canBeMembersOnly={p.canBeMembersOnly}
-                clubName={p.club?.name ?? null}
-                flipping={p.flipping}
-                onMembersOnly={(on) => p.onVisibility(on ? "members" : "everyone")}
+                audience={bad("audience") ? { ...p.audience, invalidId: errId } : p.audience}
               />
             ) : null}
-            {bad("cover") ? <FieldError id={errId} night={p.night}>{failure?.message}</FieldError> : null}
+            {bad("cover") || bad("audience") ? <FieldError id={errId} night={p.night}>{failure?.message}</FieldError> : null}
           </>
         )}
       </div>
@@ -319,13 +318,16 @@ export function NewEventBody(p: NewEventBodyProps) {
   );
 
   const keyWords = p.editing ? (p.busy ? "Saving…" : "Save changes") : p.busy ? "Posting…" : "Post event";
-  const line = p.editing
-    ? p.visibility === "members"
-      ? "Changes show for members right away."
-      : "Changes show right away."
-    : p.club ? `Posting as ${p.club.name}. Your name isn't on it.` : null;
+  const visibility = p.audience.visibility;
+  const line = p.inviteMissing
+    ? REQUEST_COPY.pickOne
+    : p.editing
+      ? visibility === "members" // fail-open-scan: ok composer state: the line for the picked choice
+        ? "Changes show for members right away."
+        : "Changes show right away."
+      : p.club ? `Posting as ${p.club.name}. Your name isn't on it.` : null;
   // Who gets a notice (Dec 9, 2026): src/components/events/new-event/who-hears.ts.
-  const hears = p.editing || p.club ? whoHearsLine({ editing: p.editing, visibility: p.visibility }) : null;
+  const hears = p.editing || p.club ? whoHearsLine({ editing: p.editing, visibility }) : null;
   const footer = p.asking ? null : (
     <>
       <button

@@ -1,6 +1,7 @@
 /**
- * The shapes Club tools pass around (the club's view, wave 2, C10). Type
- * only, so the pure helpers next to it still load under plain `node --test`.
+ * The shapes Club tools pass around (the club's view, wave 2, C10). Types
+ * and one pure count rule (`requestsWaiting`), so the pure helpers next to
+ * it still load under plain `node --test`.
  * The row shapes mirror the officer-only routes they come from; names and
  * photos only ever reach a page through those routes.
  */
@@ -64,3 +65,18 @@ export type FollowerRow = {
   org_follow_source: string | null;
   member_role: string | null;
 };
+
+/**
+ * Everything waiting on the officers (By request events, Dec 11, 2026;
+ * design 4.4): join requests plus requests to go, for the "Requests" row,
+ * the Club tools card and the "needs you" line's target. A null (a failed
+ * read) stays null, never shown as a zero or as half the number. An
+ * `undefined` event count is a caller that doesn't read it yet: the join
+ * count alone. Pure, so it loads under plain `node --test`.
+ */
+export function requestsWaiting(join: number | null, events: number | null | undefined): number | null {
+  const ok = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n >= 0;
+  if (!ok(join)) return null;
+  if (events === undefined) return join;
+  return ok(events) ? join + events : null;
+}

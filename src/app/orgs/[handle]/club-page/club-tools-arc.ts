@@ -22,12 +22,17 @@ export type ArcToolId = "invite" | "members" | "followers" | "requests" | "offic
 /** One bubble. `tint` is an "r,g,b" triple for the bubble's glow and its card's. */
 export type ArcTool = { id: ArcToolId; name: string; tint: string; hot: boolean };
 
-/** The Arc's order, top to bottom; Join requests, bigger and coral, in the middle. */
+/**
+ * The Arc's order, top to bottom; Requests, bigger and coral, in the middle.
+ * "Requests" (Dec 11, 2026): its count is join requests plus requests to go
+ * (`requestsCount`), and it says REQUEST_COPY.menuItem, as Club tools' row
+ * and panel do (club-tools-arc.test.ts holds the two the same).
+ */
 export const ARC_TOOLS: readonly ArcTool[] = Object.freeze([
   { id: "invite", name: "Invite and share", tint: "255,176,138", hot: false },
   { id: "members", name: "Members", tint: "160,124,255", hot: false },
   { id: "followers", name: "Followers", tint: "92,206,196", hot: false },
-  { id: "requests", name: "Join requests", tint: "255,92,53", hot: true },
+  { id: "requests", name: "Requests", tint: "255,92,53", hot: true },
   { id: "officers", name: "Officers and titles", tint: "242,194,91", hot: false },
   { id: "events", name: "Past events", tint: "120,170,255", hot: false },
   { id: "settings", name: "Club settings", tint: "200,192,220", hot: false },
@@ -144,9 +149,39 @@ export function arcLayout(width: number, height: number, leftInset: number = ARC
 
 // ── Words ─────────────────────────────────────────────────────────────────
 
-export type ArcCounts = { requests: number | null; members: number | null; followers: number | null };
+/**
+ * `requests` is join requests; `eventRequests` (Dec 11, 2026) the requests
+ * to go waiting on the club's By request events (loadOfficerCounts
+ * `pendingEventRequests`). Left out, a caller that doesn't read them.
+ */
+export type ArcCounts = {
+  requests: number | null;
+  members: number | null;
+  followers: number | null;
+  eventRequests?: number | null;
+};
 
 const isCount = (n: number | null | undefined): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0;
+
+/**
+ * Everything waiting on the officers: join requests plus requests to go
+ * (tools/types.ts `requestsWaiting`, restated so this file stays pure). A
+ * failed read is null, never half the number; asks left out = join only.
+ */
+export function requestsCount(counts: Pick<ArcCounts, "requests" | "eventRequests">): number | null {
+  const join = counts.requests;
+  if (!isCount(join)) return null;
+  if (counts.eventRequests === undefined) return join;
+  return isCount(counts.eventRequests) ? join + counts.eventRequests : null;
+}
+
+/** The number a bubble carries: Requests (join + asks), Members, Followers; null for the rest. */
+export function toolCount(id: ArcToolId, counts: ArcCounts): number | null {
+  if (id === "requests") return requestsCount(counts);
+  if (id === "members") return counts.members;
+  if (id === "followers") return counts.followers;
+  return null;
+}
 
 /** The number on a bubble's shoulder: none when unknown or nothing, "99+" past 99. */
 export function chipText(n: number | null | undefined): string | null {
@@ -154,24 +189,33 @@ export function chipText(n: number | null | undefined): string | null {
   return n > 99 ? "99+" : String(Math.floor(n));
 }
 
-/** The planet's coral count, join requests only; small, so "9+" past 9 (as the old handle). */
+/** The planet's coral count (`requestsCount`: join requests and asks to go); small, so "9+" past 9 (as the old handle). */
 export function planetCount(n: number | null | undefined): string | null {
   if (!isCount(n) || n < 1) return null;
   return n > 9 ? "9+" : String(Math.floor(n));
 }
 
-/** The planet's name for a screen reader: "Club tools, 2 want to join". */
-export function planetLabel(requests: number | null | undefined): string {
-  if (!isCount(requests) || requests < 1) return "Club tools";
-  const n = Math.floor(requests);
-  return `Club tools, ${n.toLocaleString("en-US")} ${n === 1 ? "wants" : "want"} to join`;
+/**
+ * The planet's name for a screen reader: "Club tools, 2 want to join", and
+ * the asks to go after it ("…, 1 asking to go", REQUEST_COPY.askingLine's
+ * words; Dec 11, 2026), so the number it carries is said whole.
+ */
+export function planetLabel(requests: number | null | undefined, asks?: number | null): string {
+  const parts: string[] = [];
+  if (isCount(requests) && requests >= 1) {
+    const n = Math.floor(requests);
+    parts.push(`${n.toLocaleString("en-US")} ${n === 1 ? "wants" : "want"} to join`);
+  }
+  if (isCount(asks) && asks >= 1) parts.push(`${Math.floor(asks).toLocaleString("en-US")} asking to go`);
+  return ["Club tools", ...parts].join(", ");
 }
 
 /** The grey words after a bubble's name in its label ("1 waiting", "4", "who came"). */
 export function bubbleMeta(id: ArcToolId, counts: ArcCounts): string {
   if (id === "requests") {
-    if (!isCount(counts.requests)) return "";
-    return counts.requests > 0 ? `${counts.requests.toLocaleString("en-US")} waiting` : "no one waiting";
+    const n = requestsCount(counts);
+    if (!isCount(n)) return "";
+    return n > 0 ? `${n.toLocaleString("en-US")} waiting` : "no one waiting";
   }
   if (id === "members" && isCount(counts.members)) return counts.members.toLocaleString("en-US");
   if (id === "followers" && isCount(counts.followers)) return counts.followers.toLocaleString("en-US");
@@ -179,7 +223,7 @@ export function bubbleMeta(id: ArcToolId, counts: ArcCounts): string {
   return "";
 }
 
-/** A bubble's whole name, said and shown: "Join requests, 1 waiting". */
+/** A bubble's whole name, said and shown: "Requests, 1 waiting". */
 export function bubbleLabel(id: ArcToolId, counts: ArcCounts): string {
   const meta = bubbleMeta(id, counts);
   const name = arcTool(id).name;

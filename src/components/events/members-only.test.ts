@@ -36,10 +36,23 @@ test("eventVisibility: only an exact \"members\" is members-only; anything else 
   assert.equal(m.eventVisibility(undefined), "everyone");
   assert.equal(m.isMembersOnly({ visibility: "members" }), true);
   assert.equal(m.isMembersOnly({ id: "e1" }), false);
+  // Clubs you invite (Dec 11, 2026): its own value, and never the Members only chip.
+  assert.equal(m.eventVisibility({ visibility: "invited" }), "invited");
+  assert.equal(m.isMembersOnly({ visibility: "invited" }), false);
 });
 
-test("the choices: Everyone first (the default), then Members only", () => {
-  assert.deepEqual([...m.EVENT_VISIBILITIES], ["everyone", "members"]);
+test("isClosedEvent: every word but exactly \"everyone\" is closed; a payload from before the field stays open", () => {
+  for (const v of ["members", "invited", "Members", "someday", "", true, 0]) {
+    assert.equal(m.isClosedEvent({ visibility: v }), true, String(v));
+  }
+  assert.equal(m.isClosedEvent({ visibility: "everyone" }), false);
+  assert.equal(m.isClosedEvent({}), false);
+  assert.equal(m.isClosedEvent({ visibility: null }), false);
+  assert.equal(m.isClosedEvent(null), false);
+});
+
+test("the choices: Everyone first (the default), then Members only, then Clubs you invite", () => {
+  assert.deepEqual([...m.EVENT_VISIBILITIES], ["everyone", "members", "invited"]);
   assert.equal(m.MEMBERS_ONLY_COPY.question, "Who can see it");
   assert.equal(m.MEMBERS_ONLY_COPY.everyone, "Everyone");
   assert.equal(m.MEMBERS_ONLY_COPY.members, "Members only");
@@ -56,8 +69,10 @@ test("visibilityHint: names the club; says the RSVPs come off only on a flip", (
   assert.match(flip, /RSVPs from people who aren't members come off\.$/);
 });
 
-test("shareRefused: only a members-only event, only on the Board", () => {
+test("shareRefused: only a closed event (members only, invited), only on the Board", () => {
   assert.equal(m.shareRefused("board", { visibility: "members" }), true);
+  assert.equal(m.shareRefused("board", { visibility: "invited" }), true);
+  assert.equal(m.shareRefused("lounge", { visibility: "invited" }), false);
   assert.equal(m.shareRefused("board", { visibility: "everyone" }), false);
   assert.equal(m.shareRefused("board", {}), false);
   for (const kind of ["lounge", "officers", "event", "room"]) {
@@ -113,10 +128,13 @@ test("the New event sheet sends visibility: always on create, only when changed 
   assert.match(sheet, /editChanges\(/, "an edit sends only what changed");
   const rules = read("lib/events/new-event-form.ts");
   assert.match(rules, /if \(draft\.visibility !== initial\.visibility\) out\.visibility = draft\.visibility;/);
-  // The choice is the Members only switch behind More, with the club's line under it.
+  // The choice is "Who can see it" behind More (three choices, Dec 11, 2026),
+  // the club's line under it (audienceHint keeps visibilityHint for Members
+  // only), then the By request switch.
   const more = read("components/events/new-event/More.tsx");
+  assert.match(more, /role="radiogroup"/);
   assert.match(more, /<Switch\b/);
-  assert.match(more, /visibilityHint\(clubName, flipping\)/);
+  assert.match(rules, /if \(p\.visibility === "members"\) return visibilityHint\(p\.clubName, p\.narrowing\);/);
   assert.match(read("components/mobile/messages/compose/CardSheet.tsx"), /role="switch"[\s\S]{0,200}aria-checked=\{on\}/);
   assert.match(read("app/campus/campus-home.tsx"), /export function CreateEventModal\(props: CreateEventModalProps\) \{\s*return <NewEventSheet \{\.\.\.props\} \/>;/);
 });

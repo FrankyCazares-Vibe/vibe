@@ -302,6 +302,9 @@ test("the thank-you never names a Members only event: it's a post visitors read"
   assert.equal(thankYouStarter(blitz, secret, FRIDAY_NOON), "Thank you to everyone who came to Blitz Night!");
   // A Members only event thanked: no title.
   assert.equal(thankYouStarter({ ...blitz, visibility: "members" }, rapid, FRIDAY_NOON), "Thank you to everyone who came! Next up: Rapid Night, Tuesday.");
+  // An invited event (Dec 11, 2026) is closed the same way: never named.
+  assert.equal(thankYouStarter({ ...blitz, visibility: "invited" }, rapid, FRIDAY_NOON), "Thank you to everyone who came! Next up: Rapid Night, Tuesday.");
+  assert.equal(thankYouStarter(blitz, { ...secret, visibility: "invited" }, FRIDAY_NOON), "Thank you to everyone who came to Blitz Night!");
 });
 
 test("the shared event: the club's link to it and one line of words", () => {

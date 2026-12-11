@@ -67,6 +67,8 @@ export type ActivityRow = {
    * client; null for every other type, and for a club row whose club
    * couldn't be read (it renders "a club", or "your club" on a join request).
    * A join request's `actor` is the student who asked (Oct 22, 2026).
+   * The Dec 9 club kinds and the two request kinds (Dec 11, 2026) carry
+   * their club here too, and never an actor (withEventNotices drops it).
    */
   org: NotificationOrg | null;
   /**
@@ -78,7 +80,8 @@ export type ActivityRow = {
   event_starts_at: string | null;
   /**
    * The Dec 9, 2026 event kinds only (event_new, event_changed, the
-   * reminders): the event a tap opens. Absent on every other type.
+   * reminders) and the two request kinds (Dec 11, 2026): the event a tap
+   * opens. Absent on every other type.
    */
   event_id?: string | null;
 };
@@ -277,6 +280,8 @@ export async function GET(req: Request) {
       .eq("user_id", user.id)
       .in("status", ["going", "maybe"])
       .gte("event.ends_at", nowIso)
+      // Hidden while under way (call 14): out of Coming up, an officer's too.
+      .is("event.deleted_at", null)
       .lte("event.starts_at", weekFromNowIso)
       .order("event(starts_at)", { ascending: true })
       .limit(UPCOMING_LIMIT),

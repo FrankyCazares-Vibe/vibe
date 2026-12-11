@@ -22,12 +22,27 @@
  * is lifted out and NEVER sent: a client sees the picture's address, not
  * the storage key, and a key that isn't a cover of this event's own club
  * (`isEventCoverKey`) reads as none.
+ *
+ * BY REQUEST AND INVITED CLUBS (Dec 11, 2026; design 2.2, 7.6): after
+ * cover_url come `admission` ("open" | "request"), `viewer_request` (the
+ * viewer's own request: "pending" | "approved" | "declined" | null),
+ * `viewer_ask` (the asker's key, admission.ts `viewerAskFor`: host members
+ * never ask) and `viewer_invited` (an invited event the viewer sees through
+ * a club it invites). On rows the viewer manages only, then:
+ * `pending_requests` (how many wait; nobody else sees a request count) and
+ * `invited_clubs` ({id,name,handle}[], which clubs it invites; null when
+ * that read failed, so the composer knows the list is unknown). In the
+ * officers' term view (call 14) only, last: `deleted` (hidden after it ended
+ * or after people checked in). The row's `admission` and `deleted_at` are
+ * lifted out like `visibility`; `deleted_at` itself is never sent.
+ * `visibility` may now be "invited" too.
  */
 
 import { checkinListFields, type CheckinStateRow } from "@/lib/events/event-checkin";
 import { orgAssetProxyUrl } from "@/lib/org-asset-url";
 
 import { eventCoverProxyUrl, isEventCoverKey } from "./event-cover-url";
+import { eventAdmissionOf, viewerAskFor, type EventRequestStatus } from "./admission";
 import { eventIconOf } from "./event-icons";
 import { viewerCanManage, withoutClubCreator } from "./manage";
 import { eventVisibilityOf } from "./validate";
@@ -37,10 +52,11 @@ import { eventVisibilityOf } from "./validate";
  * `visibility` (20261025100000), then `icon` (20261027100000, Oct 23, 2026),
  * then `cover_key` (20261028100000, Oct 23, 2026), last: the code needs
  * every one of them, so each migration is applied before the code that
- * reads it deploys (their headers say so).
+ * reads it deploys (their headers say so). Then `admission` and
+ * `deleted_at` (20261211180000, Dec 11, 2026), under the same rule.
  */
 export const EVENT_ROW_COLUMNS =
-  "id,org_id,creator_id,title,description,starts_at,ends_at,location,created_at,visibility,icon,cover_key";
+  "id,org_id,creator_id,title,description,starts_at,ends_at,location,created_at,visibility,icon,cover_key,admission,deleted_at";
 
 export type EventListRow = {
   id: string;
@@ -58,6 +74,10 @@ export type EventListRow = {
   icon?: string | null;
   /** The cover photo's storage key or null (none); optional for the same reason. Never sent on. */
   cover_key?: string | null;
+  /** "open" | "request" (Dec 11, 2026); optional for the same reason. */
+  admission?: string | null;
+  /** When the club hid it (call 14), or null; optional for the same reason. Never sent on. */
+  deleted_at?: string | null;
   // Club rows come back with `{ id }` only (the club creator embed) and leave
   // as `creator: null` (withoutClubCreator); org-less rows, in full.
   creator: {
@@ -81,6 +101,9 @@ export type EventOrgCard = {
 
 export type EventViewerStatus = "going" | "maybe";
 
+/** An invited club as officers see it on their own event's item. */
+export type InvitedClubCard = { id: string; name: string; handle: string };
+
 /** A count from an RPC row as a whole number: NaN, negatives or missing -> 0. */
 export function toCount(value: unknown): number {
   const n = Number(value);
@@ -103,11 +126,29 @@ export function toEventListItem(
      * floor is already applied by the database.
      */
     checkin?: CheckinStateRow;
+    /** The viewer's own event_requests status (Dec 11, 2026); left out = none. */
+    viewerRequest?: EventRequestStatus | null;
+    /** The viewer is a member (any role) of row.org_id: never asks. */
+    isHostMember?: boolean;
+    /** An invited event the viewer sees through a club it invites. */
+    viewerInvited?: boolean;
+    /** Officer rows only: how many requests wait. */
+    pendingRequests?: number;
+    /** Officer rows only: the clubs it invites; null when that read failed (sent as null: "list unknown"). */
+    invitedClubs?: InvitedClubCard[] | null;
+    /** The officers' term view (call 14): adds `deleted`, last. */
+    termView?: boolean;
   },
 ) {
   const org = ctx.org;
   // Out of the row's place, back in at the very end (see the header).
-  const { visibility, icon, cover_key: coverKey, ...rest } = row;
+  const { visibility, icon, cover_key: coverKey, admission, deleted_at: deletedAt, ...rest } = row;
+  const manages = viewerCanManage({
+    orgId: row.org_id,
+    creatorId: row.creator_id,
+    viewerId: ctx.viewerId,
+    viewerIsOfficer: ctx.viewerIsOfficer,
+  });
   return {
     ...withoutClubCreator(rest),
     going_count: ctx.goingCount,
@@ -116,12 +157,7 @@ export function toEventListItem(
     // `is_creator` only hides Report on your own event (the report route
     // refuses its creator); it grants nothing.
     is_creator: row.creator_id === ctx.viewerId,
-    viewer_can_manage: viewerCanManage({
-      orgId: row.org_id,
-      creatorId: row.creator_id,
-      viewerId: ctx.viewerId,
-      viewerIsOfficer: ctx.viewerIsOfficer,
-    }),
+    viewer_can_manage: manages,
     // Same shape the old `org:orgs(...)` embed produced, so no client changes.
     org: org ? { ...org, logo_url: orgAssetProxyUrl(org.handle, org.logo_url, "logo") } : null,
     // After `org` on purpose: the three new keys come last.
@@ -132,6 +168,21 @@ export function toEventListItem(
     icon: eventIconOf(icon),
     // Then (Oct 23, 2026, event covers): its cover photo's address, never the key.
     cover_url: eventCoverProxyUrl(row.id, isEventCoverKey(coverKey, row.org_id) ? coverKey : null),
+    // Then (Dec 11, 2026): By request and invited clubs.
+    admission: eventAdmissionOf(admission),
+    viewer_request: ctx.viewerRequest ?? null,
+    viewer_ask: viewerAskFor({
+      admission,
+      isHostMember: !!ctx.isHostMember || manages,
+      request: ctx.viewerRequest ?? null,
+    }),
+    viewer_invited: !!ctx.viewerInvited,
+    // Officer rows only: nobody else sees a request count or the invite list.
+    ...(manages
+      ? { pending_requests: toCount(ctx.pendingRequests), invited_clubs: ctx.invitedClubs === null ? null : (ctx.invitedClubs ?? []) }
+      : {}),
+    // The term view only (call 14), last.
+    ...(ctx.termView ? { deleted: !!deletedAt } : {}),
   };
 }
 

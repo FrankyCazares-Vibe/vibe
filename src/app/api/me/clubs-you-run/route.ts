@@ -67,6 +67,11 @@ function fail(status: number, code: string, error: string) {
  * `requests` is null when its read failed, so the dot and "n to review" stay
  * off rather than say 0 for a club that has people waiting.
  *
+ * `event_requests` (Dec 11, 2026) is the waiting requests to go to the club's
+ * By request events that haven't ended and weren't deleted, the same rows
+ * and block pairs as `loadOfficerCounts`. The client adds it to `requests`.
+ * Null when that read failed (the client then adds nothing).
+ *
  * `verified` is the club's check (`orgs.verified`, read with the club cards):
  * only a checked club may hold events. `board_id` is the club's Board
  * (`channels`, kind 'board'), a service read limited to the clubs that first
@@ -75,7 +80,7 @@ function fail(status: number, code: string, error: string) {
  * never fails the route: the sheet just leaves the Board row out.
  *
  * RESPONSES
- *   200 {ok, clubs:[{org_id, handle, name, logo_url, role, title, requests, verified, board_id}]}
+ *   200 {ok, clubs:[{org_id, handle, name, logo_url, role, title, requests, event_requests, verified, board_id}]}
  *       owner rows first, then by name
  *   401 unauthorized · 429 · 500 request_failed
  */
@@ -112,12 +117,20 @@ export async function GET() {
   // that someone who blocked them asked. Blocks are read with MY client
   // (RLS shows both directions of my own). Either read failing: unknown.
   const visibleIds = visible.map((r) => r.org_id);
-  const [pendingRes, hiddenRes, boards] = await Promise.all([
+  const [pendingRes, asksRes, hiddenRes, boards] = await Promise.all([
     service
       .from("org_join_requests")
       .select("org_id, user_id")
       .eq("status", "pending")
       .in("org_id", visibleIds)
+      .limit(REQUESTS_MAX),
+    service
+      .from("event_requests")
+      .select("user_id, events!inner(org_id)")
+      .eq("status", "pending")
+      .in("events.org_id", visibleIds)
+      .gt("events.ends_at", new Date().toISOString())
+      .is("events.deleted_at", null)
       .limit(REQUESTS_MAX),
     loadHiddenUsers(supabase, user.id),
     loadBoardIds(service, visibleIds),
@@ -131,6 +144,19 @@ export async function GET() {
     for (const r of (pendingRes.data ?? []) as { org_id: string; user_id: string }[]) {
       if (blocked.has(r.user_id)) continue;
       pending.set(r.org_id, (pending.get(r.org_id) ?? 0) + 1);
+    }
+  }
+  let asks: Map<string, number> | null = null;
+  if (asksRes.error || !hiddenRes.ok) {
+    console.error("[me/clubs-you-run event requests]", asksRes.error?.code ?? "hidden users");
+  } else {
+    const blocked = hiddenRes.hidden.blocked;
+    asks = new Map();
+    for (const r of (asksRes.data ?? []) as { user_id?: unknown; events?: unknown }[]) {
+      const ev = (Array.isArray(r.events) ? r.events[0] : r.events) as { org_id?: unknown } | null | undefined;
+      if (typeof r.user_id !== "string" || typeof ev?.org_id !== "string") continue;
+      if (blocked.has(r.user_id)) continue;
+      asks.set(ev.org_id, (asks.get(ev.org_id) ?? 0) + 1);
     }
   }
 
@@ -148,6 +174,7 @@ export async function GET() {
           role,
           title: storedClubTitle(r.title),
           requests: pending ? (pending.get(org.id) ?? 0) : null,
+          event_requests: asks ? (asks.get(org.id) ?? 0) : null,
           verified: org.verified === true,
           board_id: boards.get(org.id) ?? null,
         },

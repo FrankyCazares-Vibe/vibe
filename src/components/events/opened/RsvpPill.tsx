@@ -12,6 +12,13 @@
  *
  * Colours: the palette's ink chip when on, the ink tint `--scrim-rgb` for
  * the outline (white in Night, near-black in Light), so it follows the look.
+ *
+ * By request (Dec 11, 2026, design 4.2): the same outline pill carries the
+ * asker's one key with `words` ("Ask to go", "Requested", "Not this time").
+ * It's then an action, not a toggle, so it has no aria-pressed; `inert`
+ * marks the status the pill only shows ("Not this time": aria-disabled, at
+ * full strength, nothing happens on a tap) and `dialog` one that asks first
+ * ("Requested" asks before taking the request back).
  */
 import type { CSSProperties, MouseEvent } from "react";
 
@@ -29,6 +36,10 @@ export function RsvpPill({
   removeHint,
   onPress,
   style,
+  words: wordsProp,
+  spoken,
+  inert = false,
+  dialog = false,
 }: {
   kind: "going" | "maybe";
   on: boolean;
@@ -43,23 +54,33 @@ export function RsvpPill({
   removeHint?: string;
   onPress: () => void;
   style?: CSSProperties;
+  /** The asker's key: these words instead of Going / Interested, and no aria-pressed. */
+  words?: string;
+  /** Its spoken name, when the words alone don't say what a tap does. */
+  spoken?: string;
+  /** A status, not a key: aria-disabled at full strength, and a tap does nothing. */
+  inert?: boolean;
+  /** A tap opens a confirm first. */
+  dialog?: boolean;
 }) {
   const t = palette(night);
   const blocked = blockedTitle !== undefined;
-  const words = pillWords(kind, on);
+  const words = wordsProp ?? pillWords(kind, on);
   const card = size === "card";
   return (
     <button
       type="button"
-      aria-pressed={on}
+      aria-pressed={wordsProp === undefined ? on : undefined}
       aria-busy={busy || undefined}
+      aria-disabled={inert || undefined}
+      aria-haspopup={dialog ? "dialog" : undefined}
       disabled={busy || blocked}
       title={blockedTitle ?? removeHint}
-      aria-label={pillSpoken(words, blockedTitle, removeHint) ?? undefined}
+      aria-label={spoken ?? pillSpoken(words, blockedTitle, removeHint) ?? undefined}
       onClick={(e: MouseEvent) => {
         // The card opens the event on a tap anywhere else; this is its own.
         e.stopPropagation();
-        onPress();
+        if (!inert) onPress();
       }}
       style={{
         flexShrink: 0,
@@ -77,7 +98,7 @@ export function RsvpPill({
         fontSize: card ? 15 : 18,
         fontVariationSettings: "'SOFT' 100",
         whiteSpace: "nowrap",
-        cursor: blocked ? "not-allowed" : busy ? "progress" : "pointer",
+        cursor: blocked ? "not-allowed" : busy ? "progress" : inert ? "default" : "pointer",
         opacity: blocked ? 0.4 : 1,
         WebkitTapHighlightColor: "transparent",
         ...style,

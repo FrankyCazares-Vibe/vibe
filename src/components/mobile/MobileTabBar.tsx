@@ -285,7 +285,7 @@ export function MobileTabBar() {
               ) : null}
             </motion.span>
             {item.label}
-            {asClub && needsYou ? <span style={srOnlyStyle}>, join requests to review</span> : null}
+            {asClub && needsYou ? <span style={srOnlyStyle}>, requests to review</span> : null}
             {count ? <span style={srOnlyStyle}>, {unreadMessagesLabel(unreadChats)}</span> : null}
             {item.href === "/otto" && ottoDot ? <span style={srOnlyStyle}>, new activity</span> : null}
           </Link>

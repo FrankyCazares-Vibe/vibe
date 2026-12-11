@@ -71,7 +71,9 @@ export async function GET(req: Request) {
     )
     .eq("user_id", user.id)
     .in("status", ["going", "maybe"])
-    .gte("event.ends_at", nowIso);
+    .gte("event.ends_at", nowIso)
+    // Hidden while under way (call 14): off the list, its officers' too.
+    .is("event.deleted_at", null);
   // Same embedded-column filter shape as the `ends_at` one above; the
   // `!inner` join makes it drop the row rather than null the event.
   if (horizonIso) query = query.lte("event.starts_at", horizonIso);

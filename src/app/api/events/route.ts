@@ -15,7 +15,17 @@ import {
   toEventListItem,
   type EventListRow,
   type EventOrgCard,
+  type InvitedClubCard,
 } from "@/lib/events/event-item";
+import { eventAdmissionOf, eventRequestStatusOf, type EventRequestStatus } from "@/lib/events/admission";
+import {
+  checkInvitedClubs,
+  loadInvitedClubs,
+  viewerInvitedEventIds,
+  writeInvitedClubs,
+} from "@/lib/events/invited-clubs";
+import { REQUEST_COPY } from "@/lib/events/request-copy";
+import { termStartMs } from "@/lib/events/term";
 import { checkEventFields, readEventFields } from "@/lib/events/validate";
 import { recordClubLog } from "@/lib/club-log/record";
 import { audienceForEvent, sendClubNotice } from "@/lib/notify/club-notice";
@@ -110,6 +120,92 @@ async function goingCheckedInCounts(
   return out;
 }
 
+/** What the items need about By request and invited clubs (Dec 11, 2026); see `requestFacts`. */
+type RequestFacts = {
+  requestByEvent: Map<string, EventRequestStatus>;
+  hostMemberOrgIds: Set<string>;
+  invitedEventIds: Set<string>;
+  pendingByEvent: Map<string, number>;
+  /** Null when the officers' invite-list read failed: each row then says "list unknown". */
+  invitedClubsByEvent: Map<string, InvitedClubCard[]> | null;
+};
+
+/**
+ * By request and invited clubs, per page (Dec 11, 2026; design 7 B2). Each
+ * read runs only when a row needs it, so a page of open Everyone events
+ * costs nothing more:
+ *  - the viewer's own `event_requests` rows on By request events, on the
+ *    VIEWER's client (the table shows a person their own rows only);
+ *  - which host clubs of By request events the viewer is in (any role), on
+ *    the viewer's client: host members never ask;
+ *  - which invited events invite a club the viewer is in ("Your club is
+ *    invited"), SERVICE role (`event_invited_clubs` has no browser grant);
+ *  - on rows the viewer manages only, SERVICE role: how many requests wait
+ *    (exact, one head count per By request event) and which clubs an
+ *    invited event invites.
+ * NOT FATAL: a failed read is logged with its code and leaves that fact
+ * empty. The keys then read "nothing asked" / "not invited" / 0, and every
+ * write behind them (ask, RSVP, approve) asks the database again.
+ */
+async function requestFacts(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  service: ReturnType<typeof createSupabaseServiceClient>,
+  userId: string,
+  rows: EventListRow[],
+  manages: (row: EventListRow) => boolean,
+): Promise<RequestFacts> {
+  const facts: RequestFacts = {
+    requestByEvent: new Map(),
+    hostMemberOrgIds: new Set(),
+    invitedEventIds: new Set(),
+    pendingByEvent: new Map(),
+    invitedClubsByEvent: new Map(),
+  };
+  const asking = rows.filter((r) => eventAdmissionOf(r.admission) === "request");
+  const invited = rows.filter((r) => r.visibility === "invited");
+  const askIds = asking.map((r) => r.id);
+  const askOrgIds = [...new Set(asking.map((r) => r.org_id).filter((id): id is string => !!id))];
+  const officerAskIds = asking.filter(manages).map((r) => r.id);
+  const officerInvitedIds = invited.filter(manages).map((r) => r.id);
+  const log = (tag: string, err: { code?: string } | null | undefined) =>
+    console.error(`[events GET ${tag}]`, { code: err?.code });
+
+  const [mine, member, invitedMine, clubs, pending] = await Promise.all([
+    askIds.length > 0
+      ? supabase.from("event_requests").select("event_id,status").in("event_id", askIds).eq("user_id", userId)
+      : null,
+    askOrgIds.length > 0
+      ? supabase.from("org_members").select("org_id").eq("user_id", userId).in("org_id", askOrgIds)
+      : null,
+    invited.length > 0 ? viewerInvitedEventIds(service, userId, invited.map((r) => r.id)) : null,
+    officerInvitedIds.length > 0 ? loadInvitedClubs(service, officerInvitedIds) : null,
+    Promise.all(
+      officerAskIds.map(async (id) => {
+        const { count, error } = await service
+          .from("event_requests")
+          .select("event_id", { count: "exact", head: true })
+          .eq("event_id", id)
+          .eq("status", "pending");
+        if (error) log("pending requests", error);
+        return [id, error ? 0 : toCount(count)] as const;
+      }),
+    ),
+  ]);
+  if (mine?.error) log("own requests", mine.error);
+  for (const r of (mine?.error ? [] : mine?.data ?? []) as { event_id?: unknown; status?: unknown }[]) {
+    const status = eventRequestStatusOf(r.status);
+    if (typeof r.event_id === "string" && status) facts.requestByEvent.set(r.event_id, status);
+  }
+  if (member?.error) log("host membership", member.error);
+  for (const r of (member?.error ? [] : member?.data ?? []) as { org_id?: unknown }[]) {
+    if (typeof r.org_id === "string") facts.hostMemberOrgIds.add(r.org_id);
+  }
+  if (invitedMine) facts.invitedEventIds = invitedMine;
+  if (officerInvitedIds.length > 0) facts.invitedClubsByEvent = clubs;
+  for (const [id, n] of pending) facts.pendingByEvent.set(id, n);
+  return facts;
+}
+
 /**
  * GET /api/events?limit=&org_id=&campus=<id|all>
  *
@@ -202,6 +298,21 @@ async function goingCheckedInCounts(
  * src/lib/events/event-icons.ts, or null for none (the card draws the
  * calendar). Read off the same row (events.icon, 20261027100000).
  *
+ * BY REQUEST, INVITED CLUBS, WHO CAME THIS TERM (Dec 11, 2026; design 2.2,
+ * 2.8, 7 B2). Every list leaves out hidden events (`deleted_at` set: an
+ * event its club deleted after it ended or after people checked in), on
+ * the campus, club and past views alike. `?org_id=<uuid>&when=term` is the
+ * officers' who came: the club's CURRENT owner and officers only (403
+ * `officers_only` for anyone else, asked with the service role), every
+ * event of that club that ended since the term began (termStartMs: Jan 1 or
+ * Aug 1, Indianapolis time), newest first, up to `limit` (at most 200),
+ * hidden ones included and marked `deleted: true`; the answer adds
+ * `term_start` (ISO). Every item carries `admission`, `viewer_request`,
+ * `viewer_ask` and `viewer_invited` (`visibility` may be "invited"); rows
+ * the viewer manages add `pending_requests` and `invited_clubs`
+ * (requestFacts). The database still decides who sees an invited event
+ * (event_visible): rows stay on the viewer's client.
+ *
  * CACHING. Every answer, refusals included, says Cache-Control: no-store
  * (contract 3.0): each one is per viewer (their RSVPs, whether they checked
  * in, and an officer's exact check-in counts), so nothing between may keep it.
@@ -232,8 +343,11 @@ async function listEvents(req: Request): Promise<Response> {
   // Used by the org profile page; bypasses the campus filter so a
   // logged-in user from another campus can still see this org's events.
   const orgIdFilter = (url.searchParams.get("org_id") ?? "").trim();
-  // ?when=past only means something on one club's page (see the docblock).
-  const past = !!orgIdFilter && url.searchParams.get("when") === "past";
+  // ?when=past only means something on one club's page (see the docblock),
+  // and so does ?when=term (Dec 11, 2026: officers' who came this term).
+  const whenParam = url.searchParams.get("when");
+  const past = !!orgIdFilter && whenParam === "past";
+  const term = !!orgIdFilter && whenParam === "term";
 
   const { data: me, error: meErr } = await supabase
     .from("users")
@@ -263,12 +377,14 @@ async function listEvents(req: Request): Promise<Response> {
     Date.now() + WINDOW_DAYS * 24 * 60 * 60 * 1000,
   ).toISOString();
   const pastFloorIso = new Date(Date.now() - PAST_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const termStartIso = new Date(termStartMs(Date.now())).toISOString();
 
   // Inner-join the creator (see CLUB_CREATOR_EMBED / PERSONAL_CREATOR_EMBED):
   // club queries take the id-only embed, the org-less fallback the full one so
   // it can filter on the creator's campus. Mirror /api/feed's embed pattern.
   // `pastView`: the club page's Past events (ended in the last 30 days,
-  // newest first); otherwise the upcoming list, unchanged.
+  // newest first); otherwise the upcoming list, unchanged. Hidden events
+  // (`deleted_at`, Dec 11, 2026) are in neither; only the term view shows them.
   const baseQuery = (creatorEmbed: string, pastView: boolean) => {
     const query = supabase
       .from("events")
@@ -276,7 +392,8 @@ async function listEvents(req: Request): Promise<Response> {
         // No `org:orgs(...)`: under the viewer's client that embed is null for
         // every org they are not in. Attribution is joined in below.
         `${EVENT_ROW_COLUMNS},${creatorEmbed}`,
-      );
+      )
+      .is("deleted_at", null);
     if (pastView) {
       return query
         .lt("ends_at", nowIso)
@@ -328,6 +445,8 @@ async function listEvents(req: Request): Promise<Response> {
       viewerCampusId: homeCampusId,
       viewerSystem,
       campusScope,
+      // The term view only (Dec 11, 2026): when the term began.
+      ...(term ? { term_start: termStartIso } : {}),
     });
 
   if (orgIdFilter) {
@@ -339,7 +458,34 @@ async function listEvents(req: Request): Promise<Response> {
     if (!isUuid(orgIdFilter) || hiddenOrgIds.has(orgIdFilter)) {
       return answer([]);
     }
-    const { data, error } = await baseQuery(CLUB_CREATOR_EMBED, past).eq("org_id", orgIdFilter);
+    // Who came this term (Dec 11, 2026): the club's current owner and
+    // officers only, asked with the service role (org_members hides a roster).
+    if (term) {
+      const { data: mine, error: roleErr } = await service
+        .from("org_members")
+        .select("role")
+        .eq("org_id", orgIdFilter)
+        .eq("user_id", user.id)
+        .maybeSingle();
+      if (roleErr) {
+        console.error("[events GET term role]", { code: roleErr.code });
+        return failed();
+      }
+      const role = (mine as { role?: unknown } | null)?.role;
+      if (role !== "owner" && role !== "admin") {
+        return fail(403, "officers_only", "Only the club's owner and officers see this list.");
+      }
+    }
+    const { data, error } = await (term
+      ? supabase
+          .from("events")
+          .select(`${EVENT_ROW_COLUMNS},${CLUB_CREATOR_EMBED}`)
+          .lt("ends_at", nowIso)
+          .gte("ends_at", termStartIso)
+          .order("starts_at", { ascending: false })
+          .limit(limit)
+      : baseQuery(CLUB_CREATOR_EMBED, past)
+    ).eq("org_id", orgIdFilter);
     if (error) {
       console.error("[events GET org-scoped]", error);
       return failed();
@@ -354,16 +500,18 @@ async function listEvents(req: Request): Promise<Response> {
         .select(`${EVENT_ROW_COLUMNS},${CLUB_CREATOR_EMBED}`)
         .eq("id", includeId)
         .eq("org_id", orgIdFilter);
-      const { data: extra, error: extraErr } = await (past
-        ? extraQuery.lt("ends_at", nowIso)
-        : extraQuery.gte("ends_at", nowIso)
+      // Hidden events only in the term view, as the list itself.
+      const visibleQuery = term ? extraQuery : extraQuery.is("deleted_at", null);
+      const { data: extra, error: extraErr } = await (past || term
+        ? visibleQuery.lt("ends_at", nowIso)
+        : visibleQuery.gte("ends_at", nowIso)
       ).limit(1);
       if (extraErr) {
         console.error("[events GET include]", extraErr);
       } else if (Array.isArray(extra) && extra.length > 0) {
         // Same order as the list it joins: upcoming soonest first, past newest first.
         const byStart = (a: EventRow, b: EventRow) => (a.starts_at < b.starts_at ? -1 : a.starts_at > b.starts_at ? 1 : 0);
-        rows = [...rows, ...(extra as unknown as EventRow[])].sort((a, b) => (past ? byStart(b, a) : byStart(a, b)));
+        rows = [...rows, ...(extra as unknown as EventRow[])].sort((a, b) => (past || term ? byStart(b, a) : byStart(a, b)));
       }
     }
   } else {
@@ -534,9 +682,12 @@ async function listEvents(req: Request): Promise<Response> {
   // officer of, how many who said Going checked in. Never on the upcoming
   // list, whose items keep their shape.
   const isOfficerRow = (row: EventRow) => !!row.org_id && myAdminOrgIds.has(row.org_id);
-  const goingCame = past
+  const goingCame = past || term
     ? await goingCheckedInCounts(supabase, rows.filter(isOfficerRow).map((r) => r.id))
     : null;
+
+  // By request and invited clubs (Dec 11, 2026): only the reads a row needs.
+  const facts = await requestFacts(supabase, service, user.id, rows, isOfficerRow);
 
   // One item per row, built by the same function PATCH /api/events/[id] uses.
   const events = rows.map((row) => {
@@ -548,6 +699,16 @@ async function listEvents(req: Request): Promise<Response> {
       interestedCount: maybeByEvent.get(row.id) ?? 0,
       viewerStatus: viewerStatusByEvent.get(row.id) ?? null,
       checkin: checkinById.get(row.id),
+      viewerRequest: facts.requestByEvent.get(row.id) ?? null,
+      isHostMember: !!row.org_id && (facts.hostMemberOrgIds.has(row.org_id) || isOfficerRow(row)),
+      viewerInvited: facts.invitedEventIds.has(row.id),
+      pendingRequests: facts.pendingByEvent.get(row.id) ?? 0,
+      invitedClubs: facts.invitedClubsByEvent
+        ? (facts.invitedClubsByEvent.get(row.id) ?? [])
+        : row.visibility === "invited"
+          ? null
+          : [],
+      termView: term,
     });
     // Last, after cover_url; null for everyone else, and when the read failed.
     return goingCame ? { ...item, going_checked_in_count: goingCame.get(row.id) ?? null } : item;
@@ -648,6 +809,11 @@ export async function POST(req: Request) {
   //    folder, so any cover is refused), lower-cased as the database
   //    prints it (its events_check_cover_key compares that text). Whether
   //    moderators took the picture down is asked after the officer check.
+  //  - Who can see it and how people come (Dec 11, 2026): `visibility` may
+  //    also be "invited" (with `invited_org_ids`, 1 to 10 clubs), and
+  //    `admission` "open" (the default) or "request" (By request); checked
+  //    last (invalid_admission, invalid_invited). Whether each invited club
+  //    may be invited is asked after the officer check (invited_unavailable).
   const rawOrgId = typeof body.org_id === "string" ? body.org_id.trim() : "";
   const checked = checkEventFields(
     readEventFields(body),
@@ -704,6 +870,19 @@ export async function POST(req: Request) {
   // log's `meta.org_id` is compared as text (removed-picture-store.ts).
   const orgId: string = rawOrgId.toLowerCase();
 
+  // The invited clubs (Dec 11, 2026; design 1.3, 2.6): each one checked,
+  // not hidden, not this club, on this club's campus. A failed read refuses.
+  let invitedOrgIds: string[] = [];
+  if (fields.visibility === "invited") {
+    const invited = await checkInvitedClubs(service, { hostOrgId: orgId, ids: fields.invited_org_ids });
+    if (!invited.ok) {
+      if (invited.code === "request_failed") return fail(500, "request_failed", "Request failed");
+      if (invited.code === "invalid_invited") return fail(400, "invalid_invited", REQUEST_COPY.invalidInvited);
+      return fail(400, "invited_unavailable", REQUEST_COPY.invitedUnavailable);
+    }
+    invitedOrgIds = invited.ids;
+  }
+
   // A cover moderators took down from this club can't come back on a new
   // event (the club PATCH's rule for a logo or banner). A failed read of the
   // log refuses: letting it through could put a removed picture back online.
@@ -728,6 +907,7 @@ export async function POST(req: Request) {
       visibility: fields.visibility,
       icon: fields.icon,
       cover_key: fields.cover_key,
+      admission: fields.admission,
     })
     .select(EVENT_ROW_COLUMNS)
     .single();
@@ -739,7 +919,21 @@ export async function POST(req: Request) {
 
   // The row as it was saved, except the cover's storage key, which never
   // leaves the server (Oct 23, 2026): its address takes the key's place, last.
+  // `deleted_at` (Dec 11, 2026) is always null on a new event and never sent.
   const { cover_key: coverKey, ...saved } = row as Omit<EventRow, "creator">;
+  delete saved.deleted_at;
+
+  // The invite list, after the insert and BEFORE the Club log line and the
+  // notices (critique 17): an event whose list didn't save is deleted again,
+  // so nobody hears about an invited event no invited club can see.
+  if (invitedOrgIds.length > 0) {
+    const wrote = await writeInvitedClubs(service, saved.id, invitedOrgIds);
+    if (!wrote.ok) {
+      const { error: undoErr } = await service.from("events").delete().eq("id", saved.id);
+      if (undoErr) console.error("[events POST invited undo]", { code: undoErr.code });
+      return fail(500, "request_failed", "Request failed");
+    }
+  }
 
   // Club log (Dec 7): "posted an event". The title is kept as a snapshot
   // (club content, so the line still reads if the event is erased).
@@ -753,7 +947,8 @@ export async function POST(req: Request) {
   });
 
   // The new-event notice (Dec 9, 2026, plan 4D): an "Everyone" event to the
-  // club's members and followers, a "Members only" one to its members;
+  // club's members and followers, a "Members only" one to its members, an
+  // invited one (Dec 11, 2026) to its members and the invited clubs' members;
   // never the officer, a muted club, a blocked pair or a restricted account;
   // one push a day per club per person, shared with Board posts
   // (src/lib/notify/club-notice.ts). Awaited, never throws, only logged.
@@ -762,6 +957,7 @@ export async function POST(req: Request) {
     orgId,
     authorId: user.id,
     audience: audienceForEvent(fields.visibility),
+    ...(invitedOrgIds.length > 0 ? { invitedOrgIds } : {}),
     eventId: saved.id,
     eventTitle: saved.title ?? fields.title,
     eventStartsAt: saved.starts_at ?? fields.starts_at,
@@ -769,6 +965,11 @@ export async function POST(req: Request) {
 
   return NextResponse.json({
     ok: true,
-    event: { ...saved, cover_url: eventCoverProxyUrl(saved.id, coverKey) },
+    event: {
+      ...saved,
+      cover_url: eventCoverProxyUrl(saved.id, coverKey),
+      // Dec 11, 2026: the invite list as saved (officers only: they just made it).
+      invited_org_ids: invitedOrgIds,
+    },
   });
 }

@@ -160,18 +160,23 @@ const EVENT = "eeeeeeee-0000-4000-8000-0000000000c1";
 const ORG = "dddddddd-0000-4000-8000-0000000000c1";
 const ME = "11111111-0000-4000-8000-0000000000c1";
 
-type World = { verified?: boolean; member?: boolean; rsvp?: boolean; rsvpError?: boolean };
+type World = { verified?: boolean; member?: boolean; rsvp?: boolean; rsvpError?: boolean; partState?: string };
 function world(w: World) {
   const service: Logged[] = [];
   const cookie: Logged[] = [];
-  const svc = fakeClient((table) => {
-    if (table === "events") return { data: { id: EVENT, org_id: ORG, creator_id: ME, visibility: "everyone" } };
-    if (table === "orgs") return { data: { hidden_at: null, campus_id: "iu-bloomington", ...(w.verified === undefined ? {} : { verified: w.verified }) } };
-    if (table === "users") return { data: { campus_id: "iu-bloomington" } };
-    if (table === "org_members") return { data: w.member ? [{ user_id: ME }] : [] };
-    if (table === "rsvps") return w.rsvpError ? { error: { code: "57014" } } : { data: w.rsvp ? [{ status: "going" }] : [] };
-    throw new Error(`unexpected service read of ${table}`);
-  }, service);
+  const svc = {
+    // event_part_state (the database's own rule for who may take part):
+    // "ok" unless a case says otherwise.
+    rpc: async (fn: string) => ({ data: fn === "event_part_state" ? (w.partState ?? "ok") : null, error: null }),
+    ...fakeClient((table) => {
+      if (table === "events") return { data: { id: EVENT, org_id: ORG, creator_id: ME, visibility: "everyone" } };
+      if (table === "orgs") return { data: { hidden_at: null, campus_id: "iu-bloomington", ...(w.verified === undefined ? {} : { verified: w.verified }) } };
+      if (table === "users") return { data: { campus_id: "iu-bloomington" } };
+      if (table === "org_members") return { data: w.member ? [{ user_id: ME }] : [] };
+      if (table === "rsvps") return w.rsvpError ? { error: { code: "57014" } } : { data: w.rsvp ? [{ status: "going" }] : [] };
+      throw new Error(`unexpected service read of ${table}`);
+    }, service),
+  };
   const ck = {
     auth: { getUser: async () => ({ data: { user: { id: ME } }, error: null }) },
     ...fakeClient((table) => {
@@ -215,6 +220,14 @@ test("never asked: someone in the club, someone changing their RSVP, or any chec
     assert.equal((await put({ status: "going" })).status, 200, String(verified));
     assert.equal(out.service.some((l) => l.table === "rsvps" || l.table === "org_members"), false, "a checked club costs no read");
   }
+});
+
+test("a By request event the viewer can't simply join: ask first, before the line", async () => {
+  const w = world({ verified: false, partState: "ask" });
+  const res = await put({ status: "going" });
+  assert.equal(res.status, 409);
+  assert.equal(((await res.json()) as { code?: string }).code, "ask_first");
+  assert.equal(w.wrote(), false);
 });
 
 test("a failed read before the line is a 500, never a guess", async (t) => {

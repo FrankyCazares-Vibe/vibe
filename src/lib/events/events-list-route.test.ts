@@ -74,6 +74,7 @@ const OFFICER = "22222222-0000-4000-8000-000000000002";
 const ORG = "dddddddd-0000-4000-8000-000000000001";
 const EV1 = "eeeeeeee-0000-4000-8000-000000000001";
 const EV2 = "eeeeeeee-0000-4000-8000-000000000002";
+const CLUB = "cccccccc-0000-4000-8000-000000000001";
 const NOW = new Date("2026-10-19T20:00:00.000Z");
 const DAY_MS = 24 * 60 * 60 * 1000;
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -104,6 +105,20 @@ type World = {
   hiddenError?: Err;
   checkinState?: unknown[];
   checkinStateError?: Err;
+  /** Dec 11, 2026: the viewer's role in ORG as the term view asks it (service). */
+  termRole?: string | null;
+  /** The viewer is an owner/admin of ORG (the list's own cookie read). */
+  officer?: boolean;
+  /** The viewer is a member of ORG (the By request host read). */
+  hostMember?: boolean;
+  /** The viewer's own event_requests rows. */
+  ownRequests?: { event_id: string; status: string }[];
+  ownRequestsError?: Err;
+  /** Pending requests per event (officers' head count). */
+  pending?: Record<string, number>;
+  /** event_invited_clubs pairs, and the viewer's memberships among those clubs. */
+  invitedPairs?: { event_id: string; org_id: string }[];
+  viewerClubs?: string[];
 };
 type Call = [string, ...unknown[]];
 type Read = { client: "cookie" | "service"; table: string; calls: Call[] };
@@ -120,6 +135,8 @@ function setup(w: World) {
     if (client === "service" && table === "orgs") {
       if (has("not")) return { data: (w.hidden ?? []).map((id) => ({ id })), error: w.hiddenError ?? null };
       if (has("select", "id")) return { data: [{ id: ORG }], error: null };
+      // The invited clubs' names (Dec 11, 2026).
+      if (has("select", "id,name,handle")) return { data: [{ id: CLUB, name: "Night Runners", handle: "nightrunners" }], error: null };
       return { data: [{ id: ORG, handle: "sae", name: "SAE", logo_url: null, verified: true }], error: null };
     }
     // The campus list's org-less half (legacy rows): none.
@@ -127,7 +144,25 @@ function setup(w: World) {
       return w.includedError ? { data: null, error: w.includedError } : { data: w.included ?? [], error: null };
     }
     if (client === "cookie" && table === "events") return { data: has("is", "org_id") ? [] : w.events ?? ROWS, error: null };
-    if (client === "cookie" && (table === "org_members" || table === "rsvps")) return { data: [], error: null };
+    if (client === "cookie" && table === "org_members" && has("in", "role")) {
+      return { data: w.officer ? [{ org_id: ORG, role: "admin" }] : [], error: null };
+    }
+    if (client === "cookie" && table === "org_members") return { data: w.hostMember ? [{ org_id: ORG }] : [], error: null };
+    if (client === "cookie" && (table === "rsvps" || table === "event_checkins")) return { data: [], error: null };
+    if (client === "cookie" && table === "event_requests") {
+      return w.ownRequestsError ? { data: null, error: w.ownRequestsError } : { data: w.ownRequests ?? [], error: null };
+    }
+    if (client === "service" && table === "org_members" && has("eq", "role") === false && has("in", "org_id")) {
+      return { data: (w.viewerClubs ?? []).map((org_id) => ({ org_id })), error: null };
+    }
+    if (client === "service" && table === "org_members") {
+      return { data: w.termRole ? { role: w.termRole } : null, error: null };
+    }
+    if (client === "service" && table === "event_requests") {
+      const id = calls.find((c) => c[0] === "eq" && c[1] === "event_id")?.[2] as string;
+      return { data: null, error: null, count: w.pending?.[id] ?? 0 } as { data: unknown; error: unknown };
+    }
+    if (client === "service" && table === "event_invited_clubs") return { data: w.invitedPairs ?? [], error: null };
     throw new Error(`unexpected ${client} read of ${table}`);
   };
   const from = (client: Read["client"]) => (table: string) => {
@@ -181,6 +216,8 @@ function fixed(t: TestContext): unknown[][] {
 }
 
 const UPCOMING_CHAIN = (limit: number) => [
+  // Hidden events (Dec 11, 2026, call 14) are in no list but the term view.
+  ["is", "deleted_at", null],
   ["gte", "ends_at", NOW.toISOString()],
   ["lte", "starts_at", iso(NOW.getTime() + 60 * DAY_MS)],
   ["order", "starts_at", { ascending: true }],
@@ -199,6 +236,7 @@ test("when=past on a club's page: ended in the last 30 days, newest first, at mo
     assert.equal(more.length, 0);
     assert.match(String(read?.calls[0]?.[1]), /,creator:users!events_creator_id_fkey!inner\(id\)$/);
     assert.deepEqual(read?.calls.slice(1), [
+      ["is", "deleted_at", null],
       ["lt", "ends_at", NOW.toISOString()],
       ["gte", "ends_at", iso(NOW.getTime() - 30 * DAY_MS)],
       ["order", "starts_at", { ascending: false }],
@@ -227,7 +265,7 @@ test("when=past without org_id is ignored: both campus reads are the upcoming ch
   const reads = eventReads();
   assert.equal(reads.length, 2);
   for (const r of reads) {
-    assert.deepEqual(r.calls.slice(1, 5), UPCOMING_CHAIN(50));
+    assert.deepEqual(r.calls.slice(1, 6), UPCOMING_CHAIN(50));
     assert.equal(r.calls.some((c) => c[0] === "lt"), false);
   }
 });
@@ -262,7 +300,7 @@ test("include adds the linked event to a club's list, past the horizon or the ro
   assert.equal(more.length, 0);
   assert.deepEqual(list?.calls.slice(1), [...UPCOMING_CHAIN(50), ["eq", "org_id", ORG]], "the list itself is unchanged");
   assert.match(String(extra?.calls[0]?.[1]), /,creator:users!events_creator_id_fkey!inner\(id\)$/, "the club creator embed, as the list");
-  assert.deepEqual(extra?.calls.slice(1), [["eq", "id", EV3], ["eq", "org_id", ORG], ["gte", "ends_at", NOW.toISOString()], ["limit", 1]], "this club's, not ended, no horizon");
+  assert.deepEqual(extra?.calls.slice(1), [["eq", "id", EV3], ["eq", "org_id", ORG], ["is", "deleted_at", null], ["gte", "ends_at", NOW.toISOString()], ["limit", 1]], "this club's, not ended, not hidden, no horizon");
   assert.deepEqual((await items(upRes)).map((e) => e.id), [EV2, EV1, EV3], "soonest first");
   // It is a full card: counts and attribution like every other row.
   setup({ events: [ROWS[1], ROWS[0]], included: [FAR] });
@@ -273,7 +311,7 @@ test("include adds the linked event to a club's list, past the horizon or the ro
   const back = setup({ included: [OLD] });
   const backRes = await get(`?org_id=${ORG}&when=past&include=${EV3}`);
   const pastExtra = back.eventReads()[1];
-  assert.deepEqual(pastExtra?.calls.slice(1), [["eq", "id", EV3], ["eq", "org_id", ORG], ["lt", "ends_at", NOW.toISOString()], ["limit", 1]], "ended, no 30-day floor");
+  assert.deepEqual(pastExtra?.calls.slice(1), [["eq", "id", EV3], ["eq", "org_id", ORG], ["is", "deleted_at", null], ["lt", "ends_at", NOW.toISOString()], ["limit", 1]], "ended, not hidden, no 30-day floor");
   assert.deepEqual((await items(backRes)).map((e) => e.id), [EV1, EV2, EV3], "newest first");
 });
 
@@ -312,8 +350,12 @@ test("event_checkin_state rides with the RSVP counts on the viewer's client; its
   const fields = (e: Item | undefined) => [e?.checkin_open, e?.checked_in_count, e?.viewer_checked_in];
   assert.deepEqual(fields(list[0]), [true, 12, true]);
   assert.deepEqual(fields(list[1]), [false, null, false], "no row: nothing known");
-  // Then visibility (Oct 22, 2026), the icon and the cover's address (Oct 23, 2026), the last three.
-  assert.deepEqual(Object.keys(list[0] ?? {}).slice(-6), ["checkin_open", "checked_in_count", "viewer_checked_in", "visibility", "icon", "cover_url"]);
+  // Then visibility (Oct 22, 2026), the icon and the cover's address (Oct 23, 2026), then the
+  // four By request keys (Dec 11, 2026); this viewer manages none of them, so no officer keys.
+  assert.deepEqual(Object.keys(list[0] ?? {}).slice(-10), [
+    "checkin_open", "checked_in_count", "viewer_checked_in", "visibility", "icon", "cover_url",
+    "admission", "viewer_request", "viewer_ask", "viewer_invited",
+  ]);
 });
 
 // ── Cover photos (Oct 23, 2026, event covers, batch B1) ─────────────────────
@@ -365,4 +407,94 @@ test("every answer, refusals included, says no-store", async (t) => {
     assert.equal(res.status, status, JSON.stringify([w, qs]));
     assert.equal(res.headers.get("cache-control"), "no-store", JSON.stringify([w, qs]));
   }
+});
+
+// ── Who came this term, By request and invited clubs (Dec 11, 2026) ─────────
+
+const TERM_START = "2026-08-01T04:00:00.000Z"; // Aug 1, midnight in Indianapolis
+
+test("when=term: owner and officers only; anyone else is 403 officers_only and reads no event", async (t) => {
+  fixed(t);
+  for (const termRole of [null, "member", "moderator"]) {
+    const { eventReads } = setup({ termRole });
+    const res = await get(`?org_id=${ORG}&when=term`);
+    assert.equal(res.status, 403, String(termRole));
+    assert.equal(((await res.json()) as { code: string }).code, "officers_only");
+    assert.equal(res.headers.get("cache-control"), "no-store");
+    assert.equal(eventReads().length, 0);
+  }
+});
+
+test("when=term for an officer: ended since the term began, newest first, hidden ones included and marked", async (t) => {
+  fixed(t);
+  const hidden = { ...ROWS[1], deleted_at: "2026-10-12T00:00:00+00:00" };
+  const { eventReads } = setup({ termRole: "admin", officer: true, events: [ROWS[0], hidden] });
+  const res = await get(`?org_id=${ORG}&when=term&limit=200`);
+  assert.equal(res.status, 200);
+  const body = (await res.json()) as { term_start: string; events: Item[] };
+  assert.equal(body.term_start, TERM_START);
+  const [read, ...more] = eventReads();
+  assert.equal(more.length, 0);
+  assert.deepEqual(read?.calls.slice(1), [
+    ["lt", "ends_at", NOW.toISOString()],
+    ["gte", "ends_at", TERM_START],
+    ["order", "starts_at", { ascending: false }],
+    ["limit", 200],
+    ["eq", "org_id", ORG],
+  ], "no deleted_at filter in the term view");
+  assert.deepEqual(body.events.map((e) => [e.id, e.deleted]), [[EV1, false], [EV2, true]]);
+  assert.equal(JSON.stringify(body).includes("deleted_at"), false, "the column itself is never sent");
+  // The other views carry no term_start and no `deleted`.
+  setup({});
+  const past = (await (await get(`?org_id=${ORG}&when=past`)).json()) as { term_start?: string; events: Item[] };
+  assert.equal("term_start" in past, false);
+  assert.equal("deleted" in (past.events[0] ?? {}), false);
+});
+
+test("an open Everyone page costs no By request read at all", async (t) => {
+  fixed(t);
+  const { reads } = setup({});
+  await get(`?org_id=${ORG}`);
+  assert.equal(reads.some((r) => r.table === "event_requests" || r.table === "event_invited_clubs"), false);
+});
+
+test("By request: the viewer's own request sets viewer_ask; host members never ask", async (t) => {
+  const seen = fixed(t);
+  const asking = ROWS.map((r) => ({ ...r, admission: "request" }));
+  setup({ events: asking, ownRequests: [{ event_id: EV1, status: "pending" }] });
+  const list = await items(await get(`?org_id=${ORG}`));
+  assert.deepEqual(list.map((e) => [e.admission, e.viewer_request, e.viewer_ask]), [
+    ["request", "pending", "requested"],
+    ["request", null, "ask"],
+  ]);
+  assert.equal("pending_requests" in (list[0] ?? {}), false, "nobody but officers sees a count");
+  setup({ events: asking, hostMember: true });
+  const member = await items(await get(`?org_id=${ORG}`));
+  assert.deepEqual(member.map((e) => e.viewer_ask), [null, null]);
+  // A failed own-requests read is not fatal: 200, "never asked", one code-only log.
+  setup({ events: asking, ownRequestsError: { code: "XX000", message: "boom" } });
+  const res = await get(`?org_id=${ORG}`);
+  assert.equal(res.status, 200);
+  assert.deepEqual(seen.filter((a) => a[0] === "[events GET own requests]"), [["[events GET own requests]", { code: "XX000" }]]);
+});
+
+test("officer rows: an exact pending count per By request event and the invited clubs", async (t) => {
+  fixed(t);
+  const events = [{ ...ROWS[0], admission: "request", visibility: "invited" }, ROWS[1]];
+  setup({ events, officer: true, pending: { [EV1]: 3 }, invitedPairs: [{ event_id: EV1, org_id: CLUB }] });
+  const list = await items(await get(`?org_id=${ORG}`));
+  assert.equal(list[0]?.pending_requests, 3);
+  assert.equal(list[1]?.pending_requests, 0);
+  assert.deepEqual(list[0]?.invited_clubs, [{ id: CLUB, name: "Night Runners", handle: "nightrunners" }]);
+  assert.deepEqual(list[1]?.invited_clubs, []);
+  assert.equal(list[0]?.viewer_ask, null, "officers never ask");
+  assert.equal(list[0]?.visibility, "invited");
+});
+
+test("invited: viewer_invited when a club the viewer is in is on the list", async (t) => {
+  fixed(t);
+  const events = [{ ...ROWS[0], visibility: "invited" }, ROWS[1]];
+  setup({ events, invitedPairs: [{ event_id: EV1, org_id: CLUB }], viewerClubs: [CLUB] });
+  const list = await items(await get(`?org_id=${ORG}`));
+  assert.deepEqual(list.map((e) => e.viewer_invited), [true, false]);
 });

@@ -141,19 +141,27 @@ export function Sections6To8() {
           ],
           [
             "An event's chat",
-            "Deleted with the event. It closes to new messages 7 days after the event ends",
+            "Deleted with the event, or when the club deletes the event after it ends or after people checked in (the event itself is then hidden, not deleted). It closes to new messages 7 days after the event ends",
           ],
           [
             "RSVPs",
-            "You take yours back, or the event, the club or your account is deleted. For an upcoming event, also when the club takes you out, when you leave the club and the event is marked \u201cMembers only\u201d, or when the club marks it \u201cMembers only\u201d while you are not a member",
+            "You take yours back, or the event, the club or your account is deleted. For an upcoming event, also when the club takes you out, when you leave the club and the event is marked \u201cMembers only\u201d, or when the club marks it \u201cMembers only\u201d while you are not a member; also when one of its owner or officers blocks you, or, for an event shown only to clubs it invites, when you are no longer in the club or any of those clubs (you leave or are taken out of one, or the club changes the list). An event the club deletes after it ends, or after people checked in, keeps its RSVPs",
+          ],
+          [
+            "Requests to go",
+            "You take yours back while it waits, or the event, the club or your account is deleted, or the club deletes the event after it ends or after people checked in. Otherwise an approval or a decline is kept, also after the event ends: an approval keeps you Going, a decline means you cannot ask again for that event. If you were already going when the club made the event By request, or when you left the club, Vibe stores an approval for you so you stay Going. If the club stops making the event By request, a waiting request becomes Going if you can still go, and the rest are deleted. For an upcoming event, also when the club takes you out, when one of its owner or officers blocks you, or, for an event shown only to clubs it invites, when you are no longer in the club or any of those clubs",
+          ],
+          [
+            "The clubs an event invites",
+            "An owner or officer takes a club off the list, or the event or the club is deleted",
           ],
           [
             "Event check-ins",
-            "You remove yours, the club's owner or an officer takes it off or clears the event's check-ins, or the event, the club or your account is deleted. Leaving the club, or being taken out of it, does not remove them",
+            "You remove yours, the club's owner or an officer takes it off or clears the event's check-ins, or the club, your account or the account that made the event is deleted. When the club deletes an event after it ends, or after people checked in, the event is hidden and keeps its check-ins. Leaving the club, or being taken out of it, does not remove them. Nor does a block",
           ],
           [
             "Events",
-            "An owner or officer cancels the event, or the club or the account that made it is deleted",
+            "An owner or officer cancels the event before it ends and before anyone checked in, or the club or the account that made it is deleted. An event the club deletes after it ends, or after people checked in, is hidden instead: only the club's current owner and officers still see it, in who came, and you still see your own check-in at it in Settings. It stays until the club or the account that made it is deleted",
           ],
           [
             "Join requests and invites",

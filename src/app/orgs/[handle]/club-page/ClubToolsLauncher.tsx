@@ -9,7 +9,7 @@ import { OrgInviteSheet } from "@/components/orgs/OrgInviteSheet";
 import type { ToolsClub } from "@/components/orgs/tools/types";
 import type { JoinPolicy, OrgAudience } from "@/lib/orgs/join-state";
 
-import { ARC, FRAME_MENU_WIDTH, arcLayout, planetCount, planetLabel, type ArcToolId } from "./club-tools-arc";
+import { ARC, FRAME_MENU_WIDTH, arcLayout, planetCount, planetLabel, requestsCount, type ArcCounts, type ArcToolId } from "./club-tools-arc";
 import { LAUNCHER_QUERY, openEditPage, registerClubToolsLauncher } from "./club-tools-launcher";
 import { openPanelAt, panelBack, panelBloom, type PanelEntry, type PanelState } from "./club-tools-panel";
 import { ClubToolsArc } from "./ClubToolsLauncherArc";
@@ -56,8 +56,12 @@ export type ClubToolsLauncherProps = {
   hidden: boolean;
   joinPolicy: JoinPolicy;
   audience: OrgAudience;
-  /** The officers' exact numbers; each null when its read failed (no number shows). */
-  counts: { requests: number | null; members: number | null; followers: number | null };
+  /**
+   * The officers' exact numbers; each null when its read failed (no number
+   * shows). `eventRequests`: requests to go waiting (Dec 11, 2026), added
+   * to the planet's and the Requests bubble's count.
+   */
+  counts: ArcCounts;
   /** The viewer, so the Members and Officers cards can say "you". Optional. */
   viewerId?: string | null;
   /**
@@ -118,7 +122,7 @@ export function ClubToolsLauncher({
   const [returning, setReturning] = useState(false);
 
   // The planet's count follows the Join requests card once it has read the
-  // list, until the page sends a new number.
+  // list, until the page sends a new number. The asks to go stay the page's.
   const [liveRequests, setLiveRequests] = useState<number | null>(null);
   const [seenRequests, setSeenRequests] = useState(counts.requests);
   if (seenRequests !== counts.requests) {
@@ -325,8 +329,8 @@ export function ClubToolsLauncher({
         open={open}
         shown={open || arcShown}
         merged={!!panel || returning}
-        count={planetCount(live.requests)}
-        label={planetLabel(live.requests)}
+        count={planetCount(requestsCount(live))}
+        label={planetLabel(live.requests, live.eventRequests)}
         buttonRef={planetRef}
         onOpen={(el) => show(el)}
       />

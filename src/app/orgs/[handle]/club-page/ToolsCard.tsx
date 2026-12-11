@@ -1,6 +1,8 @@
 import Link from "next/link";
 
 import { Arrow } from "@/components/brand/Arrow";
+import { requestsWaiting } from "@/components/orgs/tools/types";
+import { REQUEST_COPY } from "@/lib/events/request-copy";
 
 /**
  * The officers' two lines under the buttons and the desktop Club tools card
@@ -10,9 +12,11 @@ import { Arrow } from "@/components/brand/Arrow";
  */
 
 /**
- * "2 want to join · +6 followers this week" (`needsYouText`, C7), with a
- * coral dot: to Join requests when someone is waiting, else to Followers.
- * The page renders nothing when the text is null.
+ * "2 want to join · 3 asking to go · +6 followers this week" (`needsYouText`,
+ * C7; requests to go since Dec 11, 2026), with a coral dot: to Requests when
+ * anyone is waiting (to join or to go to an event), else to Followers.
+ * `requests` is both counts together. The page renders nothing when the text
+ * is null.
  */
 export function NeedsYouLine({ handle, text, requests }: { handle: string; text: string; requests: number }) {
   const base = `/orgs/${encodeURIComponent(handle)}/tools`;
@@ -41,17 +45,26 @@ export function NeedsYouLine({ handle, text, requests }: { handle: string; text:
   );
 }
 
-/** The officers' numbers on the Club tools rows. Null when unknown (a failed read): the row shows no number. */
-export type ClubToolsCounts = { requests: number | null; members: number | null; followers: number | null };
+/**
+ * The officers' numbers on the Club tools rows. Null when unknown (a failed
+ * read): the row shows no number. `eventRequests` (requests to go, Dec 11,
+ * 2026) is added to `requests` on the Requests row; left out, join only.
+ */
+export type ClubToolsCounts = {
+  requests: number | null;
+  eventRequests?: number | null;
+  members: number | null;
+  followers: number | null;
+};
 
 export type ClubToolsRow = { label: string; href: string; count?: number | null };
 
 /** The tools index's rows, as links, for the card below. */
-export function clubToolsRows(handle: string, { requests, members, followers }: ClubToolsCounts): ClubToolsRow[] {
+export function clubToolsRows(handle: string, { requests, eventRequests, members, followers }: ClubToolsCounts): ClubToolsRow[] {
   const h = encodeURIComponent(handle);
   const base = `/orgs/${h}/tools`;
   return [
-    { label: "Join requests", href: `${base}/requests`, count: requests },
+    { label: REQUEST_COPY.menuItem, href: `${base}/requests`, count: requestsWaiting(requests, eventRequests) },
     { label: "Members", href: `${base}/members`, count: members },
     { label: "Followers", href: `${base}/followers`, count: followers },
     { label: "Officers and titles", href: `${base}/officers` },
@@ -68,13 +81,14 @@ export function clubToolsRows(handle: string, { requests, members, followers }: 
 export function ClubToolsCard({
   handle,
   requests,
+  eventRequests,
   members,
   followers,
 }: {
   handle: string;
 } & ClubToolsCounts) {
   const base = `/orgs/${encodeURIComponent(handle)}/tools`;
-  const rows = clubToolsRows(handle, { requests, members, followers });
+  const rows = clubToolsRows(handle, { requests, eventRequests, members, followers });
   return (
     <section
       aria-labelledby="club-tools-card-title"

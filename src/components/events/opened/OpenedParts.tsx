@@ -12,6 +12,8 @@ import { useEffect, useRef, type CSSProperties, type ReactNode, type RefObject }
 import { FONT, palette, SERIF } from "@/components/mobile/messages/v2-tokens";
 import { vbButton } from "@/components/ui/vibe-button";
 
+import { REQUEST_COPY } from "@/lib/events/request-copy";
+
 import { OPENED_COPY, type OpenedMenuKind } from "./opened-words";
 import { RsvpPill } from "./RsvpPill";
 
@@ -27,6 +29,14 @@ export type OpenedRsvp = {
   /** "RSVP works at home", or null at home. */
   awayNote: string | null;
   onRsvp: (next: "going" | "maybe" | null) => void;
+  /**
+   * By request (Dec 11, 2026, design 2.2): the asker's one key in place of
+   * the pair ("Ask to go", "Requested", "Not this time"), or null/absent for
+   * the usual Going and Interested (members, approved askers, open events).
+   */
+  ask?: { state: "ask" | "requested" | "declined"; onAsk: () => void; onWithdraw: () => void } | null;
+  /** The line under the keys (opened-words `askNote`), or null. */
+  note?: string | null;
 };
 
 /** The quiet buttons' type (the Dec 2 set: soft Fraunces words alone). */
@@ -77,7 +87,49 @@ export function DotsGlyph() {
 }
 
 export function RsvpKeys({ night, rsvp }: { night: boolean; rsvp: OpenedRsvp }) {
-  const { status, busy, blocked, removeHint, onRsvp } = rsvp;
+  const { status, busy, blocked, removeHint, onRsvp, ask } = rsvp;
+  const muted = palette(night).muted;
+  const lines = (
+    <>
+      {rsvp.awayNote ? <p style={{ margin: "8px 0 0", fontFamily: SERIF, fontStyle: "italic", fontSize: 13.5, color: muted }}>{rsvp.awayNote}</p> : null}
+      {rsvp.note ? <p style={{ margin: "8px 0 0", fontFamily: SERIF, fontStyle: "italic", fontSize: 13.5, color: muted }}>{rsvp.note}</p> : null}
+    </>
+  );
+  if (ask) {
+    // One full-width key, no Interested beside it: an asker can't be Interested until let in.
+    const key =
+      ask.state === "ask" ? (
+        <RsvpPill
+          kind="going"
+          on={false}
+          night={night}
+          size="sheet"
+          busy={busy}
+          words={busy ? REQUEST_COPY.asking : REQUEST_COPY.ask}
+          blockedTitle={blocked.going}
+          onPress={ask.onAsk}
+          style={{ flex: "1 1 0" }}
+        />
+      ) : (
+        // The status look: where things stand, at full strength. "Requested" still asks before taking it back.
+        <button
+          type="button"
+          onClick={ask.state === "requested" ? ask.onWithdraw : undefined}
+          aria-disabled={ask.state === "declined" || busy || undefined}
+          aria-busy={busy || undefined}
+          aria-haspopup={ask.state === "requested" ? "dialog" : undefined}
+          className={vbButton({ variant: "secondary", size: "lg", block: true, status: true })}
+        >
+          {ask.state === "requested" ? REQUEST_COPY.requested : REQUEST_COPY.declined}
+        </button>
+      );
+    return (
+      <>
+        <div style={{ flexShrink: 0, marginTop: 20, display: "flex" }}>{key}</div>
+        {lines}
+      </>
+    );
+  }
   return (
     <>
       <div style={{ flexShrink: 0, marginTop: 20, display: "flex", gap: 10 }}>
@@ -104,10 +156,28 @@ export function RsvpKeys({ night, rsvp }: { night: boolean; rsvp: OpenedRsvp }) 
           style={{ flex: "1 1 0" }}
         />
       </div>
-      {rsvp.awayNote ? (
-        <p style={{ margin: "8px 0 0", fontFamily: SERIF, fontStyle: "italic", fontSize: 13.5, color: palette(night).muted }}>{rsvp.awayNote}</p>
-      ) : null}
+      {lines}
     </>
+  );
+}
+
+/**
+ * The officers' "3 asking to go" on a By request event (design 4.2): a
+ * tappable line under the counts that opens the Requests sheet, with the
+ * coral dot while anyone waits (none at 0).
+ */
+export function AskingLine({ night, words, pending, onOpen }: { night: boolean; words: string; pending: number; onOpen: () => void }) {
+  const t = palette(night);
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-haspopup="dialog"
+      style={{ flexShrink: 0, alignSelf: "flex-start", marginTop: 6, minHeight: 44, padding: "0 2px", border: "none", background: "transparent", color: t.ink, fontFamily: FONT, fontSize: 14, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 8, cursor: "pointer", WebkitTapHighlightColor: "transparent" }}
+    >
+      {pending > 0 ? <span aria-hidden style={{ width: 8, height: 8, borderRadius: 999, background: "var(--coral)", flexShrink: 0 }} /> : null}
+      <span style={{ textDecoration: "underline", textUnderlineOffset: 3, textDecorationColor: t.hairline }}>{words}</span>
+    </button>
   );
 }
 

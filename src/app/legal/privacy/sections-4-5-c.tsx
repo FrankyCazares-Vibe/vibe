@@ -27,12 +27,20 @@ export function Sections5fTo5g() {
               the moment you ask to join, unless one of you blocked the other;
             </li>
             <li>invites and their outcome;</li>
-            <li>who RSVP&apos;d to the club&apos;s events;</li>
+            <li>
+              who RSVP&apos;d to the club&apos;s events and, for an event
+              marked By request, who asked to go, with Approve and Decline;
+            </li>
             <li>
               who checked in at the club&apos;s events, including people who are
               not members or did not RSVP, and who marked Going but did not
               check in. At an event marked &ldquo;Members only&rdquo;, only
-              members can check themselves in;
+              members can check themselves in; at one shown only to invited
+              clubs, only members of those clubs and of the club can; at one
+              marked By request, only people in the club or approved to go
+              can. This list covers every event since the term began (January
+              1 or August 1), including events the club deleted after they
+              ended or after people checked in;
             </li>
             <li>the people added to a room, with the date each was added.</li>
           </LegalUL>
@@ -43,8 +51,12 @@ export function Sections5fTo5g() {
             person being told: that person can follow again, but cannot read the
             Board until they join. They can mark a person who marked Going or
             Interested as here, take one person&apos;s check-in off, and clear
-            all of an event&apos;s check-ins. And they can delete any post made
-            as the club.
+            all of an event&apos;s check-ins. They can approve or decline a
+            request to go, and approve one they declined. Deleting an event
+            that has ended, or one people checked in at, hides it from
+            everyone else and deletes its chat; its RSVPs and check-ins stay,
+            and so does the event in who came. And they can delete any post
+            made as the club.
           </LegalP>
         </li>
         <li>

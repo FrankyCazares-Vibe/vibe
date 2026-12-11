@@ -6,6 +6,9 @@
  * WHO HEARS
  *  - An "Everyone" event: the club's members and followers.
  *  - A "Members only" event, and a Board post: the club's members.
+ *  - An event shown only to clubs it invites (Dec 11, 2026): the club's
+ *    members and the invited clubs' members, never followers. Anything that
+ *    isn't exactly "everyone" never reaches followers (fail closed).
  *  - Never: the officer who posted it, anyone who muted the club
  *    (`org_post_mutes`, the one Mute), anyone on either side of a block with
  *    that officer, and anyone under an active restriction.
@@ -54,12 +57,30 @@ const insertNotice: typeof import("@/lib/notify/insert-notice").insertNotice = a
 export const CLUB_NOTICE_KINDS = ["event_new", "board_post"] as const;
 export type ClubNoticeKind = (typeof CLUB_NOTICE_KINDS)[number];
 
-/** Who a notice goes to: members only, or members and followers. */
-export type ClubNoticeAudience = "members" | "members_and_followers";
+/** Who a notice goes to: members only, members and followers, or members and the invited clubs' members. */
+export type ClubNoticeAudience = "members" | "members_and_followers" | "members_and_invited";
 
-/** "Everyone" events reach followers too; anything else (Members only) only members. */
+/**
+ * Only an exact "everyone" event reaches followers; an invited-clubs event
+ * reaches the invited clubs' members; anything else (Members only, a value
+ * this build doesn't know) only members.
+ */
 export function audienceForEvent(visibility: unknown): ClubNoticeAudience {
-  return visibility === "members" ? "members" : "members_and_followers";
+  if (visibility === "everyone") return "members_and_followers";
+  if (visibility === "invited") return "members_and_invited";
+  return "members";
+}
+
+/** The invited clubs' members, once each; null when any read failed. */
+async function invitedPeople(
+  service: SupabaseClient,
+  hostOrgId: string,
+  invitedOrgIds: readonly string[] | null | undefined,
+): Promise<string[] | null> {
+  const orgs = [...new Set((invitedOrgIds ?? []).filter((id) => typeof id === "string" && id && id !== hostOrgId))];
+  const lists = await Promise.all(orgs.map((id) => clubPeople(service, "org_members", id)));
+  if (lists.some((l) => l === null)) return null;
+  return [...new Set(lists.flatMap((l) => l ?? []))];
 }
 
 /** The instant this campus day began: the cap's window. */
@@ -201,7 +222,17 @@ async function pushedToday(
 }
 
 export type ClubNoticeInput =
-  | { kind: "event_new"; orgId: string; authorId: string; audience: ClubNoticeAudience; eventId: string; eventTitle?: string | null; eventStartsAt?: string | null }
+  | {
+      kind: "event_new";
+      orgId: string;
+      authorId: string;
+      audience: ClubNoticeAudience;
+      eventId: string;
+      eventTitle?: string | null;
+      eventStartsAt?: string | null;
+      /** The clubs an invited-clubs event invites (audience "members_and_invited"). */
+      invitedOrgIds?: readonly string[] | null;
+    }
   | { kind: "board_post"; orgId: string; authorId: string; messageId: string };
 
 export type ClubNoticeResult = { loud: number; quiet: number; failed: boolean };
@@ -220,7 +251,11 @@ export async function sendClubNotice(
     const audience: ClubNoticeAudience = input.kind === "event_new" ? input.audience : "members";
     const [members, followers, hidden] = await Promise.all([
       clubPeople(service, "org_members", input.orgId),
-      audience === "members_and_followers" ? clubPeople(service, "org_followers", input.orgId) : Promise.resolve([] as string[]),
+      audience === "members_and_followers"
+        ? clubPeople(service, "org_followers", input.orgId)
+        : audience === "members_and_invited" && input.kind === "event_new"
+          ? invitedPeople(service, input.orgId, input.invitedOrgIds)
+          : Promise.resolve([] as string[]),
       loadHiddenUsers(service, input.authorId),
     ]);
     // A list we couldn't read sends nothing rather than half; a block we

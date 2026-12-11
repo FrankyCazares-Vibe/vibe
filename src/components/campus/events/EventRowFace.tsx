@@ -26,6 +26,7 @@
  */
 import type { ReactElement, ReactNode } from "react";
 
+import { EventModeChips } from "@/components/events/EventModeChips";
 import { MembersOnlyChip } from "@/components/events/MembersOnlyChip";
 
 import "./events-tab.css";
@@ -49,6 +50,8 @@ export type EventRowFaceProps = {
   /** The slot's time column: "8:00 PM", "All day". */
   time?: string;
   membersOnly: boolean;
+  /** The By request / invited chips' words (`eventModeChipWords`, Dec 11, 2026); none or empty draws nothing. */
+  modes?: readonly string[];
   /** The Going pill, the same element the card's footer draws. */
   rsvp: ReactNode;
   /** The one check-in node EventCard builds (it stops its own taps). Null draws nothing. */
@@ -61,7 +64,7 @@ export type EventRowFaceProps = {
 };
 
 export function EventRowFace(props: EventRowFaceProps): ReactElement {
-  const { variant, thumb, club, title, when, place, reason, goingLine, time, membersOnly, rsvp, checkin, awayNote, onOpen, spoken } = props;
+  const { variant, thumb, club, title, when, place, reason, goingLine, time, membersOnly, modes, rsvp, checkin, awayNote, onOpen, spoken } = props;
   const slot = variant === "slot";
   // The slot's time sits in its own column, so its meta line is the place;
   // a pick says when and where on one line.
@@ -92,6 +95,11 @@ export function EventRowFace(props: EventRowFaceProps): ReactElement {
         {membersOnly ? (
           <div>
             <MembersOnlyChip size="row" style={{ marginTop: 4 }} />
+          </div>
+        ) : null}
+        {modes && modes.length > 0 ? (
+          <div>
+            <EventModeChips words={modes} size="row" style={{ marginTop: 4 }} />
           </div>
         ) : null}
         {slot ? null : checkin}

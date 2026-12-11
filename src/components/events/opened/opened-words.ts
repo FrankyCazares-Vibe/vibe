@@ -6,8 +6,15 @@
  * The Events card and the opened event share these, so "Going" on the list
  * and "Going" in the sheet can never drift apart.
  *
+ * By request events (Dec 11, 2026, design 2.2 and 4.2): the asker's one key
+ * and the line under it, the officers' "N asking to go" and "Requests" item,
+ * and the Delete confirm for an event that has ended (it is hidden, call 14).
+ * Every new word is REQUEST_COPY's (src/lib/events/request-copy.ts).
+ *
  * PURE: no React, no DOM, so node:test can load it.
  */
+import type { EventRequestStatus, ViewerAsk } from "@/lib/events/admission";
+import { REQUEST_COPY } from "@/lib/events/request-copy";
 
 /** A club's count shows from 5 people up (the app-wide "counts public from 5" rule, Tonight's TONIGHT_COUNT_FLOOR). */
 export const COUNT_FLOOR = 5;
@@ -69,7 +76,7 @@ export function pillSpoken(words: string, blockedTitle?: string, removeHint?: st
   return null;
 }
 
-export type OpenedMenuKind = "report" | "edit" | "who" | "remove";
+export type OpenedMenuKind = "report" | "edit" | "requests" | "who" | "remove";
 
 /**
  * What "···" holds, in order: Edit and Who's going and Cancel (or Delete,
@@ -77,25 +84,100 @@ export type OpenedMenuKind = "report" | "edit" | "who" | "remove";
  * make it. Mirrors today's card: Edit and Cancel only on a club event (the
  * routes answer 404 for a legacy event with no club), Edit only before the
  * end, Report never on your own event (the route refuses its creator).
+ * Requests (Dec 11, 2026): officers of a By request club event, before it
+ * ends (no asks or answers after; design 2.4).
  */
 export function menuKinds(ev: {
   viewer_can_manage: boolean;
   is_creator: boolean;
   org_id: string | null;
   ended: boolean;
+  admission?: unknown;
 }): OpenedMenuKind[] {
   const out: OpenedMenuKind[] = [];
   if (ev.viewer_can_manage && ev.org_id && !ev.ended) out.push("edit");
+  if (ev.viewer_can_manage && ev.org_id && !ev.ended && ev.admission === "request") out.push("requests");
   if (ev.viewer_can_manage) out.push("who");
   if (ev.viewer_can_manage && ev.org_id) out.push("remove");
   if (!ev.is_creator) out.push("report");
   return out;
 }
 
-/** A menu item's words. */
-export function menuWords(kind: OpenedMenuKind, ended: boolean): string {
+/** A menu item's words; `pending` is the officers' waiting count ("Requests (3)"). */
+export function menuWords(kind: OpenedMenuKind, ended: boolean, pending = 0): string {
   if (kind === "edit") return OPENED_COPY.edit;
+  if (kind === "requests") return whole(pending) > 0 ? REQUEST_COPY.menuItemCount(whole(pending)) : REQUEST_COPY.menuItem;
   if (kind === "who") return OPENED_COPY.whoGoing;
   if (kind === "remove") return ended ? OPENED_COPY.remove : OPENED_COPY.cancel;
   return OPENED_COPY.report;
+}
+
+// ── By request (Dec 11, 2026) ───────────────────────────────────────────────
+
+/** The asker's one key (design 2.2): "Ask to go", "Requested", "Not this time". */
+export function askKeyWords(ask: Exclude<ViewerAsk, null>): string {
+  if (ask === "requested") return REQUEST_COPY.requested;
+  if (ask === "declined") return REQUEST_COPY.declined;
+  return REQUEST_COPY.ask;
+}
+
+/**
+ * The line under the keys in the opened event: what asking does, that Vibe
+ * tells them, "You're in." once approved (the usual keys are back), or that
+ * the club didn't approve it. Null on an open event or for a member.
+ */
+export function askNote(p: { ask: ViewerAsk | undefined; request: EventRequestStatus | null | undefined }): string | null {
+  if (p.ask === "ask") return REQUEST_COPY.askLine;
+  if (p.ask === "requested") return REQUEST_COPY.requestedLine;
+  if (p.ask === "declined") return REQUEST_COPY.declinedLine;
+  return p.request === "approved" ? REQUEST_COPY.youreIn : null;
+}
+
+/** The officers' line under the counts on a By request event: "3 asking to go" (the dot only from 1). */
+export function askingWords(p: { canManage: boolean; admission: unknown; pending: unknown }): string | null {
+  if (!p.canManage || p.admission !== "request") return null;
+  return REQUEST_COPY.askingLine(whole(p.pending));
+}
+
+/**
+ * The Cancel / Delete confirm. Ended: the event is hidden, not erased (call
+ * 14), and the words say what stays. Upcoming: today's cancel line, plus
+ * that who checked in stays when the event is under way with check-ins.
+ */
+export function removeConfirmWords(p: { title: string; ended: boolean; rsvpCount: number | null; checkedIn: unknown }): {
+  message: string;
+  confirm: string;
+  busy: string;
+} {
+  if (p.ended) {
+    return { message: `${REQUEST_COPY.deleteEndedTitle} ${REQUEST_COPY.deleteEndedBody}`, confirm: OPENED_COPY.remove, busy: "Deleting…" };
+  }
+  const lead = `Cancel ${p.title}? It's removed for everyone`;
+  const n = p.rsvpCount;
+  const line =
+    n === null
+      ? `${lead}, and everyone who RSVP'd gets a notice.`
+      : n === 0
+        ? `${lead}.`
+        : n === 1
+          ? `${lead}, and the 1 person who RSVP'd gets a notice.`
+          : `${lead}, and the ${n} people who RSVP'd get a notice.`;
+  const kept = whole(p.checkedIn) > 0 ? ` ${REQUEST_COPY.cancelWithCheckinsLine}` : "";
+  return { message: `${line}${kept}`, confirm: OPENED_COPY.cancel, busy: "Cancelling…" };
+}
+
+/**
+ * The toast after DELETE /api/events/[id] answered ok. The server's answer
+ * decides "cancelled" over the card's clock: any notice sent (or tried) means
+ * it hadn't ended; `hidden` on an ended event is the call-14 delete.
+ */
+export function removedToastWords(
+  ended: boolean,
+  data: { notified?: unknown; notify_failed?: unknown; hidden?: unknown },
+): { message: string; tone: "info" | "error" } {
+  if (data.notify_failed === true) return { message: "Event cancelled, but the notices didn't send", tone: "error" };
+  const n = whole(data.notified);
+  if (n > 0) return { message: `Event cancelled · ${n} notified`, tone: "info" };
+  if (ended) return { message: data.hidden === true ? REQUEST_COPY.deleteEndedToast : "Event deleted", tone: "info" };
+  return { message: "Event cancelled", tone: "info" };
 }

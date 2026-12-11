@@ -85,18 +85,25 @@ const OLD_KEYS = [
 const CHECKIN_KEYS = ["checkin_open", "checked_in_count", "viewer_checked_in"];
 /** Oct 22, 2026 ("Members only" events), then Oct 23, 2026 (event icons, then event covers): the last three keys. */
 const VISIBILITY_KEYS = ["visibility", "icon", "cover_url"];
+/** Dec 11, 2026 (By request, invited clubs): every row, then officer rows only. */
+const REQUEST_KEYS = ["admission", "viewer_request", "viewer_ask", "viewer_invited"];
+const OFFICER_KEYS = ["pending_requests", "invited_clubs"];
 
 test("the old keys keep their order, the three check-in keys come next, then visibility, icon and cover_url", () => {
+  const ALL = [...OLD_KEYS, ...CHECKIN_KEYS, ...VISIBILITY_KEYS, ...REQUEST_KEYS, ...OFFICER_KEYS];
   const item = toEventListItem(ROW, CTX);
-  assert.deepEqual(Object.keys(item), [...OLD_KEYS, ...CHECKIN_KEYS, ...VISIBILITY_KEYS]);
+  assert.deepEqual(Object.keys(item), ALL);
   const withRow = toEventListItem(ROW, { ...CTX, checkin: { open: true, count: 7, viewerCheckedIn: true } });
-  assert.deepEqual(Object.keys(withRow), [...OLD_KEYS, ...CHECKIN_KEYS, ...VISIBILITY_KEYS]);
+  assert.deepEqual(Object.keys(withRow), ALL);
   // The row read with EVENT_ROW_COLUMNS carries `visibility` after created_at;
   // it leaves its select-order place and lands last.
   const read = { id: ROW.id, org_id: ORG, creator_id: ME, title: ROW.title, description: ROW.description,
     starts_at: ROW.starts_at, ends_at: ROW.ends_at, location: ROW.location, created_at: ROW.created_at,
-    visibility: "members", icon: "food", cover_key: null, creator: ROW.creator };
-  assert.deepEqual(Object.keys(toEventListItem(read, CTX)), [...OLD_KEYS, ...CHECKIN_KEYS, ...VISIBILITY_KEYS]);
+    visibility: "members", icon: "food", cover_key: null, admission: "open", deleted_at: null, creator: ROW.creator };
+  assert.deepEqual(Object.keys(toEventListItem(read, CTX)), ALL);
+  // A student's row: no officer keys.
+  const student = { ...CTX, viewerId: "11111111-0000-4000-8000-000000000009", viewerIsOfficer: false };
+  assert.deepEqual(Object.keys(toEventListItem(read, student)), [...OLD_KEYS, ...CHECKIN_KEYS, ...VISIBILITY_KEYS, ...REQUEST_KEYS]);
 });
 
 test("visibility: \"members\" stays; missing, null or junk reads \"everyone\"", () => {
@@ -107,9 +114,9 @@ test("visibility: \"members\" stays; missing, null or junk reads \"everyone\"", 
   assert.equal(toEventListItem({ ...ROW, visibility: "Members" }, CTX).visibility, "everyone");
 });
 
-test("EVENT_ROW_COLUMNS names visibility, then icon, then cover_key, last", async () => {
+test("EVENT_ROW_COLUMNS names visibility, icon, cover_key, then admission and deleted_at, last", async () => {
   const { EVENT_ROW_COLUMNS } = (await import(spec)) as typeof import("./event-item");
-  assert.deepEqual(EVENT_ROW_COLUMNS.split(",").slice(-3), ["visibility", "icon", "cover_key"]);
+  assert.deepEqual(EVENT_ROW_COLUMNS.split(",").slice(-5), ["visibility", "icon", "cover_key", "admission", "deleted_at"]);
 });
 
 // ── The cover photo (Oct 23, 2026, event covers, batch B1) ─────────────────
@@ -178,4 +185,58 @@ test("the old values are untouched by the check-in fields", () => {
   assert.equal(before.creator, null, "a club row ships no creator");
   assert.equal(before.viewer_can_manage, true);
   assert.equal(before.going_count, 12);
+});
+
+// ── By request and invited clubs (Dec 11, 2026; design 2.2, 7.6) ────────────
+
+const STUDENT = { ...CTX, viewerId: "11111111-0000-4000-8000-000000000009", viewerIsOfficer: false, viewerStatus: null };
+
+test("admission: only an exact \"request\" is By request; visibility \"invited\" stays", () => {
+  assert.equal(toEventListItem({ ...ROW, admission: "request" }, CTX).admission, "request");
+  for (const v of [undefined, null, "open", "Request", "junk"]) {
+    assert.equal(toEventListItem({ ...ROW, admission: v }, CTX).admission, "open", String(v));
+  }
+  assert.equal(toEventListItem({ ...ROW, visibility: "invited" }, CTX).visibility, "invited");
+});
+
+test("viewer_ask follows table 2.2; host members and officers never ask", () => {
+  const ask = (ctx: Partial<Parameters<typeof toEventListItem>[1]>) =>
+    toEventListItem({ ...ROW, admission: "request" }, { ...STUDENT, ...ctx }).viewer_ask;
+  assert.equal(ask({}), "ask");
+  assert.equal(ask({ viewerRequest: "pending" }), "requested");
+  assert.equal(ask({ viewerRequest: "declined" }), "declined");
+  assert.equal(ask({ viewerRequest: "approved" }), null);
+  assert.equal(ask({ isHostMember: true }), null);
+  assert.equal(toEventListItem({ ...ROW, admission: "request" }, CTX).viewer_ask, null, "the officer");
+  assert.equal(toEventListItem(ROW, STUDENT).viewer_ask, null, "an open event");
+  const item = toEventListItem({ ...ROW, admission: "request" }, { ...STUDENT, viewerRequest: "pending" });
+  assert.equal(item.viewer_request, "pending");
+  assert.equal(toEventListItem(ROW, STUDENT).viewer_request, null);
+});
+
+test("viewer_invited; officer rows carry pending_requests and invited_clubs, nobody else does", () => {
+  assert.equal(toEventListItem(ROW, { ...STUDENT, viewerInvited: true }).viewer_invited, true);
+  assert.equal(toEventListItem(ROW, STUDENT).viewer_invited, false);
+  const clubs = [{ id: "cccccccc-0000-4000-8000-000000000001", name: "Chi O", handle: "chio" }];
+  const officer = toEventListItem(ROW, { ...CTX, pendingRequests: 3, invitedClubs: clubs }) as Record<string, unknown>;
+  assert.equal(officer.pending_requests, 3);
+  assert.deepEqual(officer.invited_clubs, clubs);
+  // A failed list read is sent as null ("list unknown"); none given is an empty list.
+  assert.equal((toEventListItem(ROW, { ...CTX, invitedClubs: null }) as Record<string, unknown>).invited_clubs, null);
+  assert.deepEqual((toEventListItem(ROW, CTX) as Record<string, unknown>).invited_clubs, []);
+  assert.equal((toEventListItem(ROW, { ...CTX, pendingRequests: Number.NaN }) as Record<string, unknown>).pending_requests, 0);
+  const student = toEventListItem(ROW, { ...STUDENT, pendingRequests: 3, invitedClubs: clubs }) as Record<string, unknown>;
+  assert.equal("pending_requests" in student, false);
+  assert.equal("invited_clubs" in student, false);
+});
+
+test("deleted_at is never sent; the term view says `deleted`, last", () => {
+  const hidden = { ...ROW, deleted_at: "2026-10-22T00:00:00+00:00" };
+  const plain = toEventListItem(hidden, CTX) as Record<string, unknown>;
+  assert.equal("deleted_at" in plain, false);
+  assert.equal("deleted" in plain, false);
+  const term = toEventListItem(hidden, { ...CTX, termView: true }) as Record<string, unknown>;
+  assert.equal(term.deleted, true);
+  assert.equal(Object.keys(term).at(-1), "deleted");
+  assert.equal((toEventListItem(ROW, { ...CTX, termView: true }) as Record<string, unknown>).deleted, false);
 });

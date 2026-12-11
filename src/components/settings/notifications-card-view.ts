@@ -108,7 +108,10 @@ export const KIND_GROUPS: readonly KindGroup[] = [
       // One switch for both ends of "who's coming into a club" (Oct 22,
       // 2026): a join request to an officer rides this one
       // (SHARED_SWITCH in payload.ts), so the hint says so instead of a
-      // switch only officers would ever use.
+      // switch only officers would ever use. A request to go to a By request
+      // event (Dec 11, 2026, `event_request`) rides it too, and an approved
+      // one (`event_request_approved`) rides "Club requests approved": no new
+      // switch.
       { kind: "org_invite", label: "Club invites", hint: "Also when someone asks to join a club you run" },
       { kind: "org_request_approved", label: "Club requests approved" },
       // Dec 9, 2026 (Franky: "literally everything"). New events and Board

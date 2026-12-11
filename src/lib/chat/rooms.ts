@@ -212,6 +212,9 @@ export async function loadRoom(channelId: string): Promise<Room | null> {
       .from("events")
       .select("id, title, starts_at, ends_at")
       .eq("id", row.event_id)
+      // A hidden event (call 14) loses its room in the same step; until then
+      // the room reads as gone (no event row).
+      .is("deleted_at", null)
       .maybeSingle();
     if (eventError) {
       logFailureOnce(tag, errorSummary(eventError));

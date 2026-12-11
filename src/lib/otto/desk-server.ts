@@ -252,17 +252,26 @@ async function loadRequests(
  * The club's events with going/interested and check-in counts: the upcoming
  * ones (soonest first) and, separately, those that ended in the last 30 days
  * (newest first), so a busy past month never crowds out what's coming up.
+ * A hidden event (call 14) is in neither: the officer reads it in Past events.
  */
 async function loadClubEvents(supabase: SupabaseClient, orgId: string, nowMs: number): Promise<Ok<DeskClubEvent[]> | Fail> {
   const since = new Date(nowMs - EARLIER_DAYS * DAY_MS).toISOString();
   const nowIso = new Date(nowMs).toISOString();
   const COLS = "id, title, starts_at, ends_at, location, visibility, created_at";
   const [upRes, pastRes] = await Promise.all([
-    supabase.from("events").select(COLS).eq("org_id", orgId).gte("ends_at", nowIso).order("starts_at", { ascending: true }).limit(EVENTS_MAX),
     supabase
       .from("events")
       .select(COLS)
       .eq("org_id", orgId)
+      .gte("ends_at", nowIso)
+      .is("deleted_at", null)
+      .order("starts_at", { ascending: true })
+      .limit(EVENTS_MAX),
+    supabase
+      .from("events")
+      .select(COLS)
+      .eq("org_id", orgId)
+      .is("deleted_at", null)
       .gte("ends_at", since)
       .lt("ends_at", nowIso)
       .order("ends_at", { ascending: false })
@@ -470,6 +479,7 @@ async function loadMyFacts(args: DeskLoadArgs): Promise<Ok<MyFacts> | Fail> {
   const nowIso = args.now.toISOString();
   const weekOut = new Date(nowMs + DONE_DAYS * DAY_MS).toISOString();
   const since = new Date(nowMs - EARLIER_DAYS * DAY_MS).toISOString();
+  // A hidden event (call 14) leaves both RSVP lists; a check-in stays (event_checkin_mine).
   const EVENT = "event:events!inner(id,title,starts_at,ends_at,location,visibility,org_id)";
 
   const [goingRes, madeRes, mineRes] = await Promise.all([
@@ -478,6 +488,7 @@ async function loadMyFacts(args: DeskLoadArgs): Promise<Ok<MyFacts> | Fail> {
       .select(`status,${EVENT}`)
       .eq("user_id", userId)
       .eq("status", "going")
+      .is("event.deleted_at", null)
       .gte("event.ends_at", nowIso)
       .lte("event.starts_at", weekOut)
       .order("event(starts_at)", { ascending: true })
@@ -487,6 +498,7 @@ async function loadMyFacts(args: DeskLoadArgs): Promise<Ok<MyFacts> | Fail> {
       .select(`status,created_at,${EVENT}`)
       .eq("user_id", userId)
       .in("status", ["going", "maybe"])
+      .is("event.deleted_at", null)
       .gte("created_at", since)
       .order("created_at", { ascending: false })
       .limit(MINE_MAX),

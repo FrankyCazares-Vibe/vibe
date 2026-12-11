@@ -3,7 +3,8 @@
  * items 6–13 and 26–27, which override the plan where they differ).
  *
  * PURE: no `server-only`, no `@/` import, and the only runtime imports are
- * `node:crypto`, the word filter and event-notice.ts (both pure), so
+ * `node:crypto`, the word filter, event-notice.ts and request-copy.ts (all
+ * pure), so
  * payload.test.ts can load this file with `node --test`. The dispatcher
  * (dispatch.ts) reads the database, decides WHETHER a push goes out, and
  * hands this file plain facts; this file decides WHAT the lock screen shows.
@@ -24,6 +25,9 @@
  *   never a person; the club and the event's title only when the club may be
  *   named and previews are on. An event's date and time always show, and
  *   never as "tomorrow" or "in an hour" (a push can land late).
+ * - "By request" events (Dec 11, 2026): "New requests to go" to a club's
+ *   officers never names who asked (the list is one tap away), and "You're
+ *   in" to the asker never names the officer. Same naming rule as above.
  * - A shared post reads "shared a post", a photo "sent a photo". Never the
  *   shared post's text, never the picture.
  * - Titles are at most 60 characters and never empty; bodies at most 100.
@@ -47,6 +51,7 @@
 
 import { createHash } from "node:crypto";
 
+import { REQUEST_COPY } from "../events/request-copy";
 import { checkText } from "../moderation/text-filter";
 import { CAMPUS_TIME_ZONE, eventShortDate, eventWhenText } from "./event-notice";
 import type { FcmMessage } from "./types";
@@ -70,7 +75,10 @@ export type PushKind =
   | "event_reminder_hour"
   | "org_role_given"
   | "org_verified"
-  | "org_verify_asked";
+  | "org_verify_asked"
+  // Dec 11, 2026 (migration 20261211180000): each rides a shared switch.
+  | "event_request"
+  | "event_request_approved";
 
 /** The kinds a student can switch off in Settings → Notifications. */
 export type SwitchablePushKind =
@@ -149,6 +157,12 @@ export const SHARED_SWITCH: Readonly<Partial<Record<PushKind, SwitchablePushKind
   org_role_given: "club_role",
   org_verified: "club_role",
   org_verify_asked: "club_role",
+  // Dec 11, 2026 ("By request" events): asks to go are the same "who's
+  // coming in" conversation as join requests, so they share its switch; a
+  // "You're in" is the answer to the student's own request, like an
+  // approved join request.
+  event_request: "org_invite",
+  event_request_approved: "org_request_approved",
 });
 
 /** The Settings switch that decides `kind`: its own, or the one it shares. */
@@ -306,8 +320,9 @@ export type PushEvent =
   | {
       // Dec 9, 2026: about one event that still exists, from its club. `club`
       // is null for an event no club runs. Title and start are the row's copy
-      // (a changed event's NEW start).
-      kind: "event_new" | "event_changed" | "event_reminder_day" | "event_reminder_hour";
+      // (a changed event's NEW start). Dec 11: the two request kinds too
+      // (never an actor: no asker, no officer).
+      kind: EventPushKind;
       eventId: string;
       club: PushClub | null;
       eventTitle: string | null;
@@ -330,6 +345,15 @@ export type PushEvent =
       content: PushChatContent;
       recipientFollowsActor: boolean;
     };
+
+/** The push kinds about one event that still exists. */
+export type EventPushKind =
+  | "event_new"
+  | "event_changed"
+  | "event_reminder_day"
+  | "event_reminder_hour"
+  | "event_request"
+  | "event_request_approved";
 
 export type PushBuildContext = {
   /** pushSiteOrigin(): "https://www.connectvibe.app" in production. */
@@ -575,11 +599,18 @@ export function buildPushMessage(event: PushEvent, ctx: PushBuildContext): PushM
     case "event_changed":
     case "event_reminder_day":
     case "event_reminder_hour":
+    case "event_request":
+    case "event_request_approved":
       m = {
         ...base,
         title: EVENT_KIND_TITLE[event.kind],
         body: eventKindBody(event, ctx.previews),
-        url: url(eventPath(event.club?.handle ?? null, event.eventId)),
+        // Asks open where they're answered: Club tools > Requests.
+        url: url(
+          event.kind === "event_request"
+            ? joinRequestsPath(event.club?.handle ?? null)
+            : eventPath(event.club?.handle ?? null, event.eventId),
+        ),
         // Several edits to one event replace each other on the phone.
         tag: `${event.kind}:${event.eventId}`,
       };
@@ -676,6 +707,8 @@ const EVENT_KIND_TITLE = {
   event_changed: "Event changed",
   event_reminder_day: "Coming up",
   event_reminder_hour: "Starting soon",
+  event_request: REQUEST_COPY.noticeAskTitle,
+  event_request_approved: REQUEST_COPY.noticeApprovedTitle,
 } as const;
 
 /** "7:00 PM" in campus time, or null for a missing or bad date. */
@@ -693,10 +726,7 @@ export function campusClockText(iso: string | null | undefined): string | null {
  * are the point, and they name nobody. Never "tomorrow" or "in an hour": a
  * push can land late, so it says when.
  */
-function eventKindBody(
-  event: Extract<PushEvent, { kind: "event_new" | "event_changed" | "event_reminder_day" | "event_reminder_hour" }>,
-  previews: boolean,
-): string {
+function eventKindBody(event: Extract<PushEvent, { kind: EventPushKind }>, previews: boolean): string {
   const named = previews && clubMayBeNamed(event.club);
   const club = named && event.club ? previewText(event.club.name, 40) : null;
   const clock = campusClockText(event.eventStartsAt);
@@ -732,6 +762,20 @@ function eventKindBody(
       const tail = when ? ` starts at ${when}` : " starts soon";
       const title = fit("", tail);
       return `${title ?? "An event you're going to"}${tail}`;
+    }
+    case "event_request": {
+      // To the club's officers. Never who asked, however many did: the
+      // title says "New requests to go", the body which event.
+      const tail = when ? ` (${when})` : "";
+      const title = fit("", tail);
+      return `${title ?? "One of your club's events"}${tail}`;
+    }
+    case "event_request_approved": {
+      // To the asker; never the officer. Unnamed: no club and no title.
+      if (!club) return REQUEST_COPY.noticeApprovedGeneric("an event");
+      const whole = REQUEST_COPY.noticeApprovedNamed(club, "\u0000");
+      const [prefix, suffix] = whole.split("\u0000") as [string, string];
+      return REQUEST_COPY.noticeApprovedNamed(club, fit(prefix, suffix) ?? "an event");
     }
   }
 }
