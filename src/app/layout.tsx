@@ -199,7 +199,10 @@ export default async function RootLayout({
         <ActivityTouch />
         {/* The push ask at the right moments (Dec 9, 2026): renders nothing
             until a join or a Going sends its event, then one card over the
-            page (src/components/push/PushAsk.tsx). Never on a page load. */}
+            page (src/components/push/PushAsk.tsx). Never on a page load.
+            Also the computer's ask right after onboarding (Dec 11): the
+            onboarding frame sends its event and this draws it over the frame
+            (src/components/push/OnboardedAsk.tsx). */}
         <PushMomentHost />
       </body>
     </html>

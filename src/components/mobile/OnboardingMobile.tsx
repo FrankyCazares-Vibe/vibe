@@ -59,11 +59,13 @@ import {
   schoolEmailWaitReachedStep,
 } from "@/components/mobile/onboarding/school-email-wait";
 import { profileToast } from "@/components/mobile/onboarding/profile-toast";
+import { leaveTo, ONB_EXIT_START, onbExit, type OnbExit, type OnbExitEvent } from "@/components/mobile/onboarding/onb-exit";
 import {
   COLORS,
   stepSectionStyle,
 } from "@/components/mobile/onboarding/onb-theme";
 import { OttoPlanet } from "@/components/otto/planet/OttoPlanet";
+import { OnboardedAskButtons, OnboardedAskWords, useOnboardedAsk } from "@/components/push/OnboardedAsk";
 import { vbButton } from "@/components/ui/vibe-button";
 import { isSafeRelativePath } from "@/lib/auth/login-next";
 import { vibeRequest, type VibeFailure } from "@/lib/feedback/request";
@@ -135,6 +137,13 @@ import { appColour, loadWormhole } from "@/lib/onboarding/wormhole";
  * same thing: every step change is a same-URL history entry carrying
  * `onbStep`, and a `popstate` listener shows that step. While something is
  * saving, a Back is undone instead of honoured.
+ *
+ * THEN THE PUSH ASK (Franky, Dec 11, 2026). Once Finish or Skip has saved,
+ * the next thing on screen is the request to turn on notifications
+ * (OnboardedAsk.tsx; onb-exit.ts orders it): its own last screen, with no
+ * step number and no Back, shown only when this device can say yes. Then
+ * the app opens through Otto as before, and the campus tour, First light
+ * and Otto follow there. Replay never shows it.
  *
  * The header (Back, logo, "n of 7", Skip) is pinned on every step. The shell
  * is deliberately NOT a scroll container, which is what used to scroll the
@@ -575,6 +584,25 @@ export function OnboardingMobile({
       }
     });
   };
+
+  // ── After the save: the push ask, then the app (onb-exit.ts) ────────────
+  const exitRef = useRef<OnbExit>(ONB_EXIT_START);
+  const [exitPhase, setExitPhase] = useState<OnbExit["phase"]>(ONB_EXIT_START.phase);
+  const dispatchExit = (event: OnbExitEvent) => {
+    const prev = exitRef.current;
+    const next = onbExit(prev, event);
+    exitRef.current = next;
+    setExitPhase(next.phase);
+    const dest = leaveTo(prev, next);
+    if (dest !== null) leaveThroughOtto(dest);
+  };
+  const ask = useOnboardedAsk(exitPhase !== "steps", () => dispatchExit({ type: "askDone" }));
+  const asking = ask.view !== null;
+  const askTitleRef = useRef<HTMLHeadingElement | null>(null);
+  useEffect(() => {
+    if (asking) askTitleRef.current?.focus({ preventScroll: true });
+  }, [asking]);
+
   const [skipOpen, setSkipOpen] = useState(false);
   /** The sheet's variant as it opened; `forceIdentity` overrides it after a refused save. */
   const [skipBase, setSkipBase] = useState<"saved" | "identity">("identity");
@@ -990,7 +1018,10 @@ export function OnboardingMobile({
   };
 
   // ── Finish and Skip ──────────────────────────────────────────────────────
-  /** Onboarding is done: drop the draft, queue the campus tour, land where the server says. */
+  /**
+   * Onboarding is done (SAVED): drop the draft, queue the campus tour, then
+   * the push ask, then land where the server says (dispatchExit).
+   */
   const succeed = (next: unknown) => {
     doneRef.current = true;
     saverRef.current?.cancel();
@@ -1003,7 +1034,9 @@ export function OnboardingMobile({
     }
     // Used verbatim: the server's path already carries the welcome flag.
     const dest = typeof next === "string" && isSafeRelativePath(next) ? next : "/campus?welcome=1";
-    leaveThroughOtto(dest);
+    // A Skip's sheet goes, so nothing sits over the ask.
+    setSkipOpen(false);
+    dispatchExit({ type: "saved", dest });
   };
 
   const finish = async () => {
@@ -1552,6 +1585,10 @@ export function OnboardingMobile({
   }
   // Step 8 keeps its buttons under its fields (keyboard-safe on an iPhone), so no footer.
 
+  // The push ask after the save (Dec 11): its buttons take the footer, and
+  // after a yes ("You're set.") there are none.
+  if (asking) footer = ask.line === null ? <OnboardedAskButtons ask={ask} /> : null;
+
   return (
     // Profile setup is dark in both looks: `vb-night` gives its buttons the Night ink.
     <div ref={shellRef} className="vb-night" style={shellStyle} data-onb-arrive={arrive ?? undefined}>
@@ -1563,30 +1600,38 @@ export function OnboardingMobile({
         <span style={bg2Style} />
       </div>
 
-      <OnbHeader
-        step={headerStep(step)}
-        total={PHONE_COUNTED_STEPS}
-        replay={replay}
-        skipOffered={headerSkipOffered({
-          step,
-          replay,
-          intoRequired,
-          intoSaved,
-          intoSendable: maxStep >= S.into && intoOk,
-          // Changed picks that aren't complete: a Skip would drop them (walk N3).
-          intoHeld: intoHeldBack({ maxStep, intoDirty: intoEdited, intoReady: intoOk }),
-        })}
-        backDisabled={busy}
-        skipDisabled={busy || skipOpen}
-        onBack={() => window.history.back()}
-        onSkip={openSkip}
-      />
+      {/* The push ask has no step number and no Back. */}
+      {asking ? null : (
+        <OnbHeader
+          step={headerStep(step)}
+          total={PHONE_COUNTED_STEPS}
+          replay={replay}
+          skipOffered={headerSkipOffered({
+            step,
+            replay,
+            intoRequired,
+            intoSaved,
+            intoSendable: maxStep >= S.into && intoOk,
+            // Changed picks that aren't complete: a Skip would drop them (walk N3).
+            intoHeld: intoHeldBack({ maxStep, intoDirty: intoEdited, intoReady: intoOk }),
+          })}
+          backDisabled={busy}
+          skipDisabled={busy || skipOpen}
+          onBack={() => window.history.back()}
+          onSkip={openSkip}
+        />
+      )}
 
       {replay && <div style={replayPillStyle}>{ONB_COPY.header.replay}</div>}
 
       <main style={mainStyle}>
-        <section key={step} style={stepSectionStyle}>
-          {step === 1 ? (
+        <section key={asking ? "push-ask" : step} style={stepSectionStyle}>
+          {asking ? (
+            <>
+              <OnbOtto size="small" orbRef={orbRef} />
+              <OnboardedAskWords ask={ask} titleRef={askTitleRef} />
+            </>
+          ) : step === 1 ? (
             <>
               <OnbOtto size="big" orbRef={orbRef} />
               <h1 className="onb-owh-line" style={h1Style}>

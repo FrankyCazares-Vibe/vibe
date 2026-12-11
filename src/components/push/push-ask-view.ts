@@ -55,6 +55,18 @@
  *   to a page that is about to go: it leaves a PENDING moment in
  *   sessionStorage that the host picks up on the next page (below).
  *
+ * RIGHT AFTER ONBOARDING (Franky, Dec 11, 2026: "have push notification
+ * request be the next thing they see when finishing onboarding"). A sixth
+ * placement, "onboarded": shown once Finish or Skip has SAVED, before the
+ * app opens (OnboardedAsk.tsx; never in Replay). It follows the moments'
+ * rules (the store app or installed web app, an Android tab and a computer
+ * whose browser hasn't answered get the push ask; an iPhone tab gets the
+ * Home Screen steps, with Continue), with two differences: it ignores the
+ * shared snooze and the coach's "already shown" (it happens once per
+ * account, and it is the one place this ask is guaranteed), and its "Not
+ * now" writes the shared `moment` snooze. The joins INSIDE onboarding still
+ * never raise a moment ask (OrgJoinControl's source "onboarding").
+ *
  * "NOT NOW" (B5): Otto and Campus snooze for 14 days, each on its own, in
  * `vibe_push_ask_v1` = `{otto?, campus?, moment?}` (epoch ms); "join" and
  * "going" share the one `moment` snooze, so a Not now at one isn't asked
@@ -70,7 +82,7 @@ import type { AppShell } from "@/lib/native/detect";
 import type { DevicePushStatus, TurnOnResult } from "@/lib/pwa/device-push";
 import type { Platform } from "@/lib/pwa/display-mode";
 
-export type AskPlacement = "otto" | "campus" | "dm" | "join" | "going";
+export type AskPlacement = "otto" | "campus" | "dm" | "join" | "going" | "onboarded";
 
 /** The placements that follow a tap (Dec 9): they share one snooze. */
 export type MomentPlacement = "join" | "going";
@@ -137,8 +149,15 @@ export const ASK_COPY = {
     title: "Know if plans change",
     body: "Turn on notifications and we'll tell you if the event moves or is cancelled.",
   },
+  // Right after onboarding (Dec 11): the first thing the new account sees.
+  onboarded: {
+    title: "Turn on notifications",
+    body: "Know when your clubs post an event, when plans change, and when someone messages you.",
+  },
   coach: { title: "Add Vibe to your Home Screen to get notifications" },
   gotIt: "Got it",
+  /** The coach right after onboarding: the app opens next. */
+  continue: "Continue",
   getApp: {
     title: "Vibe is better in the app",
     body: "Messages and club news on your lock screen.",
@@ -193,6 +212,11 @@ export function isMoment(placement: AskPlacement): placement is MomentPlacement 
   return placement === "join" || placement === "going";
 }
 
+/** The placements that follow a tap and share the moments' device rules: join, going, onboarded (Dec 11). */
+function afterTap(placement: AskPlacement): boolean {
+  return isMoment(placement) || placement === "onboarded";
+}
+
 /**
  * The Home Screen steps for an iPhone tab: the same words as the Settings
  * card's needsInstallView (src/components/settings/notifications-card-view.ts;
@@ -232,13 +256,13 @@ export function askPossible(
   if (platform === null) return false;
   if (shell !== null) return true;
   // Dec 11: a computer at a moment, installed or not.
-  if (isComputer(platform)) return isMoment(placement);
+  if (isComputer(platform)) return afterTap(placement);
   if (standalone) return isPhoneBrowser(platform);
-  if (platform === "android-other") return isMoment(placement) || placement === "dm";
+  if (platform === "android-other") return afterTap(placement) || placement === "dm";
   if (!getAppTab(platform)) return false;
   if (!noListing(input.storeUrl)) return true;
-  if (androidPushTab(platform)) return isMoment(placement) || placement === "dm";
-  return iosCoachTab(platform) && isMoment(placement);
+  if (androidPushTab(platform)) return afterTap(placement) || placement === "dm";
+  return iosCoachTab(platform) && afterTap(placement);
 }
 
 /** What the ask shows here and now (B1–B5, Dec 9). Never more than askPossible allows (tested). */
@@ -246,7 +270,10 @@ export function pushAskView(input: PushAskInput): PushAskView {
   const { placement, shell, standalone, platform, status } = input;
   // Hydrating, or the device read hasn't answered: nothing yet (B2, W2).
   if (platform === null || status === null) return NONE;
-  if (placement === "dm" ? input.dmShown : isSnoozed(input.snoozedAt, input.now)) return NONE;
+  // Right after onboarding no snooze counts (it happens once per account).
+  if (placement === "dm" ? input.dmShown : placement !== "onboarded" && isSnoozed(input.snoozedAt, input.now)) {
+    return NONE;
+  }
 
   // The store app, or the installed web app on a phone: the push ask (B2).
   if (shell !== null || (standalone && isPhoneBrowser(platform))) {
@@ -254,13 +281,13 @@ export function pushAskView(input: PushAskInput): PushAskView {
   }
   // A computer (Dec 11): at a moment, only while the browser hasn't asked yet.
   if (isComputer(platform)) {
-    if (!isMoment(placement)) return NONE;
+    if (!afterTap(placement)) return NONE;
     return status.kind === "off" && input.permission === "default" ? pushView(placement) : NONE;
   }
   if (standalone) return NONE;
   // Edge, Firefox, Opera on Android (Dec 11): Chrome's no-listing rule, always.
   if (platform === "android-other") {
-    if (!isMoment(placement) && placement !== "dm") return NONE;
+    if (!afterTap(placement) && placement !== "dm") return NONE;
     return status.kind === "off" ? pushView(placement) : NONE;
   }
   if (!getAppTab(platform)) return NONE;
@@ -269,16 +296,18 @@ export function pushAskView(input: PushAskInput): PushAskView {
   // Home Screen coach once on an iPhone, and only at the moments.
   if (noListing(input.storeUrl)) {
     if (androidPushTab(platform)) {
-      if (!isMoment(placement) && placement !== "dm") return NONE;
+      if (!afterTap(placement) && placement !== "dm") return NONE;
       return status.kind === "off" ? pushView(placement) : NONE;
     }
-    if (!iosCoachTab(platform) || !isMoment(placement) || input.coachShown) return NONE;
+    if (!iosCoachTab(platform) || !afterTap(placement)) return NONE;
+    // Once per device at a join or a Going; right after onboarding, always.
+    if (input.coachShown && placement !== "onboarded") return NONE;
     if (status.kind !== "needs-install") return NONE;
     return {
       kind: "coach",
       title: ASK_COPY.coach.title,
       body: homeScreenSteps(platform),
-      cta: ASK_COPY.gotIt,
+      cta: placement === "onboarded" ? ASK_COPY.continue : ASK_COPY.gotIt,
     };
   }
 
@@ -347,7 +376,8 @@ export type AskSnoozes = { otto?: number; campus?: number; moment?: number };
 type SnoozeSlot = keyof AskSnoozes;
 function snoozeSlot(placement: AskPlacement): SnoozeSlot | null {
   if (placement === "dm") return null;
-  return isMoment(placement) ? "moment" : placement;
+  // Not now right after onboarding quiets the next join or Going too (Dec 11).
+  return placement === "otto" || placement === "campus" ? placement : "moment";
 }
 
 /** `vibe_push_ask_v1` as read; anything unreadable counts as no snooze. */
@@ -520,4 +550,90 @@ export function momentLayer<T>(root: { querySelectorAll(selector: string): Array
   } catch {
     return null;
   }
+}
+
+// ── Right after onboarding (Dec 11) ─────────────────────────────────────────
+
+/**
+ * How long the ask waits for this device's status before the app opens
+ * anyway: finishing onboarding is never held up by a slow read.
+ */
+export const ONBOARDED_WAIT_MS = 1500;
+/** How long "You're set." stays before the app opens. */
+export const ONBOARDED_THANKS_MS = 1200;
+
+/**
+ * What the ask does once the browser (or the app) has answered Turn on:
+ * the app always opens next ("continue whatever the answer"); only a yes
+ * says "You're set." for a moment first. A no, a block or a failure opens
+ * the app at once (Settings has the switch).
+ */
+export function onboardedAfterTurnOn(result: TurnOnResult | null): { line: string | null; waitMs: number } {
+  const on = result !== null && (result.ok || result.status.kind === "on");
+  return on ? { line: ASK_COPY.thanks, waitMs: ONBOARDED_THANKS_MS } : { line: null, waitMs: 0 };
+}
+
+/** `fn` at most once, whoever calls it (Turn on's answer, Not now, the timeout). */
+export function callOnce(fn: () => void): () => void {
+  let called = false;
+  return () => {
+    if (called) return;
+    called = true;
+    fn();
+  };
+}
+
+/** `work`'s answer, or `fallback` once `ms` have gone by (or it rejects). Never rejects. */
+export function withDeadline<T, F>(work: Promise<T>, ms: number, fallback: F): Promise<T | F> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(fallback), ms);
+    work.then(
+      (value) => {
+        clearTimeout(timer);
+        resolve(value);
+      },
+      () => {
+        clearTimeout(timer);
+        resolve(fallback);
+      },
+    );
+  });
+}
+
+/**
+ * The computer's onboarding is a static page in a frame on /onboarding
+ * (OnboardingSwitch). Once its Finish or Skip has saved, it sends this event
+ * to the app page around it with `{ done }` and waits: PushMomentHost (in
+ * that page's layout) shows the ask over the frame, so Turn on's prompt
+ * starts in the app page itself, inside the tap, and calls `done` exactly
+ * once when the ask is over. The host sets `taken`; when nobody takes it
+ * (no host, another page) the frame goes on at once.
+ * public/html/onboarding.html spells the same name (pinned in a test).
+ */
+export const ONBOARDED_PUSH_EVENT = "vibe:push-onboarded";
+/** The only page that takes it. */
+export const ONBOARDING_PATH = "/onboarding";
+
+/**
+ * The frame's `done` when the event comes from onboarding: a function in the
+ * detail, on /onboarding. Marks the detail `taken` so the frame waits for it.
+ */
+export function onboardedRequestFrom(detail: unknown, pathname: string | null): (() => void) | null {
+  if (pathname !== ONBOARDING_PATH) return null;
+  if (typeof detail !== "object" || detail === null) return null;
+  const d = detail as { done?: unknown; taken?: unknown };
+  if (typeof d.done !== "function") return null;
+  try {
+    d.taken = true;
+  } catch {
+    return null;
+  }
+  const done = d.done as () => void;
+  return () => {
+    try {
+      done();
+    } catch {
+      /* the frame's own leave; nothing more to do here */
+    }
+  };
 }

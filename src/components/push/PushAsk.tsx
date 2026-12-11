@@ -15,6 +15,7 @@ import {
 } from "@/lib/pwa/device-push";
 import { useIsStandalone, usePlatform } from "@/lib/pwa/use-standalone";
 
+import { OnboardedAskScreen } from "./OnboardedAsk";
 import {
   afterTurnOn,
   ASK_COPY,
@@ -27,6 +28,8 @@ import {
   isMoment,
   momentFrom,
   momentLayer,
+  ONBOARDED_PUSH_EVENT,
+  onboardedRequestFrom,
   PENDING_MOMENT_KEY,
   pendingMomentAction,
   parsePendingMoment,
@@ -219,7 +222,8 @@ export function PushAsk(p: {
     setPhase("gone");
   };
 
-  const s = onDesk ? DESK_LOOK : isMoment(placement) ? MOMENT_LOOK : STYLES[placement];
+  // "onboarded" has its own screen (OnboardedAsk.tsx); here it would be a moment card.
+  const s = onDesk ? DESK_LOOK : isMoment(placement) || placement === "onboarded" ? MOMENT_LOOK : STYLES[placement];
   const done = phase === "done";
 
   const action =
@@ -329,6 +333,11 @@ export function PushAsk(p: {
  * Dec 11: a join that navigates at once (the club's link) leaves a pending
  * moment instead (requestPushMomentAfterNavigation); the host shows it on
  * the first other page within 20 seconds and removes it.
+ *
+ * Dec 11, later: the computer's onboarding (a static page in a frame on
+ * /onboarding) sends ONBOARDED_PUSH_EVENT once its Finish or Skip has saved;
+ * the host draws OnboardedAsk's full screen over the frame (the prompt then
+ * starts in this page, inside the tap) and calls the frame back once.
  */
 export function PushMomentHost(): JSX.Element | null {
   const pathname = usePathname();
@@ -340,6 +349,23 @@ export function PushMomentHost(): JSX.Element | null {
   useEffect(() => {
     pathRef.current = pathname;
   }, [pathname]);
+
+  // Right after the computer's onboarding: its ask, then the frame goes on.
+  const [onboarded, setOnboarded] = useState<{ n: number; done: () => void } | null>(null);
+  useEffect(() => {
+    const onOnboarded = (e: Event) => {
+      const done = onboardedRequestFrom((e as CustomEvent<unknown>).detail, pathRef.current);
+      if (!done) return;
+      // Off the screen first, so the frame's own way out (Otto's wormhole) shows.
+      const leave = () => {
+        setOnboarded(null);
+        done();
+      };
+      setOnboarded((o) => ({ n: (o?.n ?? 0) + 1, done: leave }));
+    };
+    window.addEventListener(ONBOARDED_PUSH_EVENT, onOnboarded);
+    return () => window.removeEventListener(ONBOARDED_PUSH_EVENT, onOnboarded);
+  }, []);
 
   useEffect(() => {
     const onMoment = (e: Event) => {
@@ -399,6 +425,11 @@ export function PushMomentHost(): JSX.Element | null {
   if (moment && moment.path !== pathname) {
     setMoment(null);
     return null;
+  }
+  // The onboarding's ask, over the frame (no moment can come during onboarding:
+  // its joins never ask). Not dropped on a path change: the frame's leave is it.
+  if (onboarded && typeof document !== "undefined") {
+    return createPortal(<OnboardedAskScreen key={onboarded.n} onDone={onboarded.done} />, document.body);
   }
   if (!moment || !box) return null;
   return createPortal(
@@ -512,7 +543,7 @@ const ROW_DM: CSSProperties = {
   flexWrap: "wrap",
 };
 
-const STYLES: Record<Exclude<AskPlacement, MomentPlacement>, Look> = {
+const STYLES: Record<Exclude<AskPlacement, MomentPlacement | "onboarded">, Look> = {
   otto: {
     card: {},
     title: {
