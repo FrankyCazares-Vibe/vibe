@@ -696,7 +696,9 @@ test("event kinds: the club and the event only when nameable with previews on; t
   for (const over of [{ club: INVITE_ONLY }, { previews: false }, { club: null }]) {
     const c = "club" in over ? over.club : PUBLIC_CLUB;
     const previews = !("previews" in over);
-    assert.equal(flat(build(eventNotice("event_new", c), { previews }).body), "One of your clubs added an event (Fri, Nov 13, 7:00 PM)");
+    assert.equal(flat(build(eventNotice("event_new", c), { previews }).body), "A club you're in or follow added an event (Fri, Nov 13, 7:00 PM)");
+    // C3: true for a follower who isn't a member and a member who doesn't follow.
+    assert.doesNotMatch(build(eventNotice("event_new", c), { previews }).body, /One of your clubs|A club you follow/);
     assert.equal(flat(build(eventNotice("event_changed", c), { previews }).body), "An event you RSVP'd to changed its time or place (Fri, Nov 13, 7:00 PM)");
     assert.equal(flat(build(eventNotice("event_reminder_hour", c), { previews }).body), "An event you're going to starts at 7:00 PM");
   }

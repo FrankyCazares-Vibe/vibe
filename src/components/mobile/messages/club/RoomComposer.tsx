@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
+import { requestPushMoment } from "@/components/push/push-ask-view";
 import { vbButton } from "@/components/ui/vibe-button";
 import { roomDisplayName } from "@/lib/chat/room-names";
 import type { ChatMessage, RoomKind, ViewerInRoom } from "@/lib/chat/types";
@@ -460,6 +461,10 @@ function FollowerTile({ orgHandle, clubName, night, onJoined }: { orgHandle: str
     const out = joinOutcome(rel, a.kind, r);
     if (out.kind === "change") {
       setRel({ ...rel, ...out.next, audience: out.audience });
+      // B4 (Dec 11): a join or a request filed here is a moment to ask for
+      // notifications, as OrgJoinControl does (the Board is never onboarding).
+      const joined = out.next.state === "member" || out.next.state === "requested";
+      if (joined && rel.state !== out.next.state) requestPushMoment("join");
       if (out.welcome) toast({ message: fillCopy(ORG_COPY.control.welcome, { org: rel.orgName.trim() || clubName || "the club" }), tone: "info" });
       // A 409 `recently_declined` (Oct 22, 2026): Request just turned into
       // "Not this time", so say the day, as the club page does.

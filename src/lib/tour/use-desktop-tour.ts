@@ -140,10 +140,13 @@ export function useDesktopTourPart(
             if (localStorage.getItem(PENDING_KEY) === leg) localStorage.removeItem(PENDING_KEY);
           } catch {}
           stripWelcomeParam();
-          window.OttoTour.start(endingOn(drawn, TOUR_NEXT_LABEL[leg]), {
+          // `leg` lets the engine count across the whole tour ("3 / 13").
+          const options = {
             onDone: () => finishPart(leg, true),
             onSkip: () => finishPart(leg, false),
-          });
+            leg,
+          };
+          window.OttoTour.start(endingOn(drawn, TOUR_NEXT_LABEL[leg]), options);
         };
         timer = window.setTimeout(tick, 600);
       })

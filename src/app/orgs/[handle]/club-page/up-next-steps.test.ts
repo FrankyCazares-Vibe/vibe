@@ -57,6 +57,7 @@ const {
   upNextLine,
   upNextView,
   upNextWhenLine,
+  whoCameLine,
 } = steps;
 type StepEvent = import("./up-next-steps").StepEvent;
 
@@ -213,9 +214,46 @@ test("the facts line on each step", () => {
   assert.equal(upNextLine("checkin", blitz, THURSDAY_SIX), "Doors open soon? Start check-in.");
   assert.equal(upNextLine("checkin", blitz, at("2026-10-29T23:30:00Z")), "It's started. Start check-in at the door.");
   assert.equal(upNextLine("checkin", blitz, at("2026-10-30T01:30:00Z")), "It has ended. Check-in stays open for an hour after.");
+  // Without the Going-and-came number (an older answer, a failed read): the total, as before.
   assert.equal(upNextLine("thanks", { ...blitz, checked_in_count: 18 }, FRIDAY_NOON), "18 came.");
+  assert.equal(upNextLine("thanks", { ...blitz, checked_in_count: 18, going_checked_in_count: null }, FRIDAY_NOON), "18 came.");
   assert.equal(upNextLine("thanks", blitz, FRIDAY_NOON), "Check-in wasn't run.");
+  assert.equal(upNextLine("thanks", { ...blitz, going_checked_in_count: 0 }, FRIDAY_NOON), "Check-in wasn't run.");
   assert.equal(upNextLine("thanks", { ...blitz, checked_in_count: null }, FRIDAY_NOON), "Couldn't load who came.");
+  // With it (Dec 11, 2026, A6): how many of those who said Going came.
+  assert.equal(
+    upNextLine("thanks", { ...blitz, going_count: 8, checked_in_count: 5, going_checked_in_count: 5 }, FRIDAY_NOON),
+    "5 of the 8 who said Going came.",
+  );
+});
+
+test("after the event: how many of those who said Going came (A6)", () => {
+  const line = (going: number, here: number, both: number) =>
+    whoCameLine({ going_count: going, checked_in_count: here, going_checked_in_count: both });
+  assert.equal(line(8, 5, 5), "5 of the 8 who said Going came.");
+  assert.equal(line(8, 7, 5), "5 of the 8 who said Going came, plus 2 more.");
+  assert.equal(line(8, 8, 8), "All 8 who said Going came.");
+  assert.equal(line(8, 9, 8), "All 8 who said Going came, plus 1 more.");
+  assert.equal(line(1, 1, 1), "The one who said Going came.");
+  assert.equal(line(1, 4, 1), "The one who said Going came, plus 3 more.");
+  assert.equal(line(1, 1, 0), "The one who said Going didn't come, but 1 other did.");
+  assert.equal(line(8, 3, 0), "None of the 8 who said Going came, but 3 others did.");
+  assert.equal(line(1, 2, 1), "The one who said Going came, plus 1 more.");
+  assert.equal(line(14, 1, 1), "1 of the 14 who said Going came.");
+  // Nobody had said Going, but people came (singular too).
+  assert.equal(line(0, 7, 0), "7 came. Nobody had said Going.");
+  assert.equal(line(0, 1, 0), "1 came. Nobody had said Going.");
+  // Exact numbers for officers, no floor; big ones grouped.
+  assert.equal(line(2, 2, 2), "Both who said Going came.");
+  assert.equal(line(2, 3, 2), "Both who said Going came, plus 1 more.");
+  assert.equal(line(3, 3, 3), "All 3 who said Going came.");
+  assert.equal(line(1200, 1500, 1000), "1,000 of the 1,200 who said Going came, plus 500 more.");
+  // Counts read a moment apart never say more came than said Going or checked in.
+  assert.equal(line(4, 6, 5), "All 4 who said Going came, plus 2 more.");
+  assert.equal(line(8, 3, 5), "3 of the 8 who said Going came.");
+  // An unreadable number: the total, as before.
+  assert.equal(whoCameLine({ going_count: 8, checked_in_count: 7, going_checked_in_count: Number.NaN }), "7 came.");
+  assert.equal(whoCameLine({ going_count: 8, checked_in_count: 7 }), "7 came.");
 });
 
 test("one primary that is the next thing to do, at most one quiet secondary", () => {

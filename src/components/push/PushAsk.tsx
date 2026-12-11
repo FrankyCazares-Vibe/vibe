@@ -1,7 +1,8 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useRef, useState, type CSSProperties, type JSX } from "react";
+import { useEffect, useId, useMemo, useRef, useState, type CSSProperties, type JSX } from "react";
+import { createPortal } from "react-dom";
 
 import { vbButton } from "@/components/ui/vibe-button";
 import { storeUrlFor } from "@/lib/native/store-links";
@@ -25,9 +26,14 @@ import {
   HOME_SCREEN_COACH_KEY,
   isMoment,
   momentFrom,
+  momentLayer,
+  PENDING_MOMENT_KEY,
+  pendingMomentAction,
+  parsePendingMoment,
   PUSH_ASK_KEY,
   PUSH_MOMENT_EVENT,
   pushAskView,
+  requestPushMoment,
   snoozedAtFor,
   withSnooze,
   type AskPlacement,
@@ -40,7 +46,8 @@ import {
  * the Campus banner slot and the line above a DM's composer only mount it;
  * push-ask-view.ts (pure, tested) decides whether it shows and what it says:
  * the push ask in the store app or the installed web app, "Get the app" in a
- * phone browser tab once the listing exists, nothing anywhere else.
+ * phone browser tab once the listing exists, and (Dec 11) the push ask on a
+ * computer at a moment; nothing anywhere else.
  *
  * Renders NOTHING until the device status is known, and nothing when push
  * isn't available for this account (W2). `suppressed` renders nothing and
@@ -103,7 +110,7 @@ export function PushAsk(p: {
       (status) => {
         if (!alive) return;
         const stored = readStored(placement);
-        setFacts(stored ? { status, ...stored, now: Date.now() } : "blocked");
+        setFacts(stored ? { status, ...stored, permission: browserPermission(), now: Date.now() } : "blocked");
       },
       () => {
         if (alive) setFacts("blocked");
@@ -128,6 +135,7 @@ export function PushAsk(p: {
           coachShown: facts.coachShown,
           storeUrl,
           now: facts.now,
+          permission: facts.permission,
         });
   const visible = !suppressed && phase !== "gone" && view.kind !== "none";
   const shownKind = visible ? view.kind : "none";
@@ -304,17 +312,23 @@ export function PushAsk(p: {
 /**
  * Where the moment asks show (Dec 9, 2026; plan Wave 4A): mounted once in
  * the root layout, it renders nothing until a tap sends PUSH_MOMENT_EVENT
- * (requestPushMoment: OrgJoinControl's join and request, RsvpSheet's Going).
+ * (requestPushMoment: OrgJoinControl's join and request, the Board's Join
+ * tile, RsvpSheet's Going).
  * Then it mounts one <PushAsk> for that moment as a card over the page,
  * above the phone's tab bar. A later moment replaces it (a fresh read, so a
  * "Not now" or a shown coach is respected). It never asks on a page load:
  * only a tap sends the event, and PushAsk decides whether anything shows
- * (a computer, push off for this account, already on: nothing).
+ * (push off for this account, already on, or a computer whose browser has
+ * already answered: nothing).
  *
  * The ask belongs to the page where the tap happened (review, Dec 10): it
  * keeps that page's path, and once the student moves to another page it
  * goes away for good. Leaving counts as no answer, so no "Not now" is
  * written and a later tap can ask again.
+ *
+ * Dec 11: a join that navigates at once (the club's link) leaves a pending
+ * moment instead (requestPushMomentAfterNavigation); the host shows it on
+ * the first other page within 20 seconds and removes it.
  */
 export function PushMomentHost(): JSX.Element | null {
   const pathname = usePathname();
@@ -336,23 +350,69 @@ export function PushMomentHost(): JSX.Element | null {
     return () => window.removeEventListener(PUSH_MOMENT_EVENT, onMoment);
   }, []);
 
+  // A join that navigated right away (the club's link, Dec 11): its moment,
+  // left in sessionStorage, shows on the first other page, read once.
+  useEffect(() => {
+    let raw: string | null = null;
+    try {
+      raw = window.sessionStorage.getItem(PENDING_MOMENT_KEY);
+    } catch {
+      return;
+    }
+    if (raw === null) return;
+    const action = pendingMomentAction(raw, pathname, Date.now());
+    if (action === "wait") return;
+    try {
+      window.sessionStorage.removeItem(PENDING_MOMENT_KEY);
+    } catch {
+      /* read once at most: a stale one is dropped by age next time */
+    }
+    const pending = action === "show" ? parsePendingMoment(raw) : null;
+    // Sent as the tap's own event: the listener above (registered first) takes
+    // it with this page's path (pathRef, updated first), so it stays here.
+    if (pending) requestPushMoment(pending.placement);
+  }, [pathname]);
+
+  // The card's own box, placed by the effect below: inside the topmost open
+  // drawer when there is one (a join on a club's Board), else on the body.
+  // Inside a drawer the card counts as part of it for focus and screen
+  // readers; its pointerdown stops at the box, so the drawer's "tap outside
+  // closes" (a document listener that checks the React tree, and this card's
+  // React parent is the layout) never sees Turn on or Not now. On the body
+  // nothing is stopped.
+  const box = useMemo(() => (typeof document === "undefined" ? null : document.createElement("div")), []);
+  const momentN = moment?.n ?? 0;
+  useEffect(() => {
+    if (!box || momentN === 0) return;
+    const drawer = momentLayer<HTMLElement>(document);
+    (drawer ?? document.body).appendChild(box);
+    const keep = (e: Event) => e.stopPropagation();
+    if (drawer) box.addEventListener("pointerdown", keep);
+    return () => {
+      box.removeEventListener("pointerdown", keep);
+      box.remove();
+    };
+  }, [box, momentN]);
+
   // Another page: drop the moment (React's adjust-state-while-rendering
   // pattern), so coming back to the first page doesn't bring it back.
   if (moment && moment.path !== pathname) {
     setMoment(null);
     return null;
   }
-  if (!moment) return null;
-  return (
+  if (!moment || !box) return null;
+  return createPortal(
     <div style={MOMENT_HOST}>
       <div style={MOMENT_SLOT}>
         <PushAsk key={moment.n} placement={moment.placement} />
       </div>
-    </div>
+    </div>,
+    box,
   );
 }
 
 // Over sheets (vaul's 1211) and the tab bar; the empty frame lets taps through.
+// Inside a drawer it's fixed to the drawer (a full screen for a club's space).
 // One lane above the toast's (ToastHost: the same 76px or --vibe-toast-lift,
 // z 12000): a join that is an accepted invite toasts "You're in." at the same
 // moment, and the pill would otherwise sit on Turn on and Not now. 60px
@@ -375,8 +435,21 @@ type Facts = {
   snoozedAt: number | null;
   dmShown: boolean;
   coachShown: boolean;
+  /** The browser's own answer so far (a computer needs "default"). */
+  permission: "default" | "granted" | "denied" | null;
   now: number;
 };
+
+/** `Notification.permission`, or null where there's no Notification API. */
+function browserPermission(): "default" | "granted" | "denied" | null {
+  try {
+    if (typeof Notification === "undefined") return null;
+    const p = Notification.permission;
+    return p === "default" || p === "granted" || p === "denied" ? p : null;
+  } catch {
+    return null;
+  }
+}
 
 const NONE: PushAskView = { kind: "none" };
 const PROBE_KEY = "vibe_push_ask_probe";

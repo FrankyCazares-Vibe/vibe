@@ -9,7 +9,11 @@
  *   OttoTour.start([
  *     { selector: '#avatar', title: "This is you.", body: "Drop in a photo." },
  *     { selector: '#bio',    title: "A few lines.", body: "Tell people what you're into." },
- *   ], { onDone(), onSkip(), nextLabel? });
+ *   ], { onDone(), onSkip(), nextLabel?, leg? });
+ *
+ * The eyebrow counts across the whole tour ("otto · 3 / 13"), not per page:
+ * `leg` names the part (else it's read from the page's path); see "One count
+ * across the whole tour" below.
  *
  * A step may carry `onShow()`, run once as its bubble opens (before the
  * target is measured), and `endLabel` / `nextLabel` for its button.
@@ -221,11 +225,95 @@
   // When the box is narrower than the bubble, the low edge wins (it stays readable from its start).
   function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
-  function renderBubble(bubble, step, idx, total, handlers) {
+  // ── One count across the whole tour (Dec 11, 2026) ──────────────────────
+  // The tour runs over five pages, one part each. Until Dec 11 each part
+  // counted on its own ("2 / 3", then "1 / 4"), so no one could tell how long
+  // it was. Now the count runs across every part ("3 / 13"): this part's own
+  // steps, plus what the parts before really showed (kept for this tab in
+  // sessionStorage as each part is done), plus the parts still to come from
+  // PLAN. A later page that draws fewer bubbles makes the total smaller then;
+  // the last bubble of the tour always reads "N / N". A page that isn't one
+  // of the parts counts on its own, as before.
+  //
+  // ORDER and PLAN copy TOUR_ORDER and tourPlannedSteps() in
+  // src/lib/tour/campus-tour-steps.ts (this file can't import);
+  // src/lib/tour/tour-progress.test.ts keeps them in step.
+  var ORDER = ['campus', 'profile', 'network', 'messages', 'otto'];
+  var PLAN = {
+    computer: { campus: 4, profile: 3, network: 1, messages: 2, otto: 3 },
+    phone: { campus: 5, profile: 3, network: 1, messages: 2, otto: 2 },
+  };
+  var PROGRESS_KEY = 'vibe_tour_progress';
+  // A count older than this is from a tour left part-way: it isn't carried on.
+  var PROGRESS_MAX_AGE_MS = 30 * 60 * 1000;
+
+  /** The part a page is, from its path; null on any other page. */
+  function legFromPath(path) {
+    var p = String(path || '').replace(/\/+$/, '');
+    if (p === '/html/profile.html') return 'profile';
+    for (var i = 0; i < ORDER.length; i++) {
+      if (p === '/' + ORDER[i]) return ORDER[i];
+    }
+    return null;
+  }
+
+  /** The parts before `at` as one count: carried from the last part done, else the plan's. */
+  function shownBefore(at, plan, saved, now) {
+    var ok = saved && typeof saved === 'object'
+      && ORDER.indexOf(saved.after) >= 0 && ORDER.indexOf(saved.after) < at
+      && typeof saved.shown === 'number' && saved.shown >= 0 && saved.shown % 1 === 0
+      && typeof saved.at === 'number' && now >= saved.at && now - saved.at <= PROGRESS_MAX_AGE_MS;
+    if (ok) return saved.shown;
+    var n = 0;
+    for (var i = 0; i < at; i++) n += plan[ORDER[i]];
+    return n;
+  }
+
+  /**
+   * Where this part sits in the whole tour: `before` (bubbles already shown)
+   * and `total`, or null when the leg or device isn't known. The first part
+   * always starts the count at 0 (Replay starts there too).
+   */
+  function count(leg, device, steps, saved, now) {
+    var at = ORDER.indexOf(leg);
+    var plan = PLAN[device];
+    if (at < 0 || !plan || !(steps > 0)) return null;
+    var before = at === 0 ? 0 : shownBefore(at, plan, saved, now);
+    var total = before + steps;
+    for (var i = at + 1; i < ORDER.length; i++) total += plan[ORDER[i]];
+    return { before: before, total: total };
+  }
+
+  /** What a part done leaves for the next: null after the last part. */
+  function savedAfter(leg, before, steps, now) {
+    var at = ORDER.indexOf(leg);
+    if (at < 0 || at === ORDER.length - 1) return null;
+    return { after: leg, shown: before + steps, at: now };
+  }
+
+  /** The eyebrow's count: across the tour when known, else this part's own. */
+  function countLabel(c, idx, steps) {
+    return c ? (c.before + idx + 1) + ' / ' + c.total : (idx + 1) + ' / ' + steps;
+  }
+
+  function deviceNow() {
+    try { return window.matchMedia('(max-width: 899px)').matches ? 'phone' : 'computer'; } catch (e) { return 'computer'; }
+  }
+  function readSaved() {
+    try { return JSON.parse(window.sessionStorage.getItem(PROGRESS_KEY) || 'null'); } catch (e) { return null; }
+  }
+  function writeSaved(value) {
+    try {
+      if (value) window.sessionStorage.setItem(PROGRESS_KEY, JSON.stringify(value));
+      else window.sessionStorage.removeItem(PROGRESS_KEY);
+    } catch (e) { /* the next part counts from the plan */ }
+  }
+
+  function renderBubble(bubble, step, idx, total, handlers, label) {
     var isLast = idx === total - 1;
     var nextLabel = isLast ? (step.endLabel || 'Got it') : (step.nextLabel || 'Next →');
     bubble.innerHTML = ''
-      + '<div class="otto-tour-eyebrow"><span class="dot"></span>otto · ' + (idx + 1) + ' / ' + total + '</div>'
+      + '<div class="otto-tour-eyebrow"><span class="dot"></span>otto · ' + label + '</div>'
       + '<h3 class="otto-tour-title">' + step.title + '</h3>'
       + '<p class="otto-tour-body">' + step.body + '</p>'
       + '<div class="otto-tour-row">'
@@ -255,6 +343,10 @@
 
     var svg = ensureSvgOverlay();
     var bubble = ensureBubble();
+    // Where this part sits in the whole tour (`options.leg`, else the page's
+    // path); null on a page that isn't a part, which counts on its own.
+    var leg = options.leg || legFromPath(window.location && window.location.pathname);
+    var progress = count(leg, deviceNow(), steps.length, readSaved(), Date.now());
     var idx = 0;
     var current = null;
     var placeFrame = 0;
@@ -330,6 +422,9 @@
         if (bubble && bubble.parentNode) bubble.parentNode.removeChild(bubble);
         if (svg && svg.parentNode) svg.parentNode.removeChild(svg);
       }, 260);
+      // Done carries this part's count on to the next part; Skip ends the
+      // tour, so its count goes too.
+      if (progress) writeSaved(reason === 'done' ? savedAfter(leg, progress.before, steps.length, Date.now()) : null);
       if (reason === 'skip' && typeof options.onSkip === 'function') options.onSkip();
       if (reason === 'done' && typeof options.onDone === 'function') options.onDone();
     }
@@ -352,7 +447,7 @@
           else showStep(i + 1);
         },
         skip: function () { teardown('skip'); },
-      });
+      }, countLabel(progress, i, steps.length));
       schedulePlace();
       follow(750);
     }
@@ -364,5 +459,13 @@
     setTimeout(function () { if (_running) showStep(0); }, 350);
   }
 
-  window.OttoTour = { start: start, isRunning: function () { return _running; } };
+  window.OttoTour = {
+    start: start,
+    isRunning: function () { return _running; },
+    // The whole-tour count's pure parts, for tour-progress.test.ts.
+    progress: {
+      ORDER: ORDER, PLAN: PLAN, KEY: PROGRESS_KEY, MAX_AGE_MS: PROGRESS_MAX_AGE_MS,
+      legFromPath: legFromPath, count: count, savedAfter: savedAfter, label: countLabel,
+    },
+  };
 })();

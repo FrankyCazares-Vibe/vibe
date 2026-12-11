@@ -5,10 +5,11 @@ import { useEffect } from "react";
 import { campusRowById } from "@/lib/iu/campuses";
 import {
   endingOn,
-  NETWORK_BUBBLE,
   PHONE_CLUBS_TARGET,
   PHONE_MESSAGES_STEPS,
+  PHONE_NETWORK_STEPS,
   PHONE_OTTO_STEPS,
+  PHONE_PROFILE_STEPS,
   PHONE_TONIGHT_TARGET,
   phoneCampusTourSteps,
   targetHasSize,
@@ -69,6 +70,8 @@ declare global {
         options?: {
           onDone?: () => void;
           onSkip?: () => void;
+          /** The tour part, for the whole-tour count ("3 / 13"). */
+          leg?: string;
         },
       ) => void;
       isRunning: () => boolean;
@@ -86,23 +89,8 @@ const SEEN_KEYS = TOUR_SEEN_KEYS;
 type Leg = TourLeg;
 
 // ── Step content ────────────────────────────────────────────────────────────
-const PROFILE_STEPS: TourStep[] = [
-  {
-    selector: "#otto-mobile-tour-cover",
-    title: "This is you.",
-    body: "Your cover and avatar set the tone. In edit mode you can swap either in a tap.",
-  },
-  {
-    selector: "#otto-mobile-tour-identity",
-    title: "Name, handle, bio.",
-    body: "How everyone finds you and gets the gist. Your posts and portfolio live just below.",
-  },
-  {
-    selector: "#otto-mobile-tour-actions",
-    title: "Search, edit, Settings.",
-    body: "Up here you search people and clubs on campus, edit your whole profile, and open Settings.",
-  },
-];
+// Every part's bubbles live in src/lib/tour/campus-tour-steps.ts, where the
+// engine's whole-tour count (`tourPlannedSteps`) is pinned to them.
 
 /**
  * The campus leg's bubbles: the Otto tab, the feed, the tabs (no floating
@@ -115,12 +103,10 @@ export const campusTourSteps = phoneCampusTourSteps;
 
 const CAMPUS_STEPS: TourStep[] = campusTourSteps(null);
 
-const NETWORK_STEPS: TourStep[] = [{ selector: "#otto-mobile-tour-network-tabs", ...NETWORK_BUBBLE }];
-
 const STEPS_BY_LEG: Record<Leg, TourStep[]> = {
-  profile: PROFILE_STEPS,
+  profile: PHONE_PROFILE_STEPS,
   campus: CAMPUS_STEPS,
-  network: NETWORK_STEPS,
+  network: PHONE_NETWORK_STEPS,
   messages: PHONE_MESSAGES_STEPS,
   otto: PHONE_OTTO_STEPS,
 };
@@ -334,10 +320,13 @@ export function useMobileTour(leg: Leg | null) {
             else handleDone(leg, "done");
             return;
           }
-          window.OttoTour.start(steps, {
+          // `leg` lets the engine count across the whole tour ("3 / 13").
+          const options = {
             onDone: () => handleDone(leg, "done"),
             onSkip: () => handleDone(leg, "skip"),
-          });
+            leg,
+          };
+          window.OttoTour.start(steps, options);
         };
         setTimeout(start, POLL_INTERVAL_MS);
       })

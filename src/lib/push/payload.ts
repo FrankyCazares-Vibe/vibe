@@ -656,6 +656,8 @@ function clubKindWords(
   kind: "org_role_given" | "org_verified" | "org_verify_asked" | "board_post",
   club: string | null,
 ): { title: string; body: string } {
+  // "One of your clubs" is true here (C3 checked, Dec 11): a role goes to a
+  // member, and a Board post notice reaches members only (club-notice.ts).
   switch (kind) {
     case "org_role_given":
       // Officer or a first title (Dec 10, 2026): words that fit both.
@@ -708,7 +710,10 @@ function eventKindBody(
       const tail = when ? ` (${when})` : "";
       const prefix = club ? `${club}: ` : "";
       const title = club ? fit(prefix, tail) : null;
-      return club ? `${prefix}${title ?? "a new event"}${tail}` : `One of your clubs added an event${tail}`;
+      // Unnamed (C3, Dec 11): an "Everyone" event reaches followers too, who
+      // aren't in the club, and a member may not follow it, so neither "one
+      // of your clubs" nor "a club you follow" is true for everyone.
+      return club ? `${prefix}${title ?? "a new event"}${tail}` : `A club you're in or follow added an event${tail}`;
     }
     case "event_changed": {
       // The notice can't tell which moved (R27, Dec 10): never "(now <when>)",

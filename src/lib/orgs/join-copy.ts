@@ -341,9 +341,11 @@ export const ORG_COPY = freezeDeep({
     // feed only: the feed's mute row can't tell a member from a follower,
     // and only a follower's "Mute posts" also stops the club's new-event
     // notices (src/lib/notify/club-mute.ts); a member quiets those from the
-    // club's chat.
+    // club's chat. So a member's line says so (launch check B7, Dec 11):
+    // their new-event and Board notices keep coming until the chat's bell.
     muted: "You won't see {org}'s posts in your feed. The club isn't told.",
-    mutedMember: "You won't see {org}'s posts in your feed. You're still in its chats, and the club isn't told.",
+    // Short on purpose: it shows in a toast (OrgMenu gives it longer).
+    mutedMember: "{org}'s posts are off your feed. Event and Board notices still come; the bell in its chat mutes them. The club isn't told.",
     unmuted: "{org}'s posts are back in your feed.",
     muteFailed: "Couldn't mute {org}'s posts.",
     unmuteFailed: "Couldn't unmute {org}'s posts.",

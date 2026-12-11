@@ -16,8 +16,11 @@ import { LeaveWarning, useLeavePreview } from "./LeaveWarning";
  * one control for phone and desktop: `/orgs/[handle]` serves both.
  *
  *   - Mute posts / Unmute posts, for everyone signed in. The club's posts
- *     leave this student's feed and nothing else changes: a member stays in
- *     every chat, and nobody who runs the club is told (`/api/orgs/[slug]/mute`).
+ *     leave this student's feed, and nobody who runs the club is told
+ *     (`/api/orgs/[slug]/mute`). A member stays in every chat and still gets
+ *     the club's new-event and Board notices: the bell in the club's chat
+ *     mutes those, and the member's toast says so (B7). For a follower it
+ *     also stops new-event notices (`src/lib/notify/club-mute.ts`).
  *   - Leave club, for members except the owner, who hands the club on first.
  *     The confirm asks whether to keep following (`DELETE /join` with
  *     `{keep_following}`); the box starts checked only for a follow they
@@ -113,7 +116,9 @@ export function OrgMenu(p: OrgMenuProps): JSX.Element | null {
     if (!r.ok) return refuse(r);
     setLocal({ basis: p.muted, muted: next });
     const line = !next ? ORG_COPY.menu.unmuted : p.role ? ORG_COPY.menu.mutedMember : ORG_COPY.menu.muted;
-    toast({ message: fillCopy(line, { org }), tone: "info" });
+    // A member's line is two sentences longer: give it time to be read.
+    const durationMs = line === ORG_COPY.menu.mutedMember ? 6000 : undefined;
+    toast({ message: fillCopy(line, { org }), tone: "info", durationMs });
   };
 
   const leave = async (keepFollowing: boolean) => {

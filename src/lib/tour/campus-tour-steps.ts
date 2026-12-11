@@ -438,6 +438,28 @@ export function ottoTourSteps(hasSize: (selector: string) => boolean): CampusTou
   return endingOn(steps, TOUR_NEXT_LABEL.otto);
 }
 
+/** The phone's profile part (ProfileMobile): the cover, who you are, then search, edit and Settings. */
+export const PHONE_PROFILE_STEPS: CampusTourStep[] = [
+  {
+    selector: "#otto-mobile-tour-cover",
+    title: "This is you.",
+    body: "Your cover and avatar set the tone. In edit mode you can swap either in a tap.",
+  },
+  {
+    selector: "#otto-mobile-tour-identity",
+    title: "Name, handle, bio.",
+    body: "How everyone finds you and gets the gist. Your posts and portfolio live just below.",
+  },
+  {
+    selector: "#otto-mobile-tour-actions",
+    title: "Search, edit, Settings.",
+    body: "Up here you search people and clubs on campus, edit your whole profile, and open Settings.",
+  },
+];
+
+/** The phone's Network part: one bubble on the tabs. */
+export const PHONE_NETWORK_STEPS: CampusTourStep[] = [{ selector: "#otto-mobile-tour-network-tabs", ...NETWORK_BUBBLE }];
+
 /** The phone's Otto part. Ends the tour. */
 export const PHONE_OTTO_STEPS: CampusTourStep[] = [
   {
@@ -451,3 +473,47 @@ export const PHONE_OTTO_STEPS: CampusTourStep[] = [
     body: "Saw is what happened while you were away. Stats shows how your posts and profile are doing. Settings is where you set Otto up.",
   },
 ];
+
+// ── One count across the whole tour (Dec 11, 2026) ─────────────────────────
+// A tester counted each part on its own ("2 / 3", then "1 / 4") and couldn't
+// tell how long the tour was. The engine (public/html/_otto-tour.js) now
+// counts across every part ("3 / 13"): it knows this part's own steps, carries
+// how many the parts before really showed (sessionStorage), and adds the
+// parts still to come from the plan below, so the total is known from the
+// first bubble. A later page that draws fewer bubbles makes the total
+// smaller then; it never ends short of, or past, its total.
+
+export type TourDevice = "phone" | "computer";
+
+/** The computer's profile part lives in public/html/profile.html (it can't import this); the test counts it there. */
+export const COMPUTER_PROFILE_STEP_COUNT = 3;
+
+/** The computer's Network part (NetworkPageClient.tsx): one bubble, NETWORK_BUBBLE. */
+export const COMPUTER_NETWORK_STEP_COUNT = 1;
+
+/**
+ * How many bubbles each part shows when everything is drawn, per device:
+ * the plan the engine counts the parts still to come with. The school email
+ * tip isn't in it (it shows for some accounts only); the campus part counts
+ * it as its own when it's there. The engine keeps a copy, pinned to this by
+ * tour-progress.test.ts.
+ */
+export function tourPlannedSteps(device: TourDevice): Record<TourLeg, number> {
+  const all = () => true;
+  if (device === "phone") {
+    return {
+      campus: phoneCampusTourSteps(null, all).length,
+      profile: PHONE_PROFILE_STEPS.length,
+      network: PHONE_NETWORK_STEPS.length,
+      messages: PHONE_MESSAGES_STEPS.length,
+      otto: PHONE_OTTO_STEPS.length,
+    };
+  }
+  return {
+    campus: campusTourSteps(null, all).length,
+    profile: COMPUTER_PROFILE_STEP_COUNT,
+    network: COMPUTER_NETWORK_STEP_COUNT,
+    messages: messagesTourSteps(all).length,
+    otto: ottoTourSteps(all).length,
+  };
+}

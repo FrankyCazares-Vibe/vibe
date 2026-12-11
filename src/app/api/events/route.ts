@@ -67,6 +67,49 @@ function fail(status: number, code: string, error: string) {
   return NextResponse.json({ ok: false, error, code }, { status });
 }
 
+// One read's rows for "who said Going came" (below); PostgREST's max_rows.
+// A read that fills it may be cut short, so it says nothing rather than too few.
+const MAX_CAME_ROWS = 1000;
+
+/**
+ * How many who said Going checked in, per event (Dec 11, 2026, launch check
+ * A6: "5 of the 8 who said Going came." on the officers' Up next card after
+ * the event). The same two reads the attendees sheet splits its list with
+ * (/api/events/[id]/attendees: Going RSVPs, and event_checkins), on the
+ * VIEWER's client: both tables show a club's managers its events' rows
+ * (can_manage_event), so only ids the caller manages are asked for. Ids
+ * only, never a name; counted here, and only the numbers leave. No user
+ * join, so every row counts, as in going_count (event_rsvp_counts) and
+ * checked_in_count (event_checkin_state). A failed or full read leaves the
+ * map empty: the card then says the total, as before.
+ */
+async function goingCheckedInCounts(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  eventIds: string[],
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (eventIds.length === 0) return out;
+  const [goingRes, hereRes] = await Promise.all([
+    supabase.from("rsvps").select("event_id,user_id").in("event_id", eventIds).eq("status", "going").limit(MAX_CAME_ROWS),
+    supabase.from("event_checkins").select("event_id,user_id").in("event_id", eventIds).limit(MAX_CAME_ROWS),
+  ]);
+  for (const err of [goingRes.error, hereRes.error]) {
+    // The code only: the message can carry ids.
+    if (err) console.error("[events GET going came]", { code: err.code });
+  }
+  type Pair = { event_id?: unknown; user_id?: unknown };
+  const going = (goingRes.data ?? []) as Pair[];
+  const here = (hereRes.data ?? []) as Pair[];
+  if (goingRes.error || hereRes.error || going.length >= MAX_CAME_ROWS || here.length >= MAX_CAME_ROWS) return out;
+  const said = new Set(going.map((r) => `${String(r.event_id)}:${String(r.user_id)}`));
+  for (const id of eventIds) out.set(id, 0);
+  for (const r of here) {
+    if (typeof r.event_id !== "string" || !out.has(r.event_id)) continue;
+    if (said.has(`${r.event_id}:${String(r.user_id)}`)) out.set(r.event_id, (out.get(r.event_id) ?? 0) + 1);
+  }
+  return out;
+}
+
 /**
  * GET /api/events?limit=&org_id=&campus=<id|all>
  *
@@ -140,6 +183,12 @@ function fail(status: number, code: string, error: string) {
  * officers) and viewer_checked_in, from the `event_checkin_state` RPC. A
  * failed read there leaves them "nothing known" instead of failing the list:
  * no check-in shown is honest, a broken list isn't.
+ *
+ * WHO SAID GOING AND CAME (Dec 11, 2026, launch check A6). In the past view
+ * only, every item also carries `going_checked_in_count`, its last key: on
+ * events of a club the viewer is an officer of, how many who said Going
+ * checked in (exact, see goingCheckedInCounts); null on everyone else's, and
+ * on all of them when that read failed. The upcoming list is unchanged.
  *
  * MEMBERS ONLY (Oct 22, 2026). Every event row here is read on the VIEWER's
  * client, so `event_visible` (20261025100000) leaves a members-only event
@@ -481,18 +530,28 @@ async function listEvents(req: Request): Promise<Response> {
     }
   }
 
+  // The past view only (Dec 11, 2026, A6): on events the viewer is an
+  // officer of, how many who said Going checked in. Never on the upcoming
+  // list, whose items keep their shape.
+  const isOfficerRow = (row: EventRow) => !!row.org_id && myAdminOrgIds.has(row.org_id);
+  const goingCame = past
+    ? await goingCheckedInCounts(supabase, rows.filter(isOfficerRow).map((r) => r.id))
+    : null;
+
   // One item per row, built by the same function PATCH /api/events/[id] uses.
-  const events = rows.map((row) =>
-    toEventListItem(row, {
+  const events = rows.map((row) => {
+    const item = toEventListItem(row, {
       viewerId: user.id,
-      viewerIsOfficer: !!row.org_id && myAdminOrgIds.has(row.org_id),
+      viewerIsOfficer: isOfficerRow(row),
       org: row.org_id ? orgById.get(row.org_id) ?? null : null,
       goingCount: goingByEvent.get(row.id) ?? 0,
       interestedCount: maybeByEvent.get(row.id) ?? 0,
       viewerStatus: viewerStatusByEvent.get(row.id) ?? null,
       checkin: checkinById.get(row.id),
-    }),
-  );
+    });
+    // Last, after cover_url; null for everyone else, and when the read failed.
+    return goingCame ? { ...item, going_checked_in_count: goingCame.get(row.id) ?? null } : item;
+  });
 
   return answer(events);
 }
