@@ -35,12 +35,19 @@
  * rows follow: a follower who got "New event" while it was open to everyone
  * keeps the old copy and never learns the new title or time.
  *
+ * INVITED CLUBS (Dec 11, 2026). Every rule above that says "Members only"
+ * means any event not open to everyone (`eventIsClosed`: Members only, shown
+ * only to clubs it invites, or a value this build doesn't know). On an
+ * invited-clubs event the club's current members AND the invited clubs'
+ * current members (`invitedOrgIds`) hear and keep their copy up to date.
+ *
  * Best-effort: never throws; logs the event id and counts, never a student.
  * SERVICE ROLE ONLY.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { eventIsClosed } from "@/lib/events/admission";
 import { collectCancelRecipients } from "@/lib/events/notify-cancel";
 
 /**
@@ -63,7 +70,11 @@ export type EventShape = {
 export type EventChange = {
   timeMoved: boolean;
   placeMoved: boolean;
-  /** Members only now, and not before. */
+  /**
+   * Not open to everyone now, and who can see it changed (Members only or
+   * invited clubs now, something else before): the people the narrowing
+   * took off hear (`droppedIds`). The name predates invited clubs.
+   */
   becameMembersOnly: boolean;
 };
 
@@ -80,14 +91,12 @@ const instant = (v: string | null | undefined): number | null => {
 const placeOf = (v: string | null | undefined): string | null =>
   typeof v === "string" && v.trim() ? v.trim() : null;
 
-const membersOnly = (v: unknown) => v === "members";
-
 /** What an edit changed that people need to hear about. */
 export function eventChangeOf(before: EventShape, after: EventShape): EventChange {
   return {
     timeMoved: instant(before.starts_at) !== instant(after.starts_at) || instant(before.ends_at) !== instant(after.ends_at),
     placeMoved: placeOf(before.location) !== placeOf(after.location),
-    becameMembersOnly: membersOnly(after.visibility) && !membersOnly(before.visibility),
+    becameMembersOnly: eventIsClosed(after.visibility) && before.visibility !== after.visibility,
   };
 }
 
@@ -97,7 +106,14 @@ export function eventChangeOf(before: EventShape, after: EventShape): EventChang
  * (R26, Dec 10). Not the
  * cancelled kind, whose event is gone.
  */
-export const COPY_NOTICE_TYPES = ["event_new", "event_changed", "event_reminder_day", "event_reminder_hour"] as const;
+export const COPY_NOTICE_TYPES = [
+  "event_new",
+  "event_changed",
+  "event_reminder_day",
+  "event_reminder_hour",
+  "event_request",
+  "event_request_approved",
+] as const;
 
 /**
  * True when the notices' saved copy (title and start) no longer matches the
@@ -167,6 +183,11 @@ function chunks<T>(xs: readonly T[], size: number): T[][] {
 /** The event as saved: what the notice copies. */
 export type SavedEvent = EventShape & { id: string; org_id: string; title: string };
 
+/** The club and the clubs an invited-clubs event invites, once each. */
+function audienceClubs(orgId: string, invitedOrgIds: readonly string[] | null | undefined): string[] {
+  return [...new Set([orgId, ...(invitedOrgIds ?? []).filter((id) => typeof id === "string" && id)])];
+}
+
 /** Members read per page when a members-only event's copy is refreshed. */
 const MEMBERS_PAGE = 1000;
 
@@ -195,18 +216,23 @@ async function currentMemberIds(service: SupabaseClient, orgId: string, eventId:
 
 /**
  * Brings the saved copy (title and start) of every notice about the event up
- * to date (R26). Only for people who may still see it: on a Members only
- * event, only the club's current members' rows follow the edit, so a
- * follower's old "New event" row, or someone who left, never learns the new
- * title or time. A failed members read skips the refresh (old copy beats a
- * leak). True when it all went through.
+ * to date (R26). Only for people who may still see it: on an event not open
+ * to everyone, only the current members' rows (of the club and of any club
+ * it invites) follow the edit, so a follower's old "New event" row, or
+ * someone who left, never learns the new title or time. A failed members
+ * read skips the refresh (old copy beats a leak). True when it all went
+ * through.
  */
-async function refreshNoticeCopy(service: SupabaseClient, saved: SavedEvent): Promise<boolean> {
+async function refreshNoticeCopy(
+  service: SupabaseClient,
+  saved: SavedEvent,
+  invitedOrgIds: readonly string[] | null | undefined,
+): Promise<boolean> {
   const copy = { event_title: saved.title, event_starts_at: saved.starts_at };
   const update = () =>
     service.from("notifications").update(copy).eq("event_id", saved.id).in("type", [...COPY_NOTICE_TYPES]);
   let ok = true;
-  if (!membersOnly(saved.visibility)) {
+  if (!eventIsClosed(saved.visibility)) {
     const res = (await update()) as Rows;
     if (res.error) {
       console.error("[events notify-change copy]", { eventId: saved.id, code: res.error.code });
@@ -214,8 +240,9 @@ async function refreshNoticeCopy(service: SupabaseClient, saved: SavedEvent): Pr
     }
     return ok;
   }
-  const members = await currentMemberIds(service, saved.org_id, saved.id);
-  if (!members) return false;
+  const lists = await Promise.all(audienceClubs(saved.org_id, invitedOrgIds).map((id) => currentMemberIds(service, id, saved.id)));
+  if (lists.some((l) => l === null)) return false;
+  const members = [...new Set(lists.flatMap((l) => l ?? []))];
   for (const part of chunks(members, IDS_PER_REQUEST)) {
     const res = (await update().in("user_id", part)) as Rows;
     if (res.error) {
@@ -232,11 +259,19 @@ export type ChangeSendResult = { sent: number; refreshed: number; failed: boolea
 /**
  * After a saved edit: work out who hears, collapse within 10 minutes, write.
  * `droppedIds`: the people going or interested whose RSVP the Members only
- * switch took off (empty when it didn't happen). Never throws.
+ * (or invited clubs) switch took off (empty when it didn't happen).
+ * `invitedOrgIds`: the clubs an invited-clubs event invites, as saved.
+ * Never throws.
  */
 export async function sendEventChangeNotices(
   service: SupabaseClient,
-  input: { before: EventShape; saved: SavedEvent; actorId: string; droppedIds: readonly string[] },
+  input: {
+    before: EventShape;
+    saved: SavedEvent;
+    actorId: string;
+    droppedIds: readonly string[];
+    invitedOrgIds?: readonly string[] | null;
+  },
   nowMs: number = Date.now(),
 ): Promise<ChangeSendResult> {
   const result: ChangeSendResult = { sent: 0, refreshed: 0, failed: false };
@@ -245,7 +280,7 @@ export async function sendEventChangeNotices(
     // Every earlier notice about this event follows the edit first, even when
     // the edit tells nobody (a rename, a move with no RSVPs): a "New event"
     // row never keeps showing the old start (R26). An UPDATE queues no push.
-    if (copyIsStale(input.before, input.saved) && !(await refreshNoticeCopy(service, input.saved))) {
+    if (copyIsStale(input.before, input.saved) && !(await refreshNoticeCopy(service, input.saved, input.invitedOrgIds))) {
       result.failed = true;
     }
 
@@ -254,8 +289,11 @@ export async function sendEventChangeNotices(
 
     let rsvpIds: string[] = [];
     if (change.timeMoved || change.placeMoved) {
-      const membersOf = input.saved.visibility === "members" ? input.saved.org_id : null;
-      const collected = await collectCancelRecipients(service, eventId, input.actorId, { membersOf });
+      const membersOf = eventIsClosed(input.saved.visibility) ? input.saved.org_id : null;
+      const collected = await collectCancelRecipients(service, eventId, input.actorId, {
+        membersOf,
+        invitedOrgIds: input.invitedOrgIds ?? null,
+      });
       if (!collected.ok) result.failed = true;
       else rsvpIds = collected.ids;
     }

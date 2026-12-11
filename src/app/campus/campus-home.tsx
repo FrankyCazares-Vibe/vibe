@@ -94,10 +94,21 @@ import { CheckinSlot } from "@/components/events/checkin/CheckinSlot";
 import { HereToggle, hereRequestsOut, type ConfirmOff } from "@/components/events/checkin/HereToggle";
 import { StartCheckinAction } from "@/components/events/checkin/StartCheckinAction";
 import { EventFace } from "@/components/events/card/EventFace";
+import { EventModeChips, eventModeChipWords } from "@/components/events/EventModeChips";
 import { isMembersOnly, type EventVisibility } from "@/components/events/members-only";
 import { OpenedEventSheet, type OpenedFace, type OpenedMenuItem } from "@/components/events/opened/OpenedEventSheet";
-import { goingWords, menuKinds, menuWords } from "@/components/events/opened/opened-words";
+import {
+  askingWords,
+  askKeyWords,
+  askNote,
+  goingWords,
+  menuKinds,
+  menuWords,
+  removeConfirmWords,
+  removedToastWords,
+} from "@/components/events/opened/opened-words";
 import { RsvpPill } from "@/components/events/opened/RsvpPill";
+import { EventRequestsSheet } from "@/components/events/requests/EventRequestsSheet";
 import { NewEventFrame } from "@/components/events/new-event/NewEventFrame";
 import { NewEventSheet } from "@/components/events/new-event/NewEventSheet";
 import { DesktopDialog } from "@/components/desktop/messages/DesktopDialog";
@@ -160,10 +171,12 @@ import {
   type EventIconKey,
 } from "@/lib/events/event-icons";
 import { countsLine, dateTile, relativeDay, timeRange } from "@/lib/events/new-event-form";
+import type { EventAdmission, EventRequestStatus, ViewerAsk } from "@/lib/events/admission";
+import { REQUEST_COPY } from "@/lib/events/request-copy";
 import { sendAfterUncheckedClubAsk, withUncheckedClubAck } from "@/lib/events/unchecked-club";
 import { captionSegments } from "@/lib/feed/caption-segments";
 import { copyText, type VibeResult, vibeRequest } from "@/lib/feedback/request";
-import { toast, type ToastInput } from "@/lib/feedback/toast";
+import { toast } from "@/lib/feedback/toast";
 import {
   allowedCampusId,
   type Campus,
@@ -10114,7 +10127,19 @@ export type CampusEvent = {
   // Members only events (Oct 22, 2026, PLAN-2.md): who can see it. GET
   // /api/events and PATCH send it from this deploy on; optional, and read
   // through members-only.ts, so a payload without it is "everyone".
+  // "invited" (Dec 11, 2026): the club's members and the invited clubs'.
   visibility?: EventVisibility;
+  // By request events (Dec 11, 2026, design 7.6): how people come, the
+  // viewer's own request and what their key says, and whether they see it
+  // through an invited club. Officer rows only: the waiting count and the
+  // invite list. Optional: an older payload reads as an open event.
+  admission?: EventAdmission;
+  viewer_request?: EventRequestStatus | null;
+  viewer_ask?: ViewerAsk;
+  viewer_invited?: boolean;
+  pending_requests?: number;
+  // null: the list couldn't be read (the composer then leaves it alone).
+  invited_clubs?: { id: string; name: string; handle: string }[] | null;
   // Event icons (Oct 23, 2026, club view wave 3, B4): one of the twelve keys
   // of event-icons.ts, or null for none (the calendar). GET /api/events and
   // PATCH send it from this deploy on; optional, and read through
@@ -10788,20 +10813,37 @@ export function EventCard({
   // from a list that hadn't caught up yet kept that old answer even after
   // the list's refresh landed. The optimistic tap still stands, since the
   // server's answer doesn't move until that refresh.
+  // By request (Dec 11, 2026, design 2.2): the asker's key ("ask",
+  // "requested", "declined"; null = the usual pair) and, for officers, how
+  // many wait. Both follow the server's answer the same way.
+  const [ask, setAsk] = useState<ViewerAsk>(ev.viewer_ask ?? null);
+  const [pending, setPending] = useState(ev.pending_requests ?? 0);
   const [served, setServed] = useState({
     going: ev.going_count,
     interested: ev.interested_count,
     status: ev.viewer_status,
+    ask: ev.viewer_ask ?? null,
+    pending: ev.pending_requests ?? 0,
   });
   if (
     served.going !== ev.going_count ||
     served.interested !== ev.interested_count ||
-    served.status !== ev.viewer_status
+    served.status !== ev.viewer_status ||
+    served.ask !== (ev.viewer_ask ?? null) ||
+    served.pending !== (ev.pending_requests ?? 0)
   ) {
-    setServed({ going: ev.going_count, interested: ev.interested_count, status: ev.viewer_status });
+    setServed({
+      going: ev.going_count,
+      interested: ev.interested_count,
+      status: ev.viewer_status,
+      ask: ev.viewer_ask ?? null,
+      pending: ev.pending_requests ?? 0,
+    });
     setGoing(ev.going_count);
     setInterested(ev.interested_count);
     setStatus(ev.viewer_status);
+    setAsk(ev.viewer_ask ?? null);
+    setPending(ev.pending_requests ?? 0);
   }
   const [busy, setBusy] = useState(false);
   // The route answered 403 `campus_visiting` (the page guessed "home"
@@ -10868,6 +10910,45 @@ export function EventCard({
     } finally {
       setBusy(false);
     }
+  };
+
+  // "Ask to go" (Dec 11, 2026, design 4.2): PUT /api/events/<id>/request,
+  // with the unchecked-club line first as Going has. Waiting reads
+  // "Requested" at once; an answer of "approved" (let in already) brings the
+  // usual keys back. Refusals say the route's own sentence (kept out,
+  // ended, declined), away from home the visiting line.
+  const askToGo = async () => {
+    if (busy || rsvpAtHomeOnly) return;
+    setBusy(true);
+    const sent = await sendAfterUncheckedClubAsk("rsvp", (ok) =>
+      vibeRequest<{ request?: unknown }>(`/api/events/${encodeURIComponent(ev.id)}/request`, {
+        method: "PUT",
+        json: withUncheckedClubAck({}, ok),
+        quiet: true,
+        failure: REQUEST_COPY.askFailed,
+      }),
+    );
+    setBusy(false);
+    if (sent.cancelled) return;
+    const r = sent.result;
+    if (!r.ok) {
+      if (r.status === 403 && r.code === "campus_visiting") {
+        setRefusedAway(true);
+        toast({ message: `${VISITING_COPY.rsvpTitle}.`, tone: "error" });
+      } else {
+        toast({ message: r.message, tone: "error", action: r.action });
+      }
+      // The answer moved under the card (declined, answered): read it again.
+      if (r.status === 409) onMutate();
+      return;
+    }
+    if (r.data.request === "approved") {
+      setAsk(null);
+    } else {
+      setAsk("requested");
+      toast({ message: REQUEST_COPY.askedToast, tone: "info" });
+    }
+    onMutate();
   };
 
   // Round 5 (Dec 7, 2026, board R5_4): the card is the event's face, the
@@ -10957,9 +11038,10 @@ export function EventCard({
     is_creator: ev.is_creator,
     org_id: ev.org_id,
     ended,
+    admission: ev.admission,
   }).map((kind) => ({
     kind,
-    label: menuWords(kind, ended),
+    label: menuWords(kind, ended, pending),
     danger: kind === "remove",
     onPress: () => {
       setOpened(false);
@@ -10971,8 +11053,50 @@ export function EventCard({
     },
   }));
 
+  // By request (Dec 11, 2026): taking a waiting request back asks first,
+  // in a dialog, so from the opened sheet it waits for the sheet to go
+  // (two layers swapping in one commit break vaul's body lock).
+  const startWithdraw = (fromSheet: boolean) => {
+    if (!fromSheet) {
+      setAction({ kind: "withdraw" });
+      return;
+    }
+    setOpened(false);
+    window.setTimeout(() => setAction({ kind: "withdraw" }), 0);
+  };
+  const modeWords = eventModeChipWords(ev);
+  // The officers' Requests sheet; the going counts move as they approve, so
+  // the list is read again once it closes after a change.
+  const requestsChanged = useRef(false);
+  const openRequests = () => {
+    setOpened(false);
+    window.setTimeout(() => setAction({ kind: "requests" }), 0);
+  };
+  const asking = askingWords({ canManage: ev.viewer_can_manage, admission: ev.admission, pending });
+
+  // The asker's one key on the card (design 2.2): "Ask to go" in Going's
+  // outline, "Requested" (a tap asks to take it back), "Not this time" (a
+  // status; nothing happens). Null for members and approved askers.
+  const askPill = ask ? (
+    <RsvpPill
+      kind="going"
+      on={false}
+      night={night}
+      size="card"
+      busy={busy}
+      words={busy && ask === "ask" ? REQUEST_COPY.asking : askKeyWords(ask)}
+      inert={ask === "declined"}
+      dialog={ask === "requested"}
+      blockedTitle={ask === "ask" ? blockedFor("going") : undefined}
+      onPress={() => {
+        if (ask === "ask") void askToGo();
+        else if (ask === "requested") startWithdraw(false);
+      }}
+    />
+  ) : null;
+
   // The Going pill (36px), one element for the card's footer and the row.
-  const goingPill = (
+  const goingPill = askPill ?? (
     <RsvpPill
       kind="going"
       on={status === "going"}
@@ -11003,6 +11127,8 @@ export function EventCard({
 
   const footer = (
     <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", padding: "10px 0" }}>
+      {/* By request / invited (Dec 11, 2026): the chips sit over the count and the key. */}
+      {modeWords.length ? <EventModeChips words={modeWords} style={{ marginBottom: 8 }} /> : null}
       <div style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 36 }}>
         <span style={{ flexGrow: 1, minWidth: 0, fontSize: 13.5, lineHeight: "18px", color: "var(--ink-2)" }}>
           {goingLine ? (
@@ -11076,6 +11202,7 @@ export function EventCard({
         goingLine={goingLine}
         time={slotTime}
         membersOnly={face.membersOnly === true}
+        modes={modeWords}
         rsvp={goingPill}
         // A day's slot keeps check-in for the window it's open in; a pick
         // passes it always (CheckinSlot draws nothing outside the window).
@@ -11129,7 +11256,11 @@ export function EventCard({
             removeHint: { going: removeHintFor("going"), maybe: removeHintFor("maybe") },
             awayNote: rsvpAtHomeOnly ? VISITING_COPY.rsvpNote : null,
             onRsvp: (next) => void setRsvp(next),
+            ask: ask ? { state: ask, onAsk: () => void askToGo(), onWithdraw: () => startWithdraw(true) } : null,
+            note: askNote({ ask, request: ev.viewer_request }),
           }}
+          modes={modeWords}
+          asking={asking ? { words: asking, pending, onOpen: openRequests } : null}
           counts={countsLine(going, interested, exact)}
           // Club chat v1: only the club's members join its event chat, and
           // not where the buttons are off (away with no RSVP to take back).
@@ -11164,6 +11295,19 @@ export function EventCard({
         onUpdated={(next) => {
           if (next && onUpdated) onUpdated(next);
           else onMutate();
+        }}
+        onWithdrawn={() => {
+          setAsk("ask");
+          onMutate();
+        }}
+        onPending={(n) => {
+          requestsChanged.current = true;
+          setPending(n);
+        }}
+        onRequestsClosed={() => {
+          if (!requestsChanged.current) return;
+          requestsChanged.current = false;
+          onMutate();
         }}
       />
     </div>
@@ -11214,39 +11358,18 @@ function useEventEnded(endsAt: string): boolean {
   return endedFor === endsAt;
 }
 
-/** The C5 confirm line for Cancel (upcoming) or Delete (ended). */
-function eventRemoveConfirmText(title: string, ended: boolean, rsvpCount: number | null): string {
-  if (ended) return `Delete ${title}? This can't be undone.`;
-  const lead = `Cancel ${title}? It's removed for everyone`;
-  if (rsvpCount === null) return `${lead}, and everyone who RSVP'd gets a notice.`;
-  if (rsvpCount === 0) return `${lead}.`;
-  if (rsvpCount === 1) return `${lead}, and the 1 person who RSVP'd gets a notice.`;
-  return `${lead}, and the ${rsvpCount} people who RSVP'd get a notice.`;
-}
-
-/**
- * The toast after DELETE /api/events/[id] answered ok. The server's answer
- * decides "cancelled" over the card's clock: any notice sent (or tried) means
- * it hadn't ended.
- */
-function eventRemovedToast(
-  ended: boolean,
-  data: { notified?: unknown; notify_failed?: unknown },
-): ToastInput {
-  if (data.notify_failed === true) {
-    return { message: "Event cancelled, but the notices didn't send", tone: "error" };
-  }
-  const n =
-    typeof data.notified === "number" && data.notified > 0 ? Math.trunc(data.notified) : 0;
-  if (n > 0) return { message: `Event cancelled · ${n} notified`, tone: "info" };
-  return { message: ended ? "Event deleted" : "Event cancelled", tone: "info" };
-}
+// The Cancel / Delete confirm and its toast moved to opened-words.ts
+// (removeConfirmWords, removedToastWords; Dec 11, 2026), where node:test reads them.
 
 /** What the opened event's "···" asked for, opened once its sheet has gone. */
 type EventCardAction =
   | { kind: "edit" }
   | { kind: "who" }
   | { kind: "report" }
+  /** Officers: the By request event's Requests sheet (Dec 11, 2026). */
+  | { kind: "requests" }
+  /** The asker takes back a waiting request (asks first). */
+  | { kind: "withdraw" }
   /** `ended` as read at the click, so the confirm matches the moment. */
   | { kind: "remove"; ended: boolean };
 
@@ -11269,6 +11392,9 @@ function EventActionLayer({
   onDone,
   onRemoved,
   onUpdated,
+  onWithdrawn,
+  onPending,
+  onRequestsClosed,
 }: {
   ev: CampusEvent;
   action: EventCardAction | null;
@@ -11279,6 +11405,12 @@ function EventActionLayer({
   onRemoved: (id: string) => void;
   /** The event PATCH answered with, or null to refetch. */
   onUpdated: (next: CampusEvent | null) => void;
+  /** The waiting request was taken back: the card shows "Ask to go" again. */
+  onWithdrawn: () => void;
+  /** The Requests sheet answered one: how many still wait. */
+  onPending: (waiting: number) => void;
+  /** The Requests sheet closed. */
+  onRequestsClosed: () => void;
 }) {
   const isMobile = useIsMobile();
   const [removing, setRemoving] = useState(false);
@@ -11293,7 +11425,7 @@ function EventActionLayer({
     if (removeEnded === null || removingRef.current) return;
     removingRef.current = true;
     setRemoving(true);
-    const r = await vibeRequest<{ notified?: unknown; notify_failed?: unknown }>(
+    const r = await vibeRequest<{ notified?: unknown; notify_failed?: unknown; hidden?: unknown }>(
       `/api/events/${encodeURIComponent(ev.id)}`,
       {
         method: "DELETE",
@@ -11312,23 +11444,73 @@ function EventActionLayer({
       if (r.status === 404 && r.code === "not_found") onRemoved(ev.id);
       return;
     }
-    toast(eventRemovedToast(removeEnded, r.data));
+    toast(removedToastWords(removeEnded, r.data));
     onRemoved(ev.id);
     // The officer's own RSVP'd event may be on the sidebar calendar.
     emitCalendarChanged();
   }, [removeEnded, ev.id, onDone, onRemoved]);
 
+  // Take back a waiting request (Dec 11, 2026, design 4.2). A 409
+  // `request_answered` (an officer got there first) toasts the route's line
+  // and the card reads the event again.
+  const withdraw = useCallback(async () => {
+    if (removingRef.current) return;
+    removingRef.current = true;
+    setRemoving(true);
+    const r = await vibeRequest(`/api/events/${encodeURIComponent(ev.id)}/request`, {
+      method: "DELETE",
+      failure: REQUEST_COPY.withdrawFailed,
+    });
+    removingRef.current = false;
+    setRemoving(false);
+    onDone();
+    if (!r.ok) {
+      if (r.status === 409) onUpdated(null);
+      return;
+    }
+    toast({ message: REQUEST_COPY.withdrawnToast, tone: "info" });
+    onWithdrawn();
+  }, [ev.id, onDone, onUpdated, onWithdrawn]);
+
   if (!action) return null;
   if (action.kind === "remove") {
+    // Ended: hidden, not erased (call 14); under way with check-ins: who came stays.
+    const words = removeConfirmWords({ title: ev.title, ended: action.ended, rsvpCount, checkedIn: ev.checked_in_count });
     return (
       <ConfirmDialog
-        message={eventRemoveConfirmText(ev.title, action.ended, rsvpCount)}
-        confirmLabel={action.ended ? "Delete event" : "Cancel event"}
-        busyLabel={action.ended ? "Deleting…" : "Cancelling…"}
+        message={words.message}
+        confirmLabel={words.confirm}
+        busyLabel={words.busy}
         cancelLabel="Keep it"
         busy={removing}
         onConfirm={() => void remove()}
         onCancel={onDone}
+      />
+    );
+  }
+  if (action.kind === "withdraw") {
+    return (
+      <ConfirmDialog
+        message={`${REQUEST_COPY.withdrawTitle} ${REQUEST_COPY.withdrawBody}`}
+        confirmLabel={REQUEST_COPY.withdrawYes}
+        busyLabel={REQUEST_COPY.withdrawYes}
+        cancelLabel={REQUEST_COPY.withdrawNo}
+        busy={removing}
+        onConfirm={() => void withdraw()}
+        onCancel={onDone}
+      />
+    );
+  }
+  if (action.kind === "requests") {
+    return (
+      <EventRequestsSheet
+        eventId={ev.id}
+        eventTitle={ev.title}
+        onClose={() => {
+          onDone();
+          onRequestsClosed();
+        }}
+        onChanged={onPending}
       />
     );
   }

@@ -260,7 +260,8 @@ export function Section11Waitlist() {
           freed twice is turned off. The new club starts unchecked, with no
           &ldquo;Verified by Vibe&rdquo; seal, until a founder checks it and
           taps Verify club in the admin tools. That step is logged. Before
-          someone who is not in the club RSVPs or checks in at an unchecked
+          someone who is not in the club RSVPs, asks to go or checks in at an
+          unchecked
           club&apos;s event, Vibe tells them that its officers can see their
           name.
         </li>

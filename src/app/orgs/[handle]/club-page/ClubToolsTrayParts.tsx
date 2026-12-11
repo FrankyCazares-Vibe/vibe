@@ -10,7 +10,7 @@ import { RISE_PX, SPRING_POP, SPRING_SNAPPY, SPRING_SOFT } from "@/lib/motion/sp
 import { vbButton } from "@/components/ui/vibe-button";
 import { ORG_COPY } from "@/lib/orgs/join-copy";
 
-import { ARC_TOOLS, bubbleLabel, chipText, displayName, type ArcCounts, type ArcTool, type ArcToolId } from "./club-tools-arc";
+import { ARC_TOOLS, bubbleLabel, chipText, displayName, toolCount, type ArcCounts, type ArcTool, type ArcToolId } from "./club-tools-arc";
 import { ARC_ICON, ArcAvatar, ArcGlyph, metaStyle, nameStyle } from "./ClubToolsLauncherParts";
 import { PLANET_SURFACE } from "./ClubToolsLauncherPlanet";
 import type { RequestRow } from "./use-join-requests";
@@ -149,8 +149,8 @@ function TrayPop({ index, pop, children }: { index: number; pop: boolean; childr
 }
 /**
  * One tool: a small tinted bubble (the Arc's tint and glyph), its count on
- * the shoulder (`chipText`, coral on Join requests) and its name always
- * shown under it. Join requests wears a coral ring, and a slow glow while
+ * the shoulder (`chipText`, coral on Requests: join requests and asks to
+ * go) and its name always shown under it. Requests wears a coral ring, and a slow glow while
  * someone waits (CSS, behind reduce motion, as on the Arc's planet).
  */
 function TrayBubble({
@@ -166,8 +166,7 @@ function TrayBubble({
   pop: boolean;
   onPick: () => void;
 }): JSX.Element {
-  const count = tool.id === "requests" ? counts.requests : tool.id === "members" ? counts.members : tool.id === "followers" ? counts.followers : null;
-  const chip = chipText(count);
+  const chip = chipText(toolCount(tool.id, counts));
   return (
     <TrayPop index={index} pop={pop}>
       <button type="button" className="vibe-press" data-tray-tool={tool.id} aria-label={bubbleLabel(tool.id, counts)} onClick={onPick} style={cellStyle}>
@@ -423,7 +422,7 @@ function bubbleStyle(tool: ArcTool): CSSProperties {
   };
 }
 
-/** The count on a bubble's shoulder: coral on Join requests, a quiet dark chip on the others. */
+/** The count on a bubble's shoulder: coral on Requests, a quiet dark chip on the others. */
 function chipStyle(hot: boolean): CSSProperties {
   return {
     position: "absolute",

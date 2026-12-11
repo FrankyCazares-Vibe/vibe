@@ -8,12 +8,23 @@
  * is the row's line pill (a key per row would be too many; Dec 2, 2026, the
  * shared buttons), Deny its quiet words. A row leaves the list once it's
  * answered.
+ *
+ * Requests to go (By request events, Dec 11, 2026; design 4.4): the screen
+ * is "Requests." now, in two groups. "Join requests" is the list above,
+ * words and code unchanged. "Asking to go" has one block per upcoming
+ * event with someone waiting (the officer rows of GET /api/events?org_id=
+ * carry `pending_requests`): the event's title and day, then that event's
+ * own list (EventRequestsList, the same rows as its Requests sheet). It
+ * isn't drawn when no event has anyone waiting.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 
+import { EventRequestsList } from "@/components/events/requests/EventRequestsList";
+import { eventsWithWaitingAsks, type RequestEventRow } from "@/components/events/requests/use-event-requests";
 import { LoadFailed, asLoadFailure, type LoadFailure } from "@/components/feedback/LoadFailed";
-import { lineStyle, quietStyle } from "@/components/orgs/club-tool-styles";
+import { eyebrowStyle, lineStyle, quietStyle } from "@/components/orgs/club-tool-styles";
 import { vbButton } from "@/components/ui/vibe-button";
+import { REQUEST_COPY } from "@/lib/events/request-copy";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 
@@ -23,7 +34,98 @@ import type { RequestRow, ToolsClub } from "./types";
 
 const LOAD_LINE = "Couldn't load join requests.";
 
+/** Both groups: the club's join requests, then its events' requests to go. */
 export function RequestsScreen({ club }: { club: ToolsClub }) {
+  return (
+    <>
+      <section style={{ margin: "0 0 22px" }}>
+        <h2 style={groupHeadingStyle}>{REQUEST_COPY.toolsJoinGroup}</h2>
+        <JoinRequestsList club={club} />
+      </section>
+      <EventAsksGroup club={club} />
+    </>
+  );
+}
+
+/** "Asking to go": a block per upcoming event with someone waiting; nothing when there's none. */
+function EventAsksGroup({ club }: { club: ToolsClub }) {
+  const [events, setEvents] = useState<RequestEventRow[] | null>(null);
+  const [loadErr, setLoadErr] = useState<LoadFailure | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+  const url = `/api/events?org_id=${encodeURIComponent(club.id)}&limit=200`;
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      const r = await vibeRequest<{ events?: RequestEventRow[] }>(url, {
+        cache: "no-store",
+        quiet: true,
+        failure: REQUEST_COPY.loadFailed,
+      });
+      if (cancelled) return;
+      if (r.ok && Array.isArray(r.data.events)) {
+        setLoadErr(null);
+        setEvents(eventsWithWaitingAsks(r.data.events));
+      } else {
+        setLoadErr(asLoadFailure(r, REQUEST_COPY.loadFailed));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [url, reloadKey]);
+
+  // Still reading, or nobody waiting on any event: the group isn't drawn.
+  if (!loadErr && (events === null || events.length === 0)) return null;
+
+  return (
+    <section style={{ margin: "0 0 22px" }}>
+      <h2 style={groupHeadingStyle}>{REQUEST_COPY.toolsAskGroup}</h2>
+      {loadErr ? (
+        <LoadFailed
+          failure={loadErr}
+          onRetry={() => {
+            setLoadErr(null);
+            setReloadKey((k) => k + 1);
+          }}
+        />
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+          {(events ?? []).map((ev) => (
+            <div key={ev.id}>
+              <h3 style={eventHeadingStyle}>
+                {ev.title}
+                <span style={{ fontWeight: 500, color: "var(--ink-2)" }}>{eventDay(ev.starts_at)}</span>
+              </h3>
+              <EventRequestsList eventId={ev.id} headingLevel={4} />
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** " · Fri, Oct 17", in the viewer's time like the event cards; "" for a bad date. */
+function eventDay(iso: string): string {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return "";
+  return ` · ${d.toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })}`;
+}
+
+const groupHeadingStyle: CSSProperties = { ...eyebrowStyle, margin: "0 0 8px 2px" };
+
+const eventHeadingStyle: CSSProperties = {
+  margin: "0 0 8px 2px",
+  fontSize: 14,
+  lineHeight: "20px",
+  fontWeight: 700,
+  color: "var(--charcoal)",
+  overflowWrap: "anywhere",
+};
+
+/** The join requests list (unchanged): approve or deny each one. */
+function JoinRequestsList({ club }: { club: ToolsClub }) {
   const [rows, setRows] = useState<RequestRow[] | null>(null);
   const [loadErr, setLoadErr] = useState<LoadFailure | null>(null);
   const [busy, setBusy] = useState<ReadonlySet<string>>(new Set());

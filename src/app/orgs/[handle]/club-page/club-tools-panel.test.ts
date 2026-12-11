@@ -8,7 +8,27 @@
  *   cd "src/app/orgs/[handle]/club-page" && node --test club-tools-panel.test.ts
  */
 import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import * as nodeModule from "node:module";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
+// The panel imports the request words (`@/lib/events/request-copy`): resolve `@/` to src.
+type NextResolve = (specifier: string, context?: unknown) => unknown;
+const { registerHooks } = nodeModule as unknown as {
+  registerHooks?: (hooks: { resolve: (s: string, c: unknown, n: NextResolve) => unknown }) => void;
+};
+if (typeof registerHooks !== "function") throw new Error("club-tools-panel.test.ts needs Node >= 22.15 (module.registerHooks)");
+const SRC_ROOT = new URL("../../../../", import.meta.url);
+registerHooks({
+  resolve(specifier, context, nextResolve) {
+    if (specifier.startsWith("@/")) {
+      const url = new URL(`${specifier.slice(2)}.ts`, SRC_ROOT);
+      if (existsSync(fileURLToPath(url))) return { url: url.href, shortCircuit: true };
+    }
+    return nextResolve(specifier, context);
+  },
+});
 
 const specifier = "./club-tools-panel.ts";
 const panel = (await import(specifier)) as typeof import("./club-tools-panel");
@@ -50,7 +70,7 @@ test("the back button names where it goes", () => {
 });
 
 test("each screen's heading is the phone page's", () => {
-  assert.deepEqual(panel.panelHeading({ screen: "requests" }, false), { title: "Join requests", sub: "Approve or deny each one" });
+  assert.deepEqual(panel.panelHeading({ screen: "requests" }, false), { title: "Requests", sub: "Join requests and requests to go" });
   assert.equal(panel.panelHeading({ screen: "officers" }, false).title, "Officers and titles");
   assert.equal(panel.panelHeading({ screen: "index" }, false).title, "All Club tools");
   // A club with no setup list: the screen is its members' link alone.

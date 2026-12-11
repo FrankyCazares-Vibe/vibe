@@ -52,12 +52,17 @@ const IDS_PER_MEMBER_READ = 100;
  * about it either. A flip to Members only already took non-members' RSVPs
  * off; this covers people who left after. A failed members read is
  * `{ ok: false }` too, for the same reason as above.
+ *
+ * `invitedOrgIds` (Dec 11, 2026, invited clubs): with `membersOf`, the clubs
+ * an invited-clubs event invites. Then a current member of the club OR of
+ * any invited club is kept, as event_visible lets them see it. Callers pass
+ * `membersOf` for every event that isn't open to everyone (eventIsClosed).
  */
 export async function collectCancelRecipients(
   service: SupabaseClient,
   eventId: string,
   actorId: string,
-  opts?: { membersOf?: string | null },
+  opts?: { membersOf?: string | null; invitedOrgIds?: readonly string[] | null },
 ): Promise<CollectResult> {
   const rows: { user_id?: unknown; status?: unknown }[] = [];
   for (let from = 0; from < MAX_RECIPIENTS; from += PAGE) {
@@ -82,13 +87,12 @@ export async function collectCancelRecipients(
   const ids = cancelRecipientIds(rows, actorId);
   const orgId = opts?.membersOf ?? null;
   if (!orgId || ids.length === 0) return { ok: true, ids };
+  const clubs = [...new Set([orgId, ...(opts?.invitedOrgIds ?? []).filter((id) => typeof id === "string" && id)])];
   const members = new Set<string>();
   for (let i = 0; i < ids.length; i += IDS_PER_MEMBER_READ) {
-    const { data, error } = await service
-      .from("org_members")
-      .select("user_id")
-      .eq("org_id", orgId)
-      .in("user_id", ids.slice(i, i + IDS_PER_MEMBER_READ));
+    const part = ids.slice(i, i + IDS_PER_MEMBER_READ);
+    const base = service.from("org_members").select("user_id");
+    const { data, error } = await (clubs.length === 1 ? base.eq("org_id", orgId) : base.in("org_id", clubs)).in("user_id", part);
     if (error) {
       console.error("[events notify-cancel members]", { eventId, code: error.code, message: error.message });
       return { ok: false };

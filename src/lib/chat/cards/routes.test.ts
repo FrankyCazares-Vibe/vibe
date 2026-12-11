@@ -388,7 +388,7 @@ test("POST 11: an Event card reads the event with the service role: five columns
   const { queries } = setup({});
   assert.equal((await post(EVENT_CARD)).status, 201);
   assert.equal(queries[0].table, "events");
-  assert.deepEqual(queries[0].calls, [["select", "id, title, starts_at, org_id, ends_at, visibility"], ["eq", "id", EVENT], ["maybeSingle"]]);
+  assert.deepEqual(queries[0].calls, [["select", "id, title, starts_at, org_id, ends_at, visibility, deleted_at"], ["eq", "id", EVENT], ["maybeSingle"]]);
   const poll = setup({});
   assert.equal((await post(POLL)).status, 201);
   assert.deepEqual(poll.queries.map((q) => q.table), ["rpc:chat_create_poll"]);
@@ -400,6 +400,8 @@ test("POST 11: a missing, another club's, or an ended event → 404 event_not_fo
     [{ event: { ...LIVE_EVENT, org_id: uuid(2, "d") } }, refused("event_not_found", 404)],
     [{ event: { ...LIVE_EVENT, ends_at: "2020-01-01T00:00:00+00:00" } }, refused("event_not_found", 404)],
     [{ event: { ...LIVE_EVENT, ends_at: null } }, refused("event_not_found", 404)],
+    // Hidden (deleted while under way, call 14; Dec 11, 2026): as missing.
+    [{ event: { ...LIVE_EVENT, visibility: "everyone", deleted_at: "2026-10-08T21:00:00+00:00" } }, refused("event_not_found", 404)],
     [{ eventError: { code: "57014", message: "canceling statement" } }, refused("try_again", 503)],
   ];
   for (const [s, want] of cases) {
@@ -417,7 +419,7 @@ test("POST 11: a members-only event: 400 event_members_only on the Board, a card
   const onBoard = setup({ event: MEMBERS_EVENT, roomOf: { room: BOARD, failed: false }, roles: { [ME]: "owner" } });
   assert.deepEqual(await post(EVENT_CARD), refused("event_members_only", 400));
   assert.equal(rpcs(onBoard.queries).length, 0, "no RPC");
-  assert.deepEqual(refused("event_members_only", 400).body.error, "Members only events can't go on the Board: followers read it.");
+  assert.deepEqual(refused("event_members_only", 400).body.error, "Members only and invited events can't go on the Board: followers read it.");
 
   const inLounge = setup({ event: MEMBERS_EVENT, roles: { [ME]: "member" } });
   assert.equal((await post(EVENT_CARD)).status, 201);
@@ -430,6 +432,10 @@ test("POST 11: a members-only event: 400 event_members_only on the Board, a card
   const unreadable = setup({ event: MEMBERS_EVENT, roomOf: { room: BOARD, failed: false } });
   (unreadable.state as unknown as { rolesFailed: boolean }).rolesFailed = true;
   assert.deepEqual(await post(EVENT_CARD), refused("try_again", 503));
+
+  // An invited-clubs event (Dec 11, 2026) is closed too: never on the Board.
+  setup({ event: { ...LIVE_EVENT, visibility: "invited" }, roomOf: { room: BOARD, failed: false }, roles: { [ME]: "owner" } });
+  assert.deepEqual(await post(EVENT_CARD), refused("event_members_only", 400));
 
   // An Everyone event never asks for the role, Board or not.
   const everyone = setup({ event: { ...LIVE_EVENT, visibility: "everyone" }, roomOf: { room: BOARD, failed: false } });

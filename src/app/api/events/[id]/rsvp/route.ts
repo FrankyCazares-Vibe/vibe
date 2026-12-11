@@ -7,7 +7,7 @@ import {
   needsUncheckedClubAsk,
   uncheckedClubAcknowledged,
 } from "@/lib/events/unchecked-club";
-import { eventVisibilityOf } from "@/lib/events/validate";
+import { loadPartState, partStateRefusal } from "@/lib/events/part-state";
 import { RSVP_CAMPUS_VISITING_COPY, rsvpCampusDecision } from "@/lib/iu/campus-request";
 import { requireTermsAccepted } from "@/lib/legal/require-terms";
 import { isUuid } from "@/lib/pgrest";
@@ -23,16 +23,23 @@ function fail(status: number, code: string, error: string) {
 }
 
 /**
- * May the viewer RSVP to this event? Three refusals, in this order:
+ * May the viewer RSVP to this event? Refusals, in this order:
  *
  * 1. The event's org is hidden. A hidden org is out of every list, and
  *    nothing new attaches to it (spec §3.4), so RSVPing to its events answers
  *    the same 404 as an event id that doesn't exist.
- * 2. The event is Members only (Oct 22, 2026) and the viewer is not a member
- *    of its club: the same 404, so it says nothing about the event. Platform
- *    admins see these events but don't take part. The database refuses the
- *    same RSVP (rsvps_insert_own's event_audience_ok, 20261025100000); this
- *    answers first so the refusal is a clean 404, not a 500.
+ * 2. Who may take part (Dec 11, 2026; design 1.4, 2.1): the database's one
+ *    rule, `event_part_state`, asked with the service role
+ *    (src/lib/events/part-state.ts). "outside" (a Members only or invited
+ *    event the viewer can't see, or a hidden, deleted event) is the same 404,
+ *    so it says nothing about the event; platform admins see closed events
+ *    but don't take part. "kept_out" (call 13: taken out of the club, or
+ *    blocked by one of its owner or officers) is 403 `event_unavailable`, in
+ *    words that never name a block. "ask" (a By request event, not in the
+ *    club, not approved) is 409 `ask_first`: Ask to go, not Going or
+ *    Interested. The database refuses the same RSVP (rsvps_insert_own's
+ *    event_audience_ok asks the same function); this answers first so the
+ *    refusal is a clean code, not a 500. A failed read is a 500.
  * 3. The event is on another campus (S67 E3): 403 `campus_visiting`. Any
  *    verified student may LOOK AROUND another campus, but RSVP works at home.
  *    The event's campus is its club's, else its creator's home campus; the
@@ -58,7 +65,7 @@ type RsvpClub = {
 async function rsvpBlocked(eventId: string, viewerId: string, club: { value?: RsvpClub } = {}) {
   const service = createSupabaseServiceClient();
   const [eventRes, viewerRes] = await Promise.all([
-    service.from("events").select("id, org_id, creator_id, visibility").eq("id", eventId).maybeSingle(),
+    service.from("events").select("id, org_id, creator_id").eq("id", eventId).maybeSingle(),
     service.from("users").select("campus_id").eq("id", viewerId).maybeSingle(),
   ]);
   const { data: event, error } = eventRes;
@@ -69,14 +76,13 @@ async function rsvpBlocked(eventId: string, viewerId: string, club: { value?: Rs
   if (!event) {
     return fail(404, "not_found", "Event not found");
   }
-  const { org_id: orgId, creator_id: creatorId, visibility } = event as {
+  const { org_id: orgId, creator_id: creatorId } = event as {
     org_id: string | null;
     creator_id: string | null;
-    visibility?: unknown;
   };
 
   // Is the viewer a member of the event's club? Read at most once, and only
-  // when a rule needs it (a members-only event, or the campus refusal below).
+  // when a rule needs it (the campus refusal below, the unchecked-club line).
   let membership: boolean | undefined;
   const isMember = async (): Promise<boolean | "failed"> => {
     if (membership !== undefined) return membership;
@@ -114,11 +120,10 @@ async function rsvpBlocked(eventId: string, viewerId: string, club: { value?: Rs
     club.value.orgVerified = typeof verified === "boolean" ? verified : null;
   }
 
-  if (eventVisibilityOf(visibility) === "members") {
-    const member = await isMember();
-    if (member === "failed") return fail(500, "request_failed", "Request failed");
-    if (!member) return fail(404, "not_found", "Event not found");
-  }
+  const state = await loadPartState(service, eventId, viewerId);
+  if (!state) return fail(500, "request_failed", "Request failed");
+  const refusal = partStateRefusal(state);
+  if (refusal) return fail(refusal.status, refusal.code, refusal.message);
 
   if (viewerRes.error) {
     console.error("[events/:id/rsvp viewer load]", viewerRes.error);
@@ -198,8 +203,11 @@ async function uncheckedClubAsk(
  * Plan §2.6 (B8): this route had neither a rate limit nor a Terms gate, the
  * only write on the campus tab without them. Both are here now. An event
  * whose org is hidden answers 404 (spec §3.4), and so does a members-only
- * event to anyone outside its club (Oct 22, 2026); an event on a campus that
- * isn't the viewer's home answers 403 `campus_visiting` (S67 E3).
+ * or invited event to anyone outside it (Oct 22 and Dec 11, 2026); someone
+ * the club took out or an officer blocked gets 403 `event_unavailable`, and
+ * a By request event without an approval 409 `ask_first` (Dec 11, 2026);
+ * an event on a campus that isn't the viewer's home answers 403
+ * `campus_visiting` (S67 E3).
  *
  * Dec 2026: the first RSVP to an event of a club Vibe hasn't verified
  * answers 409 `club_unchecked` until the body says `unchecked_club_ok: true`

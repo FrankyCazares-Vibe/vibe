@@ -20,7 +20,8 @@ import { loadOfficerClub } from "./load-officer-club";
  *
  * The counts are read here with the service client and shown exact
  * (officers see the real numbers, even under 5). A count that couldn't be
- * read shows nothing, never a zero. Join requests leave out the officer's
+ * read shows nothing, never a zero. The Requests row adds join requests and
+ * requests to go (Dec 11, 2026). Both leave out the officer's
  * block pairs, as the requests list does (`loadOfficerCounts`); when the
  * blocks can't be read that count shows nothing, so it can never say that
  * someone who blocked this officer asked to join.
@@ -42,14 +43,20 @@ async function headCount(q: PromiseLike<{ count: number | null; error: { code?: 
   return typeof count === "number" ? count : null;
 }
 
-async function pendingRequests(service: SupabaseClient, orgId: string, viewerId: string): Promise<number | null> {
+/** Join requests and requests to go (Dec 11, 2026) waiting, block pairs left out; both null when the blocks can't be read. */
+async function pendingRequests(
+  service: SupabaseClient,
+  orgId: string,
+  viewerId: string,
+): Promise<{ requests: number | null; eventRequests: number | null }> {
   const hidden = await loadHiddenUsers(await createSupabaseServerClient(), viewerId);
-  if (!hidden.ok) return null;
-  return (await loadOfficerCounts(service, orgId, Date.now(), hidden.hidden.blocked)).pendingRequests;
+  if (!hidden.ok) return { requests: null, eventRequests: null };
+  const counts = await loadOfficerCounts(service, orgId, Date.now(), hidden.hidden.blocked);
+  return { requests: counts.pendingRequests, eventRequests: counts.pendingEventRequests };
 }
 
 async function loadCounts(service: SupabaseClient, orgId: string, viewerId: string): Promise<ToolsCounts> {
-  const [requests, members, followers, officers] = await Promise.all([
+  const [{ requests, eventRequests }, members, followers, officers] = await Promise.all([
     pendingRequests(service, orgId, viewerId),
     headCount(service.from("org_members").select("user_id", { count: "exact", head: true }).eq("org_id", orgId), "members"),
     loadFollowerCount(service, orgId),
@@ -58,7 +65,7 @@ async function loadCounts(service: SupabaseClient, orgId: string, viewerId: stri
       "officers",
     ),
   ]);
-  return { requests, members, followers, officers };
+  return { requests, eventRequests, members, followers, officers };
 }
 
 export default async function ClubToolsPage({ params }: Props) {

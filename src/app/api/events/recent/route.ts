@@ -110,6 +110,8 @@ export async function GET(req: Request) {
     .from("events")
     .select(RECENT_COLUMNS)
     .eq("org_id", orgId)
+    // A hidden event (deleted after it ended, call 14) is never offered again.
+    .is("deleted_at", null)
     .order("created_at", { ascending: false })
     .limit(RECENT_LIMIT);
   if (error) {

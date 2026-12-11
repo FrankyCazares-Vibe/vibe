@@ -12,6 +12,7 @@ import { createSupabaseServiceClient, isSupabaseServiceConfigured } from "@/lib/
 
 import { loadBadgeCounts } from "./badge";
 import { CLUB_MUTE_ROOM_KINDS, readClubPostMutes, type MuteRoomRow } from "@/lib/notify/club-mute";
+import { eventIsClosed } from "@/lib/events/admission";
 import { isEventNoticeType, isReminderType } from "@/lib/notify/notice-kinds";
 
 import {
@@ -443,6 +444,8 @@ const NO_CLUB_FACTS: ClubFacts = {
   roles: new Map(),
   going: new Set(),
   muted: new Set(),
+  access: new Set(),
+  pendingAsks: new Set(),
 };
 
 /** The notification type an officer gets when someone asks to join (migration 20261024100000). */
@@ -684,7 +687,9 @@ async function clubFactsFor(service: SupabaseClient, notifs: NotificationRow[], 
     eventNotifs.filter((n) => isReminderType(n.type)).map((n) => noticeEvent.get(n.id) ?? null),
   );
   const [events, rsvps, roomRows] = await Promise.all([
-    readIn<EventRow>(service, "events", "id, org_id, title, starts_at, ends_at, visibility", "id", eventIds),
+    // `deleted_at` and `admission` (Dec 11, 20261211180000): a hidden event
+    // sends nothing, whatever the kind (club-kind-decision.ts).
+    readIn<EventRow>(service, "events", "id, org_id, title, starts_at, ends_at, visibility, deleted_at, admission", "id", eventIds),
     reminderEvents.length === 0 || recipients.length === 0
       ? none<{ event_id: string; user_id: string }>()
       : rowsOf<{ event_id: string; user_id: string }>(
@@ -707,14 +712,70 @@ async function clubFactsFor(service: SupabaseClient, notifs: NotificationRow[], 
   ]);
 
   const muted = clubMuteKeys({ orgs: muteOrgs, recipients, rooms, roomRows, postMutes, now: new Date() });
+  const eventsById = byId(events);
+  const [access, pendingAsks] = await Promise.all([
+    accessFor(service, eventNotifs, noticeEvent, eventsById),
+    pendingAsksFor(service, eventNotifs, noticeEvent),
+  ]);
 
   return {
     noticeEvent,
-    events: byId(events),
+    events: eventsById,
     roles: new Map(roles.map((r) => [`${r.org_id}:${r.user_id}`, r.role])),
     going: new Set(rsvps.map((r) => `${r.event_id}:${r.user_id}`)),
     muted,
+    access,
+    pendingAsks,
   };
+}
+
+/**
+ * `${event}:${user}` for each recipient who may still see the event and take
+ * part, asked of the database (`event_part_state`, service role: the one rule
+ * behind RSVPs, check-in and asking) for the rows whose push depends on it: a
+ * new event that isn't open to everyone (Members only, invited clubs; a third
+ * value fails closed) and every "You're in". "ok" and "ask" count; "outside"
+ * (can't see it) and "kept_out" (taken out of the club, or blocked by one of
+ * its officers: call 13) don't. Any error throws (the batch fails closed).
+ */
+async function accessFor(
+  service: SupabaseClient,
+  eventNotifs: NotificationRow[],
+  noticeEvent: Map<string, string | null>,
+  events: Map<string, EventRow>,
+): Promise<Set<string>> {
+  const pairs = new Set<string>();
+  for (const n of eventNotifs) {
+    const eventId = noticeEvent.get(n.id) ?? null;
+    const ev = eventId ? events.get(eventId) : undefined;
+    if (!ev || ev.deleted_at) continue;
+    const asks = n.type === "event_request_approved" || (n.type === "event_new" && eventIsClosed(ev.visibility));
+    if (asks) pairs.add(`${ev.id}:${n.user_id}`);
+  }
+  const access = new Set<string>();
+  await Promise.all(
+    [...pairs].map(async (key) => {
+      const [eventId, userId] = key.split(":");
+      const { data, error } = await service.rpc("event_part_state", { p_event_id: eventId, p_user: userId });
+      if (error) throw error;
+      if (data === "ok" || data === "ask") access.add(key);
+    }),
+  );
+  return access;
+}
+
+/** Event ids of the claim's `event_request` rows that still have a request waiting. */
+async function pendingAsksFor(
+  service: SupabaseClient,
+  eventNotifs: NotificationRow[],
+  noticeEvent: Map<string, string | null>,
+): Promise<Set<string>> {
+  const ids = unique(eventNotifs.filter((n) => n.type === "event_request").map((n) => noticeEvent.get(n.id) ?? null));
+  if (ids.length === 0) return new Set();
+  const rows = await rowsOf<{ event_id: string }>(
+    service.from("event_requests").select("event_id").in("event_id", ids).eq("status", "pending"),
+  );
+  return new Set(rows.map((r) => r.event_id));
 }
 
 // ── Deciding one row ────────────────────────────────────────────────────────
@@ -744,6 +805,8 @@ const NOTIFICATION_KINDS: ReadonlySet<string> = new Set([
   // Dec 9, 2026 (migration 20261209120000; decideClubKind below).
   "org_role_given", "org_verified", "org_verify_asked", "board_post",
   "event_new", "event_changed", "event_reminder_day", "event_reminder_hour", "repost",
+  // Dec 11, 2026 (migration 20261211180000; decideClubKind below).
+  "event_request", "event_request_approved",
 ]);
 
 type Memo = {
@@ -857,6 +920,8 @@ async function decide(
     case "event_changed":
     case "event_reminder_day":
     case "event_reminder_hour":
+    case "event_request":
+    case "event_request_approved":
     {
       const d = decideClubKind({
         notice: n,

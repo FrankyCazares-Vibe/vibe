@@ -732,3 +732,67 @@ test("delivery for the new kinds: a change and the hour reminder wake the phone,
     assert.deepEqual(P.deliveryFor(k), { ttlSec: 86_400, urgency: "normal" }, k);
   }
 });
+
+// ── "By request" events (Dec 11, 2026, migration 20261211180000) ────────────
+
+const requestNotice = (
+  kind: "event_request" | "event_request_approved",
+  club: PushClub | null = PUBLIC_CLUB,
+  title: string | null = "Blitz night",
+): PushEvent => ({ kind, eventId: EVENT, club, eventTitle: title, eventStartsAt: EV_START });
+
+test("an ask to go: officers hear which event, never who asked; it opens the club's Requests", () => {
+  const m = build(requestNotice("event_request"));
+  assert.equal(m.title, "New requests to go");
+  assert.equal(flat(m.body), "Blitz night (Fri, Nov 13, 7:00 PM)");
+  assert.equal(m.url, `${ORIGIN}/orgs/chess/tools/requests`);
+  // One line per event that updates: a busy night is one notification.
+  assert.equal(m.tag, `event_request:${EVENT}`);
+  // Not nameable, previews off, a title the filter refuses: no title, still the time.
+  for (const [ev, previews] of [
+    [requestNotice("event_request", INVITE_ONLY), true],
+    [requestNotice("event_request"), false],
+    [requestNotice("event_request", PUBLIC_CLUB, BLOCKED), true],
+  ] as const) {
+    assert.equal(flat(build(ev, { previews }).body), "One of your club's events (Fri, Nov 13, 7:00 PM)");
+  }
+  assert.equal(build(requestNotice("event_request", { ...PUBLIC_CLUB, handle: null })).url, `${ORIGIN}/campus?tab=orgs`);
+  // The PushEvent has no actor: nothing on the lock screen can name the asker.
+  assert.equal("actor" in requestNotice("event_request"), false);
+});
+
+test("an approval: \"You're in\", the club and event only when nameable, never the officer", () => {
+  const m = build(requestNotice("event_request_approved"));
+  assert.equal(m.title, "You're in");
+  assert.equal(m.body, "Chess Club approved your request to go to Blitz night.");
+  assert.equal(m.url, `${ORIGIN}/orgs/chess?event=${EVENT}`);
+  assert.equal(m.tag, `event_request_approved:${EVENT}`);
+  for (const [ev, previews] of [
+    [requestNotice("event_request_approved", INVITE_ONLY), true],
+    [requestNotice("event_request_approved", null), true],
+    [requestNotice("event_request_approved"), false],
+  ] as const) {
+    assert.equal(build(ev, { previews }).body, "Your request to go to an event was approved.");
+  }
+  assert.equal(
+    build(requestNotice("event_request_approved", PUBLIC_CLUB, BLOCKED)).body,
+    "Chess Club approved your request to go to an event.",
+  );
+  const long = build(requestNotice("event_request_approved", PUBLIC_CLUB, "x".repeat(200))).body;
+  assert.ok(Array.from(long).length <= P.BODY_MAX, long);
+  assert.match(long, /^Chess Club approved your request to go to x+….$/);
+});
+
+test("both request kinds ride shared switches: asks with Club invites, approvals with approvals", () => {
+  for (const k of ["event_request", "event_request_approved"]) {
+    assert.ok(!(P.PUSH_KINDS as readonly string[]).includes(k), `${k} has no switch of its own`);
+    assert.ok(!(P.ALWAYS_ON_PUSH_KINDS as readonly string[]).includes(k), `${k} is not always on`);
+  }
+  assert.equal(P.switchFor("event_request"), "org_invite");
+  assert.equal(P.switchFor("event_request_approved"), "org_request_approved");
+  assert.equal(P.pushKindOn(P.parsePushPrefs({ push: { off: ["org_invite"] } }), "event_request"), false);
+  assert.equal(P.pushKindOn(P.parsePushPrefs({ push: { off: ["org_request_approved"] } }), "event_request_approved"), false);
+  assert.equal(P.pushKindOn(P.parsePushPrefs({}), "event_request"), true);
+  assert.deepEqual(P.deliveryFor("event_request"), { ttlSec: 86_400, urgency: "normal" });
+  assert.deepEqual(P.deliveryFor("event_request_approved"), { ttlSec: 86_400, urgency: "normal" });
+});

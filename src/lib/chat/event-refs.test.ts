@@ -193,6 +193,9 @@ test("the four reads, and every EventRef field per the rules of 5.5", async () =
     going_count: 2,
     maybe_count: 1,
     visibility: "members",
+    admission: "open",
+    viewer_request: null,
+    viewer_ask: null,
   });
   // B: no row, but an admin of its club; ended a week ago → closed; location "" when null;
   // no `visibility` on the row → "everyone" (Oct 22, 2026: the column's default).
@@ -208,6 +211,9 @@ test("the four reads, and every EventRef field per the rules of 5.5", async () =
     going_count: 0,
     maybe_count: 0,
     visibility: "everyone",
+    admission: "open",
+    viewer_request: null,
+    viewer_ask: null,
   });
   // C: no room at all → room_id null even though the viewer is a member of its club.
   assert.equal(refs.get(EV_C)?.room_id, null);
@@ -313,4 +319,69 @@ test("visibility: \"members\" stays, anything else reads \"everyone\"", async ()
   const refs = await eventRefsFor(odd, VIEWER, { now: NOW, counts: false });
   assert.ok(refs);
   assert.deepEqual([EV_A, EV_B, EV_C].map((id) => refs.get(id)?.visibility), ["members", "everyone", "everyone"]);
+});
+
+// Dec 11, 2026 (20261211180000): By request events and hidden ones.
+test("a hidden event (deleted_at set) gets no ref and is never read about", async () => {
+  const { log } = install(happy);
+  const refs = await eventRefsFor([{ ...events[0], deleted_at: "2026-10-08T21:00:00+00:00" }, events[1]], VIEWER, { now: NOW });
+  assert.ok(refs);
+  assert.equal(refs.has(EV_A), false, "gone, as a cancelled one");
+  assert.ok(refs.has(EV_B));
+  assert.deepEqual(arg(log.find((l) => l.table === "rsvps")!.calls, "in", "event_id"), [EV_B]);
+});
+
+test("By request: the viewer's own request, read only for By request events, sets viewer_ask", async () => {
+  // EV_A: ORG1, where the viewer is a member (never asks). EV_B: ORG2 read as
+  // a non-member here, with a pending request. EV_C: ORG1 but open.
+  const { log } = install((table, calls) => {
+    if (table === "org_members") return { data: [{ org_id: ORG1, role: "member" }] };
+    if (table === "event_requests") {
+      assert.equal(arg(calls, "eq", "user_id"), VIEWER, "only the viewer's own rows");
+      return { data: [{ event_id: EV_B, status: "pending" }, { event_id: EV_A, status: "approved" }] };
+    }
+    return happy(table, calls);
+  });
+  const odd = [
+    { ...events[0], admission: "request" },
+    { ...events[1], admission: "request", visibility: "everyone" },
+    { ...events[2], admission: "open" },
+  ];
+  const refs = await eventRefsFor(odd, VIEWER, { now: NOW, counts: false });
+  assert.ok(refs);
+  const requests = log.filter((l) => l.table === "event_requests");
+  assert.equal(requests.length, 1);
+  assert.deepEqual(arg(requests[0].calls, "in", "event_id"), [EV_A, EV_B], "the open event is not asked about");
+  assert.deepEqual(
+    [EV_A, EV_B, EV_C].map((id) => [refs.get(id)?.admission, refs.get(id)?.viewer_request, refs.get(id)?.viewer_ask]),
+    [
+      ["request", "approved", null],
+      ["request", "pending", "requested"],
+      ["open", null, null],
+    ],
+  );
+});
+
+test("By request with no request yet: viewer_ask \"ask\"; no By request event reads no requests", async () => {
+  install((table, calls) => {
+    if (table === "org_members") return { data: [] };
+    if (table === "event_requests") return { data: [] };
+    return happy(table, calls);
+  });
+  const refs = await eventRefsFor([{ ...events[1], admission: "request" }], VIEWER, { now: NOW, counts: false });
+  assert.equal(refs?.get(EV_B)?.viewer_ask, "ask");
+  const { log } = install(happy);
+  await eventRefsFor(events, VIEWER, { now: NOW, counts: false });
+  assert.ok(!log.some((l) => l.table === "event_requests"));
+});
+
+test("a failed event_requests read answers null", async () => {
+  install((table, calls) => (table === "event_requests" ? { error: { code: "57014", message: "timeout" } } : happy(table, calls)));
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    assert.equal(await eventRefsFor([{ ...events[1], admission: "request" }], VIEWER, { now: NOW }), null);
+  } finally {
+    console.error = quiet;
+  }
 });

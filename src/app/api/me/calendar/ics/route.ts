@@ -62,6 +62,8 @@ export async function GET() {
       )
       .eq("user_id", user.id)
       .in("status", ["going", "maybe"])
+      // A hidden event (call 14) leaves the feed, its officers' too.
+      .is("event.deleted_at", null)
       .gte("event.starts_at", fromIso)
       .lte("event.starts_at", toIso),
     supabase

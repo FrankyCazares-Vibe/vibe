@@ -13,9 +13,12 @@
  * planet's bloom (the circle that scales out from the planet's centre to
  * cover the panel, then fades; ← plays it backwards).
  *
- * PURE ON PURPOSE, as club-tools-arc.ts: no imports but types, so
+ * PURE ON PURPOSE, as club-tools-arc.ts: no imports but types and the
+ * request words (request-copy.ts imports nothing), so
  * `club-tools-panel.test.ts` loads it under plain `node --test`.
  */
+import { REQUEST_COPY } from "@/lib/events/request-copy";
+
 import type { ArcToolId } from "./club-tools-arc";
 
 /** The screens the panel holds: the phone's Club tools pages, and the setup list (the members' link). */
@@ -68,7 +71,8 @@ export function panelHeading(entry: PanelEntry, hasSetupList: boolean): { title:
     case "index":
       return { title: "All Club tools", sub: "Only officers see this" };
     case "requests":
-      return { title: "Join requests", sub: "Approve or deny each one" };
+      // Join requests and requests to go (Dec 11, 2026), as the phone's Requests page.
+      return { title: REQUEST_COPY.menuItem, sub: REQUEST_COPY.toolsSub };
     case "members":
       return { title: "Members", sub: "Tap someone for their title and more" };
     case "officers":

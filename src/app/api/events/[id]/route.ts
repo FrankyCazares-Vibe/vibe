@@ -8,9 +8,20 @@ import {
   rewriteEventCardTexts,
 } from "@/lib/chat/cards/refresh-event-cards";
 import { recordClubLog } from "@/lib/club-log/record";
+import { eventIsClosed, eventAdmissionOf } from "@/lib/events/admission";
 import { cancelSendsNotices } from "@/lib/events/cancel-notice";
+import { deleteModeFor } from "@/lib/events/delete-mode";
+import { notifyApproved } from "@/lib/events/event-requests";
+import {
+  checkInvitedClubs,
+  invitedOrgIdsOf,
+  loadInvitedClubs,
+  writeInvitedClubs,
+} from "@/lib/events/invited-clubs";
+import { loadPartState } from "@/lib/events/part-state";
+import { REQUEST_COPY } from "@/lib/events/request-copy";
 import { isEventCoverKey } from "@/lib/events/event-cover-url";
-import { parseCheckinStateRows } from "@/lib/events/event-checkin";
+import { CHECKIN_OPENS_BEFORE_MS, parseCheckinStateRows } from "@/lib/events/event-checkin";
 import {
   EVENT_ROW_COLUMNS,
   toCount,
@@ -22,7 +33,6 @@ import { collectCancelRecipients, sendCancelNotices } from "@/lib/events/notify-
 import { sendEventChangeNotices } from "@/lib/events/notify-change";
 import {
   checkEventFields,
-  eventVisibilityOf,
   readEventFields,
   storedCoverKey,
 } from "@/lib/events/validate";
@@ -108,7 +118,9 @@ async function loadForOfficer(id: string, userId: string, logTag: string): Promi
     console.error(`${logTag} read`, error);
     return failed();
   }
-  if (!event || !event.org_id) return { ok: false, response: fail(404, "not_found", GONE) };
+  // A hidden event (Dec 11, 2026, call 14: deleted after it ended or after
+  // people checked in) is never edited, hidden twice or given a cover.
+  if (!event || !event.org_id || event.deleted_at) return { ok: false, response: fail(404, "not_found", GONE) };
   const orgId: string = event.org_id;
 
   const [orgRes, roleRes] = await Promise.all([
@@ -144,7 +156,18 @@ async function loadForOfficer(id: string, userId: string, logTag: string): Promi
 }
 
 /**
- * DELETE /api/events/[id] -> { ok: true, notified: <n> }
+ * DELETE /api/events/[id] -> { ok: true, notified: <n>, hidden?: true }
+ *
+ * WHO CAME OUTLASTS A DELETE (Dec 11, 2026; call 14, design 2.8,
+ * delete-mode.ts): an event that has ENDED, or one under way that somebody
+ * checked in at, is hidden instead of deleted (`hideEvent`: its RSVPs and
+ * check-ins stay for who came this term; its chat, requests to go and cover
+ * go; the Club log line is written here). An under-way one still tells its
+ * people it was cancelled. Everything else (upcoming, or under way with no
+ * check-in) is cancelled exactly as below. The database agrees:
+ * events_delete_manager no longer lets a direct delete erase an ended,
+ * checked-in or hidden event, and a 0-row delete is re-read (it may have
+ * ended or got a check-in since) before it answers 404.
  *
  * Cancel and Delete are this one call ("Cancel = gone": there is no cancelled
  * state). If the event hasn't ended, everyone who RSVP'd going or maybe
@@ -168,9 +191,10 @@ async function loadForOfficer(id: string, userId: string, logTag: string): Promi
  * (`dropOldCover`: an open report on the event keeps it), before the
  * notices; awaited, never throws, never changes the answer.
  *
- * Errors: 401 unauthorized · 429 (tooManyRequests) · 404 not_found ·
- * 403 org_role_required / org_hidden · 403 account_restricted / terms_required
- * (requireNotRestricted) · 500 request_failed.
+ * Errors: 401 unauthorized · 429 (tooManyRequests) · 404 not_found (also a
+ * hidden event) · 403 org_role_required / org_hidden · 403
+ * account_restricted / terms_required (requireNotRestricted) · 500
+ * request_failed.
  * Rate limited: 30 per 10 minutes per officer, like post deletes.
  */
 export async function DELETE(_req: Request, ctx: RouteContext) {
@@ -196,14 +220,30 @@ export async function DELETE(_req: Request, ctx: RouteContext) {
   const { event } = access;
   const service = createSupabaseServiceClient();
   // One clock for the whole request: "has it ended?" is asked once.
-  const notify = cancelSendsNotices(event.ends_at, Date.now());
+  const nowMs = Date.now();
+  const notify = cancelSendsNotices(event.ends_at, nowMs);
+
+  // Call 14 (Dec 11, 2026): did anyone check in? Asked only once check-in
+  // could have opened (an hour before the start) and before the end (an
+  // ended event is hidden whatever the answer). A failed read stops here.
+  let checkedIn = 0;
+  if (notify && nowMs >= Date.parse(event.starts_at) - CHECKIN_OPENS_BEFORE_MS) {
+    const counted = await countCheckins(service, event.id);
+    if (counted === null) return fail(500, "request_failed", FAILED);
+    checkedIn = counted;
+  }
+  const mode = deleteModeFor({ startsAt: event.starts_at, endsAt: event.ends_at, checkedIn, nowMs });
 
   let recipientIds: string[] = [];
   if (notify) {
-    // A members-only event's notice names it, so only its club's current
-    // members hear (Oct 22, 2026): someone who left keeps no window on it.
+    // A members-only or invited event's notice names it, so only the people
+    // who may still see it hear (Oct 22 and Dec 11, 2026): the club's
+    // current members, plus the invited clubs' for an invited event.
+    const invitedOrgIds = event.visibility === "invited" ? await invitedOrgIdsOf(service, event.id) : [];
+    if (!invitedOrgIds) return fail(500, "request_failed", FAILED);
     const collected = await collectCancelRecipients(service, event.id, user.id, {
-      membersOf: eventVisibilityOf(event.visibility) === "members" ? event.org_id : null,
+      membersOf: eventIsClosed(event.visibility) ? event.org_id : null,
+      ...(event.visibility === "invited" ? { invitedOrgIds } : {}),
     });
     if (!collected.ok) return fail(500, "request_failed", FAILED);
     recipientIds = collected.ids;
@@ -214,6 +254,10 @@ export async function DELETE(_req: Request, ctx: RouteContext) {
   // the helper); the delete goes on and the cards keep their old text.
   const cards = notify ? await loadEventCardMessages(service, event.id) : null;
 
+  if (mode !== "cancel") {
+    return hideEvent(service, event, user.id, { nowMs, notify, recipientIds, cards });
+  }
+
   const { data: gone, error: delErr } = await supabase
     .from("events")
     .delete()
@@ -223,16 +267,113 @@ export async function DELETE(_req: Request, ctx: RouteContext) {
     console.error("[events/:id DELETE]", delErr);
     return fail(500, "request_failed", FAILED);
   }
-  if (!gone || gone.length !== 1) return fail(404, "not_found", GONE);
+  if (!gone || gone.length !== 1) {
+    // events_delete_manager refuses an event that ended, has a check-in or
+    // is hidden (Dec 11, 2026). If it got a check-in since the read above,
+    // it is hidden instead (an end that passed meanwhile hides quietly);
+    // anything else is gone.
+    const laterMs = Date.now();
+    if (!(Date.parse(event.ends_at) > laterMs)) {
+      return hideEvent(service, event, user.id, { nowMs: laterMs, notify: false, recipientIds: [], cards: null });
+    }
+    const again = await countCheckins(service, event.id);
+    if (again !== null && again > 0) {
+      return hideEvent(service, event, user.id, { nowMs: laterMs, notify, recipientIds, cards });
+    }
+    return fail(404, "not_found", GONE);
+  }
 
-  // Club log (Dec 7): "cancelled an event" / "deleted a past event" is
-  // written by the database itself (trigger club_log_event_deleted, with the
-  // title as a snapshot), so a delete made straight through the API is listed
-  // too. This route writes no line.
+  // Club log (Dec 7): "cancelled an event" is written by the database itself
+  // (trigger club_log_event_deleted, with the title as a snapshot), so a
+  // delete made straight through the API is listed too. This route writes no
+  // line for a cancel (a hide writes its own: no row is deleted there).
+  return afterGone(service, event, user.id, { notify, recipientIds, cards, hidden: false });
+}
 
-  // Only after the confirmed delete: the old screens say "Event cancelled",
-  // not the old day and time. The result is only logged.
-  if (cards && cards.ids.length > 0) {
+type Cards = Awaited<ReturnType<typeof loadEventCardMessages>>;
+type GoneEvent = EventRecord & { org_id: string };
+
+/** How many checked in at the event (service role); null when the read failed. */
+async function countCheckins(
+  service: ReturnType<typeof createSupabaseServiceClient>,
+  eventId: string,
+): Promise<number | null> {
+  const { count, error } = await service
+    .from("event_checkins")
+    .select("event_id", { count: "exact", head: true })
+    .eq("event_id", eventId);
+  if (error) {
+    console.error("[events/:id DELETE checkins]", { eventId, code: error.code });
+    return null;
+  }
+  return toCount(count);
+}
+
+/**
+ * Call 14 (Dec 11, 2026; design 2.8): an event that ended, or one under way
+ * that people checked in at, is HIDDEN, not deleted: `deleted_at` set and
+ * the cover key cleared (service role, only while it isn't hidden yet; no
+ * row = 404). Its RSVPs and check-ins stay, so who came this term still
+ * shows it to the club's officers. Its event chat goes (the channel, and
+ * its messages with it), its requests to go go, its cover file goes unless
+ * something still needs it, and the Club log line is written here (the
+ * database's line fires only on a real delete): "deleted a past event" when
+ * it had ended, "cancelled an event" when it was under way, whose people
+ * then hear it was cancelled, as before. Steps after the hide only log.
+ */
+async function hideEvent(
+  service: ReturnType<typeof createSupabaseServiceClient>,
+  event: GoneEvent,
+  actorId: string,
+  opts: { nowMs: number; notify: boolean; recipientIds: string[]; cards: Cards | null },
+): Promise<NextResponse> {
+  const tag = "[events/:id DELETE hide]";
+  const { data: hidden, error } = await service
+    .from("events")
+    .update({ deleted_at: new Date(opts.nowMs).toISOString(), cover_key: null })
+    .eq("id", event.id)
+    .is("deleted_at", null)
+    .select("id");
+  if (error) {
+    console.error(tag, { eventId: event.id, code: error.code });
+    return fail(500, "request_failed", FAILED);
+  }
+  if (!hidden || hidden.length !== 1) return fail(404, "not_found", GONE);
+
+  const [chat, asks] = await Promise.all([
+    service.from("channels").delete().eq("event_id", event.id),
+    service.from("event_requests").delete().eq("event_id", event.id),
+  ]);
+  if (chat.error) console.error(tag, "chat", { eventId: event.id, code: chat.error.code });
+  if (asks.error) console.error(tag, "requests", { eventId: event.id, code: asks.error.code });
+
+  const ended = !(Date.parse(event.ends_at) > opts.nowMs);
+  await recordClubLog(service, {
+    orgId: event.org_id,
+    actorId,
+    kind: "event_cancelled",
+    subjectId: event.id,
+    detail: { title: event.title, ...(ended ? { ended: true } : {}) },
+  });
+  return afterGone(service, event, actorId, { ...opts, hidden: true });
+}
+
+/**
+ * After a cancel or a hide: the cards say "Event cancelled" (only when
+ * notices go out), the cover file goes unless something still needs it,
+ * then the notices. Answers `{ ok, notified, hidden?, notify_failed? }`.
+ */
+async function afterGone(
+  service: ReturnType<typeof createSupabaseServiceClient>,
+  event: GoneEvent,
+  actorId: string,
+  opts: { notify: boolean; recipientIds: string[]; cards: Cards | null; hidden: boolean },
+): Promise<NextResponse> {
+  const { cards, recipientIds } = opts;
+  const extra = opts.hidden ? { hidden: true as const } : {};
+  // Only after the confirmed delete or hide: the old screens say "Event
+  // cancelled", not the old day and time. The result is only logged.
+  if (opts.notify && cards && cards.ids.length > 0) {
     const rewritten = await rewriteEventCardTexts(service, cards, { kind: "cancel", title: event.title });
     if (!rewritten.ok) {
       console.error("[events/:id DELETE cards] some event cards kept their old text", {
@@ -243,14 +384,14 @@ export async function DELETE(_req: Request, ctx: RouteContext) {
     }
   }
 
-  // The event is gone, so its cover goes too, unless something still needs it.
+  // The event is gone (or hidden), so its cover goes too, unless something still needs it.
   const cover = storedCoverKey(event.cover_key);
   if (cover) await dropOldCover(service, event, cover);
 
-  if (!notify || recipientIds.length === 0) {
-    return NextResponse.json({ ok: true, notified: 0 });
+  if (!opts.notify || recipientIds.length === 0) {
+    return NextResponse.json({ ok: true, notified: 0, ...extra });
   }
-  const sent = await sendCancelNotices(service, { event, recipientIds, actorId: user.id });
+  const sent = await sendCancelNotices(service, { event, recipientIds, actorId });
   if (sent.failed) {
     // The event is gone either way. `notified` is what really went out
     // (0 unless a very large list was split and only part of it failed).
@@ -259,96 +400,159 @@ export async function DELETE(_req: Request, ctx: RouteContext) {
       recipients: recipientIds.length,
       notified: sent.notified,
     });
-    return NextResponse.json({ ok: true, notified: sent.notified, notify_failed: true });
+    return NextResponse.json({ ok: true, notified: sent.notified, ...extra, notify_failed: true });
   }
-  return NextResponse.json({ ok: true, notified: sent.notified });
+  return NextResponse.json({ ok: true, notified: sent.notified, ...extra });
 }
 
 /**
- * A flip to Members only (Oct 22, 2026; PLAN-2.md E1): the event's RSVPs by
- * people who are not members of its club come off, so its Going count and
- * its officers' list hold members only. From the moment the edit saved,
- * `rsvps_insert_own` / `rsvps_update_own` refuse a non-member's new RSVP
- * (event_audience_ok, 20261025100000), so what this reads is everything
- * there will be; it runs after the save for that reason. The event hasn't
- * ended (PATCH refuses that), so these are all upcoming RSVPs. Check-ins
- * already made stay: they are a record of who was at the door.
- *
- * SERVICE ROLE: `rsvps` shows an officer only the rows of events they
- * manage, which is right today but a policy detail this must not lean on,
- * and `org_members` hides a roster from non-members. NEVER THROWS: a failed
- * read or delete is logged (counts and the event id, never a person) and
- * `ok: false`; the edit stays saved, and event_visible already keeps the
- * event from those people whatever happens here.
+ * The RSVP holders of one event (service role, paged), user id -> status.
+ * Null when a read failed.
  */
-async function dropNonMemberRsvps(
+async function readRsvpHolders(
   service: ReturnType<typeof createSupabaseServiceClient>,
   eventId: string,
-  orgId: string,
+  tag: string,
+): Promise<Map<string, unknown> | null> {
+  const out = new Map<string, unknown>();
+  for (let from = 0; from < RSVP_MAX; from += RSVP_PAGE) {
+    const { data, error } = await service
+      .from("rsvps")
+      .select("user_id,status")
+      .eq("event_id", eventId)
+      .order("user_id", { ascending: true })
+      .range(from, from + RSVP_PAGE - 1);
+    if (error) {
+      console.error(tag, "read", { eventId, code: error.code });
+      return null;
+    }
+    const page = (data ?? []) as { user_id?: unknown; status?: unknown }[];
+    for (const row of page) if (typeof row.user_id === "string") out.set(row.user_id, row.status);
+    if (page.length < RSVP_PAGE) break;
+  }
+  return out;
+}
+
+/**
+ * An edit that narrowed who can see the event (Everyone to Members only or
+ * to invited clubs, invited to Members only, or an invite list that shrank;
+ * Oct 22 and Dec 11, 2026): the RSVPs and requests to go of people who are
+ * now outside come off, so its Going count and its officers' lists hold only
+ * people who may still go. The database decides who is outside
+ * (`event_prune_audience`, service role only, the same rule as
+ * event_part_state), after the save: from that moment the RSVP policies
+ * refuse those people anyway. Check-ins already made stay: they are a record
+ * of who was at the door.
+ *
+ * `droppedRsvpIds`: who was going or interested before and holds no RSVP
+ * after (they get the change notice, Dec 9, 2026). Read around the call,
+ * because the function only answers a count.
+ *
+ * NEVER THROWS: a failed read or call is logged (codes and the event id,
+ * never a person) and `ok: false`; the edit stays saved, and event_visible
+ * already keeps the event from those people whatever happens here.
+ */
+async function pruneAudience(
+  service: ReturnType<typeof createSupabaseServiceClient>,
+  eventId: string,
 ): Promise<{ ok: boolean; dropped: number; droppedRsvpIds: string[] }> {
   const tag = "[events/:id PATCH members-only rsvps]";
-  // Who was going or interested among the people taken off: they get the
-  // change notice (Dec 9, 2026; src/lib/events/notify-change.ts).
-  const rsvpd = new Set<string>();
-  const droppedRsvpIds: string[] = [];
   try {
-    const userIds: string[] = [];
-    for (let from = 0; from < RSVP_MAX; from += RSVP_PAGE) {
-      const { data, error } = await service
-        .from("rsvps")
-        .select("user_id,status")
-        .eq("event_id", eventId)
-        .order("user_id", { ascending: true })
-        .range(from, from + RSVP_PAGE - 1);
-      if (error) {
-        console.error(tag, "read", { eventId, code: error.code });
-        return { ok: false, dropped: 0, droppedRsvpIds };
-      }
-      const page = (data ?? []) as { user_id?: unknown; status?: unknown }[];
-      for (const row of page) {
-        if (typeof row.user_id !== "string") continue;
-        userIds.push(row.user_id);
-        if (row.status === "going" || row.status === "maybe") rsvpd.add(row.user_id);
-      }
-      if (page.length < RSVP_PAGE) break;
+    const before = await readRsvpHolders(service, eventId, tag);
+    if (!before) return { ok: false, dropped: 0, droppedRsvpIds: [] };
+    const { data, error } = await service.rpc("event_prune_audience", { p_event_id: eventId, p_user: null });
+    if (error) {
+      console.error(tag, "prune", { eventId, code: error.code });
+      return { ok: false, dropped: 0, droppedRsvpIds: [] };
     }
-    const members = new Set<string>();
-    for (let i = 0; i < userIds.length; i += IDS_PER_REQUEST) {
-      const { data, error } = await service
-        .from("org_members")
-        .select("user_id")
-        .eq("org_id", orgId)
-        .in("user_id", userIds.slice(i, i + IDS_PER_REQUEST));
-      if (error) {
-        console.error(tag, "members", { eventId, code: error.code });
-        return { ok: false, dropped: 0, droppedRsvpIds };
-      }
-      for (const row of (data ?? []) as { user_id?: unknown }[]) {
-        if (typeof row.user_id === "string") members.add(row.user_id);
-      }
-    }
-    const strangers = userIds.filter((id) => !members.has(id));
-    let dropped = 0;
-    for (let i = 0; i < strangers.length; i += IDS_PER_REQUEST) {
-      const { data, error } = await service
-        .from("rsvps")
-        .delete()
-        .eq("event_id", eventId)
-        .in("user_id", strangers.slice(i, i + IDS_PER_REQUEST))
-        .select("user_id");
-      if (error) {
-        console.error(tag, "delete", { eventId, code: error.code, dropped });
-        return { ok: false, dropped, droppedRsvpIds };
-      }
-      for (const row of (data ?? []) as { user_id?: unknown }[]) {
-        dropped += 1;
-        if (typeof row.user_id === "string" && rsvpd.has(row.user_id)) droppedRsvpIds.push(row.user_id);
-      }
-    }
+    const dropped = toCount(data);
+    if (dropped === 0 || before.size === 0) return { ok: true, dropped, droppedRsvpIds: [] };
+    const after = await readRsvpHolders(service, eventId, tag);
+    if (!after) return { ok: false, dropped, droppedRsvpIds: [] };
+    const droppedRsvpIds = [...before]
+      .filter(([id, status]) => (status === "going" || status === "maybe") && !after.has(id))
+      .map(([id]) => id);
     return { ok: true, dropped, droppedRsvpIds };
   } catch (err) {
     console.error(tag, { eventId, error: err instanceof Error ? err.message : "unknown" });
-    return { ok: false, dropped: 0, droppedRsvpIds };
+    return { ok: false, dropped: 0, droppedRsvpIds: [] };
+  }
+}
+
+/**
+ * Does this event still hold requests to go that wait for an answer? A
+ * head count only. A failed read is logged (event id and code) and answers
+ * false: the next save looks again.
+ */
+async function hasWaitingRequests(
+  service: ReturnType<typeof createSupabaseServiceClient>,
+  eventId: string,
+): Promise<boolean> {
+  try {
+    const { count, error } = await service
+      .from("event_requests")
+      .select("user_id", { count: "exact", head: true })
+      .eq("event_id", eventId)
+      .eq("status", "pending");
+    if (error) {
+      console.error("[events/:id PATCH waiting requests]", { eventId, code: error.code });
+      return false;
+    }
+    return (count ?? 0) > 0;
+  } catch (err) {
+    console.error("[events/:id PATCH waiting requests]", { eventId, error: err instanceof Error ? err.message : "unknown" });
+    return false;
+  }
+}
+
+/**
+ * By request turned off (Dec 11, 2026; design 2.3, critique 5), AFTER the
+ * save, in this order: read who is waiting; keep only those the database
+ * now lets go (`event_part_state` "ok", service role: someone a narrowing
+ * in the same edit put outside, or kept out, is not kept); give each kept
+ * asker Going; delete every request row of the event (a declined person may
+ * now RSVP like anyone: it is open); the caller prunes, and tells the kept
+ * askers LAST ("You're in"), so nobody hears it and is then taken off.
+ * Returns the kept askers. NEVER THROWS; failures are logged with the event
+ * id and codes only.
+ */
+async function openWaitingRequests(
+  service: ReturnType<typeof createSupabaseServiceClient>,
+  eventId: string,
+): Promise<string[]> {
+  const tag = "[events/:id PATCH request->open]";
+  try {
+    const { data, error } = await service
+      .from("event_requests")
+      .select("user_id")
+      .eq("event_id", eventId)
+      .eq("status", "pending")
+      .limit(RSVP_PAGE);
+    if (error) {
+      console.error(tag, "read", { eventId, code: error.code });
+      return [];
+    }
+    const waiting = ((data ?? []) as { user_id?: unknown }[])
+      .map((r) => r.user_id)
+      .filter((id): id is string => typeof id === "string");
+    const kept: string[] = [];
+    for (const userId of waiting) {
+      if ((await loadPartState(service, eventId, userId)) === "ok") kept.push(userId);
+    }
+    for (let i = 0; i < kept.length; i += IDS_PER_REQUEST) {
+      const rows = kept.slice(i, i + IDS_PER_REQUEST).map((user_id) => ({ event_id: eventId, user_id, status: "going" }));
+      const { error: upErr } = await service.from("rsvps").upsert(rows, { onConflict: "event_id,user_id" });
+      if (upErr) {
+        console.error(tag, "going", { eventId, code: upErr.code });
+        return [];
+      }
+    }
+    const { error: delErr } = await service.from("event_requests").delete().eq("event_id", eventId);
+    if (delErr) console.error(tag, "requests", { eventId, code: delErr.code });
+    return kept;
+  } catch (err) {
+    console.error(tag, { eventId, error: err instanceof Error ? err.message : "unknown" });
+    return [];
   }
 }
 
@@ -430,10 +634,25 @@ async function dropOldCover(
  */
 async function itemFor(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  service: ReturnType<typeof createSupabaseServiceClient>,
   row: EventRecord,
   org: OrgRecord,
   viewerId: string,
 ) {
+  // Dec 11, 2026: the officer's own row also carries how many wait (By
+  // request) and which clubs it invites; both reads only when they apply,
+  // and a failure there leaves 0 / [] (logged by the helpers).
+  const [pending, invited] = await Promise.all([
+    eventAdmissionOf(row.admission) === "request"
+      ? service
+          .from("event_requests")
+          .select("event_id", { count: "exact", head: true })
+          .eq("event_id", row.id)
+          .eq("status", "pending")
+      : null,
+    row.visibility === "invited" ? loadInvitedClubs(service, [row.id]) : null,
+  ]);
+  if (pending?.error) console.error("[events/:id PATCH pending requests]", { code: pending.error.code });
   const [countsRes, mine, checkinRes] = await Promise.all([
     supabase.rpc("event_rsvp_counts", { p_event_ids: [row.id] }),
     supabase
@@ -468,6 +687,10 @@ async function itemFor(
       interestedCount: toCount(counts?.maybe_count),
       viewerStatus: status === "going" || status === "maybe" ? status : null,
       checkin,
+      isHostMember: true,
+      pendingRequests: pending && !pending.error ? toCount(pending.count) : 0,
+      // A failed list read is null ("list unknown"), never an empty list.
+      invitedClubs: invited === null ? (row.visibility === "invited" ? null : []) : (invited.get(row.id) ?? []),
     },
   );
 }
@@ -496,9 +719,10 @@ async function itemFor(
  * logged; a failure there never changes this answer). The refresh is bounded
  * (at most 50 update statements, 10 at a time, none started after 5 s: S71
  * repair R2), so a room full of Event cards cannot hold this request.
- * A flip to Members only takes the RSVPs of non-members off
- * (`dropNonMemberRsvps`, awaited, its result only logged), before the
- * answer's counts are read. The event's Board cards stay where they are:
+ * A narrowing (to Members only or to invited clubs, or a shorter invite
+ * list) takes the RSVPs of people now outside off (`pruneAudience`, the
+ * database's event_prune_audience, awaited, its result only logged), before
+ * the answer's counts are read. The event's Board cards stay where they are:
  * every follower read leaves a members-only event's card out (the space,
  * the Board page and its previews), and members still see them.
  * A NEW cover key is refused (422 picture_removed) when moderators took that
@@ -508,6 +732,23 @@ async function itemFor(
  * still needs it (`dropOldCover`: an open report on the event keeps it),
  * awaited, its result only logged, before the answer is built.
  *
+ * BY REQUEST AND INVITED CLUBS (Dec 11, 2026; design 2.3): `visibility`
+ * may be "invited" (with `invited_org_ids`, 1 to 10 clubs; left out keeps
+ * the stored list), and `admission` "open" or "request". Newly invited
+ * clubs are checked (invited-clubs.ts: 400 invited_unavailable). After the
+ * save, in this order: the invite list is replaced as a set (a failed write
+ * is a 500); By request turned OFF makes the waiting askers who may still go
+ * Going and deletes every request row (turned ON needs nothing here: the
+ * database's events_admission_grandfather trigger keeps everyone already
+ * going, inside the save; an open event still holding waiting requests,
+ * from an earlier turn-off whose clean-up failed, finishes it on any save);
+ * a narrowing (Everyone to Members only or invited, invited to Members only,
+ * any change to the list, so a re-save after a failed list write still
+ * prunes) takes off the RSVPs and requests
+ * of people now outside (`pruneAudience`, the database's
+ * event_prune_audience); the change notices; and LAST, "You're in"
+ * (`notifyApproved`) to the askers who became Going. A hidden event is 404.
+ *
  * Gate: requireCanPublish, like POST (editing is publishing: Terms, a
  * verified school email, no restriction), then a current owner / admin.
  * Errors: 401 unauthorized · 429 · 403 terms_required / account_restricted /
@@ -515,7 +756,8 @@ async function itemFor(
  * 403 org_role_required / org_hidden · 403 org_unverified · 409 event_ended ·
  * 400 org_cannot_change · 400 title_required / title_too_long /
  * description_too_long / location_too_long / invalid_times /
- * invalid_visibility / invalid_icon / invalid_cover · 422 content_blocked
+ * invalid_visibility / invalid_icon / invalid_cover / invalid_admission /
+ * invalid_invited / invited_unavailable · 422 content_blocked
  * (+ field) · 422 picture_removed · 500 request_failed.
  * Rate limited: 30 per 10 minutes per officer, like post edits.
  */
@@ -561,8 +803,15 @@ export async function PATCH(req: Request, ctx: RouteContext) {
     return fail(400, "org_cannot_change", "An event can't move to another club.");
   }
 
+  const service = createSupabaseServiceClient();
+  // The stored invite list (Dec 11, 2026): an edit that leaves it out keeps
+  // it. Read only for an invited event; a failed read refuses.
+  const storedInvited = event.visibility === "invited" ? await invitedOrgIdsOf(service, event.id) : [];
+  if (!storedInvited) return fail(500, "request_failed", FAILED);
+  const stored = { ...event, invited_org_ids: storedInvited };
+
   // `event.org_id`: a cover must be one of this club's (validate.ts).
-  const checked = checkEventFields(readEventFields(body, event), nowMs, event, event.org_id);
+  const checked = checkEventFields(readEventFields(body, stored), nowMs, stored, event.org_id);
   if (!checked.ok) {
     const p = checked.problem;
     return p.kind === "content_blocked"
@@ -570,7 +819,19 @@ export async function PATCH(req: Request, ctx: RouteContext) {
       : fail(p.status, p.code, p.error);
   }
 
-  const service = createSupabaseServiceClient();
+  // Newly invited clubs must be invitable (checked, not hidden, not this
+  // club, this club's campus); clubs already on the list aren't asked again,
+  // so a club that lost its check doesn't block fixing the room.
+  const nextInvited = checked.value.invited_org_ids;
+  const addedInvited = nextInvited.filter((idOf) => !storedInvited.includes(idOf));
+  if (addedInvited.length > 0) {
+    const ok = await checkInvitedClubs(service, { hostOrgId: event.org_id, ids: addedInvited });
+    if (!ok.ok) {
+      if (ok.code === "request_failed") return fail(500, "request_failed", FAILED);
+      if (ok.code === "invalid_invited") return fail(400, "invalid_invited", REQUEST_COPY.invalidInvited);
+      return fail(400, "invited_unavailable", REQUEST_COPY.invitedUnavailable);
+    }
+  }
   // A new cover moderators took down from this club stays down (POST's
   // rule); a failed read of the log refuses.
   const oldCover = storedCoverKey(event.cover_key);
@@ -586,6 +847,8 @@ export async function PATCH(req: Request, ctx: RouteContext) {
   // between (it clears the column), putting a removed picture back on the event.
   const changes: Partial<typeof checked.value> = { ...checked.value };
   if (newCover === oldCover) delete changes.cover_key;
+  // `invited_org_ids` is not a column (event_invited_clubs holds it, below).
+  delete changes.invited_org_ids;
   const { data: updated, error: updErr } = await service
     .from("events")
     .update(changes)
@@ -654,13 +917,59 @@ export async function PATCH(req: Request, ctx: RouteContext) {
     await dropOldCover(service, event, oldCover);
   }
 
-  // Members only now, and not before: non-members' RSVPs come off.
+  // Narrowed (Oct 22 and Dec 11, 2026): Everyone to Members only or to
+  // invited clubs, invited to Members only, or a changed invite list (below).
+  const before = event.visibility;
+  const after = saved.visibility;
+  const visibilityNarrowed =
+    (!eventIsClosed(before) && eventIsClosed(after)) || (before === "invited" && after === "members");
+
+  // The invite list (Dec 11, 2026), replaced as a set: the saved list for
+  // an invited event, none for any other. A failed write is a 500 (the row
+  // is saved; the officer saves again), before anyone is told anything.
+  // The row is already saved, so a Members only narrowing is pruned first
+  // (that rule ignores the list, and the next save sees "members" on both
+  // sides and would never prune). An invited narrowing is NOT pruned here:
+  // the database may hold only part of the list, and the prune would take
+  // off members of clubs still being invited. The re-save writes the rest
+  // of the list (added or removed is then not empty) and prunes then.
+  let invitedChanged = false;
+  if (saved.visibility === "invited" || storedInvited.length > 0) {
+    const wrote = await writeInvitedClubs(service, event.id, saved.visibility === "invited" ? nextInvited : []);
+    if (!wrote.ok) {
+      if (visibilityNarrowed && after === "members") {
+        const pruned = await pruneAudience(service, event.id);
+        if (!pruned.ok) console.error("[events/:id PATCH members-only] prune after a failed list write", { eventId: event.id });
+      }
+      return fail(500, "request_failed", FAILED);
+    }
+    invitedChanged = wrote.removed.length > 0 || wrote.added.length > 0;
+  }
+
+  // By request turned off (Dec 11, 2026): the waiting askers who may still
+  // go become Going; every request row goes. Turned on needs nothing here:
+  // the database's events_admission_grandfather trigger kept everyone
+  // already going, inside the save. Decided from what is saved now, not only
+  // from the stored before-value: an open event that still holds waiting
+  // requests (an earlier turn-off whose clean-up failed) finishes it on this
+  // save (one head count).
+  const nowOpen = eventAdmissionOf(saved.admission) === "open";
+  const openedAskers =
+    nowOpen && (eventAdmissionOf(event.admission) === "request" || (await hasWaitingRequests(service, event.id)))
+      ? await openWaitingRequests(service, event.id)
+      : [];
+
+  // The RSVPs and requests of people now outside come off (pruneAudience).
+  // Any change to an invited event's list counts, an added club included: a
+  // re-save after a failed list write must still prune (see above), and a
+  // prune that finds nobody outside costs one read and one call.
+  const narrowed = visibilityNarrowed || (after === "invited" && invitedChanged);
   let droppedRsvpIds: string[] = [];
-  if (eventVisibilityOf(saved.visibility) === "members" && eventVisibilityOf(event.visibility) !== "members") {
-    const dropped = await dropNonMemberRsvps(service, event.id, event.org_id);
+  if (narrowed) {
+    const dropped = await pruneAudience(service, event.id);
     droppedRsvpIds = dropped.droppedRsvpIds;
     if (!dropped.ok) {
-      console.error("[events/:id PATCH members-only] some non-member RSVPs stayed", {
+      console.error("[events/:id PATCH members-only] some RSVPs of people now outside stayed", {
         eventId: event.id,
         dropped: dropped.dropped,
       });
@@ -677,8 +986,23 @@ export async function PATCH(req: Request, ctx: RouteContext) {
     saved: { ...saved, id: event.id, org_id: event.org_id },
     actorId: user.id,
     droppedIds: droppedRsvpIds,
+    ...(saved.visibility === "invited" ? { invitedOrgIds: nextInvited } : {}),
   });
 
-  const item = await itemFor(supabase, saved, org, user.id);
+  // LAST (critique 5): "You're in" goes only to the askers the database let
+  // go after the save and the new invite list (openWaitingRequests asked
+  // event_part_state), so the prune above never takes one of them off.
+  if (openedAskers.length > 0) {
+    await notifyApproved(service, {
+      eventId: event.id,
+      orgId: event.org_id,
+      officerId: user.id,
+      userIds: openedAskers,
+      eventTitle: saved.title,
+      eventStartsAt: saved.starts_at,
+    });
+  }
+
+  const item = await itemFor(supabase, service, saved, org, user.id);
   return NextResponse.json({ ok: true, event: item });
 }

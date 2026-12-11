@@ -111,8 +111,9 @@ test("every md5 it guards with is the md5 of the body it holds, in the pre-fligh
   assert.equal(/<NEW_|<REHEARSAL>/.test(sql), false, "no placeholder left");
 });
 
-test("the column holds validate.ts's two words, defaults to everyone, and its CHECK says the same", () => {
-  assert.deepEqual([...EVENT_VISIBILITIES], ["everyone", "members"]);
+test("the column holds validate.ts's first two words, defaults to everyone, and its CHECK says the same", () => {
+  // 20261211180000 added a third word ('invited'); this file made the first two.
+  assert.deepEqual([...EVENT_VISIBILITIES].slice(0, 2), ["everyone", "members"]);
   assert.ok(flat(code).includes("add column if not exists visibility text not null default 'everyone'"));
   assert.ok(flat(code).includes("add constraint events_visibility_check check (visibility in ('everyone', 'members'))"));
   assert.ok(code.includes("'CHECK ((visibility = ANY (ARRAY[''everyone''::text, ''members''::text])))'"), "the post-check reads it back");
@@ -189,4 +190,74 @@ test("the header says how to run it: pre-flight, apply, post-check, rollback, de
   assert.ok(/^begin;$/m.test(sql) && /^commit;$/m.test(sql));
   assert.ok(code.includes("set local lock_timeout = '5s';"));
   assert.ok(code.includes("notify pgrst, 'reload schema';"));
+});
+
+// ---------------------------------------------------------------------------
+// 20261211180000_event_requests.sql ("By request", invited clubs, calls 13 and
+// 14) restates all four of this file's functions. Its behaviour is checked on
+// the local stack by scripts/sql/event-requests-check.sql and
+// scripts/event-requests-e2e.mjs; these keep a later edit from quietly
+// undoing it.
+const NEXT_FILE = "supabase/migrations/20261211180000_event_requests.sql";
+const nextSql = readRoot(NEXT_FILE);
+const nextCode = nextSql.replace(/--[^\n]*/g, "");
+const next = (name: string) => bodyOf(nextSql, name, new RegExp(`create or replace function public\\.${name}\\(`));
+const strippedOf = (text: string) => text.split("\n").filter((line) => !/^\s*--/.test(line)).join("\n");
+
+test("20261211180000's events_visibility_check holds exactly validate.ts's words", () => {
+  const m = /add constraint events_visibility_check check \(visibility in \(([^)]*)\)\)/.exec(flat(nextCode));
+  assert.ok(m, "the widened CHECK");
+  assert.deepEqual(m[1].split(",").map((w) => w.trim().replace(/'/g, "")), [...EVENT_VISIBILITIES]);
+  const words = [...EVENT_VISIBILITIES].map((w) => `''${w}''::text`).join(", ");
+  assert.ok(nextCode.includes(`'CHECK ((visibility = ANY (ARRAY[${words}])))'`), "the post-check reads it back");
+});
+
+test("20261211180000: every md5 it guards with is the md5 of the body it holds; old bodies are this file's", () => {
+  const post = /\('public\.(\w+)\([^)]*\)',\s*'([0-9a-f]{32})',\s*'([sv])',\s*(true|false)\)/g;
+  const listed = [...nextCode.matchAll(post)];
+  assert.equal(listed.length, 13, "thirteen bodies in the post-check");
+  for (const [, name, want] of listed) {
+    assert.equal(md5(next(name)), want, `${name}: edit the body and its md5 together`);
+    assert.equal(nextCode.split(`'${want}'`).length - 1, 2, `${name}'s md5 in the pre-flight (a second run) and the post-check`);
+    assert.equal(/^\s*--/m.test(next(name)), false, `${name}: no comment inside the body (the connector drops them)`);
+  }
+  // The pre-flight takes the bodies this file left, or production's comment-stripped copy.
+  for (const name of ["event_visible", "event_audience_ok", "event_checkin_self_as", "chat_create_event_card"]) {
+    assert.ok(nextCode.includes(`'${md5(here(name))}'`), `${name}: this file's md5`);
+    assert.ok(nextCode.includes(`'${md5(strippedOf(here(name)))}'`), `${name}: its comment-stripped md5`);
+  }
+});
+
+test("20261211180000: event_audience_ok is event_part_state = 'ok'; the rsvps policies are not touched", () => {
+  assert.equal(flat(next("event_audience_ok")), "select public.event_part_state(p_event_id, p_user) = 'ok';");
+  assert.equal(/alter policy rsvps_/.test(flat(nextCode)), false);
+  const part = flat(next("event_part_state"));
+  assert.ok(part.indexOf("'outside'") < part.indexOf("'kept_out'") && part.indexOf("'kept_out'") < part.indexOf("then 'ask'"), "outside, then kept_out, then ask");
+  assert.ok(part.includes("p_user is distinct from (select auth.uid()) then 'outside'"), "a browser asks only about itself");
+});
+
+test("20261211180000: event_checkin_self_as is this file's body, comments out, with the one line made three", () => {
+  const was = flat(strippedOf(here("event_checkin_self_as")))
+    .replace("if not public.event_audience_ok(p_event_id, p_user) then return 'not_found'; end if;",
+      "v_state := public.event_part_state(p_event_id, p_user); if v_state = 'outside' then return 'not_found'; end if; " +
+      "if v_state = 'kept_out' then return 'unavailable'; end if; if v_state = 'ask' then return 'ask_first'; end if;")
+    .replace("v_hit boolean := false; i integer;", "v_hit boolean := false; v_state text; i integer;");
+  assert.equal(flat(next("event_checkin_self_as")), was);
+});
+
+test("20261211180000: chat_create_event_card changes only P0C23 (hidden) and P0C27 (not Everyone)", () => {
+  const was = flat(here("chat_create_event_card"))
+    .replace("e.ends_at > now())", "e.ends_at > now() and e.deleted_at is null)")
+    .replace("e.visibility = 'members')", "e.visibility <> 'everyone')")
+    .replace("a members-only event can''t", "a members-only or invited event can''t");
+  assert.equal(flat(next("chat_create_event_card")), was);
+});
+
+test("20261211180000: event_visible keeps the members and Everyone arms word for word", () => {
+  const now = flat(next("event_visible"));
+  const old = flat(here("event_visible"));
+  const tail = old.slice(old.indexOf("when exists (select 1 from public.events v where v.id = p_event_id and v.visibility = 'members')"));
+  assert.ok(now.endsWith(tail), "the members arm and the else arm are 20261025100000's");
+  assert.ok(now.indexOf("v.deleted_at is not null") < now.indexOf("v.visibility = 'invited'"), "hidden first, then invited");
+  assert.ok(now.indexOf("v.visibility = 'invited'") < now.indexOf("v.visibility = 'members'"));
 });

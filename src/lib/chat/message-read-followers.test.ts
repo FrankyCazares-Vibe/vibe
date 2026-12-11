@@ -113,6 +113,13 @@ function installService(answer: (table: string, calls: Call[]) => Answer) {
 
 const arg = (calls: Call[], method: string, column: string): unknown => calls.find((c) => c[0] === method && c[1] === column)?.[2];
 const has = (calls: Call[], method: string, column: string): boolean => calls.some((c) => c[0] === method && c[1] === column);
+/**
+ * The club's events a follower never sees a card of: any visibility but
+ * "everyone" (members only, invited clubs; Dec 11, 2026) or hidden
+ * (`deleted_at`, call 14), asked in one `or` filter.
+ */
+const CLOSED_OR_HIDDEN = "visibility.neq.everyone,deleted_at.not.is.null";
+const closedRead = (calls: Call[]): boolean => calls.some((c) => c[0] === "or" && c[1] === CLOSED_OR_HIDDEN);
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -422,7 +429,7 @@ const MEMBERS_CARD = row(6, OFFICER, { kind: "event_card", card_event_id: EV_MEM
 function membersOnlyService(over?: { eventsError?: boolean; cardsError?: boolean }) {
   const asked: number[] = [];
   const service = installService((table, calls) => {
-    if (table === "events" && arg(calls, "eq", "visibility") === "members") {
+    if (table === "events" && closedRead(calls)) {
       assert.equal(arg(calls, "eq", "org_id"), ORG);
       return over?.eventsError ? { error: { code: "57014", message: "canceling" } } : { data: [{ id: EV_MEMBERS }] };
     }
@@ -464,7 +471,7 @@ test("a follower's Board: the members-only lookups failing is 503, never a page 
 test("a club with no members-only event: one small read, the page asked at its own limit", async () => {
   const asked: number[] = [];
   installService((table, calls) => {
-    if (table === "events" && arg(calls, "eq", "visibility") === "members") return { data: [] };
+    if (table === "events" && closedRead(calls)) return { data: [] };
     if (table === "messages") asked.push(Number(calls.find((c) => c[0] === "limit")?.[1]));
     return serviceAnswers(table, calls);
   });

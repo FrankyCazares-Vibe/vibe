@@ -185,3 +185,74 @@ test("refusals keep today's mapping", () => {
   });
   assert.equal(F.eventFormFailure({ ...base, status: 403, code: "org_unverified" }).field, null);
 });
+
+// ── Who can see it, By request, invited clubs (Dec 11, 2026, design 4.1) ────
+
+test("an edit sends By request and the invite list only when they changed, the list as a set", () => {
+  const base = { title: "Run", description: "", location: "Bridge", startMs: 1, endMs: 2, visibility: "everyone" as const };
+  // Omitted admission is "open": no change, nothing sent.
+  assert.deepEqual(F.editChanges(base, { ...base, admission: "open" }), {});
+  assert.deepEqual(F.editChanges(base, { ...base, admission: "request" }), { admission: "request" });
+  assert.deepEqual(F.editChanges({ ...base, admission: "request" }, { ...base, admission: "open" }), { admission: "open" });
+  // Turning invited on sends the list, sorted, without repeats.
+  assert.deepEqual(F.editChanges(base, { ...base, visibility: "invited", invitedOrgIds: ["b", "a", "b"] }), {
+    visibility: "invited",
+    invited_org_ids: ["a", "b"],
+  });
+  const invited = { ...base, visibility: "invited" as const, invitedOrgIds: ["a", "b"] };
+  // The same clubs in another order: nothing to send.
+  assert.deepEqual(F.editChanges(invited, { ...invited, invitedOrgIds: ["b", "a"] }), {});
+  assert.deepEqual(F.editChanges(invited, { ...invited, invitedOrgIds: ["a"] }), { invited_org_ids: ["a"] });
+  // Leaving invited is the visibility change alone (the route clears the list).
+  assert.deepEqual(F.editChanges(invited, { ...invited, visibility: "everyone" }), { visibility: "everyone" });
+});
+
+test("audienceNarrows: only a change that takes people out", () => {
+  const v = (visibility: "everyone" | "members" | "invited", invitedOrgIds: string[] = []) => ({ visibility, invitedOrgIds });
+  assert.equal(F.audienceNarrows(v("everyone"), v("members")), true);
+  assert.equal(F.audienceNarrows(v("everyone"), v("invited", ["a"])), true);
+  assert.equal(F.audienceNarrows(v("invited", ["a"]), v("members")), true);
+  assert.equal(F.audienceNarrows(v("invited", ["a", "b"]), v("invited", ["a"])), true);
+  assert.equal(F.audienceNarrows(v("invited", ["a"]), v("invited", ["a", "b"])), false);
+  assert.equal(F.audienceNarrows(v("members"), v("invited", ["a"])), false);
+  assert.equal(F.audienceNarrows(v("members"), v("everyone")), false);
+  assert.equal(F.audienceNarrows(v("everyone"), v("everyone")), false);
+});
+
+test("the lines under Who can see it and By request", () => {
+  assert.equal(F.audienceHint({ visibility: "everyone", clubName: "Climbing Club", narrowing: false }), "Everyone can see it.");
+  assert.equal(F.audienceHint({ visibility: "members", clubName: "Climbing Club", narrowing: false }), "Members only: only members of Climbing Club see it.");
+  assert.equal(F.audienceHint({ visibility: "invited", clubName: " Climbing Club ", narrowing: false }), "Only members of Climbing Club and the clubs you invite see it.");
+  assert.equal(
+    F.audienceHint({ visibility: "invited", clubName: null, narrowing: true }),
+    "Only members of the club and the clubs you invite see it. RSVPs and requests from people outside these clubs come off.",
+  );
+  const by = (o: Partial<Parameters<typeof F.admissionHint>[0]>) =>
+    F.admissionHint({ visibility: "everyone", admission: "open", initial: null, clubName: "Climbing Club", ...o });
+  const base = "People tap Ask to go, and an officer approves each one. Members of Climbing Club can just go.";
+  assert.equal(by({}), base);
+  assert.equal(by({ visibility: "members", admission: "request" }), "Members only events don't need it: only members can go.");
+  assert.equal(by({ admission: "request", initial: "open" }), `${base} People already going stay going.`);
+  assert.equal(by({ admission: "open", initial: "request" }), `${base} Everyone waiting becomes Going and gets a notice.`);
+  assert.equal(by({ admission: "request", initial: "request" }), base);
+});
+
+test("Members only is never By request, and Clubs you invite needs 1 to 10 clubs", () => {
+  assert.equal(F.admissionFor("members", "request"), "open");
+  assert.equal(F.admissionFor("everyone", "request"), "request");
+  assert.equal(F.admissionFor("invited", "request"), "request");
+  assert.equal(F.inviteListOk("everyone", []), true);
+  assert.equal(F.inviteListOk("members", []), true);
+  assert.equal(F.inviteListOk("invited", []), false);
+  assert.equal(F.inviteListOk("invited", ["a", "a"]), true);
+  const ten = Array.from({ length: 10 }, (_, i) => `c${i}`);
+  assert.equal(F.inviteListOk("invited", ten), true);
+  assert.equal(F.inviteListOk("invited", [...ten, "c10"]), false);
+});
+
+test("a refusal about who can see it points at the audience controls", () => {
+  const base = { ok: false as const, status: 400, error: "Pick 1 to 10 clubs on your campus.", message: "Couldn't save." };
+  for (const code of ["invalid_visibility", "invalid_admission", "invalid_invited", "invited_unavailable"]) {
+    assert.deepEqual(F.eventFormFailure({ ...base, code }), { message: "Pick 1 to 10 clubs on your campus.", field: "audience" }, code);
+  }
+});

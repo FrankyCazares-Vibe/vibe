@@ -65,10 +65,18 @@ export type EventRef = {
   /**
    * Who can see it (Oct 22, 2026, "Members only" events; 20261025100000):
    * "members" = the club's members only, and the screens show the chip.
-   * Every server read sets it; optional so a cached answer or an older
-   * fixture still types, and anything but "members" reads as "everyone".
+   * "invited" (Dec 11, 2026; 20261211180000) = the club's members and the
+   * members of the clubs it invites. Every server read sets it; optional so
+   * a cached answer or an older fixture still types. A screen reads anything
+   * but exactly "everyone" as closed.
    */
-  visibility?: "everyone" | "members";
+  visibility?: "everyone" | "members" | "invited";
+  /** How people come (Dec 11, 2026): "request" = By request; absent = "open". */
+  admission?: "open" | "request";
+  /** The viewer's own request on a By request event (their own row only). */
+  viewer_request?: "pending" | "approved" | "declined" | null;
+  /** What the asker's key says (design 2.2): "ask" | "requested" | "declined", null = the usual RSVP keys. */
+  viewer_ask?: "ask" | "requested" | "declined" | null;
 };
 
 /** What `loadRoom` (rooms.ts) returns. */
@@ -149,7 +157,7 @@ export type RefusalCode =
   | "poll_closed" // 409: a vote past closes_at, or in a closed event chat
   | "slot_full" // 409: a sign-up slot at capacity
   | "cards_club_rooms_only" // 400: a card sent to a dm or a group
-  | "event_members_only" // 400: a members-only event as a card on the Board, which followers read (Oct 22, 2026)
+  | "event_members_only" // 400: a members-only or invited event as a card on the Board, which followers read (Oct 22, 2026; invited Dec 11)
   // 403: GET /api/orgs/[slug]/space by a non-member who may not read the
   // club's Board (not following, barred, blocked, or the club turned it off:
   // one answer, so nobody is told which); and, club model (Oct 16), anything
@@ -211,7 +219,7 @@ export const REFUSAL_SENTENCES: Readonly<Record<RefusalCode, string>> = Object.f
   poll_closed: "This one is closed.",
   slot_full: "That spot just filled.",
   cards_club_rooms_only: "Polls, sign-ups and events only work in club chats.",
-  event_members_only: "Members only events can't go on the Board: followers read it.",
+  event_members_only: "Members only and invited events can't go on the Board: followers read it.",
   members_only: "Members only.",
   create_failed: "Couldn't create the club. Try again.",
   invalid_after: "Reload to catch up.",

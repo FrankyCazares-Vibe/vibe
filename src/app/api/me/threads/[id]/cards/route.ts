@@ -13,7 +13,7 @@ import {
   type InvalidCardRefusal,
   type RefusalCode,
 } from "@/lib/chat/types";
-import { eventVisibilityOf } from "@/lib/events/validate";
+import { eventIsClosed } from "@/lib/events/admission";
 import { ensureMember } from "@/lib/messages/channel-access";
 import { contentBlockedResponse, requireCanPublish } from "@/lib/moderation/access";
 import { checkText } from "@/lib/moderation/text-filter";
@@ -136,28 +136,38 @@ export async function POST(req: Request, ctx: RouteCtx) {
   // the event itself, which must be this club's and not over (the RPC's
   // `P0C23` is the second wall). A members-only event (Oct 22, 2026) never
   // goes on the Board, which followers read: 400 `event_members_only` (the
-  // RPC's `P0C27` is the second wall). Any other club room is members-only,
-  // so it may go there.
+  // RPC's `P0C27` is the second wall). Since Dec 11, 2026 that is any
+  // closed event (`eventIsClosed`: invited clubs too), and a hidden event
+  // (`deleted_at`, call 14) is not found at all.
+  // Any other club room is members-only, so it may go there.
   let content: string;
   if (card.type === "event") {
     const { data, error } = await service
       .from("events")
-      .select("id, title, starts_at, org_id, ends_at, visibility")
+      .select("id, title, starts_at, org_id, ends_at, visibility, deleted_at")
       .eq("id", card.event_id)
       .maybeSingle();
     if (error) {
       console.error(`[${LOG} event]`, error.code, error.message);
       return refuse("try_again", 503);
     }
-    const event = data as { title?: unknown; starts_at?: unknown; org_id?: unknown; ends_at?: unknown; visibility?: unknown } | null;
+    const event = data as
+      | { title?: unknown; starts_at?: unknown; org_id?: unknown; ends_at?: unknown; visibility?: unknown; deleted_at?: unknown }
+      | null;
     const endsAt = typeof event?.ends_at === "string" ? Date.parse(event.ends_at) : Number.NaN;
-    if (!event || event.org_id !== member.orgId || !(endsAt > now.getTime()) || typeof event.starts_at !== "string") {
+    if (
+      !event ||
+      event.org_id !== member.orgId ||
+      !(endsAt > now.getTime()) ||
+      typeof event.starts_at !== "string" ||
+      (event.deleted_at !== null && event.deleted_at !== undefined)
+    ) {
       return refuse("event_not_found", 404);
     }
-    if (eventVisibilityOf(event.visibility) === "members") {
+    if (eventIsClosed(event.visibility)) {
       // Someone outside the club (a follower on the Board) can't see this
       // event at all: the answer for an event they can't see, never a hint
-      // that it exists. Asked only for a members-only event.
+      // that it exists. Asked only for a closed event.
       const role = await clubRoleAnswer(member.orgId, user.id);
       if (role === "failed") return refuse("try_again", 503);
       if (role === null) return refuse("event_not_found", 404);

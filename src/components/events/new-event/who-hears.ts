@@ -10,21 +10,27 @@
  *    interested (src/lib/events/notify-change.ts). A title or details edit
  *    sends nothing, so the line names only those three.
  *
+ *  - "Clubs you invite" (Dec 11, 2026): its members and the invited clubs'
+ *    members, never followers (club-notice.ts `members_and_invited`).
+ *
  * PURE: no React, no DOM, so node:test loads it.
  */
+import { REQUEST_COPY } from "@/lib/events/request-copy";
 
 export type WhoHearsInput = {
   editing: boolean;
-  visibility: "everyone" | "members";
+  visibility: "everyone" | "members" | "invited";
 };
 
 export const WHO_HEARS_COPY = {
   everyone: "Its members and followers get a notice.",
   members: "Only its members get a notice.",
+  invited: REQUEST_COPY.whoHearsInvited,
   edit: "If the day, time or place changes, people going or interested get a notice.",
 } as const;
 
 export function whoHearsLine(p: WhoHearsInput): string {
   if (p.editing) return WHO_HEARS_COPY.edit;
-  return p.visibility === "members" ? WHO_HEARS_COPY.members : WHO_HEARS_COPY.everyone;
+  if (p.visibility === "members") return WHO_HEARS_COPY.members; // fail-open-scan: ok composer state: words for the picked choice
+  return p.visibility === "invited" ? WHO_HEARS_COPY.invited : WHO_HEARS_COPY.everyone;
 }

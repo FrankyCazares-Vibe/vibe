@@ -81,6 +81,8 @@ test("create: a normal event passes, trimmed, with ISO times", () => {
     visibility: "everyone",
     icon: null,
     cover_key: null,
+    admission: "open",
+    invited_org_ids: [],
   });
 });
 
@@ -140,6 +142,8 @@ test("edit: a field left out keeps its stored value; one sent replaces it", () =
     visibility: "everyone",
     icon: null,
     coverKey: null,
+    admission: "open",
+    invitedOrgIds: [],
   });
   // Sent but not a string: "" (so `null` clears a description, as POST reads it).
   assert.equal(readEventFields({ description: null }, stored).description, "");
@@ -204,7 +208,7 @@ test("visibility: left out of a create is everyone; everyone and members pass; a
   for (const value of ["Members", "friends", "", 1, null, true, ["members"]]) {
     assert.deepEqual(problemOf(check({ visibility: value })), {
       kind: "invalid", status: 400, code: "invalid_visibility",
-      error: "Choose who can see it: Everyone or Members only",
+      error: "Choose who can see it: Everyone, Members only or Clubs you invite",
     }, JSON.stringify(value));
   }
 });
@@ -233,12 +237,12 @@ test("visibility on an edit: left out keeps the stored value (junk stored reads 
   assert.equal((problemOf(junk) as { code: string }).code, "invalid_visibility");
 });
 
-test("eventVisibilityOf: only an exact \"members\" is members-only", async () => {
+test("eventVisibilityOf: only an exact \"members\" is members-only, an exact \"invited\" is invited", async () => {
   const { eventVisibilityOf, EVENT_VISIBILITIES } = await import("./validate");
-  assert.deepEqual([...EVENT_VISIBILITIES], ["everyone", "members"]);
+  assert.deepEqual([...EVENT_VISIBILITIES], ["everyone", "members", "invited"]);
   assert.deepEqual(
-    ["members", "everyone", "MEMBERS", " members", null, undefined, 3].map((v) => eventVisibilityOf(v)),
-    ["members", "everyone", "everyone", "everyone", "everyone", "everyone", "everyone"],
+    ["members", "everyone", "MEMBERS", " members", null, undefined, 3, "invited", "Invited"].map((v) => eventVisibilityOf(v)),
+    ["members", "everyone", "everyone", "everyone", "everyone", "everyone", "everyone", "invited", "everyone"],
   );
 });
 
@@ -395,4 +399,101 @@ test("storedCoverKey: only a non-empty string is a key", async () => {
     [COVER, "", null, undefined, 5, {}].map((v) => storedCoverKey(v)),
     [COVER, null, null, null, null, null],
   );
+});
+
+// ── Clubs you invite and By request (Dec 11, 2026; design 1.1, 2.3) ─────────
+
+const HOST = "dddddddd-0000-4000-8000-000000000001";
+const club = (n: number) => `cccccccc-0000-4000-8000-${String(n).padStart(12, "0")}`;
+
+test("invited: accepted with 1 to 10 club ids, lower-cased, repeats dropped", () => {
+  const r = checkEventFields(
+    readEventFields({ ...good, visibility: "invited", invited_org_ids: [club(1), club(1).toUpperCase(), ` ${club(2)} `] }),
+    NOW, undefined, HOST,
+  );
+  assert.ok(r.ok);
+  assert.equal(r.value.visibility, "invited");
+  assert.deepEqual(r.value.invited_org_ids, [club(1), club(2)]);
+  assert.equal(r.value.admission, "open");
+  const ten = checkEventFields(
+    readEventFields({ ...good, visibility: "invited", invited_org_ids: Array.from({ length: 10 }, (_, i) => club(i + 1)) }),
+    NOW, undefined, HOST,
+  );
+  assert.ok(ten.ok);
+  assert.equal(ten.value.invited_org_ids.length, 10);
+});
+
+test("invited: none, more than 10, or junk is 400 invalid_invited", () => {
+  const check = (ids: unknown) =>
+    problemOf(checkEventFields(readEventFields({ ...good, visibility: "invited", invited_org_ids: ids }), NOW, undefined, HOST));
+  const INVALID_INVITED = {
+    kind: "invalid", status: 400, code: "invalid_invited", error: "Pick 1 to 10 clubs on your campus.",
+  };
+  for (const ids of [undefined, [], null, "x", [club(1), "nope"], [5], Array.from({ length: 11 }, (_, i) => club(i + 1))]) {
+    assert.deepEqual(check(ids), INVALID_INVITED, JSON.stringify(ids));
+  }
+});
+
+test("invited or By request need a club; Members only + By request is 400 invalid_admission", () => {
+  const orgless = checkEventFields(readEventFields({ ...good, visibility: "invited", invited_org_ids: [club(1)] }), NOW);
+  assert.equal((problemOf(orgless) as { code: string }).code, "invalid_visibility");
+  const orglessAsk = checkEventFields(readEventFields({ ...good, admission: "request" }), NOW, undefined, null);
+  assert.equal((problemOf(orglessAsk) as { code: string }).code, "invalid_admission");
+  const membersAsk = checkEventFields(readEventFields({ ...good, visibility: "members", admission: "request" }), NOW, undefined, HOST);
+  assert.deepEqual(problemOf(membersAsk), {
+    kind: "invalid", status: 400, code: "invalid_admission",
+    error: "By request works when everyone or invited clubs can see the event.",
+  });
+  for (const admission of ["Request", "", "closed", 1, null]) {
+    const r = checkEventFields(readEventFields({ ...good, admission }), NOW, undefined, HOST);
+    assert.equal((problemOf(r) as { code: string }).code, "invalid_admission", JSON.stringify(admission));
+  }
+  const everyoneAsk = checkEventFields(readEventFields({ ...good, admission: "request" }), NOW, undefined, HOST);
+  assert.ok(everyoneAsk.ok);
+  assert.equal(everyoneAsk.value.admission, "request");
+  const invitedAsk = checkEventFields(
+    readEventFields({ ...good, visibility: "invited", admission: " request ", invited_org_ids: [club(3)] }), NOW, undefined, HOST,
+  );
+  assert.ok(invitedAsk.ok);
+  assert.deepEqual([invitedAsk.value.admission, invitedAsk.value.invited_org_ids], ["request", [club(3)]]);
+});
+
+test("open / everyone keep every old answer; a list sent with another visibility is not kept", () => {
+  const r = checkEventFields(readEventFields({ ...good, invited_org_ids: [club(1)] }), NOW, undefined, HOST);
+  assert.ok(r.ok);
+  assert.deepEqual([r.value.visibility, r.value.admission, r.value.invited_org_ids], ["everyone", "open", []]);
+  const members = checkEventFields(readEventFields({ ...good, visibility: "members", invited_org_ids: [club(1)] }), NOW, undefined, HOST);
+  assert.ok(members.ok);
+  assert.deepEqual(members.value.invited_org_ids, []);
+});
+
+test("the new checks come last: an older refusal still wins", () => {
+  const r = checkEventFields(readEventFields({ ...good, title: "", visibility: "invited", admission: "x" }), NOW, undefined, HOST);
+  assert.equal((problemOf(r) as { code: string }).code, "title_required");
+  const cover = checkEventFields(readEventFields({ ...good, cover_key: "nope", admission: "x" }), NOW, undefined, HOST);
+  assert.equal((problemOf(cover) as { code: string }).code, "invalid_cover");
+});
+
+test("on an edit: admission and the invite list left out keep the stored ones; sent replace them", () => {
+  const invited = { ...stored, visibility: "invited", admission: "request", invited_org_ids: [club(1), club(2)] };
+  const kept = checkEventFields(readEventFields({ location: "Union 305" }, invited), NOW, invited, HOST);
+  assert.ok(kept.ok);
+  assert.deepEqual([kept.value.visibility, kept.value.admission, kept.value.invited_org_ids], ["invited", "request", [club(1), club(2)]]);
+  const shrunk = checkEventFields(readEventFields({ invited_org_ids: [club(2)] }, invited), NOW, invited, HOST);
+  assert.ok(shrunk.ok);
+  assert.deepEqual(shrunk.value.invited_org_ids, [club(2)]);
+  const opened = checkEventFields(readEventFields({ visibility: "everyone", admission: "open" }, invited), NOW, invited, HOST);
+  assert.ok(opened.ok);
+  assert.deepEqual([opened.value.visibility, opened.value.admission, opened.value.invited_org_ids], ["everyone", "open", []]);
+  // Members only while By request is stored, without turning it off: refused.
+  const members = checkEventFields(readEventFields({ visibility: "members" }, invited), NOW, invited, HOST);
+  assert.equal((problemOf(members) as { code: string }).code, "invalid_admission");
+  // A switch to invited with no list stored or sent.
+  const plain = { ...stored, visibility: "everyone" };
+  const noList = checkEventFields(readEventFields({ visibility: "invited" }, plain), NOW, plain, HOST);
+  assert.equal((problemOf(noList) as { code: string }).code, "invalid_invited");
+  // A legacy row without the column reads "open".
+  const legacy = checkEventFields(readEventFields({}, stored), NOW, stored, HOST);
+  assert.ok(legacy.ok);
+  assert.equal(legacy.value.admission, "open");
 });

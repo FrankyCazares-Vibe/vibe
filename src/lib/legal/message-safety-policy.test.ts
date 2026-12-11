@@ -121,7 +121,7 @@ const SECTIONS: ReadonlyArray<{ name: string; md: [string, string]; page: [strin
     name: "section 9",
     md: ["\n## 9. ", "\n## 10. "],
     page: ["sections-9-10.tsx", "<SectionH2 n={9} />", "<SectionH2 n={10} />"],
-    says: ["your follows, message requests, club memberships and titles"],
+    says: ["your follows, message requests, requests to go, club memberships and titles"],
   },
 ];
 

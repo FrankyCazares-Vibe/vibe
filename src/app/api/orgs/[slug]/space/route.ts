@@ -39,8 +39,11 @@ type Params = { params: Promise<{ slug: string }> };
 
 const TAG = "orgs/[slug]/space GET";
 
-/** What `eventRefsFor` needs of an event (5.5), `visibility` included (Oct 22, 2026). */
-const EVENT_COLUMNS = "id, title, starts_at, ends_at, location, org_id, visibility";
+/**
+ * What `eventRefsFor` needs of an event (5.5): `visibility` (Oct 22, 2026),
+ * `admission` and `deleted_at` (Dec 11, 2026) included.
+ */
+const EVENT_COLUMNS = "id, title, starts_at, ends_at, location, org_id, visibility, admission, deleted_at";
 
 /**
  * The rooms select (wave-3 contract 4.2), and the one from before
@@ -77,6 +80,8 @@ const requestFailed = () => NextResponse.json({ ok: false, error: "Request faile
  * 22, 2026): the service role sees every row, so a members-only event is
  * left out here, in the query, and the follower's Up next and the
  * Share-an-event list never hold one. A member's read has them all.
+ * Only exactly "everyone" passes, so an invited-clubs event (Dec 11, 2026)
+ * stays out too. A hidden event (call 14, under way) is out for everyone.
  */
 async function readUpcoming(
   service: SupabaseClient,
@@ -89,7 +94,8 @@ async function readUpcoming(
     .from("events")
     .select(EVENT_COLUMNS)
     .eq("org_id", orgId)
-    .gt("ends_at", new Date().toISOString());
+    .gt("ends_at", new Date().toISOString())
+    .is("deleted_at", null);
   if (opts?.everyoneOnly) query = query.eq("visibility", "everyone");
   const { data, error } = await query
     .order("starts_at", { ascending: true })
@@ -104,7 +110,8 @@ async function readUpcoming(
 /** The events of the event rooms (service role); `[]` and one log line on a failure. */
 async function readEventsById(service: SupabaseClient, ids: string[]): Promise<EventRow[]> {
   if (ids.length === 0) return [];
-  const { data, error } = await service.from("events").select(EVENT_COLUMNS).in("id", ids);
+  // A hidden event's room goes with it (call 14); until then it has no event.
+  const { data, error } = await service.from("events").select(EVENT_COLUMNS).in("id", ids).is("deleted_at", null);
   if (error) {
     console.error(`[${TAG} room events]`, error.code, error.message);
     return [];

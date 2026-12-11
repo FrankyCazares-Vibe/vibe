@@ -67,6 +67,11 @@ const STUBS: Record<string, string> = {
   ),
   // The change notice's writer (Dec 9, 2026; notify-change.ts, loaded lazily):
   // lands in the shared log as `notices:insert` and whole in `notices`.
+  // "You're in" after By request is turned off (Dec 11, 2026; B3's file):
+  // lands in the shared log as `approved:notify` and whole in `approved`.
+  "@/lib/events/event-requests": stub(
+    "export async function notifyApproved(service, input) { globalThis.__ev.log.push('approved:notify'); globalThis.__ev.approved.push(input); return { notified: input.userIds.length }; }",
+  ),
   "@/lib/notify/insert-notice": stub(
     "export async function insertNotice(rows, opts) { globalThis.__ev.log.push('notices:insert'); globalThis.__ev.notices.push(...rows); return { ok: true, inserted: rows.length, skipped: 0 }; }",
   ),
@@ -107,6 +112,9 @@ const UPCOMING = {
   ends_at: "2026-10-09T02:00:00+00:00",
   location: "The Union",
   created_at: "2026-09-20T00:00:00+00:00",
+  // Every real row has the column (NOT NULL, default 'everyone'); a row
+  // without it is read as closed (eventIsClosed fails closed, Dec 11, 2026).
+  visibility: "everyone",
 };
 const ENDED = { ...UPCOMING, starts_at: "2026-09-29T23:30:00+00:00", ends_at: "2026-09-30T02:00:00+00:00" };
 const ORG_ROW = { id: ORG, handle: "sae", name: "SAE", logo_url: null, verified: true, hidden_at: null };
@@ -149,6 +157,21 @@ type World = {
   clubBanner?: string;
   r2?: boolean;
   coverDeleteFails?: boolean;
+  /** Dec 11, 2026 (call 14): how many checked in; a failing count read. */
+  checkins?: number;
+  checkinsError?: Err;
+  /** The hide UPDATE: rows it found (default 1), or an error. */
+  hideRows?: number;
+  hideError?: Err;
+  /** event_prune_audience failing. */
+  pruneError?: Err;
+  /** Requests to go still waiting, and what event_part_state says of each (default "ok"). */
+  pending?: string[];
+  partState?: Record<string, string>;
+  /** The stored invite list (event_invited_clubs). */
+  invited?: string[];
+  /** A failing invite-list write (delete or upsert). */
+  invitedWriteError?: Err;
 };
 
 type Call = [string, ...unknown[]];
@@ -163,6 +186,12 @@ function setup(w: World) {
   const coverDeletes: string[] = [];
   const clubLog: Record<string, unknown>[] = [];
   const notices: Record<string, unknown>[] = [];
+  const hides: Record<string, unknown>[] = [];
+  const approved: Record<string, unknown>[] = [];
+  const invitedWrites: [string, unknown][] = [];
+  const goingUpserts: unknown[] = [];
+  // The RSVPs as they stand: event_prune_audience takes the non-members off.
+  let rsvpNow = [...(w.rsvpUserIds ?? [])];
   const answerService = (table: string, calls: Call[]): { data: unknown; error: unknown } => {
     const first = calls[0]?.[0];
     const eq = (column: string) => calls.find((c) => c[0] === "eq" && c[1] === column)?.[2];
@@ -200,6 +229,43 @@ function setup(w: World) {
       return { data: w.postWithCover && eq("media_url") !== undefined ? [{ id: mid(60) }] : [], error: null };
     }
     if (table === "events" && first === "select") return { data: w.event, error: null };
+    if (table === "events" && first === "update" && "deleted_at" in (calls[0][1] as object)) {
+      log.push("event:hide");
+      hides.push({ patch: calls[0][1], calls: calls.slice(1) });
+      return { data: w.hideError ? null : Array.from({ length: w.hideRows ?? 1 }, () => ({ id: EVENT })), error: w.hideError ?? null };
+    }
+    if (table === "event_checkins") {
+      log.push("checkins:count");
+      assert.equal(eq("event_id"), EVENT);
+      return { data: null, error: w.checkinsError ?? null, count: w.checkins ?? 0 } as { data: unknown; error: unknown };
+    }
+    if (table === "channels" && first === "delete") {
+      log.push("chat:delete");
+      assert.equal(eq("event_id"), EVENT);
+      return { data: null, error: null };
+    }
+    if (table === "event_requests" && first === "delete") {
+      log.push("requests:delete");
+      return { data: null, error: null };
+    }
+    if (table === "event_requests" && first === "select") {
+      const head = (calls[0][2] as { head?: boolean } | undefined)?.head;
+      if (head) return { data: null, error: null, count: (w.pending ?? []).length } as { data: unknown; error: unknown };
+      log.push("requests:read");
+      return { data: (w.pending ?? []).map((user_id) => ({ user_id })), error: null };
+    }
+    if (table === "rsvps" && first === "upsert") {
+      log.push("rsvps:going");
+      goingUpserts.push(calls[0][1]);
+      return { data: null, error: null };
+    }
+    if (table === "event_invited_clubs") {
+      if (first === "select" && calls[0][1] === "org_id") return { data: (w.invited ?? []).map((org_id) => ({ org_id })), error: null };
+      if (first === "select") return { data: (w.invited ?? []).map((org_id) => ({ event_id: EVENT, org_id })), error: null };
+      log.push(`invited:${first}`);
+      invitedWrites.push([String(first), first === "delete" ? calls.find((c) => c[0] === "in")?.[2] : calls[0][1]]);
+      return { data: null, error: w.invitedWriteError ?? null };
+    }
     if (table === "events" && first === "update") {
       log.push("event:update");
       updates.push(calls[0][1] as Record<string, unknown>);
@@ -208,7 +274,7 @@ function setup(w: World) {
     if (table === "rsvps" && first === "select") {
       log.push("rsvps:read");
       assert.equal(calls.find((c) => c[0] === "eq" && c[1] === "event_id")?.[2], EVENT);
-      return { data: (w.rsvpUserIds ?? []).map((user_id) => ({ user_id, status: w.rsvpStatus?.[user_id] })), error: null };
+      return { data: rsvpNow.map((user_id) => ({ user_id, status: w.rsvpStatus?.[user_id] })), error: null };
     }
     if (table === "org_members") {
       log.push("members:read");
@@ -222,6 +288,17 @@ function setup(w: World) {
       const ids = (calls.find((c) => c[0] === "in" && c[1] === "user_id")?.[2] as string[]) ?? [];
       dropped.push(ids);
       return { data: w.rsvpDeleteError ? null : ids.map((user_id) => ({ user_id })), error: w.rsvpDeleteError ?? null };
+    }
+    // checkInvitedClubs (Dec 11): each newly invited club is checked, on the host's campus.
+    if (table === "orgs" && first === "select" && String(calls[0][1]).includes("verified") && calls.some((c) => c[0] === "in")) {
+      const asked = (calls.find((c) => c[0] === "in")?.[2] as string[]) ?? [];
+      return { data: asked.map((id) => ({ id, campus_id: "campus-a", verified: true, hidden_at: null })), error: null };
+    }
+    if (table === "orgs" && first === "select" && calls[0][1] === "id,campus_id") {
+      return { data: { id: ORG, campus_id: "campus-a" }, error: null };
+    }
+    if (table === "orgs" && calls.some((c) => c[0] === "in")) {
+      return { data: (w.invited ?? []).map((id, i) => ({ id, name: `Club ${i + 1}`, handle: `club${i + 1}` })), error: null };
     }
     if (table === "orgs") return { data: { ...ORG_ROW, banner_url: w.clubBanner ?? null }, error: null };
     // The change notice (Dec 9): nobody heard about this event lately, and
@@ -262,7 +339,7 @@ function setup(w: World) {
   const chain = (table: string, answer: (t: string, c: Call[]) => { data: unknown; error: unknown }) => {
     const calls: Call[] = [];
     const builder: Record<string, unknown> = {};
-    for (const m of ["select", "eq", "in", "is", "order", "limit", "range", "update", "delete", "gt", "gte", "contains"]) {
+    for (const m of ["select", "eq", "in", "is", "order", "limit", "range", "update", "delete", "upsert", "gt", "gte", "contains"]) {
       builder[m] = (...args: unknown[]) => {
         calls.push([m, ...args]);
         return builder;
@@ -280,7 +357,24 @@ function setup(w: World) {
         .then(resolve, reject);
     return builder;
   };
-  const service = { from: (table: string) => chain(table, answerService) };
+  const service = {
+    from: (table: string) => chain(table, answerService),
+    // Dec 11, 2026: the audience prune (takes the non-members' RSVPs off and
+    // answers how many) and each waiting asker's part state.
+    rpc: async (name: string, args: { p_event_id: string; p_user: string | null }) => {
+      assert.equal(args.p_event_id, EVENT);
+      if (name === "event_prune_audience") {
+        log.push("rsvps:prune");
+        if (w.pruneError) return { data: null, error: w.pruneError };
+        const out = rsvpNow.filter((id) => !(w.memberIds ?? []).includes(id));
+        if (out.length > 0) dropped.push(out);
+        rsvpNow = rsvpNow.filter((id) => !out.includes(id));
+        return { data: out.length, error: null };
+      }
+      if (name === "event_part_state") return { data: w.partState?.[String(args.p_user)] ?? "ok", error: null };
+      throw new Error(`unexpected service rpc ${name}`);
+    },
+  };
   const cookie = {
     auth: { getUser: async () => ({ data: { user: { id: ME } }, error: null }) },
     from: (table: string) => chain(table, answerCookie),
@@ -304,8 +398,9 @@ function setup(w: World) {
     coverDeletes,
     clubLog,
     notices,
+    approved,
   };
-  return { log, writes, updates, dropped, collectOpts, coverDeletes, clubLog, notices };
+  return { log, writes, updates, dropped, collectOpts, coverDeletes, clubLog, notices, hides, approved, invitedWrites, goingUpserts };
 }
 
 const CTX = { params: Promise.resolve({ id: EVENT }) };
@@ -344,16 +439,15 @@ test("DELETE (not ended): cards are read BEFORE the delete, rewritten AFTER it, 
   assert.deepEqual(writes, [{ content: "Event cancelled: Fall Formal", ids: CARDS, kind: "event_card" }]);
 });
 
-test("DELETE: the route writes no Club log line; the database does (trigger club_log_event_deleted)", async (t) => {
+test("DELETE (cancel): the route writes no Club log line; the database does (trigger club_log_event_deleted)", async (t) => {
   quiet(t);
-  // "cancelled an event" / "deleted a past event" is written by the AFTER
-  // DELETE trigger in 20261207120000_club_log.sql, so a delete made straight
-  // through the API is listed too. A route-side line would be a second one.
-  for (const event of [UPCOMING, ENDED]) {
-    const world = setup({ event, cardIds: [] });
-    assert.equal((await del()).status, 200);
-    assert.deepEqual(world.clubLog, []);
-  }
+  // "cancelled an event" is written by the AFTER DELETE trigger in
+  // 20261207120000_club_log.sql, so a delete made straight through the API is
+  // listed too. A route-side line would be a second one. A HIDE deletes no
+  // row (Dec 11, 2026, call 14), so the route writes that line itself (below).
+  const world = setup({ event: UPCOMING, cardIds: [] });
+  assert.equal((await del()).status, 200);
+  assert.deepEqual(world.clubLog, []);
 });
 
 test("DELETE (not ended, nobody RSVP'd): the cards are still rewritten; the answer is { ok, notified: 0 }", async (t) => {
@@ -372,19 +466,85 @@ test("DELETE (not ended, no cards): no card write", async (t) => {
   assert.deepEqual(writes, []);
 });
 
-test("DELETE (ended): deletes quietly, never reads or rewrites a card (its card keeps its history text)", async (t) => {
+test("DELETE (ended): hidden quietly (call 14), never reads or rewrites a card, its own Club log line", async (t) => {
   quiet(t);
-  const { log, writes } = setup({ event: ENDED, cardIds: CARDS, notes: NOTES });
-  assert.deepEqual(await answer(await del()), { status: 200, text: JSON.stringify({ ok: true, notified: 0 }) });
-  assert.deepEqual(log, ["event:delete"]);
+  const { log, writes, hides, clubLog } = setup({ event: ENDED, cardIds: CARDS, notes: NOTES });
+  assert.deepEqual(await answer(await del()), { status: 200, text: JSON.stringify({ ok: true, notified: 0, hidden: true }) });
+  // No check-in count (an ended event hides whatever it says), no delete,
+  // no notice: the row stays for who came this term.
+  assert.deepEqual(log, ["event:hide", "chat:delete", "requests:delete", "clubLog:event_cancelled"]);
+  assert.deepEqual(hides, [{ patch: { deleted_at: NOW.toISOString(), cover_key: null }, calls: [["eq", "id", EVENT], ["is", "deleted_at", null], ["select", "id"]] }]);
+  assert.deepEqual(clubLog, [{ orgId: ORG, actorId: ME, kind: "event_cancelled", subjectId: EVENT, detail: { title: "Fall Formal", ended: true } }]);
   assert.deepEqual(writes, []);
+});
+
+const UNDER_WAY = { ...UPCOMING, starts_at: "2026-10-01T11:00:00+00:00", ends_at: "2026-10-01T14:00:00+00:00" };
+
+test("DELETE (under way, someone checked in): hidden, its people told it was cancelled, the cards rewritten", async (t) => {
+  quiet(t);
+  const { log, writes, clubLog } = setup({ event: UNDER_WAY, cardIds: CARDS, notes: NOTES, checkins: 4 });
+  assert.deepEqual(await answer(await del()), { status: 200, text: JSON.stringify({ ok: true, notified: 2, hidden: true }) });
+  assert.deepEqual(log, [
+    "checkins:count",
+    "notices:collect",
+    "cards:read",
+    "cards:read-notes",
+    "event:hide",
+    "chat:delete",
+    "requests:delete",
+    "clubLog:event_cancelled",
+    "cards:write",
+    "notices:send",
+  ]);
+  assert.deepEqual(clubLog.map((e) => e.detail), [{ title: "Fall Formal" }], "not 'ended'");
+  assert.deepEqual(writes, [{ content: "Event cancelled: Fall Formal", ids: CARDS, kind: "event_card" }]);
+});
+
+test("DELETE (under way, nobody checked in): cancelled as before; a failed count read stops everything", async (t) => {
+  quiet(t);
+  const plain = setup({ event: UNDER_WAY, cardIds: [] });
+  assert.deepEqual(await answer(await del()), { status: 200, text: JSON.stringify({ ok: true, notified: 2 }) });
+  assert.deepEqual(plain.log, ["checkins:count", "notices:collect", "cards:read", "event:delete", "notices:send"]);
+  const broken = setup({ event: UNDER_WAY, checkinsError: { code: "XX000", message: "boom" } });
+  assert.equal((await del()).status, 500);
+  assert.deepEqual(broken.log, ["checkins:count"]);
+  // Upcoming, more than an hour out: check-in can't have opened, so no count.
+  const early = setup({ event: UPCOMING, cardIds: [] });
+  assert.equal((await del()).status, 200);
+  assert.equal(early.log.includes("checkins:count"), false);
+});
+
+test("DELETE (hide): a row already hidden (0 rows) is 404, nothing else happens; an error is 500", async (t) => {
+  quiet(t);
+  const gone = setup({ event: ENDED, hideRows: 0 });
+  assert.equal((await del()).status, 404);
+  assert.deepEqual(gone.log, ["event:hide"]);
+  const broken = setup({ event: ENDED, hideError: { code: "XX000", message: "boom" } });
+  assert.equal((await del()).status, 500);
+  assert.deepEqual(broken.log, ["event:hide"]);
+  // A hidden row is never even read as an officer's event.
+  const hidden = setup({ event: { ...ENDED, deleted_at: "2026-09-30T05:00:00+00:00" } });
+  assert.equal((await del()).status, 404);
+  assert.deepEqual(hidden.log, []);
+});
+
+test("DELETE (cancel) that removes no row because a check-in came in meanwhile: hidden instead", async (t) => {
+  quiet(t);
+  // Upcoming more than an hour out at the first look, so no count; the
+  // refusal's re-read counts 1 (the database refuses a checked-in delete).
+  const raced = setup({ event: UPCOMING, cardIds: [], deleteRows: [], checkins: 1 });
+  const res = await answer(await del());
+  assert.deepEqual(res, { status: 200, text: JSON.stringify({ ok: true, notified: 2, hidden: true }) });
+  assert.deepEqual(raced.log.slice(0, 4), ["notices:collect", "cards:read", "event:delete", "checkins:count"]);
+  assert.ok(raced.log.includes("event:hide"));
 });
 
 test("DELETE: a delete that removes no row (RLS) answers 404 and rewrites nothing", async (t) => {
   quiet(t);
   const { log, writes } = setup({ event: UPCOMING, cardIds: CARDS, notes: NOTES, deleteRows: [] });
   const res = await del();
-  assert.equal(res.status, 404);
+  assert.equal(res.status, 404, "re-read: not ended, no check-in");
+  assert.ok(!log.includes("event:hide"));
   assert.deepEqual(writes, []);
   assert.ok(!log.includes("cards:write") && !log.includes("notices:send"));
 });
@@ -586,7 +746,12 @@ test("PATCH: the answer's event carries the check-in state, the three keys, then
   assert.equal(res.status, 200);
   const { event } = (await res.json()) as PatchAnswer;
   assert.ok(event);
-  assert.deepEqual(Object.keys(event).slice(-7), ["org", "checkin_open", "checked_in_count", "viewer_checked_in", "visibility", "icon", "cover_url"]);
+  assert.deepEqual(Object.keys(event).slice(-13), [
+    "org", "checkin_open", "checked_in_count", "viewer_checked_in", "visibility", "icon", "cover_url",
+    // Dec 11, 2026: By request and invited clubs; an officer's own row adds the last two.
+    "admission", "viewer_request", "viewer_ask", "viewer_invited", "pending_requests", "invited_clubs",
+  ]);
+  assert.deepEqual([event.admission, event.viewer_ask, event.pending_requests, event.invited_clubs], ["open", null, 0, []]);
   assert.deepEqual([event.checkin_open, event.checked_in_count, event.viewer_checked_in], [true, 7, true]);
   assert.deepEqual([event.going_count, event.interested_count], [3, 1]);
 });
@@ -622,7 +787,7 @@ const MEMBER_B = mid(12);
 const STRANGER = mid(13);
 const LEFT_CLUB = mid(14);
 
-test("PATCH to Members only: saved, then the non-members' RSVPs come off (service role), before the answer", async (t) => {
+test("PATCH to Members only: saved, then event_prune_audience takes the non-members' RSVPs off, before the answer", async (t) => {
   quiet(t);
   const { log, updates, dropped } = setup({
     event: EVERYONE,
@@ -635,7 +800,9 @@ test("PATCH to Members only: saved, then the non-members' RSVPs come off (servic
   const { event } = (await res.json()) as PatchAnswer;
   assert.equal(event?.visibility, "members");
   assert.equal(updates[0].visibility, "members", "the column is written");
-  assert.deepEqual(log, ["event:update", "rsvps:read", "members:read", "rsvps:delete"], "after the save; no card touched");
+  // Read around the prune (it answers only a count): no status here, so
+  // nobody is "dropped" for the notice and the second read is still made.
+  assert.deepEqual(log, ["event:update", "rsvps:read", "rsvps:prune", "rsvps:read"], "after the save; no card touched");
   assert.deepEqual(dropped, [[STRANGER, LEFT_CLUB]], "members keep theirs");
 });
 
@@ -652,7 +819,7 @@ test("PATCH to Members only: a non-member going or interested whose RSVP came of
   assert.deepEqual(dropped, [[STRANGER, LEFT_CLUB]]);
   // No new day, time or place: nobody else is collected; only the dropped
   // "going" one hears, the "not going" one and the member don't.
-  assert.deepEqual(log, ["event:update", "rsvps:read", "members:read", "rsvps:delete", "notices:insert"]);
+  assert.deepEqual(log, ["event:update", "rsvps:read", "rsvps:prune", "rsvps:read", "notices:insert"]);
   assert.deepEqual(notices, [
     {
       userId: STRANGER,
@@ -708,7 +875,7 @@ test("PATCH with a visibility that isn't one of the two: 400 invalid_visibility,
   assert.deepEqual(log, []);
 });
 
-test("PATCH to Members only whose RSVP delete fails: still saved and answered (200), logged without names", async (t) => {
+test("PATCH to Members only whose prune fails: still saved and answered (200), logged without names", async (t) => {
   quiet(t);
   const errors: unknown[][] = [];
   t.mock.method(console, "error", (...args: unknown[]) => errors.push(args));
@@ -717,7 +884,7 @@ test("PATCH to Members only whose RSVP delete fails: still saved and answered (2
     updatedEvent: MEMBERS_ONLY,
     rsvpUserIds: [STRANGER],
     memberIds: [],
-    rsvpDeleteError: { code: "57014", message: "canceling statement" },
+    pruneError: { code: "57014", message: "canceling statement" },
   });
   assert.equal((await patch({ visibility: "members" })).status, 200);
   assert.ok(errors.some((args) => String(args[0]).includes("members-only")), "said in the log");
@@ -732,9 +899,13 @@ test("DELETE of a members-only event: the notices go to the club's current membe
   const everyone = setup({ event: EVERYONE });
   assert.equal((await del()).status, 200);
   assert.deepEqual(everyone.collectOpts, [{ membersOf: null }]);
-  const legacy = setup({ event: UPCOMING });
+  // Dec 11, 2026: fail closed. A row read without the column is treated as
+  // not open to everyone (eventIsClosed), so only members hear.
+  const { visibility: _v, ...noColumn } = UPCOMING;
+  void _v;
+  const legacy = setup({ event: noColumn });
   assert.equal((await del()).status, 200);
-  assert.deepEqual(legacy.collectOpts, [{ membersOf: null }], "a row read without the column is Everyone");
+  assert.deepEqual(legacy.collectOpts, [{ membersOf: ORG }], "a row read without the column is closed");
 });
 
 // ── Event icons (Oct 23, 2026; club view wave 3, batch B4) ──────────────────
@@ -930,4 +1101,119 @@ test("DELETE of an event with a cover: after the delete, the file goes; an open 
   const refused = setup({ event: { ...WITH_COVER }, deleteRows: [] });
   assert.equal((await del()).status, 404);
   assert.deepEqual(refused.coverDeletes, [], "nothing deleted, nothing cleaned");
+});
+
+// ── By request and invited clubs (Dec 11, 2026; design 2.3, B2) ─────────────
+
+const CLUB_1 = "cccccccc-0000-4000-8000-000000000001";
+const CLUB_2 = "cccccccc-0000-4000-8000-000000000002";
+
+test("PATCH By request -> open: kept askers go Going, every request row goes, 'You're in' LAST to them only", async (t) => {
+  quiet(t);
+  const [A, B, C] = [mid(21), mid(22), mid(23)];
+  const { log, approved, goingUpserts, updates } = setup({
+    event: { ...UPCOMING, admission: "request" },
+    updatedEvent: { ...UPCOMING, admission: "open" },
+    pending: [A, B, C],
+    partState: { [B]: "kept_out" },
+  });
+  assert.equal((await patch({ admission: "open" })).status, 200);
+  assert.equal(updates[0].admission, "open");
+  assert.equal("invited_org_ids" in updates[0], false, "not a column");
+  assert.deepEqual(log, ["event:update", "requests:read", "rsvps:going", "requests:delete", "approved:notify"]);
+  assert.deepEqual(goingUpserts, [[
+    { event_id: EVENT, user_id: A, status: "going" },
+    { event_id: EVENT, user_id: C, status: "going" },
+  ]], "the one kept out is not let in");
+  assert.deepEqual(approved, [{
+    eventId: EVENT,
+    orgId: ORG,
+    officerId: ME,
+    userIds: [A, C],
+    eventTitle: UPCOMING.title,
+    eventStartsAt: UPCOMING.starts_at,
+  }]);
+});
+
+test("PATCH open -> By request: nothing to do here (the database's trigger keeps who is going)", async (t) => {
+  quiet(t);
+  const { log, approved } = setup({ event: UPCOMING, updatedEvent: { ...UPCOMING, admission: "request" }, pending: [mid(21)] });
+  assert.equal((await patch({ admission: "request" })).status, 200);
+  assert.deepEqual(log, ["event:update"]);
+  assert.deepEqual(approved, []);
+});
+
+test("PATCH: Members only + By request is refused before anything is written", async (t) => {
+  quiet(t);
+  const { log } = setup({ event: UPCOMING, updatedEvent: UPCOMING });
+  const res = await patch({ visibility: "members", admission: "request" });
+  assert.equal(res.status, 400);
+  assert.equal(((await res.json()) as { code: string }).code, "invalid_admission");
+  assert.deepEqual(log, []);
+});
+
+test("PATCH shrinking an invite list: the list is replaced as a set, then the audience is pruned", async (t) => {
+  quiet(t);
+  const invitedEvent = { ...UPCOMING, visibility: "invited" };
+  const { log, invitedWrites, updates } = setup({ event: invitedEvent, updatedEvent: invitedEvent, invited: [CLUB_1, CLUB_2] });
+  assert.equal((await patch({ invited_org_ids: [CLUB_1] })).status, 200);
+  assert.equal("invited_org_ids" in updates[0], false);
+  assert.deepEqual(invitedWrites, [["delete", [CLUB_2]]], "no club newly added, so none checked or upserted");
+  assert.deepEqual(log, ["event:update", "invited:delete", "rsvps:read", "rsvps:prune"]);
+});
+
+test("PATCH of an invited event that leaves the list out keeps it: no write, no prune", async (t) => {
+  quiet(t);
+  const invitedEvent = { ...UPCOMING, visibility: "invited" };
+  const { log, invitedWrites } = setup({ event: invitedEvent, updatedEvent: { ...invitedEvent, description: "x" }, invited: [CLUB_1] });
+  assert.equal((await patch({ description: "x" })).status, 200);
+  assert.deepEqual(invitedWrites, []);
+  assert.deepEqual(log, ["event:update"]);
+});
+
+test("PATCH invited -> Everyone: the list is emptied and nobody is pruned (it widened)", async (t) => {
+  quiet(t);
+  const invitedEvent = { ...UPCOMING, visibility: "invited" };
+  const { log, invitedWrites } = setup({ event: invitedEvent, updatedEvent: UPCOMING, invited: [CLUB_1, CLUB_2] });
+  assert.equal((await patch({ visibility: "everyone" })).status, 200);
+  assert.deepEqual(invitedWrites, [["delete", [CLUB_1, CLUB_2]]]);
+  assert.equal(log.includes("rsvps:prune"), false);
+});
+
+test("PATCH of a hidden event is 404 and touches nothing", async (t) => {
+  quiet(t);
+  const { log } = setup({ event: { ...ENDED, deleted_at: "2026-09-30T05:00:00+00:00" }, updatedEvent: UPCOMING });
+  assert.equal((await patch({ description: "x" })).status, 404);
+  assert.deepEqual(log, []);
+});
+
+test("PATCH whose invite-list write fails: 500; a Members only narrowing is still pruned, an invited one waits for the re-save", async (t) => {
+  quiet(t);
+  const invitedEvent = { ...UPCOMING, visibility: "invited" };
+  const boom = { code: "57014", message: "timeout" };
+  // Invited -> Members only: the members rule ignores the list, so prune now.
+  const members = setup({ event: invitedEvent, updatedEvent: MEMBERS_ONLY, invited: [CLUB_1], invitedWriteError: boom });
+  assert.equal((await patch({ visibility: "members" })).status, 500);
+  assert.deepEqual(members.log, ["event:update", "invited:delete", "rsvps:read", "rsvps:prune"]);
+  // Everyone -> invited: the list may be partial, so no prune now...
+  const first = setup({ event: UPCOMING, updatedEvent: invitedEvent, invitedWriteError: boom });
+  assert.equal((await patch({ visibility: "invited", invited_org_ids: [CLUB_1] })).status, 500);
+  assert.equal(first.log.includes("rsvps:prune"), false);
+  // ...and the re-save (the event now invited, its list still empty) writes it and prunes.
+  const again = setup({ event: invitedEvent, updatedEvent: invitedEvent, invited: [] });
+  assert.equal((await patch({ visibility: "invited", invited_org_ids: [CLUB_1] })).status, 200);
+  assert.deepEqual(again.log, ["event:update", "invited:upsert", "rsvps:read", "rsvps:prune"]);
+});
+
+test("PATCH of an open event still holding waiting requests (an earlier turn-off's clean-up failed): any save finishes it", async (t) => {
+  quiet(t);
+  const A = mid(21);
+  const stale = setup({ event: UPCOMING, updatedEvent: { ...UPCOMING, description: "x" }, pending: [A] });
+  assert.equal((await patch({ description: "x" })).status, 200);
+  assert.deepEqual(stale.log, ["event:update", "requests:read", "rsvps:going", "requests:delete", "approved:notify"]);
+  assert.deepEqual(stale.approved.map((a) => a.userIds), [[A]]);
+  // Nobody waiting: the head count only, nothing written.
+  const clean = setup({ event: UPCOMING, updatedEvent: { ...UPCOMING, description: "x" } });
+  assert.equal((await patch({ description: "x" })).status, 200);
+  assert.deepEqual(clean.log, ["event:update"]);
 });

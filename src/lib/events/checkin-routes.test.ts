@@ -390,6 +390,9 @@ test("POST: each word from event_checkin_self_as maps per contract 3.2", async (
     ["not_found", 404, "not_found"],
     ["restricted", 403, "account_restricted"],
     ["terms_required", 403, "terms_required"],
+    // Dec 11, 2026: call 13 and By request.
+    ["unavailable", 403, "event_unavailable"],
+    ["ask_first", 409, "ask_first"],
     ["something_new", 500, "request_failed"],
   ];
   for (const [word, status, code] of cases) {

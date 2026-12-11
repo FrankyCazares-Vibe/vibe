@@ -269,6 +269,8 @@ export async function GET() {
       .select(EVENT_REF_COLUMNS)
       .in("org_id", orgIds)
       .gt("ends_at", new Date().toISOString())
+      // An event hidden while under way (call 14) is never a club's next one.
+      .is("deleted_at", null)
       .order("starts_at", { ascending: true })
       .limit(clubs.length * 10);
     if (error) {

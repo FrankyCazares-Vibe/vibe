@@ -43,7 +43,8 @@ export function Sections1To3() {
       </LegalUL>
       <LegalP>
         In the app itself, they can also see the events a club marks
-        &ldquo;Members only&rdquo; (<Sec to="5b">section 5b</Sec>).
+        &ldquo;Members only&rdquo; or shows only to clubs it invites (
+        <Sec to="5b">section 5b</Sec>).
       </LegalP>
       <LegalP>
         They can look an account up by its exact email address, and the result
@@ -308,8 +309,11 @@ export function Sections1To3() {
         </li>
         <li>
           Club events and whether each is marked &ldquo;Members only&rdquo;,
+          shown only to clubs it invites (and which ones) or By request,
           the cover photo and the icon its club picked for it, your RSVPs
-          (Going or Interested) and personal calendar entries.
+          (Going or Interested), your requests to go to By request events and
+          whether each is waiting, approved or declined, with when you asked
+          and when it was answered, and personal calendar entries.
         </li>
         <li>
           Event check-ins: the club events you checked in at. You check in
@@ -317,7 +321,9 @@ export function Sections1To3() {
           check-in screen, or the club&apos;s owner or an officer marks you
           as here. Our database does not store the time you checked in or which
           way you did it, but Vercel&apos;s visit logs can show both
-          (<Sec to="6">section 6</Sec>).
+          (<Sec to="6">section 6</Sec>). If a club deletes an event after it
+          ends, or after people checked in, the event is hidden and your
+          check-in stays (<Sec to="8">section 8</Sec>).
         </li>
         <li>Messages and everything in them.</li>
         <li>

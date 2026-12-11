@@ -4,7 +4,9 @@
  *   - the preview reads only this student's Going / Interested RSVPs to this
  *     club's members-only events that haven't ended, soonest first;
  *   - the drop deletes this student's RSVPs on exactly those events, counts
- *     only the Going / Interested ones, and never throws.
+ *     only the Going / Interested ones, and never throws;
+ *   - a hidden event (`deleted_at` set, call 14; Dec 11, 2026) is in neither:
+ *     its RSVPs stay as the record of who came.
  *
  * Run with:
  *   node --test src/lib/orgs/leave-rsvps.test.ts
@@ -22,7 +24,7 @@ const { LEAVE_DROP_ROUNDS, LEAVE_RSVPS_MAX, dropMembersOnlyRsvpsOnLeave, members
 type Call = [string, ...unknown[]];
 type Query = { table: string; calls: Call[] };
 type Answer = { data?: unknown; error?: { code?: string; message?: string } | null };
-const METHODS = ["select", "eq", "in", "gt", "order", "limit", "delete"];
+const METHODS = ["select", "eq", "in", "is", "gt", "order", "limit", "delete"];
 
 function fakeClient(answer: (q: Query) => Answer) {
   const queries: Query[] = [];
@@ -83,6 +85,8 @@ test("preview: my Going and Interested RSVPs to the club's members-only events t
   assert.ok(has(q, "eq", "user_id", ME), "only mine");
   assert.ok(has(q, "eq", "event.org_id", ORG), "only this club's");
   assert.ok(has(q, "eq", "event.visibility", "members"), "only members-only events");
+  assert.ok(has(q, "is", "event.deleted_at", null), "a hidden event is never warned about");
+  assert.match(String(q.calls[0][1]), /deleted_at/, "the embed names the column it filters on");
   assert.ok(has(q, "in", "status", ["going", "maybe"]), "a Can't go isn't one they're going to");
   const upcoming = q.calls.find((c) => c[0] === "gt" && c[1] === "event.ends_at");
   assert.ok(upcoming && Math.abs(Date.parse(String(upcoming[2])) - Date.now()) < 60_000, "ends_at > now, the trigger's test");
@@ -106,6 +110,7 @@ test("drop: reads the same events, then deletes only my RSVPs on them; the count
   assert.deepEqual(await dropMembersOnlyRsvpsOnLeave(client, ORG, ME), { ok: true, dropped: 2 });
   const [read, del] = queries;
   assert.ok(has(read, "eq", "event.org_id", ORG) && has(read, "eq", "event.visibility", "members"));
+  assert.ok(has(read, "is", "event.deleted_at", null), "a hidden event's RSVPs stay (who came)");
   assert.ok(read.calls.some((c) => c[0] === "gt" && c[1] === "event.ends_at"));
   assert.ok(!read.calls.some((c) => c[0] === "in" && c[1] === "status"), "every status comes off, a Can't go too");
   assert.equal(del.table, "rsvps");

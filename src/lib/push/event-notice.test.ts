@@ -45,6 +45,9 @@ const CLUB_KINDS = [
   "board_post",
   "event_reminder_day",
   "event_reminder_hour",
+  // "By request" events (Dec 11, 2026, 20261211180000): never a person either.
+  "event_request",
+  "event_request_approved",
 ];
 const CLUB_IN = CLUB_KINDS.map((t) => `"${t}"`).join(",");
 

@@ -27,7 +27,8 @@ export async function loadClubSetup(
 
   const [officers, events, members] = await Promise.all([
     service.from("org_members").select("id", { count: "exact", head: true }).eq("org_id", org.id).eq("role", "admin"),
-    service.from("events").select("id", { count: "exact", head: true }).eq("org_id", org.id),
+    // A deleted (hidden, call 14) event no longer counts, as a cancelled one never did.
+    service.from("events").select("id", { count: "exact", head: true }).eq("org_id", org.id).is("deleted_at", null),
     service.from("club_links").select("id").eq("kind", "members").eq("org_id", org.id).maybeSingle(),
   ]);
   const progress = setupProgress({

@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AttendeesModal, type CampusEvent, EventIconTile } from "@/app/campus/campus-home";
 import { vbButton } from "@/components/ui/vibe-button";
 import { CHECKIN_COPY, CHECKIN_ERRORS, checkinCountLine } from "@/lib/events/event-checkin";
+import { REQUEST_COPY } from "@/lib/events/request-copy";
 import { vibeRequest } from "@/lib/feedback/request";
 
 import { SectionHead } from "./club-page/ClubHeader";
@@ -33,9 +34,23 @@ import { LinkedFlash, LinkedFocusStyle, useLinkedEvent, useLinkedEventParam } fr
  * Each row leads with the event's icon (Oct 23, 2026, club view wave 3,
  * B4): the officer's pick or the calendar, on the club's accent tint, the
  * event cards' EventIconTile at 32 px.
+ *
+ * WHO CAME THIS TERM (call 14, Dec 11, 2026; design 2.8 and 4.5): the club's
+ * owner and officers see every event that ended this term (since Aug 1 or
+ * Jan 1, Indianapolis time), newest first, up to 200, from `when=term`, with
+ * "This term, since Aug 1" under the heading. An event an officer deleted
+ * after it ended is still here for them, with a "Deleted" chip, and keeps
+ * "Who came". The route answers that read 403 to everyone else, who keep
+ * the 30-day list: this asks for the term first and, refused, reads the
+ * past list (and doesn't ask for the term again on this club while the tab
+ * is open). The page passes `officer` (owner or officer here): false skips
+ * the term read, so a visitor never sends one the route refuses; left out,
+ * the term is asked for first, as above.
  */
-export function OrgPastEvents({ orgId, orgHandle }: { orgId: string; orgHandle: string }) {
-  const [events, setEvents] = useState<CampusEvent[] | null>(null);
+export function OrgPastEvents({ orgId, orgHandle, officer }: { orgId: string; orgHandle: string; officer?: boolean }) {
+  const [events, setEvents] = useState<PastEvent[] | null>(null);
+  // The term's first day ("Aug 1") when the list is the officers' term view.
+  const [termLabel, setTermLabel] = useState<string | null>(null);
   // The first read failed (the block stays hidden; the link stays quiet).
   const [failed, setFailed] = useState(false);
   const [open, setOpen] = useState<{ id: string; title: string } | null>(null);
@@ -43,24 +58,55 @@ export function OrgPastEvents({ orgId, orgHandle }: { orgId: string; orgHandle: 
   const openerRef = useRef<HTMLButtonElement | null>(null);
   // Only the newest read lands (the opening one, or the re-read on close).
   const seqRef = useRef(0);
+  // The officers' term list is on screen (a failed re-read keeps it).
+  const termShownRef = useRef(false);
   const linkedParam = useLinkedEventParam();
 
   // The state is set in the answer's callback, never in the effect's own
   // turn (the opening read runs from an effect).
   const load = useCallback(() => {
     const seq = ++seqRef.current;
-    void vibeRequest<{ events?: CampusEvent[] }>(
-      `/api/events?org_id=${encodeURIComponent(orgId)}&when=past&limit=20${
+    const readPast = () =>
+      void vibeRequest<{ events?: PastEvent[] }>(
+        `/api/events?org_id=${encodeURIComponent(orgId)}&when=past&limit=20${
+          linkedParam ? `&include=${encodeURIComponent(linkedParam)}` : ""
+        }`,
+        { cache: "no-store", quiet: true, failure: CHECKIN_ERRORS.request_failed },
+      ).then((r) => {
+        if (seq !== seqRef.current) return;
+        // A failed re-read keeps what is on screen.
+        if (r.ok && Array.isArray(r.data.events)) {
+          termShownRef.current = false;
+          setTermLabel(null);
+          setEvents(r.data.events);
+        } else setFailed(true);
+      });
+    if (officer === false || TERM_REFUSED.has(orgId)) {
+      readPast();
+      return;
+    }
+    void vibeRequest<{ events?: PastEvent[]; term_start?: string }>(
+      // `include` as the 30-day read: a linked event from before the term still shows.
+      `/api/events?org_id=${encodeURIComponent(orgId)}&when=term&limit=${TERM_LIMIT}${
         linkedParam ? `&include=${encodeURIComponent(linkedParam)}` : ""
       }`,
       { cache: "no-store", quiet: true, failure: CHECKIN_ERRORS.request_failed },
     ).then((r) => {
       if (seq !== seqRef.current) return;
-      // A failed re-read keeps what is on screen.
-      if (r.ok && Array.isArray(r.data.events)) setEvents(r.data.events);
-      else setFailed(true);
+      if (r.ok && Array.isArray(r.data.events)) {
+        termShownRef.current = true;
+        setTermLabel(termDayLabel(r.data.term_start));
+        setEvents(r.data.events);
+        return;
+      }
+      // Not an officer here: the 30-day list, and no term read again.
+      if (!r.ok && r.status === 403) {
+        TERM_REFUSED.add(orgId);
+        readPast();
+      } else if (!termShownRef.current) readPast();
+      // A failed re-read of the term list keeps it on screen.
     });
-  }, [orgId, linkedParam]);
+  }, [orgId, linkedParam, officer]);
 
   useEffect(() => {
     load();
@@ -79,6 +125,7 @@ export function OrgPastEvents({ orgId, orgHandle }: { orgId: string; orgHandle: 
     <section aria-labelledby={headingId} style={sectionStyle}>
       {/* The house heading with its period (Dec 9, 2026, cohesion 2.2). */}
       <SectionHead id={headingId} title={`${CHECKIN_COPY.pastHeading}.`} />
+      {termLabel ? <p style={termSubStyle}>{REQUEST_COPY.pastTermSub(termLabel)}</p> : null}
       {linkedId ? <LinkedFocusStyle /> : null}
       <ul style={listStyle}>
         {events.map((ev, i) => {
@@ -98,7 +145,11 @@ export function OrgPastEvents({ orgId, orgHandle }: { orgId: string; orgHandle: 
               <EventIconTile ev={ev} size={40} />
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={titleStyle}>{ev.title}</div>
-                <div style={dateStyle}>{pastEventDate(ev.starts_at)}</div>
+                <div style={dateStyle}>
+                  {pastEventDate(ev.starts_at)}
+                  {/* Deleted after it ended (call 14): only officers see the row. */}
+                  {ev.deleted === true ? <span style={deletedChipStyle}>{REQUEST_COPY.deletedChip}</span> : null}
+                </div>
                 {countLine ? <div style={countStyle}>{countLine}</div> : null}
               </div>
               {ev.viewer_can_manage ? (
@@ -121,6 +172,7 @@ export function OrgPastEvents({ orgId, orgHandle }: { orgId: string; orgHandle: 
           );
         })}
       </ul>
+      {termLabel && events.length >= TERM_LIMIT ? <p style={termSubStyle}>{REQUEST_COPY.latest200}</p> : null}
       {open ? (
         <AttendeesModal
           eventId={open.id}
@@ -138,6 +190,23 @@ export function OrgPastEvents({ orgId, orgHandle }: { orgId: string; orgHandle: 
   );
 }
 
+/** A row of the list: the term view marks an event deleted after it ended. */
+type PastEvent = CampusEvent & { deleted?: boolean };
+
+/** The term view's most rows (the route's cap). */
+const TERM_LIMIT = 200;
+
+/** Clubs whose term read the route refused (not an officer): the 30-day list from then on, this tab. */
+const TERM_REFUSED = new Set<string>();
+
+/** The term's first day as Indianapolis counts it ("Aug 1", "Jan 1"), or null for a missing date. */
+function termDayLabel(iso: string | undefined): string | null {
+  if (typeof iso !== "string") return null;
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return null;
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "America/Indiana/Indianapolis" });
+}
+
 /** "Fri, Oct 17", in the viewer's time, like the event cards' dates. */
 function pastEventDate(iso: string): string {
   const d = new Date(iso);
@@ -149,6 +218,33 @@ function pastEventDate(iso: string): string {
 
 const sectionStyle: React.CSSProperties = {
   marginTop: 12,
+};
+
+const termSubStyle: React.CSSProperties = {
+  margin: "2px 0 0",
+  fontSize: 13,
+  lineHeight: "18px",
+  color: "var(--ink-2)",
+};
+
+/** The "Members only" chip's look (tone page), words only. */
+const deletedChipStyle: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  height: 20,
+  marginLeft: 8,
+  padding: "0 8px",
+  boxSizing: "border-box",
+  borderRadius: 999,
+  border: "1px solid rgba(var(--scrim-rgb), 0.18)",
+  background: "rgba(var(--scrim-rgb), 0.04)",
+  color: "var(--ink-2)",
+  fontSize: 11,
+  fontWeight: 700,
+  lineHeight: "16px",
+  letterSpacing: "0.01em",
+  whiteSpace: "nowrap",
+  verticalAlign: "1px",
 };
 
 const listStyle: React.CSSProperties = {

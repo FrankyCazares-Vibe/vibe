@@ -91,13 +91,14 @@ async function snapshotEventCard(
   const [card, event] = await Promise.all([
     service.from("chat_event_cards").select("note").eq("message_id", messageId).maybeSingle(),
     eventId !== null
-      ? service.from("events").select("id, title, starts_at").eq("id", eventId).maybeSingle()
+      ? service.from("events").select("id, title, starts_at").eq("id", eventId).is("deleted_at", null).maybeSingle()
       : Promise.resolve({ data: null, error: null as ReadError }),
   ]);
   if (failed("event card", card.error) || failed("event", event.error)) return null;
   const note = (card.data as { note?: unknown } | null)?.note;
   if (!card.data) return null;
-  // The event was cancelled (the FK set the column null), or is gone since.
+  // The event was cancelled (the FK set the column null), is gone since, or
+  // was hidden (call 14): the reporter saw it as gone.
   const row = event.data as { title?: unknown; starts_at?: unknown } | null;
   return {
     type: "event",

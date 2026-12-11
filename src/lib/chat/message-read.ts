@@ -40,6 +40,7 @@
  * answers today's data with every new field at its default.
  */
 
+import { eventAdmissionOf } from "@/lib/events/admission";
 import { eventVisibilityOf } from "@/lib/events/validate";
 import {
   ensureMember,
@@ -62,6 +63,7 @@ import { blockedIdsFor } from "./blocks";
 import { withBoardVoice } from "./board-voice";
 import { asDeletedNote, asDeletedQuote, hasDeletedShape } from "./deleted-note";
 import { hydrateCards, type CardRow } from "./cards/hydrate";
+import { eventRowHidden } from "./event-refs";
 import { OFFICER_REMOVED_REASON, canModerate, isClubRole, postRuleLine } from "./room-rules";
 import { roomState } from "./room-state";
 import { canPostAnswer, clubRoleAnswer, loadRoom } from "./rooms";
@@ -1121,8 +1123,9 @@ const MEMBERS_ONLY_MAX = 20_000;
 
 /**
  * The Event cards on this Board whose event is MEMBERS ONLY (Oct 22, 2026;
- * 20261025100000), by message id, with the service role: the club's
- * members-only events first (none, the usual case: one small read and done),
+ * 20261025100000), for invited clubs (Dec 11, 2026: any visibility but
+ * "everyone") or HIDDEN (`deleted_at` set, call 14), by message id, with the
+ * service role: the club's such events first (none, the usual case: one small read and done),
  * then the cards of those events in this room. Null when a read fails (the
  * caller answers 503): a follower must never be shown one on a guess. An
  * event made members-only after it was carded is covered the same way.
@@ -1139,7 +1142,7 @@ async function membersOnlyCardsOn(
       .from("events")
       .select("id")
       .eq("org_id", orgId)
-      .eq("visibility", "members")
+      .or("visibility.neq.everyone,deleted_at.not.is.null")
       .order("id", { ascending: true })
       .range(from, from + MEMBERS_ONLY_PAGE - 1);
     if (error) {
@@ -1426,7 +1429,7 @@ async function readRoomEvent(
   // total: the two counts, the viewer's own answer and the order of the
   // people going all come from it.
   const [place, rsvps] = await Promise.all([
-    service.from("events").select("location, visibility").eq("id", event.id).maybeSingle(),
+    service.from("events").select("location, visibility, admission, deleted_at").eq("id", event.id).maybeSingle(),
     service
       .from("rsvps")
       .select("user_id, status", { count: "exact" })
@@ -1472,7 +1475,9 @@ async function readRoomEvent(
 
   const people = await readGoing(client, service, room, goingIds, blocked);
   if (!people) return "failed";
-  const placeRow = place.data as { location?: unknown; visibility?: unknown } | null;
+  const placeRow = place.data as { location?: unknown; visibility?: unknown; admission?: unknown; deleted_at?: unknown } | null;
+  // A hidden event (call 14) loses its room with it; until then it is gone.
+  if (eventRowHidden(placeRow)) return null;
   const location = placeRow?.location;
   return {
     id: event.id,
@@ -1489,6 +1494,10 @@ async function readRoomEvent(
     maybe_count: maybeCount,
     // The event panels' "Members only" chip (Oct 22, 2026).
     visibility: eventVisibilityOf(placeRow?.visibility),
+    // The viewer is in the event's room, so a member of its club: never asks.
+    admission: eventAdmissionOf(placeRow?.admission),
+    viewer_request: null,
+    viewer_ask: null,
     going: people,
   };
 }

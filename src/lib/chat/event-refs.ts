@@ -14,6 +14,13 @@
  * `visibility` from the row given (Oct 22, 2026: "Members only" events), so
  * every caller's event select names `visibility` (EVENT_REF_COLUMNS); a row
  * without it reads as "everyone", the column's default.
+ * By request events and hidden events (Dec 11, 2026; 20261211180000): the
+ * ref carries `admission`, the viewer's own `viewer_request` (a service read
+ * of `event_requests` by the viewer's id, only when some event of the list is
+ * By request) and `viewer_ask` (`viewerAskFor`: host members never ask). A
+ * HIDDEN event (`deleted_at` set, call 14) gets no ref at all: every caller
+ * then shows it as gone, as a cancelled one. EVENT_REF_COLUMNS names both new
+ * columns, so a caller's select hands them in.
  * `null` on any failed read (logged). Not `event_rsvp_counts()`: it applies
  * `event_visible` to the caller and the service role has no `auth.uid()`.
  *
@@ -25,6 +32,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { eventAdmissionOf, eventRequestStatusOf, viewerAskFor, type EventRequestStatus } from "@/lib/events/admission";
 import { eventVisibilityOf } from "@/lib/events/validate";
 import { createSupabaseServiceClient, isSupabaseServiceConfigured } from "@/lib/supabase/service";
 
@@ -40,12 +48,21 @@ export type EventRow = {
   ends_at: string;
   location: string | null;
   org_id: string | null;
-  /** "everyone" | "members" (20261025100000); left out = "everyone". */
+  /** "everyone" | "members" | "invited" (20261211180000); left out = "everyone". */
   visibility?: string | null;
+  /** "open" | "request" (20261211180000); left out = "open". */
+  admission?: string | null;
+  /** Set = hidden (call 14): no ref is built for it. */
+  deleted_at?: string | null;
 };
 
 /** What `eventRefsFor` needs of an event, for every caller's `events` select. */
-export const EVENT_REF_COLUMNS = "id, title, starts_at, ends_at, location, org_id, visibility";
+export const EVENT_REF_COLUMNS = "id, title, starts_at, ends_at, location, org_id, visibility, admission, deleted_at";
+
+/** True for a row whose event was deleted after it ended or once people checked in (call 14). */
+export function eventRowHidden(row: { deleted_at?: unknown } | null | undefined): boolean {
+  return typeof row?.deleted_at === "string" && row.deleted_at !== "";
+}
 
 const TAG = "chat/event-refs";
 
@@ -146,6 +163,8 @@ export async function eventRefsFor(
   for (const row of events) {
     if (typeof row?.id !== "string" || seen.has(row.id)) continue;
     seen.add(row.id);
+    // A hidden event (call 14) is gone for every reader of a ref.
+    if (eventRowHidden(row)) continue;
     rows.push(row);
   }
   if (rows.length === 0) return refs;
@@ -159,6 +178,9 @@ export async function eventRefsFor(
   const tally: Tally = { going: new Map(), maybe: new Map(), mine: new Map() };
   const roomOfEvent = new Map<string, string>();
   const officerOf = new Set<string>();
+  const memberOf = new Set<string>();
+  const requestOf = new Map<string, EventRequestStatus>();
+  const byRequest = rows.filter((row) => eventAdmissionOf(row.admission) === "request").map((row) => row.id);
 
   // The RSVPs, the rooms and the viewer's roles do not depend on each other.
   const rsvpsRead = withCounts
@@ -194,13 +216,33 @@ export async function eventRefsFor(
         return false;
       }
       for (const row of (data ?? []) as { org_id: string; role: unknown }[]) {
+        memberOf.add(row.org_id);
         if (isClubRole(row.role) && BOARD_POSTER_ROLES.includes(row.role)) officerOf.add(row.org_id);
       }
     }
     return true;
   })();
-  const [rsvpsOk, roomsOk, rolesOk] = await Promise.all([rsvpsRead, roomsRead, rolesRead]);
-  if (!rsvpsOk || !roomsOk || !rolesOk) return null;
+  // The viewer's own requests, only for the By request events of the list.
+  const requestsRead = (async () => {
+    for (const chunk of inChunks(byRequest, IDS_PER_READ)) {
+      const { data, error } = await service
+        .from("event_requests")
+        .select("event_id, status")
+        .eq("user_id", viewerId)
+        .in("event_id", chunk);
+      if (error) {
+        logFailed("event_requests", error);
+        return false;
+      }
+      for (const row of (data ?? []) as { event_id: string; status: unknown }[]) {
+        const status = eventRequestStatusOf(row.status);
+        if (status) requestOf.set(row.event_id, status);
+      }
+    }
+    return true;
+  })();
+  const [rsvpsOk, roomsOk, rolesOk, requestsOk] = await Promise.all([rsvpsRead, roomsRead, rolesRead, requestsRead]);
+  if (!rsvpsOk || !roomsOk || !rolesOk || !requestsOk) return null;
 
   // The rooms the viewer holds a row on.
   const held = new Set<string>();
@@ -221,6 +263,8 @@ export async function eventRefsFor(
     const roomId = roomOfEvent.get(row.id) ?? null;
     const mayEnter =
       roomId !== null && (held.has(roomId) || (typeof row.org_id === "string" && officerOf.has(row.org_id)));
+    const request = requestOf.get(row.id) ?? null;
+    const isHostMember = typeof row.org_id === "string" && memberOf.has(row.org_id);
     refs.set(row.id, {
       id: row.id,
       title: typeof row.title === "string" ? row.title : "",
@@ -234,6 +278,9 @@ export async function eventRefsFor(
       going_count: withCounts ? (tally.going.get(row.id) ?? 0) : 0,
       maybe_count: withCounts ? (tally.maybe.get(row.id) ?? 0) : 0,
       visibility: eventVisibilityOf(row.visibility),
+      admission: eventAdmissionOf(row.admission),
+      viewer_request: request,
+      viewer_ask: viewerAskFor({ admission: row.admission, isHostMember, request }),
     });
   }
   return refs;

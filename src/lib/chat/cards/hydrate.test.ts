@@ -368,7 +368,7 @@ test("Event cards: the note, the event through eventRefsFor, and event null when
   assert.deepEqual(card.event, {
     id: EVENT, title: "Fall Formal", starts_at: "2026-10-08T23:30:00+00:00", ends_at: "2026-10-09T03:00:00+00:00",
     location: "", state: "soon", room_id: uuid(5, "f"), viewer_status: "going", going_count: 1, maybe_count: 0,
-    visibility: "everyone",
+    visibility: "everyone", admission: "open", viewer_request: null, viewer_ask: null,
   });
   assert.deepEqual(cards!.get(CARD_CANCELLED), { type: "event", note: null, event: null });
   const eventsRead = service.log.find((l) => l.table === "events")!.calls;
@@ -396,6 +396,26 @@ test("a members-only event's card: the event for a member, event null for a foll
   const asFollower = await hydrateCards(viewerClient().client as unknown as Client, [rows[3]], VIEWER, { room: LOUNGE, blocked: new Set(), now: NOW, countsOnly: true });
   assert.deepEqual(asFollower!.get(CARD), { type: "event", note: "Bring a friend", event: null });
   assert.equal(service.log.some((l) => l.table === "rsvps" || l.table === "channels"), false, "no ref is built for a follower");
+});
+
+// Dec 11, 2026 (20261211180000): an invited-clubs event is closed like a
+// members-only one (a follower gets event null), and a HIDDEN event
+// (deleted_at, call 14) is gone for everyone, a member too.
+test("an invited event's card is closed to a follower; a hidden event's card has no event for anyone", async () => {
+  const eventAs = (extra: Record<string, unknown>) => (table: string, calls: Call[]): Answer =>
+    table === "events"
+      ? { data: [{ id: EVENT, title: "Mixer", starts_at: "2026-10-08T23:30:00+00:00", ends_at: "2026-10-09T03:00:00+00:00", location: null, org_id: ORG, visibility: "everyone", ...extra }] }
+      : sideTables(table, calls);
+  let service = installService(eventAs({ visibility: "invited" }));
+  const follower = await hydrateCards(viewerClient().client as unknown as Client, [rows[3]], VIEWER, { room: LOUNGE, blocked: new Set(), now: NOW, countsOnly: true });
+  assert.deepEqual(follower!.get(CARD), { type: "event", note: "Bring a friend", event: null });
+  assert.equal(service.log.some((l) => l.table === "rsvps"), false, "no ref is built for a follower");
+
+  service = installService(eventAs({ deleted_at: "2026-10-08T21:00:00+00:00" }));
+  const member = await hydrateCards(viewerClient().client as unknown as Client, [rows[3]], VIEWER, { room: LOUNGE, blocked: new Set(), now: NOW });
+  assert.deepEqual(member!.get(CARD), { type: "event", note: "Bring a friend", event: null });
+  assert.equal(service.log.some((l) => l.table === "rsvps"), false, "no ref is built for a hidden event");
+  assert.match(String(service.log.find((l) => l.table === "events")!.calls.find((c) => c[0] === "select")?.[1]), /\bdeleted_at\b/);
 });
 
 test("an event the events read did not return: event null, the card kept", async () => {

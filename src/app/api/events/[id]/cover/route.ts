@@ -49,6 +49,10 @@ type RouteContext = { params: Promise<{ id: string }> };
  * only event, or any event of a hidden club, answers depending on who asks:
  * `private, no-store`, so a member who leaves stops seeing it at once.
  *
+ * A HIDDEN EVENT (Dec 11, 2026, call 14: deleted after it ended or after
+ * people checked in) has no cover: the hide drops the key and the file, and
+ * a row with `deleted_at` set is the same 404 even if a key came back.
+ *
  * Errors (JSON, no-store): 404 not_found · 500 request_failed · 503
  * storage_unavailable.
  */
@@ -62,7 +66,13 @@ function fail(status: number, code: string, error: string) {
 const notFound = () => fail(404, "not_found", "Not found");
 const failed = () => fail(500, "request_failed", "Request failed");
 
-type CoverRow = { id: string; org_id: string | null; visibility?: string | null; cover_key?: string | null };
+type CoverRow = {
+  id: string;
+  org_id: string | null;
+  visibility?: string | null;
+  cover_key?: string | null;
+  deleted_at?: string | null;
+};
 
 export async function GET(_req: Request, ctx: RouteContext) {
   const { id } = await ctx.params;
@@ -77,7 +87,7 @@ export async function GET(_req: Request, ctx: RouteContext) {
   // The viewer's own client: RLS (event_visible) is the boundary.
   const { data, error } = await supabase
     .from("events")
-    .select("id,org_id,visibility,cover_key")
+    .select("id,org_id,visibility,cover_key,deleted_at")
     .eq("id", id)
     .maybeSingle();
   if (error) {
@@ -86,7 +96,7 @@ export async function GET(_req: Request, ctx: RouteContext) {
     return failed();
   }
   const row = data as CoverRow | null;
-  if (!row || !row.org_id) return notFound();
+  if (!row || !row.org_id || row.deleted_at) return notFound();
   const orgId = row.org_id;
   const key = row.cover_key;
   if (!isEventCoverKey(key, orgId)) return notFound();

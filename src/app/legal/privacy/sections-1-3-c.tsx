@@ -62,7 +62,11 @@ export function Sections3eTo3h() {
         notification about something a person did shows their name, and that
         includes an invite to a club or an approved request to join one. A
         club&apos;s notices about its events, its Board and roles show the
-        club&apos;s name or no name at all, never the officer&apos;s. With
+        club&apos;s name or no name at all, never the officer&apos;s. When
+        someone asks to go to a club&apos;s By request event, its owner and
+        officers get a notice that names the event, not the person. When the
+        club approves your request, the notice says you are in and names the
+        club or no one, never the officer. A decline sends no notice. With
         previews on, a notification can show up to 100
         characters of the message. Browser notifications travel encrypted through the browser
         maker&apos;s service (Google, Apple, Mozilla or Microsoft). App

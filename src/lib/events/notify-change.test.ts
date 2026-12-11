@@ -56,6 +56,11 @@ test("only the day, the time, the place or a switch to Members only count", () =
   assert.equal(M.eventChangeOf(BASE, { ...BASE, visibility: "members" }).becameMembersOnly, true);
   assert.equal(M.eventChangeOf({ ...BASE, visibility: "members" }, BASE).becameMembersOnly, false);
   assert.equal(M.changeSendsNotices(M.eventChangeOf({ ...BASE, visibility: "members" }, BASE)), false);
+  // Invited clubs (Dec 11, 2026) narrow like Members only; an unknown value fails closed.
+  assert.equal(M.eventChangeOf(BASE, { ...BASE, visibility: "invited" }).becameMembersOnly, true);
+  assert.equal(M.eventChangeOf({ ...BASE, visibility: "invited" }, { ...BASE, visibility: "members" }).becameMembersOnly, true);
+  assert.equal(M.eventChangeOf({ ...BASE, visibility: "invited" }, { ...BASE, visibility: "invited" }).becameMembersOnly, false);
+  assert.equal(M.eventChangeOf(BASE, { ...BASE, visibility: "junk" }).becameMembersOnly, true);
 });
 
 test("who hears: RSVPs on a move, the dropped on a switch, never the editor, once each", () => {
@@ -93,6 +98,8 @@ function world(opts: {
   recent?: Array<{ user_id: string; created_at: string }>;
   members?: string[];
   membersFail?: boolean;
+  /** Members by club id, for the clubs an invited-clubs event invites. */
+  clubs?: Record<string, string[]>;
 }) {
   const inserts: Array<Array<{ userId: string; type: string; eventStartsAt?: string }>> = [];
   G.__insertNotice = (rows: Array<{ userId: string; type: string }>) => {
@@ -102,7 +109,15 @@ function world(opts: {
   const queries: Q[] = [];
   const answer = (q: Q): unknown => {
     if (q.table === "rsvps") return opts.rsvps;
-    if (q.table === "org_members") return (opts.members ?? []).map((user_id) => ({ user_id }));
+    if (q.table === "org_members") {
+      for (const [id, people] of Object.entries(opts.clubs ?? {})) {
+        if (has(q, "eq", "org_id", id)) return people.map((user_id) => ({ user_id }));
+      }
+      // The cancel helper's member check reads several clubs at once.
+      const many = q.calls.find((c) => c[0] === "in" && c[1] === "org_id")?.[2] as string[] | undefined;
+      if (many) return many.flatMap((id) => (id === "org" ? opts.members ?? [] : opts.clubs?.[id] ?? [])).map((user_id) => ({ user_id }));
+      return (opts.members ?? []).map((user_id) => ({ user_id }));
+    }
     if (q.table === "notifications" && has(q, "select", "user_id,created_at")) return opts.recent ?? [];
     if (q.table === "notifications" && q.calls.some((c) => c[0] === "update")) return (opts.recent ?? []).map(() => ({ id: "n" }));
     return [];
@@ -189,7 +204,9 @@ test("a moved time: the older 'New event' and reminder rows take the new start, 
   assert.equal(upd.length, 1);
   assert.ok(has(upd[0], "update", { event_title: "Rush", event_starts_at: saved.starts_at }));
   assert.ok(has(upd[0], "eq", "event_id", "ev"));
-  assert.deepEqual(M.COPY_NOTICE_TYPES, ["event_new", "event_changed", "event_reminder_day", "event_reminder_hour"]);
+  assert.deepEqual(M.COPY_NOTICE_TYPES, [
+    "event_new", "event_changed", "event_reminder_day", "event_reminder_hour", "event_request", "event_request_approved",
+  ]);
   assert.equal(upd[0].calls.some((c) => c[0] === "in" && c[1] === "user_id"), false, "every reader's row, not only the RSVPs");
   // The copy is fixed before anyone is told.
   assert.ok(w.queries.indexOf(upd[0]) < w.queries.findIndex((q) => q.table === "rsvps"));
@@ -248,4 +265,39 @@ test("a Members only event with no members: nobody's copy changes", async () => 
   const res = await M.sendEventChangeNotices(w.client as never, { before, saved, actorId: "me", droppedIds: [] }, NOW);
   assert.equal(res.failed, false);
   assert.equal(copyUpdates(w).length, 0);
+});
+
+// ── Invited clubs (Dec 11, 2026) ─────────────────────────────────────────────
+
+test("an invited-clubs event: the club's and the invited clubs' members keep their copy, nobody else", async () => {
+  const w = world({ rsvps: [], members: ["m1"], clubs: { c1: ["i1", "m1"], c2: ["i2"] } });
+  const saved = { ...SAVED, visibility: "invited", title: "Mixer", starts_at: "2026-12-12T23:30:00.000Z" };
+  const before = { ...BASE, visibility: "invited", title: "Rush" };
+  const res = await M.sendEventChangeNotices(
+    w.client as never,
+    { before, saved, actorId: "me", droppedIds: [], invitedOrgIds: ["c1", "c2"] },
+    NOW,
+  );
+  assert.equal(res.failed, false);
+  const upd = copyUpdates(w);
+  assert.equal(upd.length, 1);
+  assert.ok(has(upd[0], "in", "user_id", ["m1", "i1", "i2"]), "the members of all three clubs, once each");
+});
+
+test("an invited-clubs event that moved: RSVPs of people in none of the clubs aren't told", async () => {
+  const w = world({
+    rsvps: [{ user_id: "m1", status: "going" }, { user_id: "i1", status: "maybe" }, { user_id: "gone", status: "going" }],
+    members: ["m1"],
+    clubs: { c1: ["i1"] },
+  });
+  const saved = { ...SAVED, visibility: "invited", starts_at: "2026-12-12T23:30:00.000Z" };
+  const res = await M.sendEventChangeNotices(
+    w.client as never,
+    { before: { ...BASE, visibility: "invited" }, saved, actorId: "me", droppedIds: [], invitedOrgIds: ["c1"] },
+    NOW,
+  );
+  assert.equal(res.sent, 2);
+  assert.deepEqual(w.inserts[0].map((r) => r.userId).sort(), ["i1", "m1"]);
+  const check = w.queries.find((q) => q.table === "org_members" && has(q, "in", "org_id", ["org", "c1"]));
+  assert.ok(check, "one member check across the club and its invited clubs");
 });

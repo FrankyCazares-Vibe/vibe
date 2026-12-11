@@ -33,6 +33,13 @@ export const EVENT_CANCELLED = "event_cancelled";
  * creator for a reminder) is never sent or shown. Written out here, not
  * imported, so this file keeps no runtime import (event-notice.test.ts loads
  * it bare).
+ *
+ * "By request" events (Dec 11, 2026, migration 20261211180000) add both
+ * request kinds: `event_request` to a club's owner and officers (its actor,
+ * the first asker, is never sent, so no asker's name reaches an officer's
+ * device or stays with someone who stops being one; blocks are handled when
+ * the row is written) and `event_request_approved` to the asker (its actor,
+ * the officer who approved, is never shown).
  */
 const CLUB_NOTICE_TYPES: readonly string[] = [
   EVENT_CANCELLED,
@@ -44,10 +51,19 @@ const CLUB_NOTICE_TYPES: readonly string[] = [
   "board_post",
   "event_reminder_day",
   "event_reminder_hour",
+  "event_request",
+  "event_request_approved",
 ];
 
 /** Club notices about one event that is still there: their rows carry `event_id`. */
-const EVENT_ID_TYPES: readonly string[] = ["event_changed", "event_new", "event_reminder_day", "event_reminder_hour"];
+const EVENT_ID_TYPES: readonly string[] = [
+  "event_changed",
+  "event_new",
+  "event_reminder_day",
+  "event_reminder_hour",
+  "event_request",
+  "event_request_approved",
+];
 
 /** Is this a notice from a club (shown whoever pressed the button)? */
 export function isClubNotice(type: unknown): boolean {
@@ -149,8 +165,9 @@ export type EventNoticeFields = {
   event_title: string | null;
   event_starts_at: string | null;
   /**
-   * Only on the Dec 9 event kinds (event_changed, event_new, the reminders),
-   * whose event still exists: the tap opens it. Absent on every other row.
+   * Only on the Dec 9 event kinds (event_changed, event_new, the reminders)
+   * and the two request kinds, whose event still exists: the tap opens it.
+   * Absent on every other row.
    */
   event_id?: string | null;
 };

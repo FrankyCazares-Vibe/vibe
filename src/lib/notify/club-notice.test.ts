@@ -37,10 +37,11 @@ registerHooks({
 
 const M = await import("./club-notice");
 
-test("Everyone events reach followers; Members only events and anything odd reach members", () => {
+test("only an exact Everyone event reaches followers; invited clubs reach their members; anything odd reaches members", () => {
   assert.equal(M.audienceForEvent("everyone"), "members_and_followers");
-  assert.equal(M.audienceForEvent(undefined), "members_and_followers");
-  assert.equal(M.audienceForEvent("members"), "members");
+  assert.equal(M.audienceForEvent("invited"), "members_and_invited");
+  // Fail closed (Dec 11, 2026): a value this build doesn't know never reaches followers.
+  for (const v of ["members", undefined, null, "", "Everyone", "junk"]) assert.equal(M.audienceForEvent(v), "members", String(v));
 });
 
 test("the day starts at campus midnight, DST included", () => {
@@ -96,14 +97,28 @@ const has = (q: Q, m: string, ...args: unknown[]) =>
  * `today`: people with an earlier club notice today whose push went (or is
  * owed). `todaySkipped`: people whose earlier notice's push was skipped.
  */
-function world(opts: { members: string[]; followers?: string[]; today?: string[]; todaySkipped?: string[]; restricted?: string[] }) {
+function world(opts: {
+  members: string[];
+  followers?: string[];
+  today?: string[];
+  todaySkipped?: string[];
+  restricted?: string[];
+  /** Members of other clubs, by club id (invited clubs). */
+  clubs?: Record<string, string[] | "fail">;
+}) {
   const inserts: Array<{ rows: Array<{ userId: string; type: string }>; opts: { kick?: boolean } }> = [];
   G.__insert = (rows: Array<{ userId: string; type: string }>, o: { kick?: boolean }) => {
     inserts.push({ rows, opts: o ?? {} });
     return { ok: true, inserted: rows.length, skipped: 0 };
   };
   const svc = fakeService((q) => {
-    if (q.table === "org_members") return { data: opts.members.map((user_id) => ({ user_id })) };
+    if (q.table === "org_members") {
+      for (const [id, people] of Object.entries(opts.clubs ?? {})) {
+        if (!has(q, "eq", "org_id", id)) continue;
+        return people === "fail" ? { error: { code: "XX000" } } : { data: people.map((user_id) => ({ user_id })) };
+      }
+      return { data: opts.members.map((user_id) => ({ user_id })) };
+    }
     if (q.table === "org_followers") return { data: (opts.followers ?? []).map((user_id) => ({ user_id })) };
     if (q.table === "account_restrictions") return { data: (opts.restricted ?? []).map((user_id) => ({ user_id })) };
     if (q.table === "notifications" && has(q, "select", "id, user_id")) {
@@ -177,4 +192,37 @@ test("blocks that can't be read send nothing", async () => {
   assert.deepEqual(res, { loud: 0, quiet: 0, failed: true });
   assert.equal(w.inserts.length, 0);
   G.__blocksFail = false;
+});
+
+test("an invited-clubs event: host members and the invited clubs' members once each, never followers", async () => {
+  G.__muted = [];
+  G.__blocked = ["x"];
+  G.__blocksFail = false;
+  const w = world({ members: ["me", "a"], followers: ["f"], clubs: { c1: ["a", "b", "x"], c2: ["c"] } });
+  const res = await M.sendClubNotice(
+    w.client as never,
+    { ...EVENT, audience: "members_and_invited", invitedOrgIds: ["c1", "c2", "c1", "org"] },
+    NOW,
+  );
+  assert.deepEqual(res, { loud: 3, quiet: 0, failed: false });
+  assert.deepEqual(w.inserts[0].rows.map((r) => r.userId), ["a", "b", "c"]);
+  assert.equal(w.queries.some((q) => q.table === "org_followers"), false, "followers are never read");
+  // One read per invited club, the host never read twice.
+  const reads = w.queries.filter((q) => q.table === "org_members").map((q) => q.calls.find((c) => c[0] === "eq")?.[2]);
+  assert.deepEqual(reads.sort(), ["c1", "c2", "org"]);
+});
+
+test("an invited club whose members can't be read: nobody hears (never half)", async () => {
+  G.__muted = [];
+  G.__blocked = [];
+  const w = world({ members: ["me", "a"], clubs: { c1: "fail" } });
+  const quiet = console.error;
+  console.error = () => {};
+  try {
+    const res = await M.sendClubNotice(w.client as never, { ...EVENT, audience: "members_and_invited", invitedOrgIds: ["c1"] }, NOW);
+    assert.deepEqual(res, { loud: 0, quiet: 0, failed: true });
+  } finally {
+    console.error = quiet;
+  }
+  assert.equal(w.inserts.length, 0);
 });

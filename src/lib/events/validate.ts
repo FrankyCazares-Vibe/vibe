@@ -47,11 +47,32 @@
  * picture down is the routes' question (checkRemovedPicture reads the
  * moderation log, which this pure file can't); the database's
  * events_check_cover_key holds the folder rule too (20261028100000).
+ *
+ * CLUBS YOU INVITE AND BY REQUEST (Dec 11, 2026; design 1.1, 2.3): a third
+ * `visibility`, "invited" (the host club's members and the members of the
+ * clubs it invites), and a second setting, `admission`: "open" (Going, as
+ * before) or "request" (people outside the club tap Ask to go). Both are
+ * enums read like `visibility`: left out of a create they are "open" and no
+ * list; left out of an edit they keep the stored value (the route passes the
+ * stored invite list as `invited_org_ids`). Checked LAST of all, after the
+ * cover, so every older refusal keeps its place:
+ *  - `admission` not exactly "open" or "request" -> 400 invalid_admission;
+ *  - "members" + "request" -> 400 invalid_admission (members never ask; the
+ *    database's events_modes_shape CHECK says the same);
+ *  - an event with no club may be neither "invited" (invalid_visibility) nor
+ *    "request" (invalid_admission);
+ *  - "invited" needs `invited_org_ids`: an array of 1 to 10 club ids
+ *    (uuids, lower-cased, repeats dropped), else 400 invalid_invited. Any
+ *    other visibility stores no list (whatever was sent). Whether each club
+ *    may be invited (checked, not hidden, not the host, the host's campus)
+ *    is the routes' question (invited-clubs.ts reads the database).
  */
 
 import { checkChangedText } from "../moderation/text-filter";
+import { eventAdmissionOf, INVITED_CLUBS_MAX, type EventAdmission } from "./admission";
 import { isEventCoverKey } from "./event-cover-url";
 import { eventIconOf, isEventIcon, type EventIconKey } from "./event-icons";
+import { REQUEST_COPY } from "./request-copy";
 import {
   EVENT_MAX_DESCRIPTION,
   EVENT_MAX_LOCATION,
@@ -63,19 +84,34 @@ import {
 export const EVENT_TEXT_FIELDS = ["title", "description", "location"] as const;
 export type EventTextField = (typeof EVENT_TEXT_FIELDS)[number];
 
-/** Who can see an event: `events.visibility`'s two values (events_visibility_check). */
-export const EVENT_VISIBILITIES = ["everyone", "members"] as const;
+/** Who can see an event: `events.visibility`'s three values (events_visibility_check, 20261211180000). */
+export const EVENT_VISIBILITIES = ["everyone", "members", "invited"] as const;
 export type EventVisibility = (typeof EVENT_VISIBILITIES)[number];
 
 /**
  * A stored or sent `visibility`, read safely for a payload: only an exact
- * "members" is members-only; anything else (missing, null, junk) reads as
- * "everyone", the column's default, so a missing field never puts a
- * "Members only" chip on a public event. Reads only; a WRITE is checked by
- * `checkEventFields`, which refuses junk instead of guessing.
+ * "members" is members-only and an exact "invited" is invited clubs;
+ * anything else (missing, null, junk) reads as "everyone", the column's
+ * default, so a missing field never puts a "Members only" chip on a public
+ * event. Reads only, for chips: a WRITE is checked by `checkEventFields`,
+ * which refuses junk instead of guessing, and a "who may see or take part"
+ * question asks `eventIsClosed` (admission.ts), which fails closed.
  */
 export function eventVisibilityOf(value: unknown): EventVisibility {
-  return value === "members" ? "members" : "everyone";
+  return value === "members" ? "members" : value === "invited" ? "invited" : "everyone";
+}
+
+/** A sent or stored club id list, lower-cased and de-duplicated; null when it isn't a list of uuids. */
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function invitedIdsOf(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const out: string[] = [];
+  for (const v of value) {
+    if (typeof v !== "string" || !UUID_RE.test(v.trim())) return null;
+    const id = v.trim().toLowerCase();
+    if (!out.includes(id)) out.push(id);
+  }
+  return out;
 }
 
 /** The stored event an edit starts from. Omit it for a new event. */
@@ -91,6 +127,10 @@ export type StoredEventFields = {
   icon?: string | null;
   /** Optional for the same reason (Oct 23, 2026, event covers); read by `storedCoverKey`. */
   cover_key?: string | null;
+  /** Optional (Dec 11, 2026, By request); read by `eventAdmissionOf` (junk = open). */
+  admission?: string | null;
+  /** The stored invite list (event_invited_clubs), loaded by the route; not an events column. */
+  invited_org_ids?: readonly string[] | null;
 };
 
 /** A stored `cover_key` as a key or null: anything but a non-empty string reads as none. */
@@ -111,6 +151,10 @@ export type EventFields = {
   icon: string | null;
   /** The cover's storage key, read as `icon` is: null = none, else trimmed ("" and junk refused). */
   coverKey: string | null;
+  /** Read as `visibility` is (Dec 11, 2026): "open" when left out of a create. */
+  admission: string;
+  /** The sent list as it came (checked by `checkEventFields`), the stored one when left out, else []. */
+  invitedOrgIds: unknown;
 };
 
 /** What the database row gets. Times are ISO strings in UTC. */
@@ -124,6 +168,14 @@ export type ValidEventFields = {
   icon: EventIconKey | null;
   /** Oct 23, 2026: a cover of this club's events (`isEventCoverKey`), or null. */
   cover_key: string | null;
+  /** Dec 11, 2026: "open" or "request". */
+  admission: EventAdmission;
+  /**
+   * Dec 11, 2026: the invited clubs (1..10 ids) when `visibility` is
+   * "invited", else []. NOT an events column: the routes take it out before
+   * writing the row and keep it in event_invited_clubs.
+   */
+  invited_org_ids: string[];
 };
 
 export type EventFieldsProblem =
@@ -135,7 +187,7 @@ function asTrimmed(value: unknown): string {
 }
 
 /**
- * Reads the eight fields from a parsed JSON object. For an edit, a field the
+ * Reads the ten fields from a parsed JSON object. For an edit, a field the
  * body leaves out keeps its stored value; a field that is present but isn't a
  * string reads as "" (as POST always has), so `{"title": 5}` is "Title is
  * required", not a silent no-op. Two exceptions (Oct 23, 2026): a sent
@@ -176,6 +228,14 @@ export function readEventFields(
         : body.cover_key === null
           ? null
           : asTrimmed(body.cover_key),
+    admission:
+      body.admission === undefined
+        ? stored
+          ? eventAdmissionOf(stored.admission)
+          : "open"
+        : asTrimmed(body.admission),
+    invitedOrgIds:
+      body.invited_org_ids === undefined ? (stored ? [...(stored.invited_org_ids ?? [])] : []) : body.invited_org_ids,
   };
 }
 
@@ -229,7 +289,7 @@ export function checkEventFields(
     ? (fields.visibility as EventVisibility)
     : null;
   if (!visibility) {
-    return invalid("invalid_visibility", "Choose who can see it: Everyone or Members only");
+    return invalid("invalid_visibility", "Choose who can see it: Everyone, Members only or Clubs you invite");
   }
   // After visibility, for the same reason (Oct 23, 2026).
   const icon = fields.icon === null ? null : isEventIcon(fields.icon) ? fields.icon : undefined;
@@ -244,6 +304,26 @@ export function checkEventFields(
     return invalid("invalid_cover", "That cover photo can't be used. Add it again, or remove it.");
   }
 
+  // By request and invited clubs (Dec 11, 2026), last of all (see the header).
+  const admission = (["open", "request"] as const).find((a) => a === fields.admission);
+  if (!admission) return invalid("invalid_admission", "Choose whether people need to ask to go.");
+  const hasClub = typeof orgId === "string" && orgId !== "";
+  if (visibility === "members" && admission === "request") {
+    return invalid("invalid_admission", REQUEST_COPY.invalidAdmission);
+  }
+  if (!hasClub && visibility === "invited") {
+    return invalid("invalid_visibility", "Only a club's event can be shown to clubs it invites.");
+  }
+  if (!hasClub && admission === "request") return invalid("invalid_admission", REQUEST_COPY.invalidAdmission);
+  let invitedOrgIds: string[] = [];
+  if (visibility === "invited") {
+    const ids = invitedIdsOf(fields.invitedOrgIds);
+    if (!ids || ids.length < 1 || ids.length > INVITED_CLUBS_MAX) {
+      return invalid("invalid_invited", REQUEST_COPY.invalidInvited);
+    }
+    invitedOrgIds = ids;
+  }
+
   return {
     ok: true,
     value: {
@@ -255,6 +335,8 @@ export function checkEventFields(
       visibility,
       icon,
       cover_key: coverKey,
+      admission,
+      invited_org_ids: invitedOrgIds,
     },
   };
 }

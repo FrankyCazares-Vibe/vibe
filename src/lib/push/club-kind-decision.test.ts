@@ -48,6 +48,8 @@ const facts = (over: Partial<Facts> = {}): Facts => ({
   roles: new Map(),
   going: new Set(),
   muted: new Set(),
+  access: new Set(),
+  pendingAsks: new Set(),
   ...over,
 });
 
@@ -112,14 +114,20 @@ test("a club mute stops event_new and board_post, never event_changed", () => {
   assert.equal(reason(decide("event_changed", { facts: facts({ muted }) })), "go");
 });
 
-test("event_new: a Members only event needs the recipient to be a member", () => {
-  const membersOnly = (roles: Map<string, string>) =>
+test("event_new: an event not open to everyone needs the database's yes (access), whatever the role", () => {
+  const closed = (visibility: string | null, access: Set<string>, roles = new Map<string, string>()) =>
     facts({
       roles,
-      events: new Map([["ev-1", { id: "ev-1", org_id: CLUB, title: "Retreat", starts_at: LATER, ends_at: LATER, visibility: "members" }]]),
+      access,
+      events: new Map([["ev-1", { id: "ev-1", org_id: CLUB, title: "Retreat", starts_at: LATER, ends_at: LATER, visibility }]]),
     });
-  assert.equal(reason(decide("event_new", { facts: membersOnly(new Map()) })), "no_access");
-  const d = decide("event_new", { facts: membersOnly(new Map([[`${CLUB}:${ME}`, "member"]])) });
+  // Members only, invited clubs, and anything unknown fail closed.
+  for (const v of ["members", "invited", "junk", null]) {
+    assert.equal(reason(decide("event_new", { facts: closed(v, new Set()) })), "no_access", String(v));
+    // A role alone is no longer the test: the access read decides (call 13 included).
+    assert.equal(reason(decide("event_new", { facts: closed(v, new Set(), new Map([[`${CLUB}:${ME}`, "member"]])) })), "no_access");
+  }
+  const d = decide("event_new", { facts: closed("members", new Set([`ev-1:${ME}`])) });
   assert.ok(d.go);
   assert.equal(d.clubId, CLUB);
   assert.equal(d.event.kind, "event_new");
@@ -183,4 +191,55 @@ test("the one-a-day backstop: new events and Board posts only, keyed by club and
     assert.equal(M.clubDailyLimit(kind, CLUB, ME, NOW), null);
   }
   assert.equal(M.clubDailyLimit("event_new", null, ME, NOW), null);
+});
+
+// ── "By request" events and hidden events (Dec 11, 2026) ───────────────────
+
+const ev1 = (over: Record<string, unknown> = {}) =>
+  new Map([["ev-1", { id: "ev-1", org_id: CLUB, title: "Game night", starts_at: LATER, ends_at: LATER, visibility: "everyone", ...over }]]);
+
+test("an event the club deleted (hidden, call 14) sends nothing of any kind", () => {
+  const hidden = { deleted_at: EARLIER };
+  for (const type of ["event_new", "event_changed", "event_reminder_day", "event_request", "event_request_approved"]) {
+    const f = facts({
+      events: ev1(hidden),
+      going: new Set([`ev-1:${ME}`]),
+      access: new Set([`ev-1:${ME}`]),
+      pendingAsks: new Set(["ev-1"]),
+      roles: new Map([[`${CLUB}:${ME}`, "owner"]]),
+    });
+    assert.equal(reason(decide(type, { facts: f })), "source_gone", type);
+  }
+});
+
+test("event_request: only a current owner or officer, and only while a request still waits", () => {
+  const f = (role: string | null, pending: boolean) =>
+    facts({
+      events: ev1({ admission: "request" }),
+      roles: role ? new Map([[`${CLUB}:${ME}`, role]]) : new Map(),
+      pendingAsks: pending ? new Set(["ev-1"]) : new Set(),
+    });
+  assert.equal(reason(decide("event_request", { facts: f(null, true) })), "not_officer");
+  assert.equal(reason(decide("event_request", { facts: f("member", true) })), "not_officer");
+  assert.equal(reason(decide("event_request", { facts: f("admin", false) })), "request_closed");
+  const d = decide("event_request", { facts: f("admin", true) });
+  assert.ok(d.go);
+  assert.equal(d.kind, "event_request");
+  assert.equal(d.event.kind, "event_request");
+  assert.equal(d.clubId, CLUB);
+  assert.equal(reason(decide("event_request", { facts: f("owner", true), org: club({ hidden_at: EARLIER }) })), "hidden_club");
+});
+
+test("event_request_approved: only while the asker may still go (not outside, not kept out)", () => {
+  assert.equal(reason(decide("event_request_approved", { facts: facts({ events: ev1({ admission: "request" }) }) })), "no_access");
+  const d = decide("event_request_approved", {
+    facts: facts({ events: ev1({ admission: "request" }), access: new Set([`ev-1:${ME}`]) }),
+  });
+  assert.ok(d.go);
+  assert.equal(d.event.kind, "event_request_approved");
+  // A club mute never stops a "You're in": it's the answer to their own request.
+  const muted = facts({ events: ev1(), access: new Set([`ev-1:${ME}`]), muted: new Set([`${CLUB}:${ME}`]) });
+  assert.equal(reason(decide("event_request_approved", { facts: muted })), "go");
+  assert.equal(M.ROLE_KINDS.has("event_request"), true);
+  assert.equal(M.MUTABLE_KINDS.has("event_request"), false);
 });

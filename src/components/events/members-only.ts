@@ -13,18 +13,23 @@
  *
  * WHY "MISSING = EVERYONE". The server batch adds `visibility` to every event
  * payload in the same deploy, but older payloads, fixtures and a cached tab
- * from before it don't carry it. Anything that isn't exactly "members" reads
- * as "everyone", which is also the column's default, so a missing field can
- * never show a chip on a public event.
+ * from before it don't carry it. Anything that isn't exactly "members" or
+ * "invited" reads as "everyone", which is also the column's default, so a
+ * missing field can never show a chip on a public event. Refusals use
+ * `isClosedEvent` instead, which shuts any word but "everyone".
  *
  * PURE: no React, no DOM, so node:test can load it.
  */
 
-/** Who can see a club event: the `events.visibility` column's two values. */
-export type EventVisibility = "everyone" | "members";
+/**
+ * Who can see a club event: the `events.visibility` column's three values.
+ * "invited" (Dec 11, 2026, 20261211180000): the club's members and the
+ * members of the clubs it invites, not followers.
+ */
+export type EventVisibility = "everyone" | "members" | "invited";
 
-/** The two choices, in the order the create/edit form shows them. */
-export const EVENT_VISIBILITIES: readonly EventVisibility[] = ["everyone", "members"];
+/** The three choices, in the order the create/edit form shows them. */
+export const EVENT_VISIBILITIES: readonly EventVisibility[] = ["everyone", "members", "invited"];
 
 export const MEMBERS_ONLY_COPY = {
   /** The chip, everywhere an event shows. */
@@ -35,10 +40,10 @@ export const MEMBERS_ONLY_COPY = {
   members: "Members only",
   /** Read after an event's spoken label (a card whose words are hidden). */
   spoken: "Members only.",
-  /** The share sheet's one line when a members-only event can't go on the Board. */
-  boardOff: "Members only events can't go on the Board: followers read it.",
+  /** The share sheet's one line when a members-only or invited event can't go on the Board. */
+  boardOff: "Members only and invited events can't go on the Board: followers read it.",
   /** Added to a row's spoken label when the Board refuses it. */
-  boardOffSpoken: "members only, can't be shared on the Board",
+  boardOffSpoken: "members only or invited, can't be shared on the Board",
 } as const;
 
 /**
@@ -48,11 +53,25 @@ export const MEMBERS_ONLY_COPY = {
  * a payload type may not name the field yet (EventRef before batch E1).
  */
 export function eventVisibility(ev: object | null | undefined): EventVisibility {
-  return (ev as { visibility?: unknown } | null | undefined)?.visibility === "members" ? "members" : "everyone";
+  const v = (ev as { visibility?: unknown } | null | undefined)?.visibility;
+  return v === "members" ? "members" : v === "invited" ? "invited" : "everyone";
 }
 
+/** Exactly "members": the "Members only" chip. An invited event has its own chips (EventModeChips). */
 export function isMembersOnly(ev: object | null | undefined): boolean {
   return eventVisibility(ev) === "members";
+}
+
+/**
+ * Whether the event is shut to followers and the campus (Dec 11, 2026): any
+ * `visibility` the payload carries that isn't exactly "everyone" ("members",
+ * "invited", or a word a newer server sends). A payload with no field at all
+ * is from before the column (missing = everyone, above), so it stays open.
+ * The rule for refusals (the Board); the chips read `eventVisibility`.
+ */
+export function isClosedEvent(ev: object | null | undefined): boolean {
+  const v = (ev as { visibility?: unknown } | null | undefined)?.visibility;
+  return v !== undefined && v !== null && v !== "everyone";
 }
 
 /**
@@ -70,11 +89,12 @@ export function visibilityHint(clubName: string | null | undefined, flippingToMe
 
 /**
  * Whether the Share-an-event sheet must refuse this event in this room. The
- * Board is the one room followers read, so a members-only event can't be put
- * on it as a card (the cards route and chat_create_event_card refuse it too;
- * this only keeps the officer from picking a row that would be refused).
- * Every other room is members-only already, so the event can go there.
+ * Board is the one room followers read, so a members-only or invited event
+ * can't be put on it as a card (the cards route and chat_create_event_card
+ * refuse both, P0C27; this only keeps the officer from picking a row that
+ * would be refused). Every other room is members-only already, so the event
+ * can go there.
  */
 export function shareRefused(roomKind: string, ev: object | null | undefined): boolean {
-  return roomKind === "board" && isMembersOnly(ev);
+  return roomKind === "board" && isClosedEvent(ev);
 }

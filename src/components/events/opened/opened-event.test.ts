@@ -199,3 +199,119 @@ test("the quiet row sits centred: equal space around each word (Dec 7: \"center 
   assert.match(withMore, new RegExp(`grid-template-columns:44px ${cols(3)} 44px;justify-content:space-evenly`));
   assert.match(withMore, /<span aria-hidden="true"><\/span><a /);
 });
+
+// ── By request (Dec 11, 2026, design 2.2 and 4.2) ───────────────────────────
+
+test("\"···\" gives officers Requests on a By request club event before it ends, with the waiting count", () => {
+  const officer = { viewer_can_manage: true, is_creator: true, org_id: "club", ended: false, admission: "request" };
+  assert.deepEqual(W.menuKinds(officer), ["edit", "requests", "who", "remove"]);
+  assert.deepEqual(W.menuKinds({ ...officer, admission: "open" }), ["edit", "who", "remove"]);
+  assert.deepEqual(W.menuKinds({ ...officer, ended: true }), ["who", "remove"]);
+  assert.deepEqual(W.menuKinds({ ...officer, viewer_can_manage: false, is_creator: false }), ["report"]);
+  assert.equal(W.menuWords("requests", false), "Requests");
+  assert.equal(W.menuWords("requests", false, 0), "Requests");
+  assert.equal(W.menuWords("requests", false, 3), "Requests (3)");
+  assert.equal(W.menuWords("requests", false, Number.NaN), "Requests");
+});
+
+test("the asker's key and the line under it, per state (table 2.2)", () => {
+  assert.equal(W.askKeyWords("ask"), "Ask to go");
+  assert.equal(W.askKeyWords("requested"), "Requested");
+  assert.equal(W.askKeyWords("declined"), "Not this time");
+  assert.equal(W.askNote({ ask: "ask", request: null }), "The club's officers see your name and approve each request.");
+  assert.equal(W.askNote({ ask: "requested", request: "pending" }), "Vibe tells you if the club approves it.");
+  assert.equal(W.askNote({ ask: "declined", request: "declined" }), "The club didn't approve this one.");
+  // Approved: the usual keys are back, Going or not.
+  assert.equal(W.askNote({ ask: null, request: "approved" }), "You're in.");
+  // Open events and members: nothing.
+  assert.equal(W.askNote({ ask: null, request: null }), null);
+  assert.equal(W.askNote({ ask: undefined, request: undefined }), null);
+});
+
+test("officers' asking line: only on a By request event, exact count", () => {
+  assert.equal(W.askingWords({ canManage: true, admission: "request", pending: 3 }), "3 asking to go");
+  assert.equal(W.askingWords({ canManage: true, admission: "request", pending: 1 }), "1 asking to go");
+  assert.equal(W.askingWords({ canManage: true, admission: "request", pending: undefined }), "0 asking to go");
+  assert.equal(W.askingWords({ canManage: true, admission: "open", pending: 3 }), null);
+  assert.equal(W.askingWords({ canManage: false, admission: "request", pending: 3 }), null);
+});
+
+test("Delete on an ended event says what stays; Cancel under way with check-ins says who came stays", () => {
+  const ended = W.removeConfirmWords({ title: "Run", ended: true, rsvpCount: 4, checkedIn: 3 });
+  assert.equal(
+    ended.message,
+    "Delete this event? It comes off Vibe for everyone, and its chat is deleted. Who came stays in Past events for the club's officers.",
+  );
+  assert.equal(ended.confirm, "Delete event");
+  const cancel = (rsvpCount: number | null, checkedIn: unknown = 0) => W.removeConfirmWords({ title: "Run", ended: false, rsvpCount, checkedIn }).message;
+  // Today's lines, unchanged.
+  assert.equal(cancel(null), "Cancel Run? It's removed for everyone, and everyone who RSVP'd gets a notice.");
+  assert.equal(cancel(0), "Cancel Run? It's removed for everyone.");
+  assert.equal(cancel(1), "Cancel Run? It's removed for everyone, and the 1 person who RSVP'd gets a notice.");
+  assert.equal(cancel(12), "Cancel Run? It's removed for everyone, and the 12 people who RSVP'd get a notice.");
+  assert.equal(cancel(2, 5), "Cancel Run? It's removed for everyone, and the 2 people who RSVP'd get a notice. Who checked in stays in Past events.");
+  assert.equal(W.removeConfirmWords({ title: "Run", ended: false, rsvpCount: 0, checkedIn: null }).confirm, "Cancel event");
+});
+
+test("the toast after Delete or Cancel follows the server's answer", () => {
+  assert.deepEqual(W.removedToastWords(true, { hidden: true }), { message: "Deleted. Who came is still in Past events.", tone: "info" });
+  assert.deepEqual(W.removedToastWords(true, {}), { message: "Event deleted", tone: "info" });
+  assert.deepEqual(W.removedToastWords(false, { notified: 3, hidden: true }), { message: "Event cancelled · 3 notified", tone: "info" });
+  assert.deepEqual(W.removedToastWords(false, {}), { message: "Event cancelled", tone: "info" });
+  assert.equal(W.removedToastWords(false, { notify_failed: true }).tone, "error");
+});
+
+test("the asker's pill: its own words, no aria-pressed; a status does nothing on a tap", () => {
+  let taps = 0;
+  const ask = renderToStaticMarkup(createElement(RsvpPill, { kind: "going", on: false, night: true, size: "card", busy: false, words: "Ask to go", onPress: () => taps++ }));
+  assert.match(ask, />Ask to go</);
+  assert.doesNotMatch(ask, /aria-pressed/);
+  const declined = renderToStaticMarkup(
+    createElement(RsvpPill, { kind: "going", on: false, night: false, size: "card", busy: false, words: "Not this time", inert: true, onPress: () => taps++ }),
+  );
+  assert.match(declined, /aria-disabled="true"/);
+  assert.doesNotMatch(declined, /disabled=""/, "full strength, not switched off");
+  const requested = renderToStaticMarkup(
+    createElement(RsvpPill, { kind: "going", on: false, night: true, size: "card", busy: false, words: "Requested", dialog: true, onPress: () => {} }),
+  );
+  assert.match(requested, /aria-haspopup="dialog"/);
+  assert.equal(taps, 0);
+});
+
+test("the chips: By request, then the invited one (yours, or the host's view)", async () => {
+  const chipsPath = "../EventModeChips.tsx";
+  const { eventModeChipWords, EventModeChips } = (await import(chipsPath)) as typeof import("../EventModeChips");
+  assert.deepEqual(eventModeChipWords({ admission: "request", visibility: "everyone" }), ["By request"]);
+  assert.deepEqual(eventModeChipWords({ admission: "open", visibility: "invited" }), ["Invited clubs"]);
+  assert.deepEqual(eventModeChipWords({ admission: "request", visibility: "invited", viewer_invited: true }), ["By request", "Your club is invited"]);
+  assert.deepEqual(eventModeChipWords({ visibility: "members" }), []);
+  assert.deepEqual(eventModeChipWords({}), []);
+  assert.equal(renderToStaticMarkup(createElement(EventModeChips, { words: [] })), "");
+  const html = renderToStaticMarkup(createElement(EventModeChips, { words: ["By request"] }));
+  assert.match(html, />By request</);
+  assert.doesNotMatch(html, /<button|coral|#FF5C35/i, "words only, never coral");
+});
+
+test("the card asks and takes back through /request, and the withdraw confirm waits for the sheet to go", () => {
+  const card = code("app/campus/campus-home.tsx");
+  const src = card.slice(card.indexOf("export function EventCard("), card.indexOf("export function ConfirmDialog("));
+  assert.match(src, /\/api\/events\/\$\{encodeURIComponent\(ev\.id\)\}\/request`, \{\s*method: "PUT",\s*json: withUncheckedClubAck\(\{\}, ok\)/);
+  assert.match(src, /\/api\/events\/\$\{encodeURIComponent\(ev\.id\)\}\/request`, \{\s*method: "DELETE"/);
+  assert.match(src, /setOpened\(false\);\s*window\.setTimeout\(\(\) => setAction\(\{ kind: "withdraw" \}\), 0\);/);
+  assert.match(src, /<EventRequestsSheet\s+eventId=\{ev\.id\}/);
+  // Every new word comes from REQUEST_COPY.
+  assert.match(src, /REQUEST_COPY\.askedToast/);
+  assert.match(src, /REQUEST_COPY\.withdrawnToast/);
+});
+
+test("the new words never say the banned ones", () => {
+  const words = [
+    W.askKeyWords("ask"),
+    W.askKeyWords("requested"),
+    W.askKeyWords("declined"),
+    W.askNote({ ask: "ask", request: null }),
+    W.menuWords("requests", false, 2),
+    W.removeConfirmWords({ title: "x", ended: true, rsvpCount: 0, checkedIn: 0 }).message,
+  ].join(" | ");
+  for (const banned of [/\bCreate/i, /\bPublish/i, /verified org/i, /\battendees\b/i, /\borgs?\b/i]) assert.doesNotMatch(words, banned);
+});

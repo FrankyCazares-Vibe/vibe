@@ -73,17 +73,38 @@ const ME = "11111111-0000-4000-8000-000000000001";
 const CLUB = "dddddddd-0000-4000-8000-000000000001";
 const NEW_EVENT = "eeeeeeee-0000-4000-8000-000000000009";
 const TITLE = "Thursday night run";
+const CAMPUS = "ffffffff-0000-4000-8000-000000000001";
+const GUEST = "cccccccc-0000-4000-8000-000000000001";
 
 type Row = Record<string, unknown>;
-function setup(w: { role?: string | null; insertFails?: boolean } = {}) {
+type PostWorld = {
+  role?: string | null;
+  insertFails?: boolean;
+  /** Dec 11, 2026: the clubs `in` asks about (invited clubs), and a failing list write. */
+  clubs?: Row[];
+  inviteWriteFails?: boolean;
+};
+function setup(w: PostWorld = {}) {
   const log: string[] = [];
   const clubLog: Row[] = [];
   const notices: Row[] = [];
+  const inserts: Row[] = [];
   const answer = (table: string, calls: unknown[][]): { data: unknown; error: unknown } => {
-    if (table === "orgs") return { data: { id: CLUB, verified: true, hidden_at: null }, error: null };
+    if (table === "orgs" && calls.some((c) => c[0] === "in")) return { data: w.clubs ?? [], error: null };
+    if (table === "orgs") return { data: { id: CLUB, verified: true, hidden_at: null, campus_id: CAMPUS }, error: null };
+    if (table === "event_invited_clubs" && calls[0]?.[0] === "select") return { data: [], error: null };
+    if (table === "event_invited_clubs") {
+      log.push("invited:" + String(calls[0]?.[0]));
+      return { data: null, error: w.inviteWriteFails ? { code: "XX000", message: "boom" } : null };
+    }
+    if (table === "events" && calls[0]?.[0] === "delete") {
+      log.push("event:delete");
+      return { data: null, error: null };
+    }
     if (table === "org_members") return { data: w.role === null ? null : { role: w.role ?? "admin" }, error: null };
     if (table === "events" && calls[0]?.[0] === "insert") {
       log.push("event:insert");
+      inserts.push(calls[0][1] as Row);
       if (w.insertFails) return { data: null, error: { code: "XX000", message: "boom" } };
       return { data: { ...(calls[0][1] as Row), id: NEW_EVENT, created_at: "2026-12-07T20:00:00Z" }, error: null };
     }
@@ -93,7 +114,7 @@ function setup(w: { role?: string | null; insertFails?: boolean } = {}) {
     const calls: unknown[][] = [];
     const settle = () => Promise.resolve(answer(table, calls));
     const b: Record<string, unknown> = {};
-    for (const m of ["select", "eq", "insert", "in"]) {
+    for (const m of ["select", "eq", "insert", "in", "limit", "upsert", "delete"]) {
       b[m] = (...a: unknown[]) => {
         calls.push([m, ...a]);
         return b;
@@ -111,7 +132,7 @@ function setup(w: { role?: string | null; insertFails?: boolean } = {}) {
     clubLog,
     notices,
   };
-  return { log, clubLog, notices };
+  return { log, clubLog, notices, inserts };
 }
 
 const day = 24 * 60 * 60 * 1000;
@@ -162,4 +183,59 @@ test("POST: the new-event notice goes out after the save: Everyone to members an
       String(visibility),
     );
   }
+});
+
+// ── By request and invited clubs (Dec 11, 2026; design 7 B2) ────────────────
+
+const guest = (over: Row = {}) => ({ id: GUEST, campus_id: CAMPUS, verified: true, hidden_at: null, ...over });
+
+test("POST invited: the list is written after the insert and BEFORE the log line and the notice, which names the clubs", async () => {
+  const { log, notices, inserts } = setup({ clubs: [guest()] });
+  const b = { ...body(), visibility: "invited", invited_org_ids: [GUEST], admission: "request" };
+  const res = await post(b);
+  assert.equal(res.status, 200, await res.clone().text());
+  assert.deepEqual(log, ["event:insert", "invited:upsert", "clubLog:event_posted", "notice:event_new"]);
+  assert.equal(inserts[0]?.admission, "request");
+  assert.equal("invited_org_ids" in (inserts[0] ?? {}), false, "not a column");
+  assert.deepEqual(notices[0]?.invitedOrgIds, [GUEST]);
+  assert.equal(notices[0]?.audience, "members_and_invited");
+  const { event } = (await res.json()) as { event: Row };
+  assert.deepEqual(event.invited_org_ids, [GUEST]);
+  assert.equal("deleted_at" in event, false);
+});
+
+test("POST invited: a club that can't be invited is 400 invited_unavailable, nothing written", async () => {
+  for (const club of [guest({ verified: false }), guest({ hidden_at: "2026-12-01T00:00:00Z" }), guest({ campus_id: null })]) {
+    const { log, notices } = setup({ clubs: [club] });
+    const res = await post({ ...body(), visibility: "invited", invited_org_ids: [GUEST] });
+    assert.equal(res.status, 400);
+    assert.equal(((await res.json()) as { code: string }).code, "invited_unavailable");
+    assert.deepEqual(log, []);
+    assert.deepEqual(notices, []);
+  }
+  // The host itself can't be on its own list.
+  const self = setup({ clubs: [] });
+  assert.equal((await post({ ...body(), visibility: "invited", invited_org_ids: [CLUB] })).status, 400);
+  assert.deepEqual(self.log, []);
+});
+
+test("POST invited: a list that doesn't save deletes the event again: 500, no log line, no notice", async (t) => {
+  t.mock.method(console, "error", () => {});
+  const { log, clubLog, notices } = setup({ clubs: [guest()], inviteWriteFails: true });
+  const res = await post({ ...body(), visibility: "invited", invited_org_ids: [GUEST] });
+  assert.equal(res.status, 500);
+  assert.deepEqual(log, ["event:insert", "invited:upsert", "event:delete"]);
+  assert.deepEqual(clubLog, []);
+  assert.deepEqual(notices, []);
+});
+
+test("POST: an open event says admission 'open'; Members only + By request is refused", async () => {
+  const open = setup();
+  assert.equal((await post(body())).status, 200);
+  assert.equal(open.inserts[0]?.admission, "open");
+  const refused = setup();
+  const res = await post({ ...body(), visibility: "members", admission: "request" });
+  assert.equal(res.status, 400);
+  assert.equal(((await res.json()) as { code: string }).code, "invalid_admission");
+  assert.deepEqual(refused.log, []);
 });

@@ -532,8 +532,12 @@ export default async function OrgProfilePage({ params }: Params) {
   // the rest.
   const reportable = user && ctx?.ok ? { id: org.id, viewerIsOwner: isOfficer(viewerRole) } : null;
 
+  // `eventRequests`: requests to go waiting (Dec 11, 2026), so the phone's
+  // tray, the computer's Arc and the Club tools card count them with the
+  // join requests.
   const toolsCounts = {
     requests: officerCounts?.pendingRequests ?? null,
+    eventRequests: officerCounts ? officerCounts.pendingEventRequests : null,
     members: org.member_count,
     followers: org.follower_count,
   };
@@ -736,7 +740,12 @@ export default async function OrgProfilePage({ params }: Params) {
               <FinishSetupLine href={clubSetupPath(org.handle)} done={setup.done} total={setup.total} />
             ) : null}
             {officerRole && needsYou ? (
-              <NeedsYouLine handle={org.handle} text={needsYou} requests={officerCounts?.pendingRequests ?? 0} />
+              <NeedsYouLine
+                handle={org.handle}
+                text={needsYou}
+                // Join requests and requests to go both open Requests (Dec 11, 2026).
+                requests={(officerCounts?.pendingRequests ?? 0) + (officerCounts?.pendingEventRequests ?? 0)}
+              />
             ) : null}
 
             {/* The hidden-club line; the "Officers approve members" notice is
@@ -790,7 +799,7 @@ export default async function OrgProfilePage({ params }: Params) {
                         ended in the last 30 days, "N were there" and the
                         officers' "Who came". Draws nothing when there are none. */}
                     {/* Signed out it would only meet a 401 and draw nothing (walk R22). */}
-                    {user ? <OrgPastEvents orgId={org.id} orgHandle={org.handle} /> : null}
+                    {user ? <OrgPastEvents orgId={org.id} orgHandle={org.handle} officer={isSettingsOfficer(viewerRole)} /> : null}
                   </>
                 }
                 board={

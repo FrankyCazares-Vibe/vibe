@@ -54,7 +54,9 @@ function describe(n: ActivityRow): string {
   if (n.type === "event_cancelled") {
     return `${clubNameText(n.org)} ${cancelledLine(n.event_title, n.event_starts_at)}`;
   }
-  // The Dec 9, 2026 club kinds: from the club (or Vibe), never a person.
+  // The Dec 9, 2026 club kinds and the two request kinds (Dec 11, 2026:
+  // "New requests to go to …", "… approved your request to go to …"): from
+  // the club (or Vibe), never a person. A request opens Club tools > Requests.
   const clubWords = clubNoticeWords(factsOf(n));
   if (clubWords) return clubWords.line;
   const actor = n.actor?.name?.split(" ")[0] || n.actor?.handle || "someone";

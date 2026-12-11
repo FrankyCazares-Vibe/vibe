@@ -11,6 +11,7 @@ import {
   bubbleLabel,
   bubbleMeta,
   chipText,
+  toolCount,
   type ArcCounts,
   type ArcLayout,
   type ArcTool,
@@ -331,8 +332,7 @@ function ArcBubble({
   onSettle?: (settled: boolean) => void;
 }): JSX.Element {
   const delay = 0.06 + index * 0.045;
-  const count = tool.id === "requests" ? counts.requests : tool.id === "members" ? counts.members : tool.id === "followers" ? counts.followers : null;
-  const chip = chipText(count);
+  const chip = chipText(toolCount(tool.id, counts));
   const meta = bubbleMeta(tool.id, counts);
   const back = ARC_TOOLS.length - 1 - index;
   return (
@@ -427,7 +427,7 @@ function bubbleStyle(tool: ArcTool, selected: boolean): CSSProperties {
   };
 }
 
-/** The count on a bubble's shoulder: coral on Join requests, light on the others. */
+/** The count on a bubble's shoulder: coral on Requests, light on the others. */
 function chipStyle(hot: boolean): CSSProperties {
   return {
     position: "absolute",

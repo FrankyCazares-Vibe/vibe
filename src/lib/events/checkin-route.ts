@@ -188,7 +188,8 @@ export function clearOutcome(json: unknown): { cleared: number } | { response: N
 }
 
 /**
- * event_checkin_self_as's word (contract 3.2's table). A wrong code and a
+ * event_checkin_self_as's word (contract 3.2's table; plus "unavailable" and
+ * "ask_first", Dec 11, 2026). A wrong code and a
  * bad token each have one answer, whatever was sent: nothing tells a near
  * miss from a far one.
  */
@@ -212,6 +213,13 @@ export function selfWordOutcome(word: unknown): { already: boolean } | { respons
       return { response: accountRestrictedResponse() };
     case "terms_required":
       return { response: checkinFail(403, "terms_required") };
+    // Dec 11, 2026 (design 2.5): taken out of the club or blocked by one of
+    // its owner or officers (call 13), and a By request event without an
+    // approval. The RSVP route's codes, the check-in sentences.
+    case "unavailable":
+      return { response: checkinFail(403, "event_unavailable") };
+    case "ask_first":
+      return { response: checkinFail(409, "ask_first") };
     default:
       return { response: unexpected("self") };
   }

@@ -11,7 +11,7 @@
  * static twin's check) imports "@/..." paths.
  */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import * as nodeModule from "node:module";
 import { test } from "node:test";
 
@@ -39,6 +39,8 @@ const E = (await import(new URL("../push/event-notice.ts", import.meta.url).href
 
 const SQL = readFileSync(new URL("../../../supabase/migrations/20261209120000_notice_kinds.sql", import.meta.url), "utf8");
 const body = SQL.split("\n").filter((l) => !l.trimStart().startsWith("--")).join("\n");
+/** "By request" events (Dec 11, 2026) widen the CHECK to 20 kinds. */
+const REQUESTS_SQL_URL = new URL("../../../supabase/migrations/20261211180000_event_requests.sql", import.meta.url);
 
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const START = "2026-11-14T00:00:00Z"; // Fri Nov 13, 7:00 PM on campus
@@ -46,15 +48,31 @@ const plain = (s: string | null | undefined) => (s == null ? s : s.replace(/\s/g
 
 // ── The list and the migration ──────────────────────────────────────────────
 
-test("NOTICE_TYPES is exactly the migration's CHECK list, in order", () => {
-  const add = body.match(/add constraint notifications_type_check\s+check \(type in \(([^)]*)\)\)/);
-  assert.ok(add, "the migration adds notifications_type_check");
-  const listed = (add[1] ?? "").split(",").map((v) => v.trim().replace(/^'|'$/g, ""));
-  assert.deepEqual(listed, [...K.NOTICE_TYPES]);
+/** Every list a migration's `add constraint notifications_type_check` gives, in file order. */
+function checkLists(sqlBody: string): string[][] {
+  const re = /add constraint notifications_type_check\s+check\s*\(\s*type\s+in\s*\(([^)]*)\)\s*\)/gi;
+  return [...sqlBody.matchAll(re)].map((m) => (m[1] ?? "").split(",").map((v) => v.trim().replace(/^'|'$/g, "")));
+}
+
+test("the Dec 9 migration's CHECK list is NOTICE_TYPES' first 18, in order", () => {
+  const lists = checkLists(body);
+  assert.equal(lists.length, 1, "the migration adds notifications_type_check");
+  assert.deepEqual(lists[0], [...K.NOTICE_TYPES].slice(0, 18));
   assert.deepEqual([...K.NEW_NOTICE_TYPES], [
     "org_role_given", "org_verified", "org_verify_asked", "event_changed", "event_new",
     "board_post", "event_reminder_day", "event_reminder_hour", "repost",
   ]);
+});
+
+test("NOTICE_TYPES is exactly 20261211180000's CHECK list, in order (both request kinds last)", () => {
+  assert.ok(existsSync(REQUESTS_SQL_URL), "migration 20261211180000_event_requests.sql is in the tree");
+  const sql = readFileSync(REQUESTS_SQL_URL, "utf8");
+  const reqBody = sql.split("\n").filter((l) => !l.trimStart().startsWith("--")).join("\n");
+  const lists = checkLists(reqBody);
+  assert.ok(lists.length >= 1, "the migration adds notifications_type_check");
+  assert.deepEqual(lists.at(-1), [...K.NOTICE_TYPES]);
+  assert.deepEqual([...K.REQUEST_NOTICE_TYPES], ["event_request", "event_request_approved"]);
+  assert.deepEqual(K.NOTICE_TYPES.slice(18), ["event_request", "event_request_approved"]);
 });
 
 test("the migration is one transaction with in-transaction post-checks and the reminder index", () => {
@@ -75,6 +93,65 @@ test("every new club kind is a club notice everywhere; repost is a person's", ()
   assert.equal(E.isClubNotice("repost"), false);
   assert.equal(K.isNewClubNotice("repost"), false);
   assert.equal(K.isNewClubNotice("event_cancelled"), false);
+  // Both request kinds are club notices (critique 9): the asker's name never
+  // reaches an officer's list, and the officer never reaches the asker's.
+  for (const t of K.REQUEST_NOTICE_TYPES) {
+    assert.ok(K.NEW_CLUB_NOTICE_TYPES.includes(t), t);
+    assert.equal(K.isEventNoticeType(t), true, t);
+  }
+});
+
+// ── "By request" events (Dec 11, 2026) ──────────────────────────────────────
+
+test("request words: never the person, the club only when it was read, the event first", () => {
+  const f = { orgName: "Chess", orgHandle: "chess", eventTitle: "Blitz night", eventStartsAt: START };
+  const ask = K.clubNoticeWords({ ...f, type: "event_request" });
+  assert.equal(ask?.title, "Blitz night");
+  assert.equal(plain(ask?.detail), "New requests to go · Fri, Nov 13, 7:00 PM · Chess");
+  assert.equal(plain(ask?.line), "New requests to go to Blitz night · Fri, Nov 13, 7:00 PM");
+  const yes = K.clubNoticeWords({ ...f, type: "event_request_approved" });
+  assert.equal(yes?.title, "Blitz night");
+  assert.equal(plain(yes?.detail), "You're in · Fri, Nov 13, 7:00 PM · Chess");
+  assert.equal(plain(yes?.line), "Chess approved your request to go to Blitz night · Fri, Nov 13, 7:00 PM");
+  // A club that couldn't be read: the sentence names no club.
+  assert.equal(
+    K.clubNoticeWords({ type: "event_request_approved", eventTitle: "Blitz night" })?.line,
+    "Your request to go to Blitz night was approved",
+  );
+  assert.equal(K.clubNoticeWords({ type: "event_request" })?.line, "New requests to go to an event");
+  // The rows know no actor at all: nothing a name could come from.
+  for (const type of K.REQUEST_NOTICE_TYPES) {
+    const w = K.clubNoticeWords({ type, orgName: "Chess", eventTitle: "Blitz" });
+    for (const t of [w?.title, w?.detail, w?.line]) assert.doesNotMatch(t ?? "", /Maya|someone asked/i);
+  }
+  assert.deepEqual(K.clubNoticeVerb("event_request"), { verb: "has new requests to go to", event: true });
+  assert.deepEqual(K.clubNoticeVerb("event_request_approved"), { verb: "approved your request to go to", event: true });
+});
+
+test("request taps: an ask opens the club's Requests, an approval opens the event", () => {
+  assert.equal(K.noticeKindHref({ type: "event_request", orgHandle: "chess", eventId: "e1" }), "/orgs/chess/tools/requests");
+  assert.equal(K.noticeKindHref({ type: "event_request", eventId: "e1" }), "/campus?tab=orgs");
+  assert.equal(K.noticeKindHref({ type: "event_request_approved", orgHandle: "chess", eventId: "e1" }), "/orgs/chess?event=e1");
+  assert.equal(K.noticeKindHref({ type: "event_request_approved", eventId: "e1" }), "/campus?tab=events&event=e1");
+});
+
+test("request rows carry the event and its club; the asker is told nothing of their own", () => {
+  const { rows, skipped } = K.planNoticeRows(
+    [
+      { userId: U(2), type: "event_request", actorId: U(1), eventId: EVENT.id },
+      { userId: U(1), type: "event_request_approved", actorId: U(2), eventId: EVENT.id },
+      { userId: U(1), type: "event_request", actorId: U(1), eventId: EVENT.id },
+      { userId: U(1), type: "event_request_approved", actorId: U(2) },
+    ],
+    events,
+  );
+  assert.deepEqual(skipped.map((s) => s.reason), ["self", "no_event"]);
+  for (const r of rows) {
+    assert.equal(r.event_id, EVENT.id);
+    assert.equal(r.org_id, U(60));
+    assert.equal(r.event_title, "Blitz night");
+    assert.equal(r.event_starts_at, START);
+  }
 });
 
 // ── Words and taps ──────────────────────────────────────────────────────────
@@ -235,6 +312,7 @@ test("the static verbs match clubNoticeVerb", () => {
 const NEW_CLUB_KINDS = [
   "org_role_given", "org_verified", "org_verify_asked", "board_post",
   "event_new", "event_changed", "event_reminder_day", "event_reminder_hour",
+  "event_request", "event_request_approved",
 ];
 
 test("the static Otto corner's label matches ottoCornerLabel: never '0 new' (N10)", async () => {

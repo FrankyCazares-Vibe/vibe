@@ -1791,16 +1791,21 @@
     event_changed: ['changed the time or place of', true],
     event_reminder_day: ['reminder:', true],
     event_reminder_hour: ['reminder:', true],
+    // Dec 11, 2026 (migration 20261211180000): never the person who asked.
+    event_request: ['has new requests to go to', true],
+    event_request_approved: ['approved your request to go to', true],
   });
-  const _OTTO_EVENT_KINDS = ['event_new', 'event_changed', 'event_reminder_day', 'event_reminder_hour'];
+  const _OTTO_EVENT_KINDS = ['event_new', 'event_changed', 'event_reminder_day', 'event_reminder_hour', 'event_request_approved'];
 
   // Where a Dec 9 kind opens (noticeKindHref's twin): the event on its club's
   // page, else the club, else the Events tab; Admin > Clubs for a verify
   // request; the post for a repost; a Board post on the club's Board tab
-  // (R24, Dec 10). null for every other type.
+  // (R24, Dec 10); a request to go opens the club's Requests (Dec 11).
+  // null for every other type.
   function _ottoKindHref(n) {
     const handle = (n.org && n.org.handle) || '';
     const club = handle ? '/orgs/' + encodeURIComponent(handle) : '';
+    if (n.type === 'event_request') return club ? club + '/tools/requests' : '/campus?tab=orgs';
     if (_OTTO_EVENT_KINDS.indexOf(n.type) !== -1) {
       if (club && n.event_id) return club + '?event=' + encodeURIComponent(n.event_id);
       if (club) return club;

@@ -8,8 +8,10 @@
  * "Event." and "···" and X; the same face as the card, with no card around
  * it (the sheet is the card); Going and Interested; the counts and the chat
  * line; then the quiet buttons Add to calendar · Share · The club. "···"
- * holds Report, and for officers Edit, Who's going and Cancel (Delete once
- * it has ended).
+ * holds Report, and for officers Edit, Requests (a By request event), Who's
+ * going and Cancel (Delete once it has ended). A By request event (Dec 11,
+ * 2026) shows its chips under the face, the asker's one key in place of the
+ * pair, and officers a "3 asking to go" line under the counts.
  *
  * Phone: a vaul bottom sheet on CardSheet's numbers (as the New event sheet's
  * frame). Computer: the app's DesktopDialog. The sheet follows the phone's
@@ -33,7 +35,8 @@ import { useLayerHistory } from "@/lib/chat/use-layer-history";
 import { useIsMobile } from "@/lib/use-is-mobile";
 
 import { EventFace, type EventFaceProps } from "../card/EventFace";
-import { CIRCLE_BUTTON, DotsGlyph, FactsLine, MenuList, QUIET_BUTTON, QuietRow, RsvpKeys, type OpenedMenuItem, type OpenedRsvp } from "./OpenedParts";
+import { EventModeChips } from "../EventModeChips";
+import { AskingLine, CIRCLE_BUTTON, DotsGlyph, FactsLine, MenuList, QUIET_BUTTON, QuietRow, RsvpKeys, type OpenedMenuItem, type OpenedRsvp } from "./OpenedParts";
 import { OPENED_COPY } from "./opened-words";
 
 export type { OpenedMenuItem, OpenedRsvp } from "./OpenedParts";
@@ -52,10 +55,14 @@ export type OpenedEventSheetProps = {
   clubHref: string | null;
   menu: OpenedMenuItem[];
   onClose: () => void;
+  /** "By request", "Invited clubs", "Your club is invited" (EventModeChips' `eventModeChipWords`). */
+  modes?: readonly string[];
+  /** Officers of a By request event: "3 asking to go", opening the Requests sheet. */
+  asking?: { words: string; pending: number; onOpen: () => void } | null;
 };
 
 export function OpenedEventSheet(props: OpenedEventSheetProps) {
-  const { face, rsvp, counts, chatLine, calendarHref, onShare, clubHref, menu, onClose } = props;
+  const { face, rsvp, counts, chatLine, calendarHref, onShare, clubHref, menu, onClose, modes, asking } = props;
   const night = useNightTheme();
   const phone = useIsMobile();
   const t = palette(night);
@@ -82,8 +89,10 @@ export function OpenedEventSheet(props: OpenedEventSheetProps) {
   const body = (
     <>
       <EventFace night={night} bare {...face} ariaLabel={typeof face.title === "string" ? face.title : undefined} style={{ marginTop: phone ? 16 : 0 }} />
+      {modes?.length ? <EventModeChips words={modes} style={{ marginTop: 4 }} /> : null}
       <RsvpKeys night={night} rsvp={rsvp} />
       <FactsLine night={night} counts={counts} chatLine={chatLine} />
+      {asking ? <AskingLine night={night} words={asking.words} pending={asking.pending} onOpen={asking.onOpen} /> : null}
       <QuietRow night={night} calendarHref={calendarHref} onShare={onShare} clubHref={clubHref} more={phone ? null : moreButton} />
       {phone ? null : menuList}
     </>

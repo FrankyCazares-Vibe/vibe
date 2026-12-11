@@ -26,6 +26,9 @@ import {
   isCampusMidnight,
   wallToMs,
 } from "@/components/campus/tonight/campus-time";
+import { visibilityHint, type EventVisibility } from "@/components/events/members-only";
+import { INVITED_CLUBS_MAX, type EventAdmission } from "@/lib/events/admission";
+import { REQUEST_COPY } from "@/lib/events/request-copy";
 import type { VibeFailure } from "@/lib/feedback/request";
 
 import { EVENT_MAX_DURATION_DAYS, EVENT_START_GRACE_MS } from "./manage";
@@ -430,8 +433,23 @@ export type EventFormValues = {
   location: string;
   startMs: number | null;
   endMs: number | null;
-  visibility: "everyone" | "members";
+  visibility: EventVisibility;
+  /** "By request" (Dec 11, 2026); omitted = "open". */
+  admission?: EventAdmission;
+  /** The invited clubs' ids (only read under "invited"); omitted = none. */
+  invitedOrgIds?: readonly string[];
 };
+
+/** The same ids in one order, without repeats: an invite list compares as a set. */
+export function sortedIds(ids: readonly string[] | undefined): string[] {
+  return [...new Set(ids ?? [])].sort();
+}
+
+function sameIds(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  const x = sortedIds(a);
+  const y = sortedIds(b);
+  return x.length === y.length && x.every((id, i) => id === y[i]);
+}
 
 /**
  * What an edit sends: only what changed. Times compare as instants, and the
@@ -439,19 +457,86 @@ export type EventFormValues = {
  * so an untouched start (maybe already past, an event under way) is never
  * sent back and re-checked.
  */
-export function editChanges(initial: EventFormValues, draft: EventFormValues): Record<string, string> {
-  const out: Record<string, string> = {};
+export function editChanges(initial: EventFormValues, draft: EventFormValues): Record<string, string | string[]> {
+  const out: Record<string, string | string[]> = {};
   if (draft.title.trim() !== initial.title.trim()) out.title = draft.title.trim();
   if (draft.description.trim() !== initial.description.trim()) out.description = draft.description.trim();
   if (draft.location.trim() !== initial.location.trim()) out.location = draft.location.trim();
   if (draft.startMs !== null && draft.startMs !== initial.startMs) out.starts_at = new Date(draft.startMs).toISOString();
   if (draft.endMs !== null && draft.endMs !== initial.endMs) out.ends_at = new Date(draft.endMs).toISOString();
   if (draft.visibility !== initial.visibility) out.visibility = draft.visibility;
+  // By request and the invite list (Dec 11, 2026, design 4.1): only what
+  // changed. The list goes whole (the route replaces it as a set), and only
+  // under "invited": leaving "invited" is the visibility change alone.
+  const admission = draft.admission ?? "open";
+  if (admission !== (initial.admission ?? "open")) out.admission = admission;
+  if (draft.visibility === "invited" && (initial.visibility !== "invited" || !sameIds(initial.invitedOrgIds, draft.invitedOrgIds))) {
+    out.invited_org_ids = sortedIds(draft.invitedOrgIds);
+  }
   return out;
 }
 
+// ── Who can see it, By request, invited clubs (Dec 11, 2026, design 4.1) ────
+
+type Audience = Pick<EventFormValues, "visibility" | "invitedOrgIds">;
+
+/**
+ * Whether an edit takes people out of who can see the event (design 2.3):
+ * the server then takes their RSVPs and requests off, so the line says so.
+ * Everyone to Members only or Clubs you invite, Clubs you invite to Members
+ * only, or an invited club taken off the list. Widening takes nobody off.
+ */
+export function audienceNarrows(initial: Audience, draft: Audience): boolean {
+  if (draft.visibility === "everyone") return false;
+  if (initial.visibility === "everyone") return true;
+  if (draft.visibility === "members") return initial.visibility === "invited"; // fail-open-scan: ok composer state, both sides exact
+  if (initial.visibility !== "invited") return false;
+  const kept = new Set(draft.invitedOrgIds ?? []);
+  return (initial.invitedOrgIds ?? []).some((id) => !kept.has(id));
+}
+
+/** The quiet line under "Who can see it": today's two lines, and the invited one. */
+export function audienceHint(p: { visibility: EventVisibility; clubName: string | null | undefined; narrowing: boolean }): string {
+  if (p.visibility === "members") return visibilityHint(p.clubName, p.narrowing); // fail-open-scan: ok composer state: the picked choice
+  if (p.visibility === "invited") {
+    const line = REQUEST_COPY.invitedHint(p.clubName?.trim() || "the club");
+    return p.narrowing ? `${line} ${REQUEST_COPY.invitedFlip}` : line;
+  }
+  return `${REQUEST_COPY.everyone} can see it.`;
+}
+
+/**
+ * The line under the By request switch. Under Members only the switch is
+ * off and says why; on an edit that flips it, what happens to people.
+ * `initial` is null for a new event.
+ */
+export function admissionHint(p: {
+  visibility: EventVisibility;
+  admission: EventAdmission;
+  initial: EventAdmission | null;
+  clubName: string | null | undefined;
+}): string {
+  if (p.visibility === "members") return REQUEST_COPY.byRequestMembersOnly; // fail-open-scan: ok composer state: the picked choice
+  const line = REQUEST_COPY.byRequestHint(p.clubName?.trim() || "the club");
+  if (p.initial === "open" && p.admission === "request") return `${line} ${REQUEST_COPY.flipToRequest}`;
+  if (p.initial === "request" && p.admission === "open") return `${line} ${REQUEST_COPY.flipToOpen}`;
+  return line;
+}
+
+/** Members only events are never By request (members never ask; the CHECK refuses the pair). */
+export function admissionFor(visibility: EventVisibility, admission: EventAdmission): EventAdmission {
+  return visibility === "members" ? "open" : admission; // fail-open-scan: ok composer state: the picked choice
+}
+
+/** "Clubs you invite" needs 1 to 10 clubs before the key turns on. */
+export function inviteListOk(visibility: EventVisibility, ids: readonly string[]): boolean {
+  if (visibility !== "invited") return true;
+  const n = sortedIds(ids).length;
+  return n >= 1 && n <= INVITED_CLUBS_MAX;
+}
+
 /** The parts of the card a refusal can point at; "times" is the When row and the tile. */
-export type EventFormField = "title" | "description" | "location" | "times" | "cover";
+export type EventFormField = "title" | "description" | "location" | "times" | "cover" | "audience";
 
 /**
  * The line and the part for a refused create or edit (moved from
@@ -477,7 +562,9 @@ export function eventFormFailure(r: VibeFailure): { message: string; field: Even
               ? "location"
               : r.code === "invalid_cover" || r.code === "picture_removed"
                 ? "cover"
-                : null;
+                : r.code === "invalid_visibility" || r.code === "invalid_admission" || r.code === "invalid_invited" || r.code === "invited_unavailable"
+                  ? "audience"
+                  : null;
   // A cover moderators took down is a 422 (Oct 23, 2026), which describeFailure
   // would say as "Couldn't save… Try again.": trying again changes nothing,
   // so its own sentence ("…Choose a different one.") is kept too.

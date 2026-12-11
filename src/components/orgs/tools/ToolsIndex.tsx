@@ -3,7 +3,8 @@
 /**
  * Club tools' first screen (the club's view, wave 2, C10; B_Board_Tools):
  * three groups of rows. Bring people in (Share the club, Invite members,
- * the members' link), People (join requests, members, followers, officers,
+ * the members' link), People (requests: join requests and, since Dec 11,
+ * 2026, requests to go; members, followers, officers,
  * each with its exact count) and The club (Edit the page, past events,
  * Club settings, Club log). Each row opens its own page; Share and Invite act here.
  *
@@ -18,6 +19,7 @@ import { useRef, useState } from "react";
 import { AskVerifyButton } from "@/components/orgs/AskVerifyButton";
 import { OrgInviteSheet } from "@/components/orgs/OrgInviteSheet";
 import { quietStyle } from "@/components/orgs/club-tool-styles";
+import { REQUEST_COPY } from "@/lib/events/request-copy";
 import { copyText } from "@/lib/feedback/request";
 import { nativeShare } from "@/lib/native/bridge";
 import { appShellOnClient } from "@/lib/native/detect";
@@ -36,11 +38,18 @@ import {
   SlidersIcon,
 } from "./icons";
 import { Group, NavRow, ToolsHeader } from "./tools-ui";
-import type { ToolsClub } from "./types";
+import { requestsWaiting, type ToolsClub } from "./types";
 
 /** Each null when its read failed: the row then shows no number, never a zero. */
 export type ToolsCounts = {
+  /** Join requests waiting. */
   requests: number | null;
+  /**
+   * Requests to go waiting on the club's upcoming events (Dec 11, 2026). The
+   * "Requests" row shows the sum (`requestsWaiting`); left out, the join
+   * count alone.
+   */
+  eventRequests?: number | null;
   members: number | null;
   followers: number | null;
   officers: number | null;
@@ -75,6 +84,7 @@ export function ToolsIndex({
   onOpen?: (target: ToolsIndexTarget) => void;
 }) {
   const [invite, setInvite] = useState<"sheet" | "modal" | null>(null);
+  const waiting = requestsWaiting(counts.requests, counts.eventRequests);
   // In the panel, focus goes back to Invite members when the window closes
   // (it hands none back itself, and the arc's dialog would lose it).
   const inviteFrom = useRef<HTMLElement | null>(null);
@@ -141,12 +151,13 @@ export function ToolsIndex({
       )}
 
       <Group label="People">
+        {/* Join requests and requests to go, on one page (design 4.4). */}
         <NavRow
           icon={<InboxIcon />}
-          label="Join requests"
+          label={REQUEST_COPY.menuItem}
           {...go("requests", `${tools}/requests`)}
-          count={counts.requests}
-          dot={(counts.requests ?? 0) > 0}
+          count={waiting}
+          dot={(waiting ?? 0) > 0}
         />
         <NavRow icon={<PeopleIcon />} label="Members" {...go("members", `${tools}/members`)} count={counts.members} />
         <NavRow icon={<EyeIcon />} label="Followers" {...go("followers", `${tools}/followers`)} count={counts.followers} />

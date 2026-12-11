@@ -59,6 +59,8 @@ export type CheckinErrorCode =
   | "checkin_too_many_tries"
   | "checkin_unavailable"
   | "club_unchecked"
+  | "event_unavailable"
+  | "ask_first"
   | "request_failed";
 
 /** A refusal: `{ ok: false, code, error }`, `error` a sentence a person can read. */
@@ -205,6 +207,12 @@ export const CHECKIN_ERRORS: Record<CheckinErrorCode, string> = {
   // The same words as UNCHECKED_CLUB_LINE (unchecked-club.ts; this file
   // imports nothing, and unchecked-club.test.ts keeps the two equal).
   club_unchecked: "Vibe hasn't checked this club. Its officers can see your name.",
+  // Dec 11, 2026 (calls 13 and By request): the same words as REQUEST_COPY's
+  // checkinUnavailable and checkinAskFirst (request-copy.ts; this file
+  // imports nothing, and event-checkin.test.ts keeps them equal). Never
+  // names a block or a removal.
+  event_unavailable: "You can't check in at this club's events right now.",
+  ask_first: "This event is by request. Ask to go, and an officer can let you in.",
   request_failed: "Something went wrong. Try again.",
 };
 

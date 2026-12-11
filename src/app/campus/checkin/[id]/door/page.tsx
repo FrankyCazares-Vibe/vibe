@@ -63,6 +63,8 @@ export default async function DoorPage({ params }: Props) {
     .from("events")
     .select("id,title,starts_at,ends_at,org_id")
     .eq("id", id)
+    // A hidden event (call 14) has no door: 404, its officers' too.
+    .is("deleted_at", null)
     .maybeSingle();
   if (evErr) {
     console.error("[campus/checkin/:id/door event]", evErr.code);

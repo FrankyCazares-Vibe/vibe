@@ -134,6 +134,21 @@ test("the clubs I run: owner/admin only, counts kept only when whole, one row pe
   assert.deepEqual(m.readClubsYouRun({ clubs: [] }), []);
 });
 
+test("requests to go add to the count every dot reads (Dec 11, 2026); unknown join requests stay unknown", () => {
+  const row = (requests: unknown, event_requests?: unknown) => ({
+    org_id: "a", handle: "sae", name: "SAE", logo_url: null, role: "owner", requests,
+    ...(event_requests === undefined ? {} : { event_requests }),
+  });
+  const read = (r: object) => m.readClubsYouRun({ clubs: [r] })?.[0];
+  assert.deepEqual([read(row(2, 3))?.requests, read(row(2, 3))?.event_requests], [5, 3]);
+  assert.deepEqual([read(row(0, 1))?.requests, read(row(0, 1))?.event_requests], [1, 1]);
+  // An older answer without the field, or a count that isn't whole: nothing added.
+  assert.deepEqual([read(row(2))?.requests, read(row(2))?.event_requests], [2, null]);
+  assert.deepEqual([read(row(2, -1))?.requests, read(row(2, 1.5))?.event_requests], [2, null]);
+  // Join requests unknown: the total is unknown, never a guess.
+  assert.equal(read(row(null, 4))?.requests, null);
+});
+
 test("the clubs I run: verified and board_id are lenient on read (older answers lack them)", () => {
   const board = "0b6c1c2e-4b8a-4d55-9a71-2f6f0c1d9e11";
   const clubs = m.readClubsYouRun({

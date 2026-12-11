@@ -111,7 +111,8 @@ export function Sections9To10() {
             </li>
             <li>everything you posted, sent, liked, saved or voted on;</li>
             <li>
-              your follows, message requests, club memberships and titles,
+              your follows, message requests, requests to go, club
+              memberships and titles,
               RSVPs, event
               check-ins, blocks and mutes, club mutes included;
             </li>

@@ -118,6 +118,9 @@ export type CalendarEntry =
  * Members only (Oct 22, 2026): the RSVPs are read on the viewer's client, so
  * `event_visible` drops a members-only event of a club they left (the inner
  * join leaves the row out); each `rsvp` entry carries `visibility`.
+ * A hidden event (deleted after it ended or once people checked in, call 14;
+ * Dec 11, 2026) leaves every calendar, its officers' too (`event_visible`
+ * still shows it to them, for Past events).
  */
 export async function GET(req: Request) {
   const supabase = await createSupabaseServerClient();
@@ -148,6 +151,7 @@ export async function GET(req: Request) {
       )
       .eq("user_id", user.id)
       .in("status", ["going", "maybe"])
+      .is("event.deleted_at", null)
       .gte("event.starts_at", from)
       .lte("event.starts_at", to),
     supabase

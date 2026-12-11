@@ -19,6 +19,13 @@ import type { LeaveRsvpEvent } from "./join-copy";
  *
  * "UPCOMING" is `ends_at > now`, the trigger's own test, so an event under
  * way counts. Check-ins are their own table (event_checkins) and stay.
+ * A HIDDEN event (`deleted_at` set, call 14; Dec 11, 2026) is neither warned
+ * about nor touched: its RSVPs stay as the record of who came.
+ *
+ * Invited-club events and By request events (Dec 11, 2026) need nothing
+ * here: the `org_members_event_access_on_leave` trigger (20261211180000)
+ * drops an invited event's RSVP when the person has no club left that sees
+ * it, and keeps a By request Going with a stored approval.
  *
  * SERVICE ROLE for both: after the leave the student's own client can't see
  * those events at all, and the preview must not depend on a policy detail.
@@ -55,10 +62,11 @@ type RsvpRow = {
 function membersOnlyRsvps(client: SupabaseClient, orgId: string, userId: string, nowIso: string) {
   return client
     .from("rsvps")
-    .select("status, event:events!inner(id, title, starts_at, ends_at, org_id, visibility)")
+    .select("status, event:events!inner(id, title, starts_at, ends_at, org_id, visibility, deleted_at)")
     .eq("user_id", userId)
     .eq("event.org_id", orgId)
     .eq("event.visibility", "members")
+    .is("event.deleted_at", null)
     .gt("event.ends_at", nowIso);
 }
 

@@ -102,7 +102,7 @@ function setup(w: World) {
       const r: Read = { table, calls: [] };
       reads.push(r);
       const builder: Record<string, unknown> = {};
-      for (const m of ["select", "eq", "order", "limit", "insert", "single"]) {
+      for (const m of ["select", "eq", "is", "order", "limit", "insert", "single"]) {
         builder[m] = (...args: unknown[]) => {
           r.calls.push([m, ...args]);
           return builder;
@@ -160,6 +160,7 @@ test("an officer gets the club's own events: newest posted first, at most 10, fi
     assert.deepEqual(reads[0]?.calls, [
       ["select", "id,title,starts_at,ends_at,location"],
       ["eq", "org_id", ORG],
+      ["is", "deleted_at", null],
       ["order", "created_at", { ascending: false }],
       ["limit", 10],
     ]);

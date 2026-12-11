@@ -9,8 +9,10 @@ import { vbButton } from "@/components/ui/vibe-button";
 import { emitCalendarChanged } from "@/lib/calendar/calendar-sync";
 import type { EventCard, ThreadRoom } from "@/lib/chat/types";
 import { eventWhen, eventWhenSpoken } from "@/lib/chat/when";
+import { REQUEST_COPY } from "@/lib/events/request-copy";
 import { sendAfterUncheckedClubAsk, withUncheckedClubAck } from "@/lib/events/unchecked-club";
 import { vibeRequest } from "@/lib/feedback/request";
+import { toast } from "@/lib/feedback/toast";
 
 import { toastSendFailure } from "../send-failure";
 import { palette, SERIF } from "../v2-tokens";
@@ -51,6 +53,12 @@ import { Chevron, ClubDisc, CoralDisc, PillSpinner, Ring } from "./card-parts";
  * "Members only" chip under its title, and the card's label says it. Such a
  * card is never on the Board (followers read it; the server refuses it and
  * leaves it out of followers' reads), so it only shows in members' rooms.
+ *
+ * By request (Dec 11, 2026, design 4.2): for a viewer who must ask
+ * (`viewer_ask` set by the card read) the two pills become one key: "Ask to
+ * go" (PUT /api/events/<id>/request), "Requested" (a tap asks, in the card,
+ * whether to take it back: DELETE), "Not this time" (a status). Members and
+ * approved askers keep the pills. Invited events never reach the Board.
  */
 export type EventCardViewProps = {
   card: EventCard;
@@ -74,9 +82,40 @@ type Status = "going" | "maybe";
 
 export function EventCardView({ card, content, room, createdAt, author, isMine, night, header, onRefresh, onOpenEventChat, onAnnounce }: EventCardViewProps) {
   const t = palette(night);
-  const [busy, setBusy] = useState<Status | null>(null);
+  const [busy, setBusy] = useState<Status | "ask" | null>(null);
+  const [confirming, setConfirming] = useState(false);
   const event = card.event;
   const org = room?.org ?? null;
+
+  // The asker's key (By request): ask, or take a waiting request back.
+  const askOrWithdraw = async (withdraw: boolean) => {
+    if (!event || busy !== null) return;
+    setBusy("ask");
+    setConfirming(false);
+    const url = `/api/events/${encodeURIComponent(event.id)}/request`;
+    const sent = withdraw
+      ? { cancelled: false as const, result: await vibeRequest(url, { method: "DELETE", failure: REQUEST_COPY.withdrawFailed, quiet: true }) }
+      : await sendAfterUncheckedClubAsk("rsvp", (ok) =>
+          vibeRequest<{ request?: unknown }>(url, { method: "PUT", json: withUncheckedClubAck({}, ok), failure: REQUEST_COPY.askFailed, quiet: true }),
+        );
+    setBusy(null);
+    if (sent.cancelled) return;
+    const r = sent.result;
+    if (!r.ok) {
+      toastSendFailure(r);
+      if (r.status === 409) onRefresh(createdAt);
+      return;
+    }
+    // An approved request already there (a stale card): they're in, so no "Asked" line.
+    if (!withdraw && (r.data as { request?: unknown } | null)?.request === "approved") {
+      onRefresh(createdAt);
+      return;
+    }
+    const said = withdraw ? REQUEST_COPY.withdrawnToast : REQUEST_COPY.askedToast;
+    toast({ message: said, tone: "info" });
+    onRefresh(createdAt);
+    onAnnounce(said);
+  };
 
   const rsvp = async (status: Status) => {
     if (!event || busy !== null) return;
@@ -159,6 +198,52 @@ export function EventCardView({ card, content, room, createdAt, author, isMine, 
     );
   };
 
+  // By request: one key for a viewer who must ask (design 2.2); null keeps the pills.
+  const ask = event.viewer_ask ?? null;
+  const askKey = ask ? (
+    <div style={{ marginTop: 10, display: "flex", flexDirection: "column", gap: 6 }}>
+      {ask === "ask" ? (
+        <button
+          type="button"
+          aria-busy={busy === "ask" || undefined}
+          aria-disabled={busy !== null || undefined}
+          onClick={() => void askOrWithdraw(false)}
+          className={vbButton({ variant: "secondary", size: "sm", block: true })}
+        >
+          {busy === "ask" ? <PillSpinner color="currentColor" /> : null}
+          {busy === "ask" ? REQUEST_COPY.asking : REQUEST_COPY.ask}
+        </button>
+      ) : (
+        <button
+          type="button"
+          aria-disabled={ask === "declined" || busy !== null || undefined}
+          aria-busy={busy === "ask" || undefined}
+          aria-expanded={ask === "requested" ? confirming : undefined}
+          onClick={ask === "requested" ? () => setConfirming((c) => !c) : undefined}
+          className={vbButton({ variant: "secondary", size: "sm", block: true, status: true })}
+        >
+          {ask === "requested" ? REQUEST_COPY.requested : REQUEST_COPY.declined}
+        </button>
+      )}
+      {/* Asked in the card, not over it: a chat bubble has no room for a dialog layer. */}
+      {ask === "requested" && confirming ? (
+        <div role="group" aria-label={REQUEST_COPY.withdrawTitle} style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <span style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.35, color: t.ink }}>
+            {REQUEST_COPY.withdrawTitle} {REQUEST_COPY.withdrawBody}
+          </span>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" onClick={() => void askOrWithdraw(true)} className={vbButton({ variant: "danger", size: "sm" })}>
+              {REQUEST_COPY.withdrawYes}
+            </button>
+            <button type="button" onClick={() => setConfirming(false)} className={vbButton({ variant: "quiet", size: "sm" })}>
+              {REQUEST_COPY.withdrawNo}
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  ) : null;
+
   return (
     <article aria-label={label}>
       {band}
@@ -168,14 +253,16 @@ export function EventCardView({ card, content, room, createdAt, author, isMine, 
         {membersOnly ? <MembersOnlyChip style={{ alignSelf: "flex-start", marginTop: 5 }} /> : null}
         <div style={{ marginTop: 3, fontSize: 13, fontWeight: 500, lineHeight: 1.35, color: t.secondary, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{eventPlaceLine(event.location, when)}</div>
         {card.note !== null ? <div style={{ marginTop: 4, fontSize: 13.5, fontWeight: 500, lineHeight: 1.35, color: t.secondary, overflowWrap: "anywhere" }}>{card.note}</div> : null}
-        {!closed ? (
+        {!closed && ask ? askKey : null}
+        {!closed && !ask ? (
           <div role="group" aria-label="Your RSVP" style={{ marginTop: 10, display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
             {pill("going", "Going")}
             {/* "Interested", not "Maybe" (Oct 19, 2026, decision 12). */}
             {pill("maybe", "Interested")}
           </div>
         ) : null}
-        {showAppearLine(event) ? <div style={{ marginTop: 6, fontSize: 12, fontWeight: 500, lineHeight: 1.35, color: t.secondary }}>{APPEAR_LINE}</div> : null}
+        {/* An asker isn't in the event chat (only the club's members are). */}
+        {showAppearLine(event) && !ask ? <div style={{ marginTop: 6, fontSize: 12, fontWeight: 500, lineHeight: 1.35, color: t.secondary }}>{APPEAR_LINE}</div> : null}
         <div style={{ minHeight: 44, display: "flex", alignItems: "center", gap: 8 }}>
           <span style={{ fontSize: 13, fontWeight: 700, color: t.ink }}>{goingWord(event.going_count)}</span>
           {event.room_id !== null ? (

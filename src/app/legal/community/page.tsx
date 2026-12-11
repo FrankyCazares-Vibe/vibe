@@ -139,7 +139,7 @@ export default function CommunityGuidelinesPage() {
         founder checked that club. A club made with a setup link starts
         unchecked, with no seal, until a founder checks it. If you&apos;re not
         in an unchecked club, Vibe reminds you that its officers can see your
-        name before you RSVP or check in at one of its events.
+        name before you RSVP, ask to go or check in at one of its events.
       </LegalP>
       <LegalP>
         <strong>Names.</strong> Use any language, accents, nicknames and emoji.

@@ -104,18 +104,33 @@ const OTHER = "11111111-0000-4000-8000-000000000002";
 const LEFT = "11111111-0000-4000-8000-000000000003";
 const at = (call: Call[], method: string, column: string) => call.find((c) => c[0] === method && c[1] === column)?.[2];
 
-type RsvpWorld = { visibility?: string; member?: boolean; memberError?: boolean; viewerCampus?: string | null };
+type RsvpWorld = {
+  /** What event_part_state answers (Dec 11, 2026: the one rule). Unset: "ok". */
+  part?: string;
+  partError?: boolean;
+  member?: boolean;
+  memberError?: boolean;
+  viewerCampus?: string | null;
+};
 
 function rsvpWorld(w: RsvpWorld) {
   const serviceLog: Logged[] = [];
   const cookieLog: Logged[] = [];
-  const service = fakeClient((table) => {
-    if (table === "events") return { data: { id: EVENT, org_id: ORG, creator_id: OTHER, ...(w.visibility ? { visibility: w.visibility } : {}) } };
-    if (table === "orgs") return { data: { hidden_at: null, campus_id: "iu-bloomington" } };
-    if (table === "users") return { data: { campus_id: w.viewerCampus === undefined ? "iu-bloomington" : w.viewerCampus } };
-    if (table === "org_members") return w.memberError ? { error: { code: "57014", message: "x" } } : { data: w.member ? [{ user_id: ME }] : [] };
-    throw new Error(`unexpected service read of ${table}`);
-  }, serviceLog);
+  const rpcCalls: { name: string; args: unknown }[] = [];
+  const service = {
+    ...fakeClient((table) => {
+      if (table === "events") return { data: { id: EVENT, org_id: ORG, creator_id: OTHER } };
+      if (table === "orgs") return { data: { hidden_at: null, campus_id: "iu-bloomington" } };
+      if (table === "users") return { data: { campus_id: w.viewerCampus === undefined ? "iu-bloomington" : w.viewerCampus } };
+      if (table === "org_members") return w.memberError ? { error: { code: "57014", message: "x" } } : { data: w.member ? [{ user_id: ME }] : [] };
+      throw new Error(`unexpected service read of ${table}`);
+    }, serviceLog),
+    rpc: async (name: string, args: unknown) => {
+      rpcCalls.push({ name, args });
+      if (name !== "event_part_state") throw new Error(`unexpected rpc ${name}`);
+      return w.partError ? { data: null, error: { code: "57014", message: "x" } } : { data: w.part ?? "ok", error: null };
+    },
+  };
   const cookie = {
     auth: { getUser: async () => ({ data: { user: { id: ME } }, error: null }) },
     ...fakeClient((table) => {
@@ -124,48 +139,59 @@ function rsvpWorld(w: RsvpWorld) {
     }, cookieLog),
   };
   (globalThis as unknown as { __mo: unknown }).__mo = { service, cookie };
-  return { serviceLog, cookieLog };
+  return { serviceLog, cookieLog, rpcCalls };
 }
 
 const put = async (status = "going") =>
   PUT(new Request("http://vibe.test/", { method: "PUT", body: JSON.stringify({ status }) }), { params: Promise.resolve({ id: EVENT }) });
 
-test("RSVP to a members-only event: 404 not_found for a non-member, nothing written", async (t) => {
+test("RSVP to an event the viewer is outside of (Members only, invited, hidden): 404 not_found, nothing written", async (t) => {
   t.mock.method(console, "error", () => {});
-  const { serviceLog, cookieLog } = rsvpWorld({ visibility: "members", member: false });
+  const { cookieLog, rpcCalls } = rsvpWorld({ part: "outside" });
   const res = await put();
   assert.equal(res.status, 404);
   assert.deepEqual(await res.json(), { ok: false, error: "Event not found", code: "not_found" });
   assert.equal(cookieLog.some((l) => l.table === "rsvps"), false, "no upsert");
-  const membership = serviceLog.find((l) => l.table === "org_members")!.calls;
-  assert.deepEqual([at(membership, "eq", "org_id"), at(membership, "eq", "user_id")], [ORG, ME]);
+  assert.deepEqual(rpcCalls, [{ name: "event_part_state", args: { p_event_id: EVENT, p_user: ME } }]);
   // Same answer, and still no write, for a viewer with no home campus (that rule can't be skipped past).
-  rsvpWorld({ visibility: "members", member: false, viewerCampus: null });
+  rsvpWorld({ part: "outside", viewerCampus: null });
   assert.equal((await put()).status, 404);
 });
 
-test("RSVP to a members-only event: a member goes through, with ONE membership read", async () => {
-  const { serviceLog, cookieLog } = rsvpWorld({ visibility: "members", member: true });
+test("RSVP (Dec 11, 2026): kept out is 403 event_unavailable, By request without approval is 409 ask_first", async () => {
+  const kept = rsvpWorld({ part: "kept_out" });
+  const r1 = await put();
+  assert.equal(r1.status, 403);
+  assert.deepEqual(await r1.json(), { ok: false, error: "You can't go to this club's events right now.", code: "event_unavailable" });
+  assert.equal(kept.cookieLog.some((l) => l.table === "rsvps"), false);
+  const ask = rsvpWorld({ part: "ask" });
+  const r2 = await put("maybe");
+  assert.equal(r2.status, 409);
+  assert.deepEqual(await r2.json(), { ok: false, error: "This event is by request. Tap Ask to go.", code: "ask_first" });
+  assert.equal(ask.cookieLog.some((l) => l.table === "rsvps"), false);
+});
+
+test("RSVP: \"ok\" goes through; the write is the viewer's own upsert", async () => {
+  const { cookieLog } = rsvpWorld({ part: "ok", member: true });
   const res = await put("maybe");
   assert.equal(res.status, 200);
   const upsert = cookieLog.find((l) => l.table === "rsvps")!.calls[0];
   assert.deepEqual(upsert[1], { event_id: EVENT, user_id: ME, status: "maybe" });
-  assert.equal(serviceLog.filter((l) => l.table === "org_members").length, 1);
 });
 
-test("RSVP: a failed membership read on a members-only event is a 500, never a guess", async (t) => {
+test("RSVP: a failed part-state read is a 500, never a guess", async (t) => {
   t.mock.method(console, "error", () => {});
-  const { cookieLog } = rsvpWorld({ visibility: "members", memberError: true });
+  const { cookieLog } = rsvpWorld({ partError: true });
   assert.equal((await put()).status, 500);
   assert.equal(cookieLog.some((l) => l.table === "rsvps"), false);
+  rsvpWorld({ part: "something_new" });
+  assert.equal((await put()).status, 500);
 });
 
-test("RSVP to an Everyone event (or a row without the column) at home: no membership read at all", async () => {
-  for (const visibility of ["everyone", undefined]) {
-    const { serviceLog } = rsvpWorld({ visibility, member: false });
-    assert.equal((await put()).status, 200, String(visibility));
-    assert.equal(serviceLog.some((l) => l.table === "org_members"), false, String(visibility));
-  }
+test("RSVP at home: no membership read at all", async () => {
+  const { serviceLog } = rsvpWorld({ part: "ok", member: false });
+  assert.equal((await put()).status, 200);
+  assert.equal(serviceLog.some((l) => l.table === "org_members"), false);
 });
 
 // ── collectCancelRecipients' membersOf ───────────────────────────────────────
