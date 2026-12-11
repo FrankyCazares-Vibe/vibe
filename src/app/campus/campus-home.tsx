@@ -284,6 +284,8 @@ declare global {
         options?: {
           onDone?: () => void;
           onSkip?: () => void;
+          /** The tour part, for the whole-tour count ("3 / 13"). */
+          leg?: string;
         },
       ) => void;
       isRunning: () => boolean;
@@ -842,6 +844,8 @@ export function CampusHome({
       window.OttoTour.start(steps, {
         onDone: () => finish(true),
         onSkip: () => finish(false),
+        // The whole-tour count ("3 / 13") starts with this part.
+        leg: "campus",
       });
     }).catch(() => {
       /* the tour script didn't load; the page works without it */

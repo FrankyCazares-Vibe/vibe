@@ -10,8 +10,8 @@
  * WHAT SHOWS WHERE
  * - The store app, or the installed web app on a phone, with this device's
  *   status `off` → the push ask (B2). Never on `on` / `denied` / `hidden` /
- *   `unsupported` / `needs-install`, never before the status is known, never
- *   on a computer.
+ *   `unsupported` / `needs-install`, never before the status is known. (A
+ *   computer: only at a moment, see COMPUTERS below.)
  * - An iPhone or Android BROWSER TAB → "Get the app", only once that store's
  *   listing URL is set (B3), and only while this device isn't getting
  *   notifications some other way (status `off`, or `needs-install` on an
@@ -21,7 +21,7 @@
  * - In-app browsers (Instagram, TikTok…) show nothing yet (B3). On Android
  *   those land in "android-other" together with Edge, Opera, Firefox and
  *   plain web views, which the platform can't tell apart, so no Android
- *   "other" tab is asked either.
+ *   "other" tab gets "Get the app" either (its push ask: see below).
  * - `hidden` hides everything (W2): during the dark launch only founders on
  *   the allowlist ever see an ask.
  *
@@ -37,6 +37,23 @@
  *   = "1" the first time it shows): needsInstallView's steps, a "Got it"
  *   and no prompt (iPhone web push only works from the Home Screen app).
  * Otto and Campus keep their rules: no tab ask until a listing exists.
+ *
+ * COMPUTERS AND OTHER ANDROID BROWSERS (Dec 11, 2026; launch checks B4, B5).
+ * - A computer (Chrome, Edge, Firefox, Safari on a Mac; a tab or the
+ *   installed app window) gets the push ask at the moments only, and only
+ *   while the browser hasn't been asked yet (`permission` "default") and
+ *   this device is `off`. The tap on Turn on starts the browser's own
+ *   prompt. Otto, Campus and the DM line stay quiet there (Settings has the
+ *   switch). "other" (Opera, Linux browsers we can't name) stays out.
+ * - "android-other" (Edge, Firefox, Opera, and Android's web views) gets
+ *   what an Android Chrome tab gets with no listing: push at the moments and
+ *   the DM line, when `off`. A web view has no Push API, so it reads
+ *   `unsupported` and shows nothing (B3 still holds in practice). It never
+ *   gets "Get the app" (it may be an in-app browser), so its push ask stays
+ *   after a listing exists.
+ * - A join that navigates right away (the club's link) can't send its event
+ *   to a page that is about to go: it leaves a PENDING moment in
+ *   sessionStorage that the host picks up on the next page (below).
  *
  * "NOT NOW" (B5): Otto and Campus snooze for 14 days, each on its own, in
  * `vibe_push_ask_v1` = `{otto?, campus?, moment?}` (epoch ms); "join" and
@@ -77,6 +94,11 @@ export type PushAskInput = {
   /** storeUrlFor(platform) from src/lib/native/store-links.ts. */
   storeUrl: string | null;
   now: number;
+  /**
+   * `Notification.permission` (null = unknown or no Notification API). Only
+   * a computer reads it: there the ask needs "default" (never asked yet).
+   */
+  permission?: "default" | "granted" | "denied" | null;
 };
 
 export type PushAskView =
@@ -157,6 +179,11 @@ function androidPushTab(p: Platform): boolean {
   return p === "android-chrome" || p === "android-samsung";
 }
 
+/** A computer browser that can get web push (Dec 11): Chromium (Chrome, Edge), Safari on a Mac, Firefox. */
+export function isComputer(p: Platform): p is "desktop-chromium" | "desktop-safari" | "firefox" {
+  return p === "desktop-chromium" || p === "desktop-safari" || p === "firefox";
+}
+
 /** iPhone tabs that can add Vibe to the Home Screen (no in-app browsers). */
 function iosCoachTab(p: Platform): p is "ios-safari" | "ios-other-browser" {
   return p === "ios-safari" || p === "ios-other-browser";
@@ -204,7 +231,10 @@ export function askPossible(
   const { placement, shell, standalone, platform } = input;
   if (platform === null) return false;
   if (shell !== null) return true;
+  // Dec 11: a computer at a moment, installed or not.
+  if (isComputer(platform)) return isMoment(placement);
   if (standalone) return isPhoneBrowser(platform);
+  if (platform === "android-other") return isMoment(placement) || placement === "dm";
   if (!getAppTab(platform)) return false;
   if (!noListing(input.storeUrl)) return true;
   if (androidPushTab(platform)) return isMoment(placement) || placement === "dm";
@@ -222,7 +252,18 @@ export function pushAskView(input: PushAskInput): PushAskView {
   if (shell !== null || (standalone && isPhoneBrowser(platform))) {
     return status.kind === "off" ? pushView(placement) : NONE;
   }
-  if (standalone || !getAppTab(platform)) return NONE;
+  // A computer (Dec 11): at a moment, only while the browser hasn't asked yet.
+  if (isComputer(platform)) {
+    if (!isMoment(placement)) return NONE;
+    return status.kind === "off" && input.permission === "default" ? pushView(placement) : NONE;
+  }
+  if (standalone) return NONE;
+  // Edge, Firefox, Opera on Android (Dec 11): Chrome's no-listing rule, always.
+  if (platform === "android-other") {
+    if (!isMoment(placement) && placement !== "dm") return NONE;
+    return status.kind === "off" ? pushView(placement) : NONE;
+  }
+  if (!getAppTab(platform)) return NONE;
 
   // A phone browser tab with no listing yet (Dec 9): push on Android, the
   // Home Screen coach once on an iPhone, and only at the moments.
@@ -373,5 +414,110 @@ export function requestPushMoment(placement: MomentPlacement): void {
     window.dispatchEvent(new CustomEvent(PUSH_MOMENT_EVENT, { detail: { placement } }));
   } catch {
     // An ask must never break the tap that sent it.
+  }
+}
+
+// ── A moment that follows a navigation (Dec 11) ─────────────────────────────
+
+/**
+ * A join that sends the page somewhere else at once (the club's link: "Join
+ * <club>" on /c/<code> and /c/welcome, then the club page) can't show its
+ * ask on the page it leaves: the host drops a moment as soon as the path
+ * changes. So the tap leaves `{placement, from, at}` in sessionStorage (this
+ * tab only) and the host takes it on the FIRST other page within
+ * PENDING_MOMENT_MS. Still a tap's ask: nothing writes it on a page load, it
+ * is read once and removed, and an old one is thrown away.
+ */
+export const PENDING_MOMENT_KEY = "vibe_push_moment_pending_v1";
+/** Long enough for a slow navigation, short enough that a later page load never asks. */
+export const PENDING_MOMENT_MS = 20_000;
+
+export type PendingMoment = { placement: MomentPlacement; from: string; at: number };
+
+/** The value to store when a tap at `from` is about to navigate. */
+export function pendingMomentValue(placement: MomentPlacement, from: string, now: number): string {
+  return JSON.stringify({ placement, from, at: now });
+}
+
+/** The stored value, or null for anything unreadable. */
+export function parsePendingMoment(raw: string | null): PendingMoment | null {
+  if (raw === null) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return null;
+  const o = parsed as Record<string, unknown>;
+  const placement = momentFrom({ placement: o.placement });
+  if (placement === null || typeof o.from !== "string") return null;
+  if (typeof o.at !== "number" || !Number.isFinite(o.at)) return null;
+  return { placement, from: o.from, at: o.at };
+}
+
+/**
+ * What the host does with the stored value at `pathname`: "show" it (a new
+ * page, in time), "wait" (still on the page that was tapped, in time) or
+ * "drop" it (unreadable, too old, or stamped in the future: a clock change).
+ */
+export function pendingMomentAction(raw: string | null, pathname: string, now: number): "show" | "wait" | "drop" {
+  const p = parsePendingMoment(raw);
+  if (p === null || !Number.isFinite(now)) return "drop";
+  const age = now - p.at;
+  if (age < 0 || age > PENDING_MOMENT_MS) return "drop";
+  return pathname === p.from ? "wait" : "show";
+}
+
+/**
+ * Ask at a moment on the NEXT page (call it just before navigating). Client
+ * only; does nothing on the server or without sessionStorage, never throws.
+ */
+export function requestPushMomentAfterNavigation(placement: MomentPlacement): void {
+  try {
+    if (typeof window === "undefined") return;
+    window.sessionStorage.setItem(
+      PENDING_MOMENT_KEY,
+      pendingMomentValue(placement, window.location.pathname, Date.now()),
+    );
+  } catch {
+    // An ask must never break the tap that sent it.
+  }
+}
+
+/**
+ * Did the club link's answer (POST /api/club-links/redeem) just make this
+ * account a member? Only a members' link, and not when they already were
+ * (`already`), counts as a join; a setup link, a no, or anything unclear
+ * doesn't.
+ */
+export function clubLinkJoined(answer: unknown): boolean {
+  if (typeof answer !== "object" || answer === null) return false;
+  const a = answer as { kind?: unknown; already?: unknown; declined?: unknown };
+  return a.kind === "members" && a.already === false && a.declined !== true;
+}
+
+// ── Where the moment card goes (Dec 11, review) ─────────────────────────────
+
+/**
+ * An open vaul drawer is a modal Radix dialog: a tap anywhere outside it
+ * closes it, and while it's open everything outside is hidden from screen
+ * readers and can't take focus. A join on a club's Board (and a Going on an
+ * event card there) happens inside one (ClubSpace), so the host puts the
+ * card inside the topmost OPEN drawer instead of the page: then Turn on and
+ * Not now don't close the Board, and the card is reachable. A drawer that is
+ * closing (RsvpSheet closes just before its Going asks) says
+ * data-state="closed" and is skipped. Null: no drawer, the page it is.
+ */
+export const OPEN_DRAWER_SELECTOR = '[data-vaul-drawer][data-state="open"]';
+
+export function momentLayer<T>(root: { querySelectorAll(selector: string): ArrayLike<T> } | null | undefined): T | null {
+  if (!root) return null;
+  try {
+    const open = root.querySelectorAll(OPEN_DRAWER_SELECTOR);
+    // Portals append to the body in opening order: the last one is on top.
+    return open.length > 0 ? open[open.length - 1] : null;
+  } catch {
+    return null;
   }
 }

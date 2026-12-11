@@ -142,6 +142,8 @@ export function useMyClubs(enabled: boolean): MyClubsStore {
     undo: () => void,
     failureLine: string,
     success?: string,
+    /** Show `success` for 6 s: a member's mute line is long (B7). */
+    longToast = false,
   ) => {
     if (pending.has(orgId)) return;
     mark(orgId, true);
@@ -150,9 +152,10 @@ export function useMyClubs(enabled: boolean): MyClubsStore {
       method: "PATCH",
       json: body,
       failure: failureLine,
-      success,
+      success: longToast ? undefined : success,
     });
     if (!r.ok) undo();
+    else if (longToast && success) toast({ message: success, tone: "info", durationMs: 6000 });
     mark(orgId, false);
   };
 
@@ -203,6 +206,7 @@ export function useMyClubs(enabled: boolean): MyClubsStore {
         next ? (member ? CLUBS_COPY.mutedMember : CLUBS_COPY.muted) : CLUBS_COPY.unmuted,
         vars,
       ),
+      next && !!member,
     );
   };
 

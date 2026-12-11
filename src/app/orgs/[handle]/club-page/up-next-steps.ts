@@ -51,6 +51,12 @@ export type StepEvent = {
   interested_count: number;
   checkin_open?: boolean;
   checked_in_count?: number | null;
+  /**
+   * How many who said Going checked in (Dec 11, 2026, A6). Only the past
+   * read sends it, and only on the club's officers' events (GET
+   * /api/events?when=past); null or left out when it couldn't be read.
+   */
+  going_checked_in_count?: number | null;
   /** "members" for a Members only event (read by members-only.ts; else everyone). */
   visibility?: string | null;
 };
@@ -267,7 +273,47 @@ export function upNextLine(step: UpNextStep, ev: StepEvent, nowMs: number): stri
   }
   const ran = checkinRan(ev);
   if (ran === null) return "Couldn't load who came.";
-  return ran ? `${count(ev.checked_in_count ?? 0)} came.` : "Check-in wasn't run.";
+  return ran ? whoCameLine(ev) : "Check-in wasn't run.";
+}
+
+const finite = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+const whole = (n: number) => Math.max(0, Math.trunc(n));
+
+/**
+ * After the event, with someone checked in (Dec 11, 2026, A6): how many of
+ * those who said Going came, then anyone else who came. Officers see exact
+ * numbers. Without the Going-and-came number (an older answer, a failed
+ * read) it says the total, as it did before: "7 came."
+ *   "5 of the 8 who said Going came, plus 2 more."
+ *   "All 8 who said Going came." · "Both who said Going came."
+ *   "The one who said Going came."
+ *   "None of the 8 who said Going came, but 3 others did."
+ *   "7 came. Nobody had said Going."
+ */
+export function whoCameLine(
+  ev: Pick<StepEvent, "checked_in_count" | "going_count" | "going_checked_in_count">,
+): string {
+  const here = finite(ev.checked_in_count) ? whole(ev.checked_in_count) : 0;
+  const both = ev.going_checked_in_count;
+  if (!finite(both)) return `${count(here)} came.`;
+  const going = finite(ev.going_count) ? whole(ev.going_count) : 0;
+  if (going === 0) return `${count(here)} came. Nobody had said Going.`;
+  // Counts read a moment apart can disagree by one: never more came than said Going or checked in.
+  const came = Math.min(whole(both), going, here);
+  const others = here - came;
+  if (came === 0) {
+    const head = going === 1 ? "The one who said Going didn't come" : `None of the ${count(going)} who said Going came`;
+    return others > 0 ? `${head}, but ${count(others)} ${others === 1 ? "other" : "others"} did.` : `${head}.`;
+  }
+  const head =
+    came === going
+      ? going === 1
+        ? "The one who said Going came"
+        : going === 2
+          ? "Both who said Going came"
+          : `All ${count(going)} who said Going came`
+      : `${count(came)} of the ${count(going)} who said Going came`;
+  return others > 0 ? `${head}, plus ${count(others)} more.` : `${head}.`;
 }
 
 /** Everything a button on the card can do. */

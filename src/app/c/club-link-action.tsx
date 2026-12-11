@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { officerEmailRefused, selfRefusalLine } from "@/components/orgs/officer-email-ui";
+import { clubLinkJoined, requestPushMomentAfterNavigation } from "@/components/push/push-ask-view";
 import { vibeRequest } from "@/lib/feedback/request";
 import { CONFIRM_BUTTON, confirmEmailHref, confirmToRunWords } from "@/lib/orgs/officer-school-email";
 
@@ -58,7 +59,7 @@ export function ClubLinkAction({
     // fails (offline, a 429, a 500), keeps the words and the confirm button,
     // so an unconfirmed account never sees "Make me the owner" here.
     if (!decline) setConfirmHref(null);
-    const r = await vibeRequest<{ next?: string }>("/api/club-links/redeem", {
+    const r = await vibeRequest<{ next?: string; kind?: unknown; already?: unknown }>("/api/club-links/redeem", {
       method: "POST",
       json: { ...(code ? { code } : {}), ...(decline ? { decline: true } : {}) },
       failure: "Couldn't do that. Try again in a minute.",
@@ -81,6 +82,9 @@ export function ClubLinkAction({
     // A no goes where onboarding would have sent them with no link waiting
     // (ONBOARDING_NEXT_PATH, the welcome page's own redirect), so the
     // first-run tour still starts; the tour runs once either way.
+    // B5 (Dec 11): a new member through the link gets the notifications ask
+    // on the club's page (this page goes at once, so it waits for the next).
+    if (!decline && clubLinkJoined(r.data)) requestPushMomentAfterNavigation("join");
     router.push(decline ? "/campus?welcome=1" : (r.data.next ?? "/campus"));
     router.refresh();
   }

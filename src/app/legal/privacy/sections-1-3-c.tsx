@@ -59,9 +59,12 @@ export function Sections3eTo3h() {
         Going on an event, Vibe reminds you the day before and an hour before
         it starts, in Otto and, with notifications on, on your device; the
         Event reminders switch in Settings turns the device reminders off. A
-        notification shows
-        the sender&apos;s name and, with previews on, up to 100 characters of
-        the message. Browser notifications travel encrypted through the browser
+        notification about something a person did shows their name, and that
+        includes an invite to a club or an approved request to join one. A
+        club&apos;s notices about its events, its Board and roles show the
+        club&apos;s name or no name at all, never the officer&apos;s. With
+        previews on, a notification can show up to 100
+        characters of the message. Browser notifications travel encrypted through the browser
         maker&apos;s service (Google, Apple, Mozilla or Microsoft). App
         notifications go through Firebase, a Google service, and on iPhone
         through Apple as well. Both companies can read them. After your first

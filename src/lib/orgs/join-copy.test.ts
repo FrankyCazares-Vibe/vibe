@@ -792,6 +792,13 @@ test("leave and mute words live in ORG_COPY.menu only: desktop Settings, the fee
   }
   // Every mute confirmation says the club isn't told.
   for (const line of [ORG_COPY.menu.muted, ORG_COPY.menu.mutedMember]) assert.match(line, /the club isn't told\.$/i, line);
+  // B7 (Dec 11): a member's "Mute posts" leaves event and Board notices on
+  // (club-mute.ts), so their line says so and points at the chat's bell.
+  assert.match(ORG_COPY.menu.mutedMember, /Event and Board notices still come/);
+  assert.match(ORG_COPY.menu.mutedMember, /the bell in its chat mutes them/);
+  // It shows in a toast: short enough to read before it closes.
+  assert.ok(fillCopy(ORG_COPY.menu.mutedMember, { org: "" }).length <= 125, "mutedMember is too long for a toast");
+  assert.ok(!/notif/i.test(ORG_COPY.menu.muted), "the follower/feed line can't tell a member from a follower: no notice promise");
   // One list of follows a leave drops, read by the default and the join route.
   assert.deepEqual([...LEAVE_DROPS_FOLLOW_SOURCES], ["join", "request"]);
   assert.match(read("../../app/api/orgs/[slug]/join/route.ts"), /LEAVE_DROPS_SOURCES: readonly string\[\] = LEAVE_DROPS_FOLLOW_SOURCES;/);

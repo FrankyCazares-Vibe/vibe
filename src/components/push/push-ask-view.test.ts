@@ -86,14 +86,39 @@ test("the installed web app on a phone: the push ask only when off", () => {
   }
 });
 
-test("computers never get an ask, installed or not, store URL or not", () => {
-  const desktops: Platform[] = ["desktop-chromium", "desktop-safari", "firefox", "other"];
-  for (const platform of desktops) {
+test("computers: the push ask at a moment only, while the browser hasn't asked yet (Dec 11, B5)", () => {
+  const computers = ["desktop-chromium", "desktop-safari", "firefox"] as const;
+  const permissions = ["default", "granted", "denied", null, undefined] as const;
+  for (const platform of computers) {
     for (const standalone of [true, false]) {
-      for (const status of ALL_STATUSES) {
-        for (const placement of PLACEMENTS) {
-          assert.equal(kindOf({ platform, standalone, status, placement, storeUrl: APP_STORE }), "none");
+      for (const storeUrl of [null, APP_STORE]) {
+        for (const status of ALL_STATUSES) {
+          for (const permission of permissions) {
+            for (const placement of PLACEMENTS) {
+              const moment = placement === "join" || placement === "going";
+              const want = moment && status.kind === "off" && permission === "default" ? "push" : "none";
+              const over = { platform, standalone, storeUrl, status, permission, placement };
+              assert.equal(kindOf(over), want, JSON.stringify(over));
+            }
+          }
         }
+      }
+    }
+    // The same words as a phone's moment ask.
+    assert.deepEqual(m.pushAskView(input({ platform, placement: "going", permission: "default" })), {
+      kind: "push",
+      title: "Know if plans change",
+      body: "Turn on notifications and we'll tell you if the event moves or is cancelled.",
+      cta: "Turn on",
+    });
+    // The moment snooze holds on a computer too.
+    assert.equal(kindOf({ platform, placement: "join", permission: "default", snoozedAt: NOW - DAY }), "none");
+  }
+  // "other" (Opera, browsers we can't name) never gets an ask.
+  for (const status of ALL_STATUSES) {
+    for (const placement of PLACEMENTS) {
+      for (const standalone of [true, false]) {
+        assert.equal(kindOf({ platform: "other", standalone, status, placement, permission: "default" }), "none");
       }
     }
   }
@@ -188,15 +213,31 @@ test("hidden (the dark launch) hides every ask everywhere (W2)", () => {
   }
 });
 
-test("in-app browsers show nothing yet (B3), not even at a moment", () => {
+test("in-app browsers on an iPhone show nothing yet (B3), not even at a moment", () => {
   for (const status of ALL_STATUSES) {
     for (const placement of PLACEMENTS) {
       for (const storeUrl of [null, APP_STORE, PLAY]) {
         assert.equal(kindOf({ platform: "ios-in-app", placement, status, storeUrl }), "none");
-        assert.equal(kindOf({ platform: "android-other", placement, status, storeUrl }), "none");
       }
     }
   }
+});
+
+test("other Android browsers: push at the moments and the DM line when off, listing or not (Dec 11)", () => {
+  for (const status of ALL_STATUSES) {
+    for (const placement of PLACEMENTS) {
+      for (const storeUrl of [null, PLAY]) {
+        // A web view (Instagram, TikTok) has no Push API: it reads unsupported, so nothing.
+        const at = placement === "otto" || placement === "campus" ? "none" : status.kind === "off" ? "push" : "none";
+        assert.equal(kindOf({ platform: "android-other", placement, status, storeUrl }), at, `${placement} ${status.kind}`);
+      }
+    }
+  }
+  // Never "Get the app" (it may be an in-app browser).
+  assert.equal(kindOf({ platform: "android-other", placement: "otto", storeUrl: PLAY }), "none");
+  // The DM line still shows once; the moment snooze holds.
+  assert.equal(kindOf({ platform: "android-other", placement: "dm", dmShown: true }), "none");
+  assert.equal(kindOf({ platform: "android-other", placement: "join", snoozedAt: NOW - DAY }), "none");
 });
 
 test("Otto and Campus snooze for 14 days each (B5)", () => {
@@ -363,10 +404,15 @@ test("storage: the DM key is shown only on exactly \"1\"; key names are fixed", 
 
 test("askPossible: no device read where no ask can ever show", () => {
   const base = { placement: "otto" as const, shell: null, standalone: false, storeUrl: null };
-  // Computers, installed or not, store URL or not.
+  // Computers away from a moment, installed or not, store URL or not; "other" never.
   for (const platform of ["desktop-chromium", "desktop-safari", "firefox", "other"] as const) {
     for (const standalone of [true, false]) {
-      assert.equal(m.askPossible({ ...base, platform, standalone, storeUrl: APP_STORE }), false, platform);
+      for (const placement of ["otto", "campus", "dm"] as const) {
+        assert.equal(m.askPossible({ ...base, placement, platform, standalone, storeUrl: APP_STORE }), false, platform);
+      }
+      for (const placement of MOMENTS) {
+        assert.equal(m.askPossible({ ...base, placement, platform, standalone }), platform !== "other", platform);
+      }
     }
   }
   // In-app browsers.
@@ -389,10 +435,14 @@ test("askPossible: no device read where no ask can ever show", () => {
       assert.equal(m.askPossible({ ...base, placement, platform }), true, `${platform} ${placement}`);
     }
     assert.equal(m.askPossible({ ...base, placement, platform: "ios-in-app" }), false);
-    assert.equal(m.askPossible({ ...base, placement, platform: "android-other" }), false);
-    assert.equal(m.askPossible({ ...base, placement, platform: "desktop-chromium" }), false);
+    // Dec 11: other Android browsers and computers too.
+    assert.equal(m.askPossible({ ...base, placement, platform: "android-other" }), true);
+    assert.equal(m.askPossible({ ...base, placement, platform: "android-other", storeUrl: PLAY }), true);
+    assert.equal(m.askPossible({ ...base, placement, platform: "desktop-chromium" }), true);
   }
   assert.equal(m.askPossible({ ...base, placement: "dm", platform: "android-chrome" }), true);
+  assert.equal(m.askPossible({ ...base, placement: "dm", platform: "android-other" }), true);
+  assert.equal(m.askPossible({ ...base, placement: "campus", platform: "android-other" }), false);
   assert.equal(m.askPossible({ ...base, placement: "dm", platform: "ios-safari" }), false);
   assert.equal(m.askPossible({ ...base, placement: "campus", platform: "android-samsung" }), false);
 });
@@ -439,11 +489,100 @@ test("pushAskView never shows an ask askPossible rules out", () => {
             const env = { placement, shell, standalone, platform, storeUrl };
             if (m.askPossible(env)) continue;
             for (const status of ALL_STATUSES) {
-              assert.equal(kindOf({ ...env, status }), "none", JSON.stringify({ ...env, status }));
+              for (const permission of ["default", "granted", null] as const) {
+                const over = { ...env, status, permission };
+                assert.equal(kindOf(over), "none", JSON.stringify(over));
+              }
             }
           }
         }
       }
     }
   }
+});
+
+test("a pending moment: shown on the first other page within 20 seconds, then gone (Dec 11)", () => {
+  assert.equal(m.PENDING_MOMENT_KEY, "vibe_push_moment_pending_v1");
+  assert.equal(m.PENDING_MOMENT_MS, 20_000);
+  const raw = m.pendingMomentValue("join", "/c/welcome", NOW);
+  assert.deepEqual(m.parsePendingMoment(raw), { placement: "join", from: "/c/welcome", at: NOW });
+  // Still on the page that was tapped: wait; any other page: show.
+  assert.equal(m.pendingMomentAction(raw, "/c/welcome", NOW + 500), "wait");
+  assert.equal(m.pendingMomentAction(raw, "/orgs/chess-club", NOW + 1500), "show");
+  assert.equal(m.pendingMomentAction(raw, "/orgs/chess-club", NOW + 20_000), "show");
+  // Too old (a later page load never asks), or from the future (a clock change).
+  assert.equal(m.pendingMomentAction(raw, "/orgs/chess-club", NOW + 20_001), "drop");
+  assert.equal(m.pendingMomentAction(raw, "/c/welcome", NOW + 60_000), "drop");
+  assert.equal(m.pendingMomentAction(raw, "/orgs/chess-club", NOW - 1), "drop");
+  // Unreadable values are dropped, never shown.
+  for (const bad of [
+    null,
+    "",
+    "{",
+    "[]",
+    "null",
+    JSON.stringify({ placement: "otto", from: "/c/x", at: NOW }),
+    JSON.stringify({ placement: "join", from: 3, at: NOW }),
+    JSON.stringify({ placement: "join", from: "/c/x", at: "soon" }),
+    JSON.stringify({ placement: "join", from: "/c/x" }),
+  ]) {
+    assert.equal(m.parsePendingMoment(bad), null, String(bad));
+    assert.equal(m.pendingMomentAction(bad, "/orgs/chess-club", NOW), "drop", String(bad));
+  }
+  assert.equal(m.pendingMomentAction(raw, "/orgs/x", Number.NaN), "drop");
+  // Going can wait for a page too.
+  assert.equal(m.parsePendingMoment(m.pendingMomentValue("going", "/e/1", NOW))?.placement, "going");
+});
+
+test("requestPushMomentAfterNavigation stores this page's path; a no-op without a window", () => {
+  assert.doesNotThrow(() => m.requestPushMomentAfterNavigation("join"));
+  const stored = new Map<string, string>();
+  const g = globalThis as unknown as { window?: unknown };
+  const before = g.window;
+  g.window = {
+    location: { pathname: "/c/abc123" },
+    sessionStorage: { setItem: (k: string, v: string) => void stored.set(k, v) },
+  };
+  try {
+    m.requestPushMomentAfterNavigation("join");
+  } finally {
+    if (before === undefined) delete g.window;
+    else g.window = before;
+  }
+  const p = m.parsePendingMoment(stored.get(m.PENDING_MOMENT_KEY) ?? null);
+  assert.equal(p?.placement, "join");
+  assert.equal(p?.from, "/c/abc123");
+  // Storage that throws (private mode) never breaks the tap.
+  g.window = { location: { pathname: "/c/x" }, sessionStorage: { setItem: () => { throw new Error("quota"); } } };
+  try {
+    assert.doesNotThrow(() => m.requestPushMomentAfterNavigation("join"));
+  } finally {
+    if (before === undefined) delete g.window;
+    else g.window = before;
+  }
+});
+
+test("clubLinkJoined: only a new member through a members' link counts as a join", () => {
+  assert.equal(m.clubLinkJoined({ ok: true, kind: "members", handle: "x", already: false, next: "/orgs/x" }), true);
+  // Already a member, a setup link (Make me the owner), a no, or anything unclear: no ask.
+  assert.equal(m.clubLinkJoined({ ok: true, kind: "members", handle: "x", already: true }), false);
+  assert.equal(m.clubLinkJoined({ ok: true, kind: "setup", handle: "x", already: false }), false);
+  assert.equal(m.clubLinkJoined({ ok: true, declined: true }), false);
+  assert.equal(m.clubLinkJoined({ ok: true, kind: "members" }), false);
+  for (const bad of [null, undefined, "members", 1, []]) assert.equal(m.clubLinkJoined(bad), false);
+});
+
+test("momentLayer: the topmost open drawer, or null", () => {
+  const { momentLayer, OPEN_DRAWER_SELECTOR } = m;
+  const fake = (found: string[]) => ({
+    querySelectorAll(selector: string) {
+      assert.equal(selector, OPEN_DRAWER_SELECTOR);
+      return found;
+    },
+  });
+  assert.equal(momentLayer(fake(["club space", "sheet"])), "sheet");
+  assert.equal(momentLayer(fake([])), null);
+  assert.equal(momentLayer(null), null);
+  assert.equal(momentLayer({ querySelectorAll: () => { throw new Error("no"); } }), null);
+  assert.match(OPEN_DRAWER_SELECTOR, /data-state="open"/);
 });

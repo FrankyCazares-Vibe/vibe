@@ -8898,7 +8898,7 @@ const VIBE_CLUBS_COPY = Object.freeze({
   muteFailed: "Couldn't mute {org}'s posts.",
   unmuteFailed: "Couldn't unmute {org}'s posts.",
   muted: "You won't see {org}'s posts in your feed. The club isn't told.",
-  mutedMember: "You won't see {org}'s posts in your feed. You're still in its chats, and the club isn't told.",
+  mutedMember: "{org}'s posts are off your feed. Event and Board notices still come; the bell in its chat mutes them. The club isn't told.",
   unmuted: "{org}'s posts are back in your feed.",
 });
 const VIBE_FLAIR_CHIP_MAX = 3;
@@ -9491,13 +9491,15 @@ async function _pclubsLoadMine() {
   _pclubsPaint();
 }
 // One optimistic write: shows the change now, puts it back if refused.
-async function _pclubsWrite(orgId, body, show, undo, failureLine, success) {
+// `longToast`: show `success` for 6 s (a member's mute line is long, B7).
+async function _pclubsWrite(orgId, body, show, undo, failureLine, success, longToast) {
   if (_pclubs.pending.has(orgId)) return;
   _pclubs.pending.add(orgId);
   show();
   _pclubsPaint();
-  const r = await window.vibeRequest(_pclubsUrl(orgId), { method: 'PATCH', json: body, failure: failureLine, success });
+  const r = await window.vibeRequest(_pclubsUrl(orgId), { method: 'PATCH', json: body, failure: failureLine, success: longToast ? undefined : success });
   if (!r.ok) undo();
+  else if (longToast && success) window.vibeToast(success, { tone: 'info', durationMs: 6000 });
   _pclubs.pending.delete(orgId);
   _pclubsPaint();
 }
@@ -9545,7 +9547,8 @@ function _pclubsToggleMute(orgId) {
   const set = muted => (member ? _pclubsApplyMember(orgId, { muted }) : _pclubsApplyFollowed(orgId, muted));
   _pclubsWrite(orgId, { muted: next }, () => set(next), () => set(club.muted),
     vibeFillClubCopy(next ? C.muteFailed : C.unmuteFailed, vars),
-    vibeFillClubCopy(next ? (member ? C.mutedMember : C.muted) : C.unmuted, vars));
+    vibeFillClubCopy(next ? (member ? C.mutedMember : C.muted) : C.unmuted, vars),
+    next && !!member);
 }
 // Unfollow from the Following menu: the club's follow route, the one the
 // club page's Following ✓ uses. Waits for the server; a club whose posts I
@@ -13083,6 +13086,8 @@ function showWelcomeBanner() {
         // The last bubble left names the next part.
         return i === all.length - 1 ? Object.assign({}, s, { endLabel: 'Next: your people →' }) : s;
       }), {
+        // The whole-tour count ("4 / 13") reads this part's place from it.
+        leg: 'profile',
         onDone: function () {
           try {
             localStorage.setItem(seenKey, '1');
