@@ -115,6 +115,13 @@ export type OnboardingBoot = {
   prefill: OnboardingPrefill;
   /** Visible campus preselect from the email domain, else null (§3.4). */
   singleCampusId: string | null;
+  /**
+   * Where a new person was going before sign-up (the door's check-in page, a
+   * shared event), already through `sanitizeReturnTo`; null on replay or when
+   * there is none. Sent back as `return_to` with Finish and Skip, and the
+   * server checks it again. Optional so every older boot still type-checks.
+   */
+  returnTo?: string | null;
 };
 
 /**

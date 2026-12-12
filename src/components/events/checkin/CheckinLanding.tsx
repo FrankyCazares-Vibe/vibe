@@ -11,12 +11,24 @@
  *
  * It never shows who else is there: at most the count, from 5 up.
  *
+ * FOLLOW (D4, Dec 12, 2026). The checked-in view offers the club's Follow
+ * (OrgJoinControl, source "discover") to someone outside the club who
+ * didn't follow it when the page opened. Decided once, on first render, so
+ * after the tap it stays and reads "Following"; a Follow tapped here is also
+ * kept in this tab's sessionStorage, so a full reload still shows it. The page builds the
+ * relation (src/lib/orgs/viewer-relation.ts); members get none. The
+ * `follow_only` look, not `slot`: `slot` is drawn for the always-dark club
+ * page (night buttons, white fine print), and this page follows the theme.
+ * Its fine print, "Officers can see who follows this club." for a club not
+ * known to be open, is the slot's own (`orgFollowSlot(...).sub`), drawn here
+ * in theme ink.
+ *
  * TIME. The header's time is campus time (campus-time.ts), the same on the
  * server and in the browser, so it can render before hydration. Everything
  * that depends on "now" waits for useCampusNow, which answers 0 until then.
  */
 import { motion } from "motion/react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 
 import { campusDateTime } from "@/components/campus/tonight/campus-time";
 import { useCampusNow } from "@/components/campus/tonight/use-campus-now";
@@ -32,8 +44,10 @@ import {
   type CheckinDeleteResponse,
   type CheckinViewerState,
 } from "@/lib/events/event-checkin";
+import { OrgJoinControl } from "@/components/orgs/OrgJoinControl";
 import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
+import { orgFollowSlot, type OrgControlChange, type OrgRelation } from "@/lib/orgs/join-copy";
 import { SPRING_POP, SPRING_SOFT, RISE_PX } from "@/lib/motion/springs";
 
 import { CheckinCodeForm } from "./CheckinCodeForm";
@@ -49,6 +63,10 @@ export type CheckinLandingEvent = {
   org: { name: string; handle: string } | null;
   /** The club isn't checked by Vibe, and the viewer isn't in it yet: the form shows the line. */
   clubUnchecked?: boolean;
+  /** The viewer's standing with the club (D4): Follow is offered when they didn't follow it yet. */
+  follow?: OrgRelation | null;
+  /** "Officers of <Club> can see who checks in." (D9), for the code box; null: nothing. */
+  officersLine?: string | null;
 };
 
 type Props = {
@@ -80,6 +98,25 @@ export function CheckinLanding({ event, initial, token }: Props) {
   );
 }
 
+/** This tab's note that the viewer tapped Follow on this event's check-in page. */
+function followedHereKey(eventId: string): string {
+  return `vibe:checkin-followed:${eventId}`;
+}
+
+/** Read once per render; storage off (private mode) is "no" (the old behaviour). */
+function readFollowedHere(eventId: string): boolean {
+  try {
+    return window.sessionStorage.getItem(followedHereKey(eventId)) === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** The note only changes through this page's own tap, which re-renders anyway. */
+function noSubscribe(): () => void {
+  return () => {};
+}
+
 /** "Wed, Nov 11 · 6:30 PM" in campus time; "" for a time that doesn't parse. */
 function whenLine(iso: string): string {
   const ms = Date.parse(iso);
@@ -105,6 +142,31 @@ function LandingBody({ event, initial, token }: { event: CheckinLandingEvent; in
   const [confirming, setConfirming] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [cooling, setCooling] = useState(false);
+  // Once, on first render: offered only if they didn't follow when the page
+  // opened, and kept after the tap so it reads "Following".
+  const [offerFollowAtOpen] = useState(() => !!event.follow && !event.follow.following);
+  // A full reload (pull to refresh, a newer build, Safari restoring the tab)
+  // comes back with following: true. A Follow tapped on this page is kept in
+  // this tab's sessionStorage (the server's answer is false), so it still reads
+  // "Following" there (and can be undone) instead of vanishing.
+  const followedHere = useSyncExternalStore(
+    noSubscribe,
+    () => readFollowedHere(event.id),
+    () => false,
+  );
+  // Only set, never cleared: after an Unfollow here the control must stay
+  // on screen (a later render would otherwise drop it), and a reload after
+  // one comes back not following, which offers Follow anyway.
+  const onFollowChange = (next: OrgControlChange) => {
+    try {
+      if (next.following) window.sessionStorage.setItem(followedHereKey(event.id), "1");
+    } catch {
+      // Storage off: nothing to remember.
+    }
+  };
+  const offerFollow = offerFollowAtOpen || (followedHere && !!event.follow?.following);
+  // Follow and Following both carry it, so it doesn't change with the tap.
+  const followSub = event.follow ? orgFollowSlot(event.follow).sub : null;
   const confirmTextId = useId();
   const coolRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // "Remove my check-in" and the Remove / Keep pair replace each other, so
@@ -217,6 +279,12 @@ function LandingBody({ event, initial, token }: { event: CheckinLandingEvent; in
             {view === "in" ? (
               <div style={{ textAlign: "center" }}>
                 {countLine ? <p style={{ ...lineStyle, marginTop: 4 }}>{countLine}</p> : null}
+                {offerFollow && event.follow ? (
+                  <div style={followStyle}>
+                    <OrgJoinControl relation={event.follow} variant="follow_only" source="discover" onChange={onFollowChange} />
+                    {followSub ? <p style={followSubStyle}>{followSub}</p> : null}
+                  </div>
+                ) : null}
                 {goToEvent}
                 {confirming ? (
                   <div style={confirmBoxStyle} role="group" aria-labelledby={confirmTextId}>
@@ -293,6 +361,7 @@ function LandingBody({ event, initial, token }: { event: CheckinLandingEvent; in
                   token={liveToken}
                   autoFocus={!liveToken}
                   clubUnchecked={event.clubUnchecked === true}
+                  officersLine={event.officersLine ?? null}
                   onCheckedIn={(next) => {
                     setJustCheckedIn(true);
                     setLiveToken(null);
@@ -378,6 +447,25 @@ const successLineStyle: React.CSSProperties = {
   fontSize: 22,
   fontWeight: 800,
   color: "var(--charcoal)",
+};
+
+/** The club's Follow, centred under the count and above "Go to the event". */
+const followStyle: React.CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  alignItems: "center",
+  gap: 6,
+  margin: "4px 0 16px",
+};
+
+/** "Officers can see who follows this club.": small, in theme ink. */
+const followSubStyle: React.CSSProperties = {
+  margin: 0,
+  fontFamily: "DM Sans, sans-serif",
+  fontSize: 12,
+  lineHeight: 1.4,
+  color: "var(--ink-muted)",
+  textAlign: "center",
 };
 
 /** The status line while it has nothing to say: there, but taking no room. */

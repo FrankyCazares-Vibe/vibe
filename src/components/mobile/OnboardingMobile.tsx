@@ -411,6 +411,7 @@ export function OnboardingMobile({
   system: systemProp,
   prefill,
   singleCampusId,
+  returnTo,
 }: OnboardingMobileProps) {
   // ── University and restore ───────────────────────────────────────────────
   // The verified university; null when nothing is stamped yet. The Purdue
@@ -1129,6 +1130,8 @@ export function OnboardingMobile({
         v: 2,
         otto_answers: buildOttoConfig(),
         ...(system === null ? { skip: true } : {}),
+        // Where a new person was going before sign-up; the server checks it.
+        ...(returnTo ? { return_to: returnTo } : {}),
       },
       quiet: true,
       failure: ONB_COPY.people.finishFailed,
@@ -1238,7 +1241,7 @@ export function OnboardingMobile({
 
     const r = await vibeRequest<{ next?: unknown }>("/api/me/onboarding-complete", {
       method: "POST",
-      json: { v: 2, otto_answers: buildOttoConfig(), skip: true },
+      json: { v: 2, otto_answers: buildOttoConfig(), skip: true, ...(returnTo ? { return_to: returnTo } : {}) },
       quiet: true,
       failure: ONB_COPY.skip.failed,
     });

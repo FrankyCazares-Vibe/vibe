@@ -514,10 +514,10 @@ test("every ring is fed school_verified (or the profile's own flag), never open_
     const src = read(file);
     for (const m of src.matchAll(/<SchoolCheck\s+confirmed=\{([^}]+)\}/g)) {
       rings++;
-      assert.match(m[1]!, /^(m\.school_verified|verified)$/, `${file}: <SchoolCheck confirmed={${m[1]}}>`);
+      assert.match(m[1]!, /^(m\.school_verified|verified|a\.user\.school_verified === true)$/, `${file}: <SchoolCheck confirmed={${m[1]}}>`);
     }
   }
-  assert.equal(rings, 3, "the profile and the two officer lists");
+  assert.equal(rings, 4, "the profile, the two officer lists and the RSVP / check-in list (D1)");
   const phone = read("src/components/mobile/ProfileMobile.tsx");
   assert.match(phone, /const verified = vibeUserHasSchoolCheck\(user\);/);
   assert.match(phone, /setShowCheckRow\(!isVisitor && r\.data\.showSchoolCheckRow === true\);/);

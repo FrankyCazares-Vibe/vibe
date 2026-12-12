@@ -83,6 +83,8 @@ const REAL = new Set([
   "@/lib/events/event-checkin",
   "@/lib/events/event-item",
   "@/lib/events/unchecked-club",
+  "@/lib/events/visible-counts",
+  "@/lib/club-routes/club-posts",
   "@/lib/limits/budgets",
   "@/lib/pgrest",
   "@/lib/auth/site-url",
@@ -169,7 +171,7 @@ function fakeClient(world: World, who: string) {
         return { data: a.data ?? null, error: a.error ?? null };
       });
       const b: Record<string, unknown> = {};
-      for (const m of ["select", "eq", "delete", "in", "is", "order", "limit"]) {
+      for (const m of ["select", "eq", "delete", "in", "not", "is", "lte", "or", "order", "limit"]) {
         b[m] = (...a: unknown[]) => {
           q.chain.push([m, ...a]);
           return b;
@@ -331,7 +333,10 @@ test("POST: ids, sign-in, then the limiter, then the restriction gate, then the 
   // The state is read back on the viewer's own client, never the service one.
   const reads = w.rpcCalls.filter((c) => c.name === "event_checkin_state");
   assert.deepEqual(reads.map((c) => [c.who, c.args]), [["cookie", { p_event_ids: [EVENT] }]]);
-  assert.deepEqual(w.queries.map((q) => [q.who, q.table]), [["cookie", "events"], ["cookie", "events"]]);
+  // D1 (Dec 12, 2026): the service role reads only who is restricted now
+  // (ids, nobody here), to take them off the number. It starts beside the
+  // read-back's own reads, not after them.
+  assert.deepEqual(w.queries.map((q) => [q.who, q.table]), [["cookie", "events"], ["service", "account_restrictions"], ["cookie", "events"]]);
 });
 
 test("POST: a bad event id is 400 before sign-in; signed out is 401 before the body is read", async () => {
@@ -452,6 +457,8 @@ function clubWorld(o: { verified?: boolean; member?: boolean; rsvp?: boolean; he
       if (q.table === "orgs") return o.orgError ? { error: BOOM } : { data: { verified: o.verified ?? false } };
       if (q.table === "org_members") return { data: o.member ? { user_id: ME } : null };
       if (q.table === "rsvps") return { data: o.rsvp ? { status: "going" } : null };
+      // service_role has no grant on event_checkins, as in the migrations.
+      if (q.table === "event_checkins" && q.who === "service") return { error: { code: "42501", message: "permission denied for table event_checkins" } };
       if (q.table === "event_checkins") return { data: o.here ? { user_id: ME } : null };
       return { data: null };
     },
@@ -464,13 +471,14 @@ test("POST at an unchecked club's event: the line first (409 club_unchecked), an
   assertFail(r, 409, "club_unchecked");
   assert.equal(r.body.error, "Vibe hasn't checked this club. Its officers can see your name.");
   assert.equal(w.rpcCalls.some((c) => c.name === "event_checkin_self_as"), false);
-  // The event on the viewer's own client; the club and the person through the service role.
+  // The event and your own check-in on the viewer's own client; the club and
+  // your place in it through the service role.
   assert.deepEqual(w.queries.map((q) => [q.who, q.table]), [
     ["cookie", "events"],
     ["service", "orgs"],
     ["service", "org_members"],
     ["service", "rsvps"],
-    ["service", "event_checkins"],
+    ["cookie", "event_checkins"],
   ]);
   // The first try counts toward the day's 20, like any other.
   assert.deepEqual(w.limits.map((l) => l.key), [`budget-eventCheckin:${ME}`]);
@@ -520,13 +528,44 @@ test("GET: the viewer's state, on their own client, behind eventCheckinRead, nev
   assert.deepEqual(w.limits, [{ key: `budget-eventCheckinRead:${ME}`, opts: { limit: 1000, windowSec: 86_400 } }]);
   assert.equal(w.log[0], "getUser");
   assert.equal(w.log[1], `limit:budget-eventCheckinRead:${ME}`);
-  assert.equal(w.log.includes("service"), false);
-  assert.deepEqual(w.queries[0]?.chain, [["select", "id,starts_at,ends_at"], ["eq", "id", EVENT], ["maybeSingle"]]);
+  // D1 (Dec 12, 2026): the service role reads only who is restricted now;
+  // the state itself stays on the viewer's own client.
+  assert.deepEqual(w.queries.filter((q) => q.who === "service").map((q) => q.table), ["account_restrictions"]);
+  assert.deepEqual(w.rpcCalls.filter((c) => c.who === "service"), []);
+  assert.deepEqual(w.queries.find((q) => q.who === "cookie")?.chain, [["select", "id,starts_at,ends_at"], ["eq", "id", EVENT], ["maybeSingle"]]);
   // A count under the floor comes back as the database sent it: null.
   setup({ rpc: { event_checkin_state: () => ({ data: [{ ...STATE_ROW, checked_in_count: null, viewer_checked_in: false }] }) } });
   const low = await getState();
   assert.equal((low.body.state as Record<string, unknown>).count, null);
   assert.equal((low.body.state as Record<string, unknown>).checked_in, false);
+});
+
+test("GET (D1): restricted people's check-ins come off the number; the from-5 floor applies again", async () => {
+  const BAD = "44444444-4444-4444-8444-444444444444";
+  const restrictedWorld = (canManage: boolean) =>
+    setup({
+      rpc: {
+        event_checkin_state: () => ({ data: [{ ...STATE_ROW, checked_in_count: 6 }] }),
+        can_manage_event: () => ({ data: canManage }),
+      },
+      table: (q) => {
+        if (q.table === "events") return { data: VISIBLE_EVENT };
+        if (q.table === "account_restrictions") return { data: [{ user_id: BAD }] };
+        if (q.table === "event_checkins") return { data: [{ event_id: EVENT }, { event_id: EVENT }] };
+        return { data: [] };
+      },
+    });
+  // 6 less 2 is under 5: someone who doesn't manage the event sees no number.
+  const other = restrictedWorld(false);
+  assert.equal(((await getState()).body.state as Record<string, unknown>).count, null);
+  assert.deepEqual(other.rpcCalls.filter((c) => c.name === "can_manage_event").map((c) => [c.who, c.args]), [["cookie", { p_event_id: EVENT }]]);
+  // An officer sees the exact 4.
+  restrictedWorld(true);
+  assert.equal(((await getState()).body.state as Record<string, unknown>).count, 4);
+  // 7 with nobody restricted: no question asked, the number as it was.
+  const plain = setup();
+  assert.equal(((await getState()).body.state as Record<string, unknown>).count, 7);
+  assert.equal(plain.rpcCalls.some((c) => c.name === "can_manage_event"), false);
 });
 
 test("GET: an event the viewer can't see, or no state row, is 404; a failed read is 500; all no-store", async () => {
@@ -566,7 +605,7 @@ test("GET: an id typed in upper case still finds its row (isUuid takes either ca
   const r = await getState(LETTERED.toUpperCase());
   assert.equal(r.status, 200, r.text);
   assert.equal((r.body.state as Record<string, unknown>).event_id, LETTERED);
-  assert.deepEqual(w.queries[0]?.chain, [["select", "id,starts_at,ends_at"], ["eq", "id", LETTERED], ["maybeSingle"]]);
+  assert.deepEqual(w.queries.find((q) => q.who === "cookie")?.chain, [["select", "id,starts_at,ends_at"], ["eq", "id", LETTERED], ["maybeSingle"]]);
 });
 
 // ── DELETE /api/events/[id]/checkin ─────────────────────────────────────────
@@ -578,7 +617,9 @@ test("DELETE: removes only the viewer's own row on their own client, with no Ter
   const r = await remove();
   assert.equal(r.status, 200, r.text);
   assert.equal(w.log.some((l) => l.startsWith("requireNotRestricted")), false);
-  assert.equal(w.log.includes("service"), false);
+  // The service role only reads who is restricted now, for the number after (D1).
+  assert.deepEqual(w.queries.filter((q) => q.who === "service").map((q) => q.table), ["account_restrictions"]);
+  assert.deepEqual(w.rpcCalls.filter((c) => c.who === "service"), []);
   assert.deepEqual(w.limits, [{ key: `budget-eventCheckinRemove:${ME}`, opts: { limit: 60, windowSec: 86_400 } }]);
   const del = w.queries.find((q) => q.table === "event_checkins");
   assert.equal(del?.who, "cookie");
@@ -691,6 +732,39 @@ test("door: not open means no codes at all; a missing next step leaves next null
   assert.equal(half.count, 0);
 });
 
+test("door: the number leaves out accounts restricted now (D1), with no floor; a door with nobody in reads nothing more", async () => {
+  doorWorld(
+    { ...DOOR_OPEN, here_count: 8 },
+    {
+      table: (q) =>
+        q.table === "account_restrictions"
+          ? { data: [{ user_id: OTHER }] }
+          : q.table === "event_checkins"
+            ? { data: [{ event_id: EVENT }] }
+            : { data: null },
+    },
+  );
+  const r = await read(await door.GET(doorReq("GET"), ctx()));
+  assert.equal((r.body.door as { count: number }).count, 7);
+  // Under 5 stays exact: only managers read the door.
+  doorWorld(
+    { ...DOOR_OPEN, here_count: 3 },
+    {
+      table: (q) =>
+        q.table === "account_restrictions"
+          ? { data: [{ user_id: OTHER }] }
+          : q.table === "event_checkins"
+            ? { data: [{ event_id: EVENT }] }
+            : { data: null },
+    },
+  );
+  const low = await read(await door.GET(doorReq("GET"), ctx()));
+  assert.equal((low.body.door as { count: number }).count, 2);
+  const empty = doorWorld({ ...DOOR_OPEN, here_count: 0 });
+  await door.GET(doorReq("GET"), ctx());
+  assert.deepEqual(empty.queries, []);
+});
+
 test("door: each status maps per contract 3.3; a broken answer is 500; every GET says no-store", async () => {
   const cases: [unknown, number, string][] = [
     [{ status: "not_found" }, 404, "not_found"],
@@ -733,6 +807,9 @@ test("door POST: orgOfficer, then the restriction gate, then open, then the door
       "requireNotRestricted:me",
       "rpc:cookie:event_checkin_open",
       "rpc:cookie:event_checkin_door",
+      // D1: with a number on the door, who is restricted now (to take them off it).
+      "service",
+      "from:service:account_restrictions",
     ]);
     assert.deepEqual(w.limits[0]?.opts, { limit: 300, windowSec: 600 });
     assert.deepEqual(w.rpcCalls[0]?.args, { p_event_id: EVENT });
@@ -782,6 +859,8 @@ test("door DELETE: the route adds no restriction gate (the proxy's refusal is it
     `limit:budget-orgOfficer:${ME}`,
     "rpc:cookie:event_checkin_close",
     "rpc:cookie:event_checkin_door",
+    "service",
+    "from:service:account_restrictions",
   ]);
   for (const [word, status, code] of [
     ["not_found", 404, "not_found"],
@@ -855,10 +934,11 @@ test("not_manager: 403 org_role_required for an event the caller can see, 404 fo
     setup({ rpc, table: () => ({ error: BOOM }) });
     assertFail(await read(await call()), 500, "request_failed");
   }
-  // An officer's call never pays for the extra read.
+  // An officer's call never pays for the visibility read; its only extra read
+  // is who is restricted now, for the door's number (D1).
   const w = doorWorld(DOOR_OPEN);
   await door.GET(doorReq("GET"), ctx());
-  assert.deepEqual(w.queries, []);
+  assert.deepEqual(w.queries.map((q) => [q.who, q.table]), [["service", "account_restrictions"]]);
 });
 
 // ── /api/events/[id]/checkin/marks[/userId] ─────────────────────────────────

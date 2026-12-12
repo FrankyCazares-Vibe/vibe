@@ -4,6 +4,7 @@ import { join } from "node:path";
 import type { NextRequest } from "next/server";
 
 import { DEFAULT_POST_LOGIN_PATH } from "@/lib/auth/email-confirm-redirect";
+import { sanitizeReturnTo, withReturnTo } from "@/lib/auth/login-next";
 import { isOttoOnboardingComplete } from "@/lib/auth/post-login";
 import { isMissingColumnError } from "@/lib/db/missing-column";
 import { isSchoolSystem, type SchoolSystem } from "@/lib/iu/campuses";
@@ -72,14 +73,18 @@ type DesktopBootExtras = {
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const replay = url.searchParams.get("replay") === "1";
+  // The new person's return address (OnboardingSwitch puts it on the frame's
+  // address). Checked again here; a replay saves nothing, so it goes nowhere new.
+  const returnTo = replay ? null : sanitizeReturnTo(url.searchParams.get("next"));
 
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
+    const back = withReturnTo(`/onboarding${replay ? "?replay=1" : ""}`, returnTo);
     return Response.redirect(
-      new URL("/auth/login?next=/onboarding", request.url),
+      new URL(`/auth/login?next=${encodeURIComponent(back)}`, request.url),
       302,
     );
   }
@@ -105,7 +110,7 @@ export async function GET(request: NextRequest) {
   // hit on /onboarding/classic (bookmark, back button) can't skip the
   // interstitial and then dead-end on onboarding-complete's 403.
   if (!hasRecordedConsent(row)) {
-    const back = `/onboarding${replay ? "?replay=1" : ""}`;
+    const back = withReturnTo(`/onboarding${replay ? "?replay=1" : ""}`, returnTo);
     return Response.redirect(
       new URL(`/auth/terms?next=${encodeURIComponent(back)}`, request.url),
       302,
@@ -113,7 +118,7 @@ export async function GET(request: NextRequest) {
   }
   if (!hasVibeAccess(row)) {
     return Response.redirect(
-      new URL("/auth/school-email", request.url),
+      new URL(withReturnTo("/auth/school-email", returnTo), request.url),
       302,
     );
   }
@@ -149,6 +154,7 @@ export async function GET(request: NextRequest) {
     system,
     prefill: buildOnboardingPrefill(row),
     singleCampusId: preselectCampusId(row?.school_email, system),
+    returnTo,
     // The last step asks for the school email only while this is false. Only
     // the flag goes out, never the address.
     schoolEmailConfirmed: row?.school_verified === true,

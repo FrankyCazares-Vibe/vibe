@@ -10,6 +10,7 @@ import { Arrow } from "@/components/brand/Arrow";
 import { KineticWordmark } from "@/components/brand/KineticWordmark";
 import { clearSchoolEmailWait, recordSignupSchoolEmailSend } from "@/components/mobile/onboarding/school-email-wait";
 import { IN_APP_COPY, isInAppBrowser, startPageLink } from "@/lib/auth/in-app-browser";
+import { sanitizeReturnTo, withReturnTo } from "@/lib/auth/login-next";
 import { newSchoolEmailRejection } from "@/lib/auth/new-school-email";
 import { PASSWORD_HINT } from "@/lib/auth/password-rules";
 import { CODE_STEP_COPY, isCodeRefusal, isStartRefusal, startRefusalCopy } from "@/lib/auth/start-copy";
@@ -89,6 +90,7 @@ export function QuickStart({
   probe = false,
   club = null,
   header = null,
+  returnTo = null,
 }: {
   /** Sign-up open for everyone. Closed, a code or a club link is the way in. */
   open?: boolean;
@@ -99,6 +101,12 @@ export function QuickStart({
   club?: QuickStartClub | null;
   /** The club's name and face, in place of "Join Vibe." on the email step. */
   header?: React.ReactNode;
+  /**
+   * `?next=` (already through sanitizeReturnTo): where a door QR or a shared
+   * event link sent this person. Continue, the Log in links and the link to
+   * copy carry it; withReturnTo drops anything unsafe. Club links pass none.
+   */
+  returnTo?: string | null;
 }) {
   const linkCode = readTypedAccessCode(initialAccessCode);
   const [accessCode, setAccessCode] = useState(linkCode ? formatAccessCode(linkCode) : initialAccessCode.slice(0, 32));
@@ -260,6 +268,7 @@ export function QuickStart({
     const link = startPageLink(window.location.origin, {
       clubCode: club?.code ?? null,
       accessCode: readableCode ? formatAccessCode(readableCode) : null,
+      returnTo,
     });
     try {
       await navigator.clipboard.writeText(link);
@@ -361,7 +370,7 @@ export function QuickStart({
 
   function onContinue() {
     setLeavingNow(true);
-    window.location.assign(ONBOARDING_PATH);
+    window.location.assign(withReturnTo(ONBOARDING_PATH, returnTo));
   }
 
   async function onAccountSubmit(e: React.FormEvent) {
@@ -570,7 +579,7 @@ export function QuickStart({
                   </p>
                   <p className="vibe-auth-tail" style={{ marginTop: 8 }}>
                     Already have an account?{" "}
-                    <Link href="/auth/login" className="vibe-auth-link">
+                    <Link href={withReturnTo("/auth/login", returnTo)} className="vibe-auth-link">
                       Log in
                     </Link>
                   </p>
@@ -609,6 +618,8 @@ export function QuickStart({
                     </>
                   )}
                   <form onSubmit={onEmailSubmit} className="vibe-auth-form" noValidate>
+                    {/* Sent before the page wakes up, a plain GET would drop `next`. */}
+                    {sanitizeReturnTo(returnTo) ? <input type="hidden" name="next" value={sanitizeReturnTo(returnTo) ?? ""} /> : null}
                     <label className="vibe-auth-field">
                       <span className="vibe-auth-label-row">
                         <span className="vibe-auth-label">School email</span>
@@ -671,7 +682,7 @@ export function QuickStart({
                   {header ? null : (
                     <p className="vibe-auth-tail">
                       Already have an account?{" "}
-                      <Link href="/auth/login" className="vibe-auth-link">
+                      <Link href={withReturnTo("/auth/login", returnTo)} className="vibe-auth-link">
                         Log in
                       </Link>
                     </p>

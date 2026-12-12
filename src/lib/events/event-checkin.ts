@@ -122,6 +122,8 @@ export type AttendeeUser = {
   avatar_url: string | null;
   major: string | null;
   year: number | null;
+  /** Confirmed their school email: the green ring (D1, Dec 12, 2026). */
+  school_verified?: boolean;
 };
 
 /** One row of the officers' attendee list. A walk-in has `status: null`. */
@@ -134,7 +136,7 @@ export type EventAttendee = {
 
 export type AttendeesCheckin = {
   open: boolean;
-  /** Exact: every check-in row, walk-ins included. */
+  /** Exact: the check-ins listed, walk-ins included (restricted accounts are in neither, D1). */
   count: number;
   starts_at: string;
   ends_at: string;

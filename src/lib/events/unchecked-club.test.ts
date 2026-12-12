@@ -275,7 +275,7 @@ test("every screen that sends an RSVP or a check-in goes through the ask", () =>
   assert.match(form, /\{clubUnchecked \? <p style=\{uncheckedLineStyle\}>\{UNCHECKED_CLUB_LINE\}<\/p> : null\}/);
   // The QR page works out whether to show the line itself.
   const page = readFileSync(join(root, "app/campus/checkin/[id]/page.tsx"), "utf8");
-  assert.match(page, /\.select\("name,handle,hidden_at,verified"\)/);
+  assert.match(page, /\.select\("name,handle,hidden_at,verified,join_policy,audience,campus_id"\)/);
   assert.match(page, /clubUnchecked,\n/);
   const landing = readFileSync(join(root, "components/events/checkin/CheckinLanding.tsx"), "utf8");
   assert.match(landing, /clubUnchecked=\{event\.clubUnchecked === true\}/);

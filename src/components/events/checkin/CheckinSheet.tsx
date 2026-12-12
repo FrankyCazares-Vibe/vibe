@@ -31,6 +31,8 @@ type Props = {
   eventTitle: string;
   onClose: () => void;
   onCheckedIn: (state: CheckinViewerState) => void;
+  /** "Officers of <Club> can see who checks in.", or null (CheckinCodeForm draws it). */
+  officersLine?: string | null;
 };
 
 // Above the phone tab bar (z 9988) and every sheet it can open over, below
@@ -62,7 +64,7 @@ function useRestoreFocus(): void {
   }, []);
 }
 
-function PhoneSheet({ eventId, eventTitle, onClose, onCheckedIn }: Props) {
+function PhoneSheet({ eventId, eventTitle, onClose, onCheckedIn, officersLine = null }: Props) {
   return (
     <Drawer.Root
       open
@@ -87,6 +89,7 @@ function PhoneSheet({ eventId, eventTitle, onClose, onCheckedIn }: Props) {
               eventId={eventId}
               eventTitle={eventTitle}
               autoFocus
+              officersLine={officersLine}
               onCheckedIn={(state) => {
                 onCheckedIn(state);
                 onClose();
@@ -99,7 +102,7 @@ function PhoneSheet({ eventId, eventTitle, onClose, onCheckedIn }: Props) {
   );
 }
 
-function DesktopDialog({ eventId, eventTitle, onClose, onCheckedIn }: Props) {
+function DesktopDialog({ eventId, eventTitle, onClose, onCheckedIn, officersLine = null }: Props) {
   const titleId = useId();
   const eventLineId = useId();
   const panelRef = useRef<HTMLDivElement | null>(null);
@@ -210,6 +213,7 @@ function DesktopDialog({ eventId, eventTitle, onClose, onCheckedIn }: Props) {
           eventId={eventId}
           eventTitle={eventTitle}
           autoFocus
+          officersLine={officersLine}
           onCheckedIn={(state) => {
             onCheckedIn(state);
             onClose();

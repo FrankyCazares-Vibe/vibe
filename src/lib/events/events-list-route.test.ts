@@ -8,7 +8,9 @@
  *     and its rows land on the items. A failed read answers 200 with "nothing
  *     known" and a code-only log, which is what keeps the list working if
  *     this build reaches production before the migration does;
- *   - every answer, refusals included, says Cache-Control: no-store.
+ *   - every answer, refusals included, says Cache-Control: no-store;
+ *   - D1 (Dec 12, 2026): accounts restricted now come off going, interested
+ *     and checked in, and the from-5 floor applies again after that.
  *
  * Run with:
  *   node --test src/lib/events/events-list-route.test.ts
@@ -119,6 +121,10 @@ type World = {
   /** event_invited_clubs pairs, and the viewer's memberships among those clubs. */
   invitedPairs?: { event_id: string; org_id: string }[];
   viewerClubs?: string[];
+  /** D1 (Dec 12, 2026): ids restricted now, and their RSVPs and check-ins (service reads). */
+  restricted?: string[];
+  hiddenRsvps?: { event_id: string; status: string }[];
+  hiddenCheckins?: { event_id: string }[];
 };
 type Call = [string, ...unknown[]];
 type Read = { client: "cookie" | "service"; table: string; calls: Call[] };
@@ -148,6 +154,11 @@ function setup(w: World) {
       return { data: w.officer ? [{ org_id: ORG, role: "admin" }] : [], error: null };
     }
     if (client === "cookie" && table === "org_members") return { data: w.hostMember ? [{ org_id: ORG }] : [], error: null };
+    // D1: the restricted people's check-ins come on the viewer's own client (the
+    // service role has no grant on event_checkins). In the database RLS shows
+    // them only to the event's managers; this fake answers anyone, so the
+    // floor-again path is still driven.
+    if (client === "cookie" && table === "event_checkins" && has("in", "user_id")) return { data: w.hiddenCheckins ?? [], error: null };
     if (client === "cookie" && (table === "rsvps" || table === "event_checkins")) return { data: [], error: null };
     if (client === "cookie" && table === "event_requests") {
       return w.ownRequestsError ? { data: null, error: w.ownRequestsError } : { data: w.ownRequests ?? [], error: null };
@@ -163,6 +174,14 @@ function setup(w: World) {
       return { data: null, error: null, count: w.pending?.[id] ?? 0 } as { data: unknown; error: unknown };
     }
     if (client === "service" && table === "event_invited_clubs") return { data: w.invitedPairs ?? [], error: null };
+    // D1 (Dec 12, 2026): nobody is restricted unless a test says so.
+    if (client === "service" && table === "account_restrictions") {
+      return { data: (w.restricted ?? []).map((user_id) => ({ user_id })), error: null };
+    }
+    if (client === "service" && table === "rsvps") return { data: w.hiddenRsvps ?? [], error: null };
+    if (client === "service" && table === "event_checkins") {
+      return { data: null, error: { code: "42501", message: "permission denied for table event_checkins" } };
+    }
     throw new Error(`unexpected ${client} read of ${table}`);
   };
   const from = (client: Read["client"]) => (table: string) => {
@@ -356,6 +375,47 @@ test("event_checkin_state rides with the RSVP counts on the viewer's client; its
     "checkin_open", "checked_in_count", "viewer_checked_in", "visibility", "icon", "cover_url",
     "admission", "viewer_request", "viewer_ask", "viewer_invited",
   ]);
+});
+
+// ── Restricted accounts (D1, Dec 12, 2026) ──────────────────────────────────
+
+const BAD = "bbbbbbbb-0000-4000-8000-000000000001";
+
+test("nobody restricted: one service read of who is, and every count as the database gave it", async (t) => {
+  fixed(t);
+  const { reads } = setup({ checkinState: [{ event_id: EV1, is_open: true, viewer_checked_in: false, checked_in_count: 6 }] });
+  const list = await items(await get(`?org_id=${ORG}`));
+  assert.deepEqual([list[0]?.going_count, list[0]?.interested_count, list[0]?.checked_in_count], [2, 1, 6]);
+  assert.equal(reads.filter((r) => r.client === "service" && r.table === "account_restrictions").length, 1);
+  assert.equal(reads.some((r) => r.client === "service" && (r.table === "rsvps" || r.table === "event_checkins")), false);
+});
+
+test("a restricted account's Going and check-in come off the counts; the from-5 floor applies again", async (t) => {
+  fixed(t);
+  const state = [
+    { event_id: EV1, is_open: true, viewer_checked_in: false, checked_in_count: 6 },
+    { event_id: EV2, is_open: false, viewer_checked_in: false, checked_in_count: 9 },
+  ];
+  const w = {
+    checkinState: state,
+    restricted: [BAD],
+    hiddenRsvps: [{ event_id: EV1, status: "going" }],
+    hiddenCheckins: [{ event_id: EV1 }, { event_id: EV1 }, { event_id: EV2 }],
+  };
+  // Not an officer: 6 - 2 is under 5, so nothing; 9 - 1 is 8.
+  const { reads } = setup(w);
+  const list = await items(await get(`?org_id=${ORG}`));
+  assert.deepEqual([list[0]?.going_count, list[0]?.interested_count, list[0]?.checked_in_count], [1, 1, null]);
+  assert.deepEqual([list[1]?.going_count, list[1]?.interested_count, list[1]?.checked_in_count], [2, 1, 8]);
+  const hidden = reads.find((r) => r.client === "service" && r.table === "rsvps");
+  assert.deepEqual(hidden?.calls.find((c) => c[0] === "in" && c[1] === "user_id"), ["in", "user_id", [BAD]]);
+  const hiddenHere = reads.find((r) => r.client === "cookie" && r.table === "event_checkins" && r.calls.some((c) => c[0] === "in" && c[1] === "user_id"));
+  assert.deepEqual(hiddenHere?.calls.find((c) => c[0] === "in" && c[1] === "user_id"), ["in", "user_id", [BAD]]);
+  assert.equal(reads.some((r) => r.client === "service" && r.table === "event_checkins"), false);
+  // An officer of the club gets the exact number.
+  setup({ ...w, officer: true });
+  const mine = await items(await get(`?org_id=${ORG}`));
+  assert.deepEqual([mine[0]?.going_count, mine[0]?.checked_in_count], [1, 4]);
 });
 
 // ── Cover photos (Oct 23, 2026, event covers, batch B1) ─────────────────────

@@ -24,9 +24,11 @@ import {
   viewerInvitedEventIds,
   writeInvitedClubs,
 } from "@/lib/events/invited-clubs";
+import { viewerCanManage } from "@/lib/events/manage";
 import { REQUEST_COPY } from "@/lib/events/request-copy";
 import { termStartMs } from "@/lib/events/term";
 import { checkEventFields, readEventFields } from "@/lib/events/validate";
+import { lessHidden, loadHiddenTallies, shownCheckinCount, type HiddenTally } from "@/lib/events/visible-counts";
 import { recordClubLog } from "@/lib/club-log/record";
 import { audienceForEvent, sendClubNotice } from "@/lib/notify/club-notice";
 import { contentBlockedResponse, requireCanPublish } from "@/lib/moderation/access";
@@ -88,10 +90,12 @@ const MAX_CAME_ROWS = 1000;
  * (/api/events/[id]/attendees: Going RSVPs, and event_checkins), on the
  * VIEWER's client: both tables show a club's managers its events' rows
  * (can_manage_event), so only ids the caller manages are asked for. Ids
- * only, never a name; counted here, and only the numbers leave. No user
- * join, so every row counts, as in going_count (event_rsvp_counts) and
- * checked_in_count (event_checkin_state). A failed or full read leaves the
- * map empty: the card then says the total, as before.
+ * only, never a name; counted here, and only the numbers leave. An id-only
+ * INNER users join on both (D1, Dec 12, 2026): RLS (`user_visible`) drops a
+ * suspended or banned person's rows, the same filter the attendee list
+ * uses, so the tally agrees with the list and with going_count and
+ * checked_in_count (which leave them out too, visible-counts.ts). A failed
+ * or full read leaves the map empty: the card then says the total, as before.
  */
 async function goingCheckedInCounts(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
@@ -100,8 +104,17 @@ async function goingCheckedInCounts(
   const out = new Map<string, number>();
   if (eventIds.length === 0) return out;
   const [goingRes, hereRes] = await Promise.all([
-    supabase.from("rsvps").select("event_id,user_id").in("event_id", eventIds).eq("status", "going").limit(MAX_CAME_ROWS),
-    supabase.from("event_checkins").select("event_id,user_id").in("event_id", eventIds).limit(MAX_CAME_ROWS),
+    supabase
+      .from("rsvps")
+      .select("event_id,user_id,user:users!rsvps_user_id_fkey!inner(id)")
+      .in("event_id", eventIds)
+      .eq("status", "going")
+      .limit(MAX_CAME_ROWS),
+    supabase
+      .from("event_checkins")
+      .select("event_id,user_id,user:users!event_checkins_user_id_fkey!inner(id)")
+      .in("event_id", eventIds)
+      .limit(MAX_CAME_ROWS),
   ]);
   for (const err of [goingRes.error, hereRes.error]) {
     // The code only: the message can carry ids.
@@ -611,6 +624,8 @@ async function listEvents(req: Request): Promise<Response> {
   const viewerStatusByEvent = new Map<string, "going" | "maybe">();
   // Event check-in per event id; empty when the read failed (see below).
   let checkinById = new Map<string, CheckinStateRow>();
+  // D1 (Dec 12, 2026): what accounts restricted now add to each count.
+  let hiddenByEvent = new Map<string, HiddenTally>();
 
   // Viewer's CURRENT owner/admin org memberships. A club event is managed by
   // them, whoever made it; its creator gets nothing for having made it (a
@@ -645,7 +660,12 @@ async function listEvents(req: Request): Promise<Response> {
     // the RSVP counts, a failure here is NOT fatal: the cards just show no
     // check-in, which is honest, and it means the list keeps working if this
     // code ships before the migration does.
-    const [countsRes, mineRsvps, checkinRes] = await Promise.all([
+    //
+    // D1 (Dec 12, 2026): the RSVPs and check-ins of accounts restricted now
+    // (numbers only; usually one read that finds nobody) come off every count
+    // below, so the card agrees with the attendee list. Their check-ins are
+    // read on this viewer's client: the service role can't read event_checkins.
+    const [countsRes, mineRsvps, checkinRes, hidden] = await Promise.all([
       supabase.rpc("event_rsvp_counts", { p_event_ids: eventIds }),
       supabase
         .from("rsvps")
@@ -653,7 +673,9 @@ async function listEvents(req: Request): Promise<Response> {
         .in("event_id", eventIds)
         .eq("user_id", user.id),
       supabase.rpc("event_checkin_state", { p_event_ids: eventIds }),
+      loadHiddenTallies(service, eventIds, undefined, supabase),
     ]);
+    hiddenByEvent = hidden;
     if (countsRes.error) {
       console.error("[events GET rsvp counts]", countsRes.error);
       return failed();
@@ -667,8 +689,9 @@ async function listEvents(req: Request): Promise<Response> {
     for (const row of Array.isArray(countsRes.data) ? countsRes.data : []) {
       const r = row as { event_id?: unknown; going_count?: unknown; maybe_count?: unknown };
       if (typeof r.event_id !== "string") continue;
-      goingByEvent.set(r.event_id, toCount(r.going_count));
-      maybeByEvent.set(r.event_id, toCount(r.maybe_count));
+      const off = hidden.get(r.event_id);
+      goingByEvent.set(r.event_id, lessHidden(toCount(r.going_count), off?.going));
+      maybeByEvent.set(r.event_id, lessHidden(toCount(r.maybe_count), off?.maybe));
     }
     for (const row of mineRsvps.data ?? []) {
       const r = row as { event_id: string; status: string };
@@ -689,6 +712,21 @@ async function listEvents(req: Request): Promise<Response> {
   // By request and invited clubs (Dec 11, 2026): only the reads a row needs.
   const facts = await requestFacts(supabase, service, user.id, rows, isOfficerRow);
 
+  // The check-in number with restricted people off, and the from-5 floor
+  // again for anyone who doesn't manage the event (D1, Dec 12, 2026).
+  const checkinFor = (row: EventRow): CheckinStateRow | undefined => {
+    const state = checkinById.get(row.id);
+    const off = hiddenByEvent.get(row.id)?.checkins;
+    if (!state || !off) return state;
+    const manages = viewerCanManage({
+      orgId: row.org_id,
+      creatorId: row.creator_id,
+      viewerId: user.id,
+      viewerIsOfficer: isOfficerRow(row),
+    });
+    return { ...state, count: shownCheckinCount(state.count, off, manages) };
+  };
+
   // One item per row, built by the same function PATCH /api/events/[id] uses.
   const events = rows.map((row) => {
     const item = toEventListItem(row, {
@@ -698,7 +736,7 @@ async function listEvents(req: Request): Promise<Response> {
       goingCount: goingByEvent.get(row.id) ?? 0,
       interestedCount: maybeByEvent.get(row.id) ?? 0,
       viewerStatus: viewerStatusByEvent.get(row.id) ?? null,
-      checkin: checkinById.get(row.id),
+      checkin: checkinFor(row),
       viewerRequest: facts.requestByEvent.get(row.id) ?? null,
       isHostMember: !!row.org_id && (facts.hostMemberOrgIds.has(row.org_id) || isOfficerRow(row)),
       viewerInvited: facts.invitedEventIds.has(row.id),

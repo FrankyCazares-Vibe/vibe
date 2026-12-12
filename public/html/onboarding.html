@@ -958,6 +958,10 @@ function readOnbBoot() {
   }
 }
 const ONB_BOOT = readOnbBoot() || {};
+// Where a new person was going before sign-up (the door's check-in page, a
+// shared event): sent as `return_to` with Finish and Skip. The server checks
+// it again; isSafeRelativePath is a hoisted declaration below.
+const ONB_RETURN_TO = typeof ONB_BOOT.returnTo === 'string' && isSafeRelativePath(ONB_BOOT.returnTo) ? ONB_BOOT.returnTo : null;
 const ONB_PREFILL = ONB_BOOT.prefill && typeof ONB_BOOT.prefill === 'object' ? ONB_BOOT.prefill : {};
 // The handle already on the row (a real one): kept, it may be any length;
 // a new one needs 7–20 (handleAllowed, Oct 25 2026).
@@ -5350,7 +5354,7 @@ async function finish() {
   const ottoConfig = buildOttoConfig();
   const r = await window.vibeRequest('/api/me/onboarding-complete', {
     method: 'POST',
-    json: Object.assign({ v: 2, otto_answers: ottoConfig }, onb.system === null ? { skip: true } : {}),
+    json: Object.assign({ v: 2, otto_answers: ottoConfig }, onb.system === null ? { skip: true } : {}, ONB_RETURN_TO ? { return_to: ONB_RETURN_TO } : {}),
     quiet: true,
     failure: ONB_COPY.people.finishFailed,
   });
@@ -5517,7 +5521,7 @@ async function runSkip() {
   const ottoConfig = buildOttoConfig();
   const r = await window.vibeRequest('/api/me/onboarding-complete', {
     method: 'POST',
-    json: { v: 2, otto_answers: ottoConfig, skip: true },
+    json: Object.assign({ v: 2, otto_answers: ottoConfig, skip: true }, ONB_RETURN_TO ? { return_to: ONB_RETURN_TO } : {}),
     quiet: true,
     failure: ONB_COPY.skip.failed,
   });

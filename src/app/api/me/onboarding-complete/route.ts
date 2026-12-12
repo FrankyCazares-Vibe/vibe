@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 
+import { sanitizeReturnTo } from "@/lib/auth/login-next";
 import { isMissingColumnError } from "@/lib/db/missing-column";
 import { clubLinkNextAfterOnboarding } from "@/lib/club-links/redeem";
 import { requireNotRestricted } from "@/lib/moderation/access";
@@ -19,6 +20,12 @@ type Body = {
   otto_answers?: unknown;
   /** v:2 only — Skip: identity still required, campus optional (question 3). */
   skip?: unknown;
+  /**
+   * v:2 only — where a new person was going before sign-up (the door's
+   * check-in page, a shared event). Answered back as `next` only when it
+   * passes `sanitizeReturnTo`; a pending club link still comes first.
+   */
+  return_to?: unknown;
 };
 
 type FinishUserRow = {
@@ -121,7 +128,8 @@ function rateLimited(result: RateLimitResult) {
  * v:2 — Finish and Skip (plan §3.4). The rules live in `finishDecision`; this
  * does the read, the write, and the mapping to status codes.
  *
- * Nothing here trusts the body beyond `otto_answers` and `skip`: name, handle
+ * Nothing here trusts the body beyond `otto_answers`, `skip` and a checked
+ * `return_to` (only ever answered back, never written): name, handle
  * and campus come from the row the step route wrote, so a client that skipped
  * a screen can't claim it filled one in.
  */
@@ -208,6 +216,10 @@ async function finishV2(userId: string, body: Body) {
   // <club>?" or "Join <club>?", from now until it's answered, for up to 30
   // days (clubLinkQuestionPath).
   const clubNext = await clubLinkNextAfterOnboarding(service, userId);
+  // Then the place a new person was going before sign-up, through the same
+  // gate as every hop that carried it here. The server never redirects with
+  // it: it is only answered, and both clients check it again.
+  const returnTo = sanitizeReturnTo(typeof body.return_to === "string" ? body.return_to : null);
 
-  return NextResponse.json({ ok: true, next: clubNext ?? ONBOARDING_NEXT_PATH });
+  return NextResponse.json({ ok: true, next: clubNext ?? returnTo ?? ONBOARDING_NEXT_PATH });
 }

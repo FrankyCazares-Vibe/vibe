@@ -295,3 +295,27 @@ test("a shared access code keeps the list section 11 describes", () => {
     }
   }
 });
+
+// Section 5f (D1, Dec 12, 2026): the RSVP and check-in lists officers see
+// draw the green ring beside a name. The ring there is the same
+// SchoolCheck, fed `school_verified === true` (campus-home.tsx AttendeeList),
+// from the column the attendees route reads; the policy says so in both
+// copies, and the date at the top moved with it.
+test("5f says the RSVP and check-in lists show the green ring, as the attendee list draws it", () => {
+  // Right after the five lists, before what officers can do, so the bullets
+  // (pinned word for word elsewhere) stay as they are.
+  const ring = "On the RSVP and check-in lists, the green ring shows beside each person who confirmed their school email. The owner and officers can give a member a title,";
+  for (const [name, copy] of [["text", plain(readRoot(TEXT_FILE))], ["page", plain(pageCopy())]] as const) {
+    const f = between(copy, "the people added to a room", "They can stop followers reading the Board", `the ${name}, 5f`);
+    assert.ok(f.includes(ring), `the ${name}: ${ring}`);
+  }
+  const home = readRoot("src/app/campus/campus-home.tsx");
+  const list = between(home, "function AttendeeList(", "\nfunction ", "campus-home.tsx");
+  assert.match(list, /<SchoolCheck confirmed=\{a\.user\.school_verified === true\} \/>/);
+  const route = readRoot("src/app/api/events/[id]/attendees/route.ts");
+  assert.ok((route.match(/school_verified/g) ?? []).length >= 2, "the attendees route reads school_verified");
+  const page = /const EFFECTIVE_DATE = "([^"]+)";/.exec(readRoot(`${PAGE_DIR}page.tsx`))?.[1];
+  const top = /^Effective (.+)$/m.exec(readRoot(TEXT_FILE))?.[1]?.trim();
+  assert.equal(page, "December 12, 2026");
+  assert.equal(top, page, "the text's date line matches EFFECTIVE_DATE");
+});

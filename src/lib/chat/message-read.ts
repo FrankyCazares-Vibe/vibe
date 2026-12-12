@@ -42,6 +42,7 @@
 
 import { eventAdmissionOf } from "@/lib/events/admission";
 import { eventVisibilityOf } from "@/lib/events/validate";
+import { lessHidden, loadHiddenTallies, loadRestrictedIds } from "@/lib/events/visible-counts";
 import {
   ensureMember,
   isChannelMessageMediaKey,
@@ -1427,8 +1428,10 @@ async function readRoomEvent(
 
   // Every going and maybe RSVP in one read, oldest first, with the exact
   // total: the two counts, the viewer's own answer and the order of the
-  // people going all come from it.
-  const [place, rsvps] = await Promise.all([
+  // people going all come from it. D1 (Dec 12, 2026): accounts restricted
+  // now are not counted and not among the people going (the read of who is
+  // rides alongside; usually nobody), as on the attendee list.
+  const [place, rsvps, restricted] = await Promise.all([
     service.from("events").select("location, visibility, admission, deleted_at").eq("id", event.id).maybeSingle(),
     service
       .from("rsvps")
@@ -1438,6 +1441,7 @@ async function readRoomEvent(
       .order("created_at", { ascending: true })
       .order("id", { ascending: true })
       .limit(RSVPS_READ_MAX),
+    loadRestrictedIds(service),
   ]);
   for (const res of [place, rsvps]) {
     if (res.error) {
@@ -1445,22 +1449,24 @@ async function readRoomEvent(
       return "failed";
     }
   }
-  const rows = (rsvps.data ?? []) as { user_id: string; status: unknown }[];
+  const allRows = (rsvps.data ?? []) as { user_id: string; status: unknown }[];
+  const rows = allRows.filter((r) => !restricted.has(String(r.user_id).toLowerCase()));
   const goingIds = rows.filter((r) => r.status === "going").map((r) => r.user_id);
   let goingCount = goingIds.length;
   let maybeCount = rows.filter((r) => r.status === "maybe").length;
-  let status: unknown = rows.find((r) => r.user_id === viewerId)?.status;
+  let status: unknown = allRows.find((r) => r.user_id === viewerId)?.status;
 
   // More RSVPs than one read holds: the counts and the viewer's own answer
   // are asked on their own (the people going come from the first 500).
-  const whole = typeof rsvps.count === "number" ? rsvps.count <= rows.length : rows.length < RSVPS_READ_MAX;
+  const whole = typeof rsvps.count === "number" ? rsvps.count <= allRows.length : allRows.length < RSVPS_READ_MAX;
   if (!whole) {
     const countOf = (s: "going" | "maybe") =>
       service.from("rsvps").select("id", { count: "exact", head: true }).eq("event_id", event.id).eq("status", s);
-    const [going, maybe, mine] = await Promise.all([
+    const [going, maybe, mine, hidden] = await Promise.all([
       countOf("going"),
       countOf("maybe"),
       service.from("rsvps").select("status").eq("event_id", event.id).eq("user_id", viewerId).maybeSingle(),
+      restricted.size > 0 ? loadHiddenTallies(service, [event.id], restricted) : null,
     ]);
     for (const res of [going, maybe, mine]) {
       if (res.error) {
@@ -1468,8 +1474,9 @@ async function readRoomEvent(
         return "failed";
       }
     }
-    goingCount = going.count ?? 0;
-    maybeCount = maybe.count ?? 0;
+    const off = hidden?.get(event.id);
+    goingCount = lessHidden(going.count ?? 0, off?.going);
+    maybeCount = lessHidden(maybe.count ?? 0, off?.maybe);
     status = (mine.data as { status?: unknown } | null)?.status;
   }
 

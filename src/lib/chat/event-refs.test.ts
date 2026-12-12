@@ -56,7 +56,7 @@ type Call = unknown[];
 type Answer = { data?: unknown; error?: unknown; count?: number | null };
 type Logged = { table: string; calls: Call[] };
 
-const METHODS = ["select", "eq", "in", "is", "or", "order", "limit", "range", "neq", "gte", "lt", "gt"] as const;
+const METHODS = ["select", "eq", "in", "is", "or", "order", "limit", "range", "neq", "gte", "lt", "gt", "lte", "not"] as const;
 
 /**
  * Each `from()` starts a fresh chain; awaiting it (or `.maybeSingle()`) asks
@@ -133,6 +133,8 @@ const events: EventRow[] = [
 
 /** The happy path's answers: one room each for A and B, a row on A, admin of ORG2, three RSVPs on A. */
 function happy(table: string, calls: Call[]): Answer {
+  // D1 (Dec 12, 2026): who is restricted now; nobody on the happy path.
+  if (table === "account_restrictions") return { data: [] };
   if (table === "rsvps") {
     return {
       data: [
@@ -171,7 +173,8 @@ test("the four reads, and every EventRef field per the rules of 5.5", async () =
   assert.ok(refs);
   assert.deepEqual(
     log.map((l) => l.table).sort(),
-    ["channel_members", "channels", "org_members", "rsvps"],
+    // D1 (Dec 12, 2026): plus who is restricted now, once per call.
+    ["account_restrictions", "channel_members", "channels", "org_members", "rsvps"],
   );
   // The reads' filters: the events' ids, the two orgs, the two rooms.
   const rsvps = log.find((l) => l.table === "rsvps")!.calls;
@@ -274,6 +277,44 @@ test("past the 500-row cap the counts and the viewer's answer are asked apart, p
   assert.equal(refs.get(EV_B)?.going_count, 0);
   // 1 page read + 3 per event of the chunk.
   assert.equal(log.filter((l) => l.table === "rsvps").length, 1 + 3 * events.length);
+});
+
+test("D1: a restricted account's RSVP is not counted; the viewer's own answer still is theirs", async () => {
+  const BAD = "33333333-3333-4333-8333-333333333333";
+  const { log } = install((table, calls) => {
+    if (table === "account_restrictions") return { data: [{ user_id: BAD }] };
+    return happy(table, calls);
+  });
+  const refs = await eventRefsFor(events, VIEWER, { now: NOW });
+  assert.ok(refs);
+  // happy's three RSVPs on A: two Going (kept), one Interested by BAD (dropped).
+  assert.deepEqual([refs.get(EV_A)?.going_count, refs.get(EV_A)?.maybe_count, refs.get(EV_A)?.viewer_status], [2, 0, "going"]);
+  // A whole read needs nothing more: one restriction read, one RSVP read.
+  assert.equal(log.filter((l) => l.table === "account_restrictions").length, 1);
+  assert.equal(log.filter((l) => l.table === "rsvps").length, 1);
+});
+
+test("D1: past the 500-row cap, restricted accounts' RSVPs come off the split counts", async () => {
+  const BAD = "44444444-4444-4444-8444-444444444444";
+  install((table, calls) => {
+    if (table === "account_restrictions") return { data: [{ user_id: BAD }] };
+    if (table === "event_checkins") return { data: [] };
+    if (table === "rsvps") {
+      if (arg(calls, "in", "user_id") !== undefined) {
+        assert.deepEqual(arg(calls, "in", "user_id"), [BAD]);
+        return { data: [{ event_id: EV_A, status: "going" }, { event_id: EV_A, status: "maybe" }] };
+      }
+      const head = calls.find((c) => c[0] === "select" && (c[2] as { head?: boolean } | undefined)?.head === true);
+      const eventId = arg(calls, "eq", "event_id");
+      if (head) return { count: eventId === EV_A ? (arg(calls, "eq", "status") === "going" ? 640 : 12) : 0 };
+      if (eventId !== undefined) return { data: [] };
+      return { data: Array.from({ length: 500 }, () => ({ event_id: EV_A, user_id: OTHER, status: "going" })), count: 652 };
+    }
+    return happy(table, calls);
+  });
+  const refs = await eventRefsFor(events, VIEWER, { now: NOW });
+  assert.ok(refs);
+  assert.deepEqual([refs.get(EV_A)?.going_count, refs.get(EV_A)?.maybe_count], [639, 11]);
 });
 
 test("a duplicate id is read once and answered once", async () => {

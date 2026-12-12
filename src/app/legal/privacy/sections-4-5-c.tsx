@@ -45,7 +45,9 @@ export function Sections5fTo5g() {
             <li>the people added to a room, with the date each was added.</li>
           </LegalUL>
           <LegalP>
-            They can give a member a title, which shows on that member&apos;s
+            On the RSVP and check-in lists, the green ring shows beside each
+            person who confirmed their school email. The owner and officers can
+            give a member a title, which shows on that member&apos;s
             profile unless the member hides the club or the title. They can stop
             followers reading the Board. They can remove a follower without that
             person being told: that person can follow again, but cannot read the
