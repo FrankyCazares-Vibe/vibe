@@ -982,7 +982,7 @@ test("calendar: flag off → the three fields null on every rsvp entry, eventRef
   assert.equal("color" in entries[2], false, "no amber for Interested");
   assert.deepEqual(entries[0], { kind: "personal", id: "pe", title: "Dentist", starts_at: T(3), ends_at: null, location: "", notes: "", color: "#fff" });
   assert.equal(asked, 0);
-  assert.match(selectOf(reads(cookieLog, "rsvps")[0].calls), /event:events!inner\(id,title,starts_at,ends_at,location,org_id,visibility,org:orgs\(handle,name,verified\)\)/);
+  assert.match(selectOf(reads(cookieLog, "rsvps")[0].calls), /event:events!inner\(id,title,starts_at,ends_at,location,org_id,visibility,org:orgs!events_org_id_fkey\(handle,name,verified\)\)/);
   assert.equal(g.__vibeFlagAskedFor, VIEWER);
 });
 

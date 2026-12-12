@@ -66,7 +66,7 @@ export async function GET(req: Request) {
     .select(
       "status," +
         "event:events!inner(id,title,starts_at,ends_at,location,visibility," +
-        "org:orgs(handle,name,verified)" +
+        "org:orgs!events_org_id_fkey(handle,name,verified)" +
         ")",
     )
     .eq("user_id", user.id)
