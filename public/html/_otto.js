@@ -1167,6 +1167,7 @@
   let _ottoDeskSettled = false;  // a load has answered (desk or not)
   let _ottoDeskSeq = 0;
   let _ottoDeskBusy = null;      // the item id whose Accept or Done is in flight
+  let _ottoDeskClub;             // the ?club= the desk on screen was read for (undefined: none yet)
 
   function _ottoClubParam(raw) {
     const v = typeof raw === 'string' ? raw.trim().toLowerCase() : '';
@@ -1185,6 +1186,15 @@
   async function _ottoLoadDesk() {
     const n = ++_ottoDeskSeq;
     const club = _ottoSavedClub();
+    // Another club than the desk on screen (the pick changed since): show
+    // "opening…", never the old club's desk, as the React panel does (Dec 12).
+    if (_ottoDeskClub !== undefined && club !== _ottoDeskClub && _ottoDesk) {
+      _ottoDesk = null;
+      _ottoDeskMissing = [];
+      _ottoDeskSettled = false;
+      _ottoRenderDesk();
+    }
+    _ottoDeskClub = club;
     const r = await window.vibeRequest('/api/me/otto' + (club ? '?club=' + encodeURIComponent(club) : ''), {
       failure: "Couldn't load your desk.", quiet: true,
     });
@@ -2069,6 +2079,14 @@
     const at = document.activeElement;
     if (_ottoDeskMode && !(panel.contains(at) || at === corner)) return;
     closeOttoPanel();
+  });
+
+  // Who Otto acts as changed in another tab (Otto's Acting as, or the
+  // Profile switch): the open desk panel follows, as the React panel does
+  // (Dec 12, 2026). _ottoLoadDesk shows "opening…" when the club changed.
+  window.addEventListener('storage', e => {
+    if (e.key !== 'vibe.otto-desk-as.v1' || !_ottoDeskMode || !_ottoPanelOpen()) return;
+    _ottoLoadDesk();
   });
 
   // Bind cursor hover for the corner ring at init time too (in case panel

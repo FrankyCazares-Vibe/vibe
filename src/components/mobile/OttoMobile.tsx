@@ -221,7 +221,7 @@ function OttoDeskMobile({ initial }: { initial: OttoPayload }) {
       >
         <OttoDeskPanes state={state} />
         <section id={paneId("stats")} role="tabpanel" aria-labelledby={tabId("stats")} className="odm-pane">
-          <OttoMetrics club={desk?.actingAs ?? null} />
+          <OttoMetrics key={desk?.actingAs?.handle ?? "me"} club={desk?.actingAs ?? null} />
         </section>
         <section id={paneId("settings")} role="tabpanel" aria-labelledby={tabId("settings")} className="odm-pane">
           <OttoSettings settings={initial.settings} />

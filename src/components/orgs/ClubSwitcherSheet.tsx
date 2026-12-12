@@ -13,6 +13,7 @@ import {
   useSwitchedClub,
   type ClubYouRun,
 } from "@/lib/orgs/club-switch";
+import { writeDeskAs } from "@/lib/otto/desk-as";
 
 /**
  * "Switch to." (wave 2, WAVE2-DESIGN.md C3; board R2_Switcher_Phone): me
@@ -20,6 +21,8 @@ import {
  * the phone's Profile tab that club's page until I pick me again; only this
  * phone remembers it (club-switch.ts). Opened by holding the Profile tab
  * (MobileTabBar) or tapping my name on my own profile (ProfileMobile).
+ * Otto follows the same pick (desk-as.ts, Dec 11, 2026): the latest choice,
+ * here or on Otto's own Acting as, is who Otto acts as.
  *
  * Built like the profile's club ⋯ sheet (ClubsSection.tsx): a vaul drawer at
  * layers 10000/10001, above the tab bar (9988) and under ToastHost (12000).
@@ -84,12 +87,16 @@ export function ClubSwitcherSheet(props: {
     onClose();
     if (onPick) return onPick(null);
     setSwitchedClub(null);
+    // Otto follows the latest choice (Dec 11, 2026): back to You is a pick
+    // too, so it outranks the server's "busiest club" default.
+    writeDeskAs("me");
     router.push("/profile");
   };
   const pickClub = (club: ClubYouRun) => {
     onClose();
     if (onPick) return onPick(club);
     setSwitchedClub({ handle: club.handle, name: club.name, logo_url: club.logo_url });
+    writeDeskAs(club.handle.toLowerCase());
     router.push(`/orgs/${encodeURIComponent(club.handle)}`);
   };
 

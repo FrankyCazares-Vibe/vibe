@@ -14,6 +14,7 @@ import { glideMarker } from "@/lib/motion/nav-glide";
 import { navTransitionTypes, StayPut } from "@/lib/motion/page-transition";
 import { SPRING_SNAPPY } from "@/lib/motion/springs";
 import { sameHandle, setSwitchedClub, useClubsYouRun, useSwitchedClub } from "@/lib/orgs/club-switch";
+import { ottoHref, useDeskAs } from "@/lib/otto/desk-as";
 import {
   badgeText,
   getBadgeSnapshot,
@@ -206,6 +207,11 @@ export function MobileTabBar() {
   }, [onOtto, countsKnown, activity]);
   const ottoDot = activity > 0 && !onOtto;
 
+  // Otto opens on who it acts as on this phone (desk-as.ts): the server draws
+  // that desk on the first paint instead of swapping a beat later (Dec 11,
+  // 2026). Plain "/otto" until hydrated; the lit tab still matches item.href.
+  const ottoLink = ottoHref(useDeskAs());
+
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const hold = useLongPress(() => setSwitcherOpen(true), { fireOnContextMenu: true });
   // Only a switched tab asks (cached two minutes), for the dot.
@@ -227,7 +233,11 @@ export function MobileTabBar() {
         const active = item.href === activeHref;
         const isProfile = item.href === "/profile";
         const asClub = isProfile ? switched : null;
-        const href = asClub ? `/orgs/${encodeURIComponent(asClub.handle)}` : item.href;
+        const href = asClub
+          ? `/orgs/${encodeURIComponent(asClub.handle)}`
+          : item.href === "/otto"
+            ? ottoLink
+            : item.href;
         // "page" only on the tab's own page (a switched Profile tab: the
         // club's page itself, not its tools).
         const onOwnPage = asClub

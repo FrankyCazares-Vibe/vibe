@@ -6,10 +6,9 @@ import "./otto-panel.css";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 
 import { MiniMessagesFrame, type MiniMessagesHandle } from "@/components/desktop/messages/MiniMessenger";
-import { DESK_AS_KEY } from "@/components/mobile/use-otto-desk";
 import { DeskDraft } from "@/components/otto/desk/DeskDraft";
 import { DeskTitle } from "@/components/otto/desk/DeskName";
 import { DeskIcon, deskLine } from "@/components/otto/desk/DeskRow";
@@ -22,6 +21,7 @@ import { vibeRequest } from "@/lib/feedback/request";
 import { readSwitchedClub } from "@/lib/orgs/club-switch";
 import { clearAllArg, noticeIdOf, useUndoClear, type UndoToast } from "@/lib/otto/clear-notifications";
 import type { DeskItem } from "@/lib/otto/desk";
+import { DESK_AS_KEY, DESK_SHOWN_EVENT, readDeskAs } from "@/lib/otto/desk-as";
 import { moreLine, PANEL_READY_MAX, panelClubParam, panelDesk, panelLinks } from "@/lib/otto/panel-desk";
 import { BADGE_REFRESH_EVENT } from "@/lib/pwa/badge";
 import { countOpen } from "@/lib/usage/touch-client";
@@ -106,15 +106,6 @@ export function useOttoDeskFlag(armed: boolean): boolean | null {
   return on;
 }
 
-/** The desk's own pick on this device (the phone desk's DESK_AS_KEY), guarded. */
-function readDeskAs(): string | null {
-  try {
-    return window.localStorage.getItem(DESK_AS_KEY);
-  } catch {
-    return null;
-  }
-}
-
 /**
  * On /otto, the club the desk there shows (`?club=`, kept in the URL by its
  * Acting as): the panel beside it acts as the same one. Null elsewhere.
@@ -155,7 +146,7 @@ function OttoDeskPanel({ open, onClose, messages, id, flagKnown }: Omit<OttoSide
   const withMessages = messages?.available === true;
   const showMessages = withMessages && tab === "messages";
   const d = useOttoDesk(NO_DESK, null);
-  const { desk, load } = d;
+  const { desk, load, reset } = d;
   const [settled, setSettled] = useState(false);
   const paramRef = useRef<string | null>(null);
   const titleId = useId();
@@ -215,11 +206,19 @@ function OttoDeskPanel({ open, onClose, messages, id, flagKnown }: Omit<OttoSide
   // shows (its `?club=`), elsewhere for the desk's saved pick on this device.
   // Quiet: a failure is the panel's own card, not a toast too. Closing resets
   // "settled", so a desk that failed last time opens on "opening…" again.
+  // Which club this open is for, worked out before the first paint: reopened
+  // for another club than last time, the panel shows "opening…", never a
+  // frame of the old club's desk (review, Dec 12).
+  useLayoutEffect(() => {
+    if (!open || !flagKnown) return;
+    const next = panelClubParam(deskPageClub(), null) ?? panelClubParam(readDeskAs(), readSwitchedClub()?.handle);
+    if (next !== paramRef.current) reset();
+    paramRef.current = next;
+  }, [open, flagKnown, reset]);
   useEffect(() => {
     if (!open || !flagKnown) return;
     let live = true;
     void (async () => {
-      paramRef.current = panelClubParam(deskPageClub(), null) ?? panelClubParam(readDeskAs(), readSwitchedClub()?.handle);
       const ok = await load(paramRef.current, { quiet: true });
       if (!live) return;
       setSettled(true);
@@ -231,8 +230,8 @@ function OttoDeskPanel({ open, onClose, messages, id, flagKnown }: Omit<OttoSide
     };
   }, [open, flagKnown, load]);
 
-  // A pick made on the desk beside the open panel (/otto's Acting as): the
-  // panel follows it at once (use-otto-desk.ts tells it once that desk loads).
+  // A pick made on the desk beside the open panel (/otto's Acting as), or in
+  // another tab: the panel follows it at once (use-otto-desk.ts tells it once that desk loads).
   useEffect(() => {
     if (!open || !flagKnown) return;
     const onPick = (e: Event) => {
@@ -241,8 +240,25 @@ function OttoDeskPanel({ open, onClose, messages, id, flagKnown }: Omit<OttoSide
       paramRef.current = next;
       void load(next, { quiet: true });
     };
+    // On /otto, the desk beside the panel moved (for a pick made elsewhere,
+    // or the address it opened on gave way to the pick): show the same one.
+    const onShown = (e: Event) => {
+      if (!window.location.pathname.startsWith("/otto")) return;
+      onPick(new CustomEvent(DESK_AS_EVENT, { detail: (e as CustomEvent<unknown>).detail }));
+    };
+    // A pick made in another tab (the page here follows it too).
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== DESK_AS_KEY) return;
+      onPick(new CustomEvent(DESK_AS_EVENT, { detail: e.newValue }));
+    };
     window.addEventListener(DESK_AS_EVENT, onPick);
-    return () => window.removeEventListener(DESK_AS_EVENT, onPick);
+    window.addEventListener("storage", onStorage);
+    window.addEventListener(DESK_SHOWN_EVENT, onShown);
+    return () => {
+      window.removeEventListener(DESK_AS_EVENT, onPick);
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener(DESK_SHOWN_EVENT, onShown);
+    };
   }, [open, flagKnown, load]);
 
   // An Otto open for the use totals (src/lib/usage/touch.ts): the panel
