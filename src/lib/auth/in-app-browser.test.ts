@@ -63,3 +63,20 @@ test("the link to copy: this site and the page, with a code or club link kept, a
   }
   assert.equal(startPageLink(origin, { clubCode: "maya@iu.edu", accessCode: null }), `${origin}/auth/signup`);
 });
+
+test("the link to copy keeps the return address (a door or a shared event), and only a safe one", () => {
+  const origin = "https://www.connectvibe.app";
+  const door = "/campus/checkin/3f6c2a1e-8b4d-4c7a-9e2f-5d1b0a7c9e44";
+  const shared = "/orgs/sae?event=3f6c2a1e-8b4d-4c7a-9e2f-5d1b0a7c9e44";
+  assert.equal(startPageLink(origin, { clubCode: null, accessCode: null, returnTo: door }), `${origin}/auth/signup?next=${encodeURIComponent(door)}`);
+  const both = startPageLink(origin, { clubCode: null, accessCode: "VIBE-7KQ2-M9XD", returnTo: shared });
+  assert.equal(both, `${origin}/auth/signup?access_code=VIBE-7KQ2-M9XD&next=${encodeURIComponent(shared)}`);
+  const url = new URL(both);
+  assert.equal(url.searchParams.get("access_code"), "VIBE-7KQ2-M9XD");
+  assert.equal(url.searchParams.get("next"), shared, "round-trips");
+  for (const returnTo of ["//evil.com", "https://evil.com", "/auth/login", "/onboarding", "/campus", null, undefined]) {
+    assert.equal(startPageLink(origin, { clubCode: null, accessCode: null, returnTo }), `${origin}/auth/signup`, String(returnTo));
+  }
+  // A club link still wins: its own way back comes from the link it holds.
+  assert.equal(startPageLink(origin, { clubCode: "7KQ2M9XDABCDEFGH", accessCode: null, returnTo: door }), `${origin}/c/7KQ2M9XDABCDEFGH`);
+});

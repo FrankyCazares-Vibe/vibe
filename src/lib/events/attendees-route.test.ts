@@ -7,9 +7,13 @@
  *     check-in read;
  *   - each Going / Interested row says whether that person checked in;
  *     walk-ins are the check-ins without a Going or Interested RSVP;
- *   - checkin.count is the state RPC's exact number (the rows read only when
- *     it has none); a failed check-in read is a 500, like a failed RSVP read,
- *     except a database without check-in yet, where nobody checked in;
+ *   - checkin.count is the check-ins LISTED (D1, Dec 12, 2026: restricted
+ *     people are in neither); only a full read (1000 rows) falls back to the
+ *     state RPC's number less the restricted people's check-ins; a failed
+ *     check-in read is a 500, like a failed RSVP read, except a database
+ *     without check-in yet, where nobody checked in;
+ *   - every person carries school_verified (the ring), true only when the
+ *     database says exactly true;
  *   - an upper-case id still finds its state row;
  *   - every answer says Cache-Control: no-store (the 429 too), and no log
  *     line holds an id.
@@ -46,6 +50,11 @@ const STUBS: Record<string, string> = {
       "}",
   ),
   "@/lib/supabase/server": dataModule("export async function createSupabaseServerClient() { return globalThis.__att.cookie; }"),
+  // D1 (Dec 12, 2026): the service role, only for a full check-in read.
+  "@/lib/supabase/service": dataModule(
+    "export function createSupabaseServiceClient() { globalThis.__att.log.push('service'); return globalThis.__att.service; }\n" +
+      "export function isSupabaseServiceConfigured() { return true; }",
+  ),
   "@/lib/rate-limit": dataModule(
     "export async function rateLimit(key, opts) { const w = globalThis.__att; w.log.push('limit:' + key); w.limits.push({ key, opts });\n" +
       "  return w.allow ? { allowed: true, retryAfterSec: 0, reason: null } : { allowed: false, retryAfterSec: 240, reason: 'limited' }; }\n" +
@@ -55,7 +64,13 @@ const STUBS: Record<string, string> = {
   ),
 };
 /** The only "@/" modules that load for real. */
-const REAL = new Set(["@/lib/limits/budgets", "@/lib/pgrest", "@/lib/events/event-checkin"]);
+const REAL = new Set([
+  "@/lib/limits/budgets",
+  "@/lib/pgrest",
+  "@/lib/events/event-checkin",
+  "@/lib/events/visible-counts",
+  "@/lib/club-routes/club-posts",
+]);
 registerHooks({
   resolve(specifier, context, nextResolve) {
     const stub = STUBS[specifier];
@@ -77,7 +92,15 @@ type AttendeesResponse = import("./event-checkin").AttendeesResponse;
 const EVENT = "eeeeeeee-0000-4000-8000-000000000001";
 const ME = "11111111-0000-4000-8000-000000000001";
 const uid = (n: number) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const person = (n: number, name: string) => ({ id: uid(n), name, handle: name.toLowerCase(), avatar_url: null, major: null, year: null });
+const person = (n: number, name: string, ring = false) => ({
+  id: uid(n),
+  name,
+  handle: name.toLowerCase(),
+  avatar_url: null,
+  major: null,
+  year: null,
+  school_verified: ring,
+});
 const EV_ROW = { id: EVENT, starts_at: "2026-10-20T23:00:00+00:00", ends_at: "2026-10-21T02:00:00+00:00" };
 
 type Err = { code: string; message: string };
@@ -92,6 +115,9 @@ type World = {
   rsvpError?: Err;
   checkinError?: Err;
   stateError?: Err;
+  /** D1: ids restricted now, and their check-ins (service reads after a full read). */
+  restricted?: string[];
+  hiddenCheckins?: { event_id: string }[];
 };
 type Call = [string, ...unknown[]];
 
@@ -99,7 +125,13 @@ function setup(w: World) {
   const log: string[] = [];
   const limits: { key: string; opts: unknown }[] = [];
   const calls: Record<string, Call[]> = {};
-  const answer = (table: string): { data: unknown; error: unknown } => {
+  const answer = (table: string, mine: Call[] = []): { data: unknown; error: unknown } => {
+    // D1: the restricted people's check-ins, read on the viewer's own client
+    // (the service role has no grant on event_checkins).
+    if (table === "event_checkins" && mine.some((c) => c[0] === "in" && c[1] === "user_id")) {
+      log.push("read:event_checkins:hidden");
+      return { data: w.hiddenCheckins ?? [], error: null };
+    }
     log.push(`read:${table}`);
     if (table === "events") return { data: w.event === undefined ? EV_ROW : w.event, error: null };
     if (table === "rsvps") return { data: w.rsvps ?? [], error: w.rsvpError ?? null };
@@ -115,9 +147,9 @@ function setup(w: World) {
         return builder;
       };
     }
-    builder.maybeSingle = () => Promise.resolve().then(() => answer(table));
+    builder.maybeSingle = () => Promise.resolve().then(() => answer(table, mine));
     builder.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
-      Promise.resolve().then(() => answer(table)).then(resolve, reject);
+      Promise.resolve().then(() => answer(table, mine)).then(resolve, reject);
     return builder;
   };
   const cookie = {
@@ -136,7 +168,25 @@ function setup(w: World) {
       throw new Error(`unexpected rpc ${name}`);
     },
   };
-  (globalThis as unknown as { __att: unknown }).__att = { cookie, log, limits, allow: w.allow ?? true };
+  // The service role (D1): who is restricted now, and their RSVPs. Like the
+  // real grant, it can't read event_checkins (42501).
+  const service = {
+    from: (table: string) => {
+      log.push(`service:${table}`);
+      const b: Record<string, unknown> = {};
+      for (const name of ["select", "eq", "in", "not", "is", "lte", "or", "limit"]) b[name] = () => b;
+      const res =
+        table === "account_restrictions"
+          ? { data: (w.restricted ?? []).map((user_id) => ({ user_id })), error: null }
+          : table === "event_checkins"
+            ? { data: null, error: { code: "42501", message: "permission denied for table event_checkins" } }
+            : { data: [], error: null };
+      b.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+        Promise.resolve(res).then(resolve, reject);
+      return b;
+    },
+  };
+  (globalThis as unknown as { __att: unknown }).__att = { cookie, service, log, limits, allow: w.allow ?? true };
   return { log, limits, calls };
 }
 
@@ -201,17 +251,22 @@ test("the reads: the event's times, the RSVPs, the check-ins (capped) and the st
   await get();
   assert.deepEqual(calls.events?.slice(0, 2), [["select", "id,starts_at,ends_at"], ["eq", "id", EVENT]]);
   assert.deepEqual(calls.event_checkins, [
-    ["select", "user_id,user:users!event_checkins_user_id_fkey!inner(id,name,handle,avatar_url,major,year)"],
+    ["select", "user_id,user:users!event_checkins_user_id_fkey!inner(id,name,handle,avatar_url,major,year,school_verified)"],
     ["eq", "event_id", EVENT],
     ["limit", 1000],
   ]);
+  assert.deepEqual(calls.rsvps?.[0], [
+    "select",
+    "status,created_at,user:users!rsvps_user_id_fkey!inner(id,name,handle,avatar_url,major,year,school_verified)",
+  ]);
   assert.deepEqual(calls["rpc:event_checkin_state"], [["args", { p_event_ids: [EVENT] }]]);
+  // No service read unless the check-in read was full (D1).
   assert.deepEqual(log.slice(4).sort(), ["read:event_checkins", "read:rsvps", "rpc:event_checkin_state"]);
 });
 
 // ── The answer ──────────────────────────────────────────────────────────────
 
-const GOING_IN = person(1, "Ana");
+const GOING_IN = person(1, "Ana", true);
 const GOING_OUT = person(2, "Ben");
 const MAYBE_IN = person(3, "Cy");
 const MAYBE_OUT = person(4, "Dee");
@@ -248,9 +303,11 @@ test("each Going and Interested row says whether that person checked in; walk-in
   assert.equal((b as { viewer_id?: unknown }).viewer_id, ME);
 });
 
-test("checkin.count is the state RPC's exact number; the rows read only when it has none", async () => {
+test("checkin.count is the check-ins listed, whatever the state RPC counted (D1: restricted people are in neither)", async () => {
+  // The RPC counts 9, two of them listed: the others are people RLS hides
+  // (suspended or banned), so the sheet's heading and its count agree.
   setup({ checkins: CHECKINS.slice(0, 2), state: [{ event_id: EVENT, is_open: false, viewer_checked_in: false, checked_in_count: 9 }] });
-  assert.equal((await body(await get())).checkin.count, 9);
+  assert.equal((await body(await get())).checkin.count, 2);
   setup({ checkins: CHECKINS.slice(0, 2), state: [{ event_id: EVENT, is_open: true, checked_in_count: null }] });
   assert.deepEqual((await body(await get())).checkin, { open: true, count: 2, starts_at: EV_ROW.starts_at, ends_at: EV_ROW.ends_at });
   setup({ checkins: CHECKINS.slice(0, 3), state: [] });
@@ -258,6 +315,37 @@ test("checkin.count is the state RPC's exact number; the rows read only when it 
   assert.deepEqual([none.checkin.open, none.checkin.count], [false, 3], "no state row: not open, the rows read");
   setup({ checkins: [], state: [{ event_id: "eeeeeeee-0000-4000-8000-000000000002", is_open: true, checked_in_count: 8 }] });
   assert.deepEqual((await body(await get())).checkin.count, 0, "another event's row is never this one's");
+});
+
+test("a full check-in read: the state's number less the restricted people's check-ins (read on the viewer's client)", async () => {
+  const full = Array.from({ length: 1000 }, (_, i) => {
+    const p = person(100 + i, `P${i}`);
+    return { user_id: p.id, user: p };
+  });
+  const state = [{ event_id: EVENT, is_open: true, viewer_checked_in: false, checked_in_count: 1203 }];
+  const { log } = setup({ checkins: full, state, restricted: [uid(9)], hiddenCheckins: [{ event_id: EVENT }, { event_id: EVENT }] });
+  assert.equal((await body(await get())).checkin.count, 1201);
+  assert.deepEqual(log.filter((l) => l.startsWith("service")).sort(), [
+    "service",
+    "service:account_restrictions",
+    "service:rsvps",
+  ]);
+  assert.equal(log.filter((l) => l === "read:event_checkins:hidden").length, 1);
+  // Nobody restricted: the state's number as it is, one service read.
+  const none = setup({ checkins: full, state });
+  assert.equal((await body(await get())).checkin.count, 1203);
+  assert.deepEqual(none.log.filter((l) => l.startsWith("service")), ["service", "service:account_restrictions"]);
+});
+
+test("the ring: school_verified is true only when the database says exactly true", async () => {
+  const odd = { ...person(8, "Flo"), school_verified: null as unknown as boolean };
+  setup({
+    rsvps: [{ status: "going", created_at: "2026-10-19T10:00:00+00:00", user: odd }, RSVPS[0]],
+    checkins: [{ user_id: odd.id, user: odd }],
+  });
+  const b = await body(await get());
+  assert.deepEqual(b.going.map((a) => [a.user.name, a.user.school_verified]), [["Flo", false], ["Ana", true]]);
+  assert.deepEqual(b.going.map((a) => a.checked_in), [true, false]);
 });
 
 test("nobody yet: the old lists, every row not checked in, no walk-ins, count 0", async () => {
@@ -331,7 +419,8 @@ test("an upper-case event id: reads use the lower-case id and the state row is s
   const { calls } = setup({ checkins: CHECKINS.slice(0, 1), state: [{ event_id: EVENT, is_open: true, checked_in_count: 6 }] });
   const res = await get(EVENT.toUpperCase());
   assert.equal(res.status, 200);
-  assert.deepEqual((await body(res)).checkin, { open: true, count: 6, starts_at: EV_ROW.starts_at, ends_at: EV_ROW.ends_at });
+  // Open comes from the state row; the count is the one check-in listed (D1).
+  assert.deepEqual((await body(res)).checkin, { open: true, count: 1, starts_at: EV_ROW.starts_at, ends_at: EV_ROW.ends_at });
   assert.deepEqual(calls.events?.[1], ["eq", "id", EVENT]);
   assert.deepEqual(calls["rpc:event_checkin_state"], [["args", { p_event_ids: [EVENT] }]]);
 });

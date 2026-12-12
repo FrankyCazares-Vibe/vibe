@@ -26,7 +26,7 @@ import {
 import { choosePasswordHref } from "@/lib/auth/choose-password-path";
 import { POST_EMAIL_CONFIRM_PATH } from "@/lib/auth/email-confirm-redirect";
 import { getPostLoginDestination } from "@/lib/auth/post-login";
-import { sanitizeLoginNextParam } from "@/lib/auth/login-next";
+import { loginReturnBanner, sanitizeLoginNextParam, withReturnTo } from "@/lib/auth/login-next";
 import { readPendingSignupEmail } from "@/lib/auth/pending-signup";
 import { useWaitingRaw } from "@/lib/auth/use-waiting-code";
 import { clearWaiting, parseWaiting, saveWaiting } from "@/lib/auth/waiting-code";
@@ -144,6 +144,9 @@ function LoginForm() {
   const confirmedNotice = searchParams.get("notice") === "confirmed";
   const next = sanitizeLoginNextParam(searchParams.get("next"));
   const nextPath = pathOf(next);
+  const returnBanner = loginReturnBanner(next);
+  // Sign up keeps `next` (a door QR or a shared event), so onboarding ends there.
+  const signupHref = withReturnTo("/auth/signup", next);
   const callbackFailed = urlError === "auth_callback";
 
   // A signed-in visitor gets a Continue button, never an automatic
@@ -332,6 +335,23 @@ function LoginForm() {
         Sign in to pick up where you left off.
       </div>
     );
+  } else if (returnBanner === "checkin") {
+    // The door's QR, signed out: Sign up below carries `next` through
+    // sign-up and onboarding, back to this check-in.
+    contextBanner = (
+      <div className="vibe-auth-banner vibe-auth-banner--info">
+        Sign in to check in. New to Vibe? Sign up below and you&apos;ll come
+        right back here.
+      </div>
+    );
+  } else if (returnBanner === "event") {
+    // A shared event link (/orgs/<handle>?event=<id>), signed out.
+    contextBanner = (
+      <div className="vibe-auth-banner vibe-auth-banner--info">
+        Sign in to see this event. New to Vibe? Sign up below and you&apos;ll
+        land on it.
+      </div>
+    );
   }
 
   return (
@@ -513,7 +533,7 @@ function LoginForm() {
         ) : signupOpen ? (
           <p className="vibe-auth-tail">
             New to Vibe?{" "}
-            <Link href="/auth/signup" className="vibe-auth-link vibe-auth-link--tap">
+            <Link href={signupHref} className="vibe-auth-link vibe-auth-link--tap">
               Sign up
             </Link>
           </p>
@@ -530,7 +550,7 @@ function LoginForm() {
                 the line wraps, every word of it gets the tall area. */}
             <p className="vibe-auth-tail" style={{ marginTop: 28 }}>
               <Link
-                href="/auth/signup"
+                href={signupHref}
                 className="vibe-auth-link--tap"
                 style={{ display: "inline-block", color: "inherit", textDecoration: "underline", textUnderlineOffset: 3 }}
               >

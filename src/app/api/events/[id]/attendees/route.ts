@@ -9,7 +9,9 @@ import {
 import { limitFor } from "@/lib/limits/budgets";
 import { isUuid } from "@/lib/pgrest";
 import { tooManyRequests } from "@/lib/rate-limit";
+import { lessHidden, loadHiddenTallies, type CheckinReader } from "@/lib/events/visible-counts";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { createSupabaseServiceClient, isSupabaseServiceConfigured } from "@/lib/supabase/service";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -46,6 +48,23 @@ function json(body: unknown, status = 200) {
   return NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
 }
 
+/** The ring only when it is exactly true (a null never draws). */
+function withRing(user: AttendeeUser): AttendeeUser {
+  return { ...user, school_verified: user.school_verified === true };
+}
+
+/** The check-ins of accounts restricted now (a number only; read on the viewer's client, who manages here); 0 when it can't be read. */
+async function hiddenCheckinsAt(viewer: CheckinReader, eventId: string): Promise<number> {
+  if (!isSupabaseServiceConfigured()) return 0;
+  try {
+    const hidden = await loadHiddenTallies(createSupabaseServiceClient(), [eventId], undefined, viewer);
+    return hidden.get(eventId)?.checkins ?? 0;
+  } catch {
+    console.error("[events/:id/attendees hidden checkins]", { code: "threw" });
+    return 0;
+  }
+}
+
 /** A stable order for walk-ins (their rows carry no time): by name, then id. */
 function byName(a: EventAttendee, b: EventAttendee): number {
   const an = (a.user.name ?? a.user.handle ?? "").toLowerCase();
@@ -67,8 +86,15 @@ function byName(a: EventAttendee, b: EventAttendee): number {
  * EVENT CHECK-IN (Oct 19 2026, contract 3.6): every Going and Interested row
  * says whether that person checked in; `walk_ins` are the people who checked
  * in without a Going or Interested RSVP; `checkin` is { open, count,
- * starts_at, ends_at }, with the exact count from event_checkin_state (the
- * event's managers get the real number) and the rows read as the fallback.
+ * starts_at, ends_at }. Its count is the check-ins LISTED (D1, Dec 12,
+ * 2026): the rows, which RLS already rid of suspended and banned people, so
+ * the heading and every card agree. Only a read that fills MAX_CHECKINS
+ * falls back to event_checkin_state's exact number less the restricted
+ * people's check-ins (visible-counts.ts).
+ *
+ * THE RING (D1): each person carries `school_verified` (true only when it
+ * is exactly true), which every signed-in account may already read; the
+ * sheet draws the green ring from it. Privacy Policy 5f says so.
  * The check-in rows come from event_checkins under its own policy (your own
  * rows or the event's managers'), behind the same gate as the RSVPs. A
  * failed check-in read is a 500, like a failed RSVP read: a list that says
@@ -140,13 +166,13 @@ export async function GET(_req: Request, ctx: RouteContext) {
       .from("rsvps")
       .select(
         "status,created_at," +
-          "user:users!rsvps_user_id_fkey!inner(id,name,handle,avatar_url,major,year)",
+          "user:users!rsvps_user_id_fkey!inner(id,name,handle,avatar_url,major,year,school_verified)",
       )
       .eq("event_id", id)
       .order("created_at", { ascending: true }),
     supabase
       .from("event_checkins")
-      .select("user_id,user:users!event_checkins_user_id_fkey!inner(id,name,handle,avatar_url,major,year)")
+      .select("user_id,user:users!event_checkins_user_id_fkey!inner(id,name,handle,avatar_url,major,year,school_verified)")
       .eq("event_id", id)
       .limit(MAX_CHECKINS),
     supabase.rpc("event_checkin_state", { p_event_ids: [id] }),
@@ -172,12 +198,12 @@ export async function GET(_req: Request, ctx: RouteContext) {
   }
 
   // Who checked in. A row whose person the viewer can't see is already gone
-  // (the inner join, as for RSVPs), so `checkin.count` (the state's number,
-  // every row) can be larger than the rows listed: a suspended student's
-  // check-in still counts.
-  const checkins = (checkinRes.error ? [] : ((checkinRes.data as unknown as CheckinRow[]) ?? [])).filter(
-    (c): c is CheckinRow & { user: AttendeeUser } => !!c.user,
-  );
+  // (the inner join, as for RSVPs): a suspended student's check-in is not
+  // listed, and (D1) not counted either (see `count` below).
+  const checkinRows = checkinRes.error ? [] : ((checkinRes.data as unknown as CheckinRow[]) ?? []);
+  const checkins = checkinRows
+    .filter((c): c is CheckinRow & { user: AttendeeUser } => !!c.user)
+    .map((c) => ({ ...c, user: withRing(c.user) }));
   const hereIds = new Set(checkins.map((c) => c.user.id));
 
   const going: EventAttendee[] = [];
@@ -189,7 +215,7 @@ export async function GET(_req: Request, ctx: RouteContext) {
       status: r.status,
       created_at: r.created_at,
       checked_in: hereIds.has(r.user.id),
-      user: r.user,
+      user: withRing(r.user),
     };
     if (r.status === "going") going.push(row);
     else interested.push(row);
@@ -204,6 +230,12 @@ export async function GET(_req: Request, ctx: RouteContext) {
     .sort(byName);
 
   const state = stateRes.error ? undefined : parseCheckinStateRows(stateRes.data).get(id);
+  // D1: the rows listed, unless the read was full; then the state's number
+  // less the restricted people's check-ins.
+  let count = checkins.length;
+  if (checkinRows.length >= MAX_CHECKINS && state?.count != null) {
+    count = lessHidden(state.count, await hiddenCheckinsAt(supabase, id));
+  }
   const event = ev as { starts_at: string; ends_at: string };
   // `viewer_id` (R20, Dec 10, 2026): who asked, so the sheet leaves the
   // Message button off their own row. Their own id only, never anyone else's.
@@ -214,8 +246,8 @@ export async function GET(_req: Request, ctx: RouteContext) {
     walk_ins,
     checkin: {
       open: state?.open ?? false,
-      // The state's exact number (managers get it); the rows read if it has none.
-      count: state?.count ?? checkins.length,
+      // The check-ins listed (D1); see `count` above.
+      count,
       starts_at: event.starts_at,
       ends_at: event.ends_at,
     },

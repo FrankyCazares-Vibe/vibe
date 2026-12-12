@@ -172,6 +172,10 @@ type World = {
   invited?: string[];
   /** A failing invite-list write (delete or upsert). */
   invitedWriteError?: Err;
+  /** D1 (Dec 12, 2026): ids restricted now, and their RSVPs and check-ins (service reads). */
+  restricted?: string[];
+  hiddenRsvps?: { event_id: string; status: string }[];
+  hiddenCheckins?: { event_id: string }[];
 };
 
 type Call = [string, ...unknown[]];
@@ -195,6 +199,14 @@ function setup(w: World) {
   const answerService = (table: string, calls: Call[]): { data: unknown; error: unknown } => {
     const first = calls[0]?.[0];
     const eq = (column: string) => calls.find((c) => c[0] === "eq" && c[1] === column)?.[2];
+    // D1 (Dec 12, 2026): who is restricted now (nobody unless a test says),
+    // then their RSVPs, asked by event id list. Their check-ins come on the
+    // viewer's client: the service role has no grant on event_checkins.
+    if (table === "account_restrictions") return { data: (w.restricted ?? []).map((user_id) => ({ user_id })), error: null };
+    if (table === "rsvps" && first === "select" && calls.some((c) => c[0] === "in" && c[1] === "event_id")) {
+      log.push(`hidden:${table}`);
+      return { data: w.hiddenRsvps ?? [], error: null };
+    }
     if (table === "events" && first === "select" && eq("cover_key") !== undefined) {
       log.push("cover:other-events");
       return { data: w.otherEventWithCover ? [{ id: mid(90) }] : [], error: null };
@@ -334,12 +346,16 @@ function setup(w: World) {
       return { data: w.deleteRows ?? [{ id: EVENT }], error: w.deleteError ?? null };
     }
     if (table === "rsvps") return { data: null, error: null };
+    if (table === "event_checkins" && first === "select" && calls.some((c) => c[0] === "in" && c[1] === "user_id")) {
+      log.push("hidden:event_checkins");
+      return { data: w.hiddenCheckins ?? [], error: null };
+    }
     throw new Error(`unexpected cookie ${first} on ${table}`);
   };
   const chain = (table: string, answer: (t: string, c: Call[]) => { data: unknown; error: unknown }) => {
     const calls: Call[] = [];
     const builder: Record<string, unknown> = {};
-    for (const m of ["select", "eq", "in", "is", "order", "limit", "range", "update", "delete", "upsert", "gt", "gte", "contains"]) {
+    for (const m of ["select", "eq", "in", "is", "not", "order", "limit", "range", "update", "delete", "upsert", "gt", "gte", "lte", "or", "contains"]) {
       builder[m] = (...args: unknown[]) => {
         calls.push([m, ...args]);
         return builder;
@@ -754,6 +770,24 @@ test("PATCH: the answer's event carries the check-in state, the three keys, then
   assert.deepEqual([event.admission, event.viewer_ask, event.pending_requests, event.invited_clubs], ["open", null, 0, []]);
   assert.deepEqual([event.checkin_open, event.checked_in_count, event.viewer_checked_in], [true, 7, true]);
   assert.deepEqual([event.going_count, event.interested_count], [3, 1]);
+});
+
+test("PATCH: restricted accounts come off the counts; the officer's check-in number stays exact (D1)", async (t) => {
+  quiet(t);
+  const { log } = setup({
+    event: UPCOMING,
+    updatedEvent: { ...UPCOMING, description: "New text" },
+    checkinState: [{ event_id: EVENT, is_open: true, viewer_checked_in: false, checked_in_count: 6 }],
+    restricted: [mid(40)],
+    hiddenRsvps: [{ event_id: EVENT, status: "going" }, { event_id: EVENT, status: "maybe" }],
+    hiddenCheckins: [{ event_id: EVENT }, { event_id: EVENT }],
+  });
+  const res = await patch({ description: "New text" });
+  assert.equal(res.status, 200);
+  const { event } = (await res.json()) as PatchAnswer;
+  assert.ok(event);
+  assert.deepEqual([event.going_count, event.interested_count, event.checked_in_count], [2, 0, 4]);
+  assert.deepEqual(log.filter((l) => l.startsWith("hidden:")).sort(), ["hidden:event_checkins", "hidden:rsvps"]);
 });
 
 test("PATCH: a failed check-in state read still saves and answers, the fields 'nothing known', the log code only", async (t) => {

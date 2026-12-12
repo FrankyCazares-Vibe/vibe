@@ -65,7 +65,7 @@ type Client = Parameters<typeof readChatMessages>[0];
 type Call = unknown[];
 type Answer = { data?: unknown; error?: unknown; count?: number | null };
 type Logged = { table: string; calls: Call[] };
-const METHODS = ["select", "eq", "in", "is", "or", "order", "limit", "range", "neq", "gte", "lt", "gt", "not"] as const;
+const METHODS = ["select", "eq", "in", "is", "or", "order", "limit", "range", "neq", "gte", "lt", "gt", "lte", "not"] as const;
 
 function fakeClient(answer: (table: string, calls: Call[]) => Answer) {
   const log: Logged[] = [];
@@ -183,6 +183,8 @@ function serviceAnswers(table: string, calls: Call[]): Answer {
   if (table === "chat_poll_votes") return { data: [] };
   if (table === "chat_event_cards") return { data: [] };
   if (table === "events") return { data: [] };
+  // D1 (Dec 12, 2026): who is restricted now; nobody unless a test says.
+  if (table === "account_restrictions") return { data: [] };
   throw new Error(`unexpected service read of ${table}`);
 }
 
@@ -445,6 +447,24 @@ test("describeRoom hands the block set down: a blocked person going is left out 
   const asked = cookie.log.filter((l) => l.table === "users").flatMap((l) => arg(l.calls, "in", "id") as string[]);
   assert.ok(!asked.includes(going[1]));
   assert.ok(service.log.some((l) => l.table === "channel_members"));
+});
+
+test("D1: a restricted person going is neither counted nor among the people going", async () => {
+  const EVENT = uuid(2, "f");
+  const going = Array.from({ length: 4 }, (_, i) => uuid(300 + i, "a"));
+  const eventRoom: Room = { id: CHANNEL, kind: "event", name: "Fall Formal", org_id: ORG, event: { id: EVENT, title: "Fall Formal", starts_at: SOON_START, ends_at: SOON_END } };
+  installService((table, calls) => {
+    if (table === "account_restrictions") return { data: [{ user_id: going[0] }] };
+    if (table === "events") return { data: [{ location: "Alumni Hall" }] };
+    if (table === "rsvps") return { data: [...going.map((id) => ({ user_id: id, status: "going" })), { user_id: VIEWER, status: "maybe" }], count: 5 };
+    if (table === "channel_members") return { data: ((arg(calls, "in", "user_id") as string[]) ?? []).map((id) => ({ user_id: id })) };
+    return serviceAnswers(table, calls);
+  });
+  const described = await describeRoom(cookieClient([]).client as unknown as Client, eventRoom, VIEWER, new Set());
+  assert.ok(described);
+  const event = described.room.event!;
+  assert.deepEqual([event.going_count, event.maybe_count, event.viewer_status], [3, 1, "maybe"]);
+  assert.deepEqual(event.going.map((p) => p.id), going.slice(1));
 });
 
 // ── Wave 3: who can post in an extra room (wave-3-desktop/contract.md 4c.3) ──

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { CookieNotice } from "@/components/legal/CookieNotice";
 import { OpenBeacon } from "@/components/tally/OpenBeacon";
+import { sanitizeReturnTo } from "@/lib/auth/login-next";
 import { isSignupOpen } from "@/lib/waitlist/signup-open";
 import { parseSignupOverride } from "@/lib/waitlist/types";
 
@@ -39,6 +40,10 @@ function first(value: string | string[] | undefined): string | null {
  *   `?code=`: supabase-js would read that as a sign-in callback. Opening the
  *   link uses nothing up; the code is used only when an account is made, and
  *   by that account.
+ * - `?next=` from the log-in page (a door QR or a shared event link): where
+ *   to come back to after onboarding, if it passes sanitizeReturnTo. The
+ *   quick start carries it on to /onboarding, its Log in links and the
+ *   in-app browser's link to copy.
  *
  * `probe` (the dev override says closed) makes the server act closed too, so
  * the local browser pass sees the real refusals without flipping the shared
@@ -54,7 +59,12 @@ export default async function SignupPage({ searchParams }: Props) {
 
   return (
     <>
-      <QuickStart open={signupOpen} initialAccessCode={raw.slice(0, 64)} probe={override === false} />
+      <QuickStart
+        open={signupOpen}
+        initialAccessCode={raw.slice(0, 64)}
+        probe={override === false}
+        returnTo={sanitizeReturnTo(first(params.next))}
+      />
       {/* Counts this open in Vibe's own day totals. Only `?src=` is read: the access code stays here. */}
       <OpenBeacon page="signup" />
       {/* The one-time cookie notice of the signed-out pages (a notice, nothing to accept). */}

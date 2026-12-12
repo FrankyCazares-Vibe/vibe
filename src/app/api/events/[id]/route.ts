@@ -21,6 +21,7 @@ import {
 import { loadPartState } from "@/lib/events/part-state";
 import { REQUEST_COPY } from "@/lib/events/request-copy";
 import { isEventCoverKey } from "@/lib/events/event-cover-url";
+import { lessHidden, loadHiddenTallies, shownCheckinCount } from "@/lib/events/visible-counts";
 import { CHECKIN_OPENS_BEFORE_MS, parseCheckinStateRows } from "@/lib/events/event-checkin";
 import {
   EVENT_ROW_COLUMNS,
@@ -630,7 +631,9 @@ async function dropOldCover(
  * saved; the client refetches) rather than "0 going", which would be wrong.
  * Event check-in's fields come from `event_checkin_state` in the same round
  * trip; a failure there only leaves them "nothing known" (the edit is saved,
- * and no check-in shown is honest).
+ * and no check-in shown is honest). D1 (Dec 12, 2026): accounts restricted
+ * now come off all three counts (visible-counts.ts), as on the list; the
+ * caller manages the event, so the check-in number stays exact.
  */
 async function itemFor(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
@@ -653,7 +656,7 @@ async function itemFor(
     row.visibility === "invited" ? loadInvitedClubs(service, [row.id]) : null,
   ]);
   if (pending?.error) console.error("[events/:id PATCH pending requests]", { code: pending.error.code });
-  const [countsRes, mine, checkinRes] = await Promise.all([
+  const [countsRes, mine, checkinRes, hidden] = await Promise.all([
     supabase.rpc("event_rsvp_counts", { p_event_ids: [row.id] }),
     supabase
       .from("rsvps")
@@ -662,6 +665,7 @@ async function itemFor(
       .eq("user_id", viewerId)
       .maybeSingle(),
     supabase.rpc("event_checkin_state", { p_event_ids: [row.id] }),
+    loadHiddenTallies(service, [row.id], undefined, supabase),
   ]);
   if (countsRes.error) {
     console.error("[events/:id PATCH rsvp counts]", countsRes.error);
@@ -672,7 +676,9 @@ async function itemFor(
     console.error("[events/:id PATCH checkin state]", { code: checkinRes.error.code });
   }
   // undefined, never null, on a failure: toEventListItem reads it as "nothing known".
-  const checkin = checkinRes.error ? undefined : parseCheckinStateRows(checkinRes.data).get(row.id);
+  const off = hidden.get(row.id);
+  const state = checkinRes.error ? undefined : parseCheckinStateRows(checkinRes.data).get(row.id);
+  const checkin = state && off ? { ...state, count: shownCheckinCount(state.count, off.checkins, true) } : state;
   const counts = (Array.isArray(countsRes.data) ? countsRes.data : []).find(
     (r) => (r as { event_id?: unknown }).event_id === row.id,
   ) as { going_count?: unknown; maybe_count?: unknown } | undefined;
@@ -683,8 +689,8 @@ async function itemFor(
       viewerId,
       viewerIsOfficer: true,
       org: { id: org.id, handle: org.handle, name: org.name, logo_url: org.logo_url, verified: org.verified },
-      goingCount: toCount(counts?.going_count),
-      interestedCount: toCount(counts?.maybe_count),
+      goingCount: lessHidden(toCount(counts?.going_count), off?.going),
+      interestedCount: lessHidden(toCount(counts?.maybe_count), off?.maybe),
       viewerStatus: status === "going" || status === "maybe" ? status : null,
       checkin,
       isHostMember: true,

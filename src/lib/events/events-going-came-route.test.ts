@@ -5,6 +5,8 @@
  * Going RSVPs and the check-ins, as the last key. Everyone else gets null;
  * the upcoming list has no such key; a failed read, or one that reaches the
  * row cap, gives null (the card then says the total, as before).
+ * D1 (Dec 12, 2026): both reads embed an id-only INNER users join, so RLS
+ * drops a suspended or banned person's rows, as on the attendee list.
  *
  * Run with:
  *   node --test src/lib/events/events-going-came-route.test.ts
@@ -107,6 +109,8 @@ function setup(w: World) {
       if (has("select", "id")) return { data: [{ id: ORG }], error: null };
       return { data: [{ id: ORG, handle: "sae", name: "SAE", logo_url: null, verified: true }], error: null };
     }
+    // D1 (Dec 12, 2026): nobody is restricted here, so every count stays.
+    if (client === "service" && table === "account_restrictions") return { data: [], error: null };
     if (client === "cookie" && table === "events") return { data: has("is", "org_id") ? [] : ROWS, error: null };
     if (client === "cookie" && table === "org_members") return { data: w.officer ? [{ org_id: ORG, role: "owner" }] : [], error: null };
     if (client === "cookie" && table === "rsvps" && has("eq", "status")) {
@@ -181,18 +185,25 @@ test("an officer's past view: going_checked_in_count is the overlap of Going and
   const items = await list(PAST);
   assert.deepEqual(items.map((e) => e.going_checked_in_count), [2, 0]);
   assert.equal(Object.keys(items[0] ?? {}).at(-1), "going_checked_in_count");
-  // Going RSVPs only, ids only, capped; on the viewer's client.
+  // Going RSVPs only, ids only, capped; on the viewer's client. The id-only
+  // INNER users join (D1) lets RLS drop restricted people, as the list does.
   const going = reads.find((x) => x.table === "rsvps" && x.calls.some((c) => c[0] === "eq" && c[1] === "status"));
-  assert.deepEqual([going?.client, going?.calls], ["cookie", [["select", "event_id,user_id"], ["in", "event_id", [EV1, EV2]], ["eq", "status", "going"], ["limit", 1000]]]);
-  const here = reads.find((x) => x.table === "event_checkins");
-  assert.deepEqual([here?.client, here?.calls], ["cookie", [["select", "event_id,user_id"], ["in", "event_id", [EV1, EV2]], ["limit", 1000]]]);
+  assert.deepEqual([going?.client, going?.calls], [
+    "cookie",
+    [["select", "event_id,user_id,user:users!rsvps_user_id_fkey!inner(id)"], ["in", "event_id", [EV1, EV2]], ["eq", "status", "going"], ["limit", 1000]],
+  ]);
+  const here = reads.find((x) => x.client === "cookie" && x.table === "event_checkins");
+  assert.deepEqual([here?.client, here?.calls], [
+    "cookie",
+    [["select", "event_id,user_id,user:users!event_checkins_user_id_fkey!inner(id)"], ["in", "event_id", [EV1, EV2]], ["limit", 1000]],
+  ]);
 });
 
 test("a non-officer's past view: null on every item, and neither read is made", async (t) => {
   fixed(t);
   const { reads } = setup({ officer: false, going: [{ event_id: EV1, user_id: U(1) }], here: [{ event_id: EV1, user_id: U(1) }] });
   assert.deepEqual((await list(PAST)).map((e) => e.going_checked_in_count), [null, null]);
-  assert.equal(reads.some((x) => x.table === "event_checkins"), false);
+  assert.equal(reads.some((x) => x.client === "cookie" && x.table === "event_checkins"), false);
   assert.equal(reads.some((x) => x.table === "rsvps" && x.calls.some((c) => c[0] === "eq" && c[1] === "status")), false);
 });
 
@@ -203,7 +214,7 @@ test("the upcoming list has no going_checked_in_count key, officer or not", asyn
     const items = await list(`?org_id=${ORG}`);
     assert.ok(items.length > 0);
     for (const e of items) assert.equal("going_checked_in_count" in e, false, String(officer));
-    assert.equal(reads.some((x) => x.table === "event_checkins"), false);
+    assert.equal(reads.some((x) => x.client === "cookie" && x.table === "event_checkins"), false);
   }
 });
 

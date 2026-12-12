@@ -171,6 +171,7 @@ import {
   type EventIconKey,
 } from "@/lib/events/event-icons";
 import { countsLine, dateTile, relativeDay, timeRange } from "@/lib/events/new-event-form";
+import { officersSeeLine } from "@/lib/events/officers-line";
 import type { EventAdmission, EventRequestStatus, ViewerAsk } from "@/lib/events/admission";
 import { REQUEST_COPY } from "@/lib/events/request-copy";
 import { sendAfterUncheckedClubAsk, withUncheckedClubAck } from "@/lib/events/unchecked-club";
@@ -10854,6 +10855,10 @@ export function EventCard({
   // Club chat v1: only the club's members join its event chat, so only
   // they get the Going line. Null (hidden) until the answer is known.
   const inEventClub = useIsMyClub(ev.org_id);
+  // D9 (Dec 12, 2026): set by a Going that this card sent and the route
+  // took, from someone not in the club; any other answer clears it. The
+  // card then says, once, who can see that Going (officersAfterGoing).
+  const [saidGoingHere, setSaidGoingHere] = useState(false);
 
   const setRsvp = async (next: "going" | "maybe" | null) => {
     // Away from home only a NEW status is refused. Taking your name off
@@ -10895,6 +10900,7 @@ export function EventCard({
       }
       onMutate();
       emitCalendarChanged();
+      setSaidGoingHere(next === "going" && inEventClub === false);
       // A new Going is a good moment to offer notifications (changes and
       // cancels reach the lock screen), as RsvpSheet does. The host decides
       // whether anything shows; a tap is the only sender.
@@ -11115,15 +11121,39 @@ export function EventCard({
   // code sheet's (portalled, but React bubbles through the portal) never
   // open the event. Built once (one slot per card, pinned by
   // event-checkin.test.ts) and drawn by the card's footer or by the row.
+  // D9 (Dec 12, 2026): for someone not in a checked club, the code sheet
+  // says whose officers see a check-in, before the code is typed.
+  const officersCheckin = officersSeeLine("checkin", ev.org, inEventClub);
   const checkin = (
     <div
       onClick={(e) => e.stopPropagation()}
       style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}
     >
-      <CheckinSlot ev={ev} tone="page" />
+      <CheckinSlot ev={ev} tone="page" officersLine={officersCheckin} />
       {ev.viewer_can_manage ? <StartCheckinAction ev={ev} tone="page" /> : null}
     </div>
   );
+  // D9: after their own Going here, the one quiet line naming the host club.
+  // Built once and drawn under the check-in part by the card's footer and by
+  // every row variant (a slot row with check-in closed still draws it).
+  const officersAfterGoing =
+    saidGoingHere && status === "going" ? officersSeeLine("going", ev.org, inEventClub) : null;
+  const afterGoingNote = officersAfterGoing ? (
+    <p
+      style={{
+        margin: "6px 0 0",
+        fontFamily: "Fraunces, serif",
+        fontStyle: "italic",
+        fontSize: 12.5,
+        lineHeight: "17px",
+        color: "var(--ink-muted)",
+        overflowWrap: "anywhere",
+      }}
+    >
+      {officersAfterGoing}
+    </p>
+  ) : null;
+  const rowCheckin = variant === "slot" && !ev.checkin_open ? null : checkin;
 
   const footer = (
     <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", padding: "10px 0" }}>
@@ -11145,6 +11175,7 @@ export function EventCard({
         {goingPill}
       </div>
       {checkin}
+      {afterGoingNote}
     </div>
   );
 
@@ -11206,7 +11237,8 @@ export function EventCard({
         rsvp={goingPill}
         // A day's slot keeps check-in for the window it's open in; a pick
         // passes it always (CheckinSlot draws nothing outside the window).
-        checkin={variant === "slot" && !ev.checkin_open ? null : checkin}
+        // D9: the after-Going line rides with it, outside that null.
+        checkin={afterGoingNote ? <>{rowCheckin}{afterGoingNote}</> : rowCheckin}
         awayNote={rsvpAtHomeOnly ? VISITING_COPY.rsvpNote : null}
         onOpen={open}
         spoken={ev.org ? `${ev.title}, ${ev.org.name}` : ev.title}
@@ -11257,7 +11289,11 @@ export function EventCard({
             awayNote: rsvpAtHomeOnly ? VISITING_COPY.rsvpNote : null,
             onRsvp: (next) => void setRsvp(next),
             ask: ask ? { state: ask, onAsk: () => void askToGo(), onWithdraw: () => startWithdraw(true) } : null,
-            note: askNote({ ask, request: ev.viewer_request }),
+            // D9: no ask line, so the one quiet line for a checked club's non-member.
+            // Not away from home with no RSVP: both keys are off there.
+            note:
+              askNote({ ask, request: ev.viewer_request }) ??
+              (rsvpAtHomeOnly && !status ? null : officersSeeLine("rsvp", ev.org, inEventClub)),
           }}
           modes={modeWords}
           asking={asking ? { words: asking, pending, onOpen: openRequests } : null}
@@ -12139,8 +12175,8 @@ export function AttendeesModal({
       ) : null}
       {split && parts ? (
         <>
-          {/* Headings count the rows shown, never checkin.count: a
-              restricted student's check-in is counted but not listed. */}
+          {/* Headings count the rows shown. Since D1 (Dec 12, 2026)
+              checkin.count is the rows listed too, so they agree. */}
           <AttendeeList
             heading={`${CHECKIN_COPY.checkedInHeading} · ${parts.checkedIn.length}`}
             rows={parts.checkedIn}
@@ -12362,17 +12398,31 @@ function AttendeeList({
                 {!a.user.avatar_url ? initials : null}
               </div>
               <div style={{ flex: "1 1 0", minWidth: 0 }}>
-                <div
-                  style={{
-                    fontSize: 14,
-                    fontWeight: 600,
-                    color: "var(--charcoal)",
-                    overflow: "hidden",
-                    textOverflow: "ellipsis",
-                    whiteSpace: "nowrap",
-                  }}
-                >
-                  {name}
+                {/* The name truncates on its own; the green ring (D1, Dec 12,
+                    2026: school_verified only) keeps its own spot after it.
+                    Default tone: the sheet has a Light look. */}
+                <div style={{ display: "flex", alignItems: "center", gap: 2, minWidth: 0 }}>
+                  <span
+                    style={{
+                      fontSize: 14,
+                      fontWeight: 600,
+                      color: "var(--charcoal)",
+                      overflow: "hidden",
+                      textOverflow: "ellipsis",
+                      whiteSpace: "nowrap",
+                      minWidth: 0,
+                      unicodeBidi: "isolate",
+                    }}
+                  >
+                    {name}
+                  </span>
+                  {/* Laid out at the ring's own 16 px (the 24×24 button's
+                      4 px padding hangs outside its box), so the name keeps
+                      8 px more beside "Mark as here" + "Message" and the
+                      line stays the name's height: rows stay one height. */}
+                  <span style={{ display: "inline-flex", margin: -4, flexShrink: 0 }}>
+                    <SchoolCheck confirmed={a.user.school_verified === true} />
+                  </span>
                 </div>
                 {sub ? (
                   <div

@@ -1,6 +1,6 @@
 # Vibe Privacy Policy
 
-Effective December 11, 2026
+Effective December 12, 2026
 
 Vibe is a campus social app for people with an Indiana University or Purdue University email address. It is run by **CONNECTVIBE. LLC**, an Indiana limited liability company. In this policy, "we" means that company. Vibe is independent. It is not run or backed by Indiana University, Purdue University, or any campus, school or club.
 
@@ -314,7 +314,7 @@ A club is run by its owner and its officers. Only the owner makes a member an of
   - who checked in at the club's events, including people who are not members or did not RSVP, and who marked Going but did not check in. At an event marked "Members only", only members can check themselves in; at one shown only to invited clubs, only members of those clubs and of the club can; at one marked By request, only people in the club or approved to go can. This list covers every event since the term began (January 1 or August 1), including events the club deleted after they ended or after people checked in;
   - the people added to a room, with the date each was added.
 
-  They can give a member a title, which shows on that member's profile unless the member hides the club or the title. They can stop followers reading the Board. They can remove a follower without that person being told: that person can follow again, but cannot read the Board until they join. They can mark a person who marked Going or Interested as here, take one person's check-in off, and clear all of an event's check-ins. They can approve or decline a request to go, and approve one they declined. Deleting an event that has ended, or one people checked in at, hides it from everyone else and deletes its chat; its RSVPs and check-ins stay, and so does the event in who came. And they can delete any post made as the club.
+  On the RSVP and check-in lists, the green ring shows beside each person who confirmed their school email. The owner and officers can give a member a title, which shows on that member's profile unless the member hides the club or the title. They can stop followers reading the Board. They can remove a follower without that person being told: that person can follow again, but cannot read the Board until they join. They can mark a person who marked Going or Interested as here, take one person's check-in off, and clear all of an event's check-ins. They can approve or decline a request to go, and approve one they declined. Deleting an event that has ended, or one people checked in at, hides it from everyone else and deletes its chat; its RSVPs and check-ins stay, and so does the event in who came. And they can delete any post made as the club.
 - **The club's owner and officers** also see pending requests to join, with your message. If the club took you out before, the request carries a "Removed before" mark. They see how many people joined the club through its members' link, never who (section 11). They can remove a club room message. It is then hidden from everyone but its author, not deleted, and we record who removed it. On the Board, the Club log shows the club's owner and officers who removed it.
 - Nobody who runs a club is shown email addresses, reports or who muted the club's posts. If they try to remove a message that has an open report, the app tells them one is open.
 

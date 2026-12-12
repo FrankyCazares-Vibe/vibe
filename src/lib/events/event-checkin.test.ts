@@ -214,7 +214,7 @@ test("the small lines", () => {
 test("check-in stays on the Events card, once; the event-chat line is in the opened event, not beside it", async () => {
   const { readFile } = await import("node:fs/promises");
   const src = await readFile(new URL("../../app/campus/campus-home.tsx", import.meta.url), "utf8");
-  const slot = src.indexOf("<CheckinSlot ev={ev} tone=\"page\" />");
+  const slot = src.indexOf("<CheckinSlot ev={ev} tone=\"page\" officersLine={officersCheckin} />");
   assert.ok(slot > 0, "the slot is on the card");
   assert.equal(src.indexOf("<CheckinSlot ev={ev}", slot + 1), -1, "one slot per card");
   const sheet = await readFile(new URL("../../components/events/opened/OpenedEventSheet.tsx", import.meta.url), "utf8");

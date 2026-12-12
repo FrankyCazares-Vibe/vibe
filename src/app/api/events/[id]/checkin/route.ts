@@ -152,7 +152,8 @@ type ViewerClient = Extract<Awaited<ReturnType<typeof signedInViewer>>, { userId
  * 409 `club_unchecked` when this check-in gets the unchecked-club line
  * first; null to go on. The event on the viewer's own client (one read for
  * every check-in); the club, and the person's place in it, through the
- * service role, only for a club that isn't verified. A failed read is a 500.
+ * service role (your own check-in on your own client), only for a club that
+ * isn't verified. A failed read is a 500.
  */
 async function uncheckedClubAsk(
   client: ViewerClient,
@@ -180,7 +181,10 @@ async function uncheckedClubAsk(
   const [member, rsvp, here] = await Promise.all([
     service.from("org_members").select("user_id").eq("org_id", orgId).eq("user_id", userId).maybeSingle(),
     service.from("rsvps").select("status").eq("event_id", eventId).eq("user_id", userId).maybeSingle(),
-    service.from("event_checkins").select("user_id").eq("event_id", eventId).eq("user_id", userId).maybeSingle(),
+    // The viewer's own client: service_role has no grant on event_checkins
+    // (20261019120000_event_checkins.sql revokes it); RLS lets a person read
+    // their own row.
+    client.from("event_checkins").select("user_id").eq("event_id", eventId).eq("user_id", userId).maybeSingle(),
   ]);
   if (member.error || rsvp.error || here.error) {
     console.error("[events/:id/checkin club read]", (member.error ?? rsvp.error ?? here.error)?.code);

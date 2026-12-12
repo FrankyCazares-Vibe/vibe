@@ -49,7 +49,16 @@ function focusIsLost(): boolean {
   return !el || el === document.body || !el.isConnected;
 }
 
-export function CheckinSlot({ ev, tone = "glass" }: { ev: CheckinCardEvent; tone?: CheckinTone }) {
+export function CheckinSlot({
+  ev,
+  tone = "glass",
+  officersLine = null,
+}: {
+  ev: CheckinCardEvent;
+  tone?: CheckinTone;
+  /** "Officers of <Club> can see who checks in." for the sheet's code box (the card works it out). */
+  officersLine?: string | null;
+}) {
   const look = CHECKIN_LOOK[tone];
   const { state, phase, set } = useCheckinState(ev);
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -204,6 +213,7 @@ export function CheckinSlot({ ev, tone = "glass" }: { ev: CheckinCardEvent; tone
         <CheckinSheet
           eventId={ev.id}
           eventTitle={ev.title}
+          officersLine={officersLine}
           onClose={() => setSheetOpen(false)}
           onCheckedIn={(next) => {
             setJustCheckedIn(true);

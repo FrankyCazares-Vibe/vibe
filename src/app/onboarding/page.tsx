@@ -1,7 +1,7 @@
 import { hasVibeAccess } from "@/lib/auth/open-access";
 import { redirect } from "next/navigation";
 
-import { isSafeRelativePath } from "@/lib/auth/login-next";
+import { isSafeRelativePath, sanitizeReturnTo, withReturnTo } from "@/lib/auth/login-next";
 
 import { DEFAULT_POST_LOGIN_PATH } from "@/lib/auth/email-confirm-redirect";
 import { isOttoOnboardingComplete } from "@/lib/auth/post-login";
@@ -72,7 +72,12 @@ export default async function OnboardingPage({
     data: { user },
   } = await supabase.auth.getUser();
   if (!user) {
-    redirect(`/auth/login?next=/onboarding${replay ? "?replay=1" : ""}`);
+    // Signed out mid-onboarding (Instagram's "Open in browser" drops the
+    // session): login comes back here still carrying the return address,
+    // nested like the Terms hop below.
+    redirect(
+      `/auth/login?next=${encodeURIComponent(withReturnTo(replay ? "/onboarding?replay=1" : "/onboarding", next))}`,
+    );
   }
 
   // otto_answers, the consent columns and school_email are private (no RLS
@@ -93,10 +98,11 @@ export default async function OnboardingPage({
   const row = (data ?? null) as OnboardingPageRow | null;
 
   // Consent first (S53 A4): accounts that predate consent capture see the
-  // /auth/terms interstitial once, then come back here.
+  // /auth/terms interstitial once, then come back here, still carrying the
+  // new person's return address (nested, so it is encoded twice).
   if (!hasRecordedConsent(row)) {
     redirect(
-      `/auth/terms?next=${encodeURIComponent(`/onboarding${replay ? "?replay=1" : ""}`)}`,
+      `/auth/terms?next=${encodeURIComponent(withReturnTo(replay ? "/onboarding?replay=1" : "/onboarding", next))}`,
     );
   }
   if (!hasVibeAccess(row)) {
@@ -115,6 +121,9 @@ export default async function OnboardingPage({
     system,
     prefill: buildOnboardingPrefill(row),
     singleCampusId: preselectCampusId(row?.school_email, system),
+    // Where Finish and Skip land (the door's check-in page, a shared event).
+    // A replay saves nothing, so it goes nowhere new.
+    returnTo: replay ? null : sanitizeReturnTo(next),
   };
 
   return <OnboardingSwitch boot={boot} />;

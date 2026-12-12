@@ -20,6 +20,11 @@
  * or the box, and the tap carries the yes. Otherwise the route answers with
  * the line first and the browser asks once; a no leaves the code or the QR
  * step on screen, with no check-in and no error.
+ *
+ * A CHECKED CLUB (Dec 12, 2026, D9): for someone outside it, the caller
+ * passes `officersLine`, "Officers of <Club> can see who checks in.", drawn
+ * in the same place and style before they type (the code sends itself at the
+ * fourth digit). Never both lines: the unchecked one wins.
  */
 import { useEffect, useId, useRef, useState } from "react";
 
@@ -49,6 +54,11 @@ type Props = {
   autoFocus?: boolean;
   /** The page knows the event's club isn't checked by Vibe: show the line here. */
   clubUnchecked?: boolean;
+  /**
+   * "Officers of <Club> can see who checks in." (src/lib/events/officers-line.ts),
+   * for someone outside a checked club, before they type. Null: nothing.
+   */
+  officersLine?: string | null;
   onCheckedIn: (s: CheckinViewerState, already: boolean) => void;
 };
 
@@ -73,6 +83,7 @@ export function CheckinCodeForm({
   token = null,
   autoFocus = false,
   clubUnchecked = false,
+  officersLine = null,
   onCheckedIn,
 }: Props) {
   const [mode, setMode] = useState<"token" | "code">(token ? "token" : "code");
@@ -206,6 +217,7 @@ export function CheckinCodeForm({
   return (
     <div data-holds-reload={holds ? "" : "false"} style={{ width: "100%" }}>
       {clubUnchecked ? <p style={uncheckedLineStyle}>{UNCHECKED_CLUB_LINE}</p> : null}
+      {!clubUnchecked && officersLine ? <p style={uncheckedLineStyle}>{officersLine}</p> : null}
       {mode === "token" ? (
         <TokenStep
           title={eventTitle}

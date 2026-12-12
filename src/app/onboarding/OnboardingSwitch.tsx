@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore, type ComponentType, type CSSProperties
 
 import { useLeaveAccount } from "@/app/account/suspended/suspended-actions";
 import { OnboardingMobile } from "@/components/mobile/OnboardingMobile";
+import { withReturnTo } from "@/lib/auth/login-next";
 import type { OnboardingBoot } from "@/lib/onboarding/boot";
 import { MOBILE_BREAKPOINT_PX } from "@/lib/use-is-mobile";
 
@@ -93,11 +94,12 @@ export function OnboardingSwitch({ boot }: { boot: OnboardingBoot }) {
         system={boot.system}
         prefill={boot.prefill}
         singleCampusId={boot.singleCampusId}
+        returnTo={boot.returnTo ?? null}
       />
     );
   }
 
-  return <DesktopOnboarding replay={boot.replay} />;
+  return <DesktopOnboarding replay={boot.replay} returnTo={boot.returnTo ?? null} />;
 }
 
 declare global {
@@ -113,8 +115,10 @@ declare global {
  * page's header offers Sign out there, and this lends it the phone's and
  * Settings' own sign-out (`useLeaveAccount`: the logout, this device's push
  * and stored account data, every onboarding draft) rather than a second copy.
+ * The frame's address carries the new person's return address as `next`, so
+ * the classic route can put it in that page's boot data.
  */
-function DesktopOnboarding({ replay }: { replay: boolean }) {
+function DesktopOnboarding({ replay, returnTo }: { replay: boolean; returnTo: string | null }) {
   const { signOut } = useLeaveAccount(null);
   useEffect(() => {
     window.__vibeOnbSignOut = signOut;
@@ -124,7 +128,7 @@ function DesktopOnboarding({ replay }: { replay: boolean }) {
   }, [signOut]);
   return (
     <iframe
-      src={`/onboarding/classic${replay ? "?replay=1" : ""}`}
+      src={withReturnTo(`/onboarding/classic${replay ? "?replay=1" : ""}`, returnTo)}
       title="Onboarding"
       style={{
         position: "fixed",

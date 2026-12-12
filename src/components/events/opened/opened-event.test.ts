@@ -163,7 +163,7 @@ test("the Events card opens the event, and a \"···\" pick waits for the sheet
   assert.match(src, /onClick=\{open\}/);
   assert.match(src, /setOpened\(false\);[\s\S]{0,300}window\.setTimeout\(\(\) => setAction\(next\), 0\)/);
   // Check-in's own taps never open the event.
-  assert.match(src, /onClick=\{\(e\) => e\.stopPropagation\(\)\}[\s\S]{0,200}<CheckinSlot ev=\{ev\} tone="page" \/>/);
+  assert.match(src, /onClick=\{\(e\) => e\.stopPropagation\(\)\}[\s\S]{0,200}<CheckinSlot ev=\{ev\} tone="page" officersLine=\{officersCheckin\} \/>/);
   // Officers exact, others from 5 up; the sheet's counts the same way.
   assert.match(src, /goingWords\(going, exact\)/);
   assert.match(src, /countsLine\(going, interested, exact\)/);

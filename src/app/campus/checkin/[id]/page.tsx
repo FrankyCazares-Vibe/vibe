@@ -11,7 +11,11 @@ import {
   parseCheckinStateRows,
   type CheckinViewerState,
 } from "@/lib/events/event-checkin";
+import { officersSeeLine } from "@/lib/events/officers-line";
 import { needsUncheckedClubAsk } from "@/lib/events/unchecked-club";
+import { checkinCountFor, loadHiddenTallies } from "@/lib/events/visible-counts";
+import type { JoinPolicy, OrgAudience } from "@/lib/orgs/join-state";
+import { loadCheckinFollow, type CheckinFollow } from "@/lib/orgs/viewer-relation";
 import { isUuid } from "@/lib/pgrest";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
@@ -36,6 +40,15 @@ import { createSupabaseServiceClient } from "@/lib/supabase/service";
  * shows "Vibe hasn't checked this club. Its officers can see your name."
  * above "I'm here", and the tap carries the yes. A read that fails here
  * shows nothing extra: the route still asks before checking in.
+ *
+ * NEW PEOPLE (Dec 12, 2026):
+ *   - D4: the checked-in screen offers Follow for the host club, from the
+ *     same decision the club page makes (`loadCheckinFollow`). Members, a
+ *     hidden club and a failed membership read get nothing.
+ *   - D9: someone outside a CHECKED club who isn't checked in yet sees
+ *     "Officers of <Club> can see who checks in." above the code box.
+ *   - D1: the count leaves out accounts suspended or banned right now
+ *     (visible-counts.ts), with the from-5 floor again for a non-manager.
  */
 export const metadata: Metadata = {
   title: "Check in · Vibe",
@@ -99,6 +112,65 @@ async function showUncheckedLine(
   });
 }
 
+/** The club as the page reads it (service role): enough to name it and decide Follow. */
+type ClubRow = {
+  name: string | null;
+  handle: string | null;
+  hidden_at: string | null;
+  verified?: unknown;
+  join_policy?: unknown;
+  audience?: unknown;
+  campus_id?: string | null;
+};
+
+const NO_FOLLOW: CheckinFollow = { relation: null, inClub: null };
+
+/**
+ * The viewer's standing with the host club (D4 Follow, D9 line). A club row
+ * without a handle or a join policy, or any throw: nothing offered, and
+ * membership unknown (so no line either).
+ */
+async function checkinFollow(orgId: string, o: ClubRow, userId: string): Promise<CheckinFollow> {
+  if (!o.handle || typeof o.join_policy !== "string" || typeof o.audience !== "string") return NO_FOLLOW;
+  try {
+    return await loadCheckinFollow(
+      createSupabaseServiceClient(),
+      {
+        id: orgId,
+        name: o.name,
+        handle: o.handle,
+        join_policy: o.join_policy as JoinPolicy,
+        audience: o.audience as OrgAudience,
+        hidden_at: o.hidden_at,
+        campus_id: o.campus_id ?? null,
+      },
+      userId,
+    );
+  } catch {
+    console.error("[campus/checkin page] follow read", "threw");
+    return NO_FOLLOW;
+  }
+}
+
+/**
+ * The state's check-in number less accounts restricted now (D1), with the
+ * from-5 floor again for someone who doesn't manage the event: the same
+ * four lines as checkin-route.ts's `visibleCheckinCount`. Fails open to the
+ * database's number.
+ */
+async function visibleCount(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  eventId: string,
+  raw: number,
+): Promise<number | null> {
+  try {
+    const hidden = await loadHiddenTallies(createSupabaseServiceClient(), [eventId], undefined, supabase);
+    return await checkinCountFor(supabase, eventId, raw, hidden.get(eventId)?.checkins);
+  } catch {
+    return raw;
+  }
+}
+
 export default async function CheckinPage({ params, searchParams }: Props) {
   const { id } = await params;
   const sp = await searchParams;
@@ -106,7 +178,7 @@ export default async function CheckinPage({ params, searchParams }: Props) {
   // sign-in step and no database call.
   if (!isUuid(id)) return <CheckinLanding event={null} initial={null} token={null} />;
 
-  await enforceCampusAccess(checkinPagePath(id));
+  const { userId } = await enforceCampusAccess(checkinPagePath(id));
 
   const supabase = await createSupabaseServerClient();
   const { data, error } = await supabase
@@ -126,7 +198,7 @@ export default async function CheckinPage({ params, searchParams }: Props) {
     row.org_id
       ? createSupabaseServiceClient()
           .from("orgs")
-          .select("name,handle,hidden_at,verified")
+          .select("name,handle,hidden_at,verified,join_policy,audience,campus_id")
           .eq("id", row.org_id)
           .maybeSingle()
       : Promise.resolve(null),
@@ -135,14 +207,14 @@ export default async function CheckinPage({ params, searchParams }: Props) {
 
   let org: CheckinLandingEvent["org"] = null;
   let orgVerified: boolean | null = null;
+  let orgRow: ClubRow | null = null;
   if (orgRead) {
     if (orgRead.error) console.error("[campus/checkin page] club read", orgRead.error.code);
-    const o = orgRead.data as
-      | { name: string | null; handle: string | null; hidden_at: string | null; verified?: unknown }
-      | null;
+    const o = orgRead.data as ClubRow | null;
     if (!o || o.hidden_at) return <CheckinLanding event={null} initial={null} token={null} />;
     org = o.handle ? { name: o.name ?? o.handle, handle: o.handle } : null;
     orgVerified = typeof o.verified === "boolean" ? o.verified : null;
+    orgRow = o;
   }
 
   // The state the card's GET would answer (contract 3.2), or null when it
@@ -166,8 +238,18 @@ export default async function CheckinPage({ params, searchParams }: Props) {
     }
   }
 
-  const clubUnchecked =
-    row.org_id && orgVerified === false ? await showUncheckedLine(supabase, row.org_id, row.id, initial) : false;
+  const rawCount = initial?.count ?? null;
+  const [clubUnchecked, follow, shownCount] = await Promise.all([
+    row.org_id && orgVerified === false ? showUncheckedLine(supabase, row.org_id, row.id, initial) : false,
+    row.org_id && orgRow ? checkinFollow(row.org_id, orgRow, userId) : NO_FOLLOW,
+    rawCount === null ? null : visibleCount(supabase, row.id, rawCount),
+  ]);
+  if (initial) initial = { ...initial, count: shownCount };
+  // Before they type (the code sends itself at the fourth digit). Sent even
+  // when they're checked in already: the form only draws it while it shows,
+  // so after "Remove my check-in" the line is there for the second try. An
+  // unchecked club gets its own line instead.
+  const officersLine = officersSeeLine("checkin", { name: org?.name ?? null, verified: orgVerified }, follow.inClub);
 
   const raw = first(sp[CHECKIN_LINK_PARAM]);
   const token = isCheckinToken(raw) ? raw : null;
@@ -180,6 +262,8 @@ export default async function CheckinPage({ params, searchParams }: Props) {
     location: row.location ?? "",
     org,
     clubUnchecked,
+    follow: follow.relation,
+    officersLine,
   };
   return <CheckinLanding event={event} initial={initial} token={token} />;
 }

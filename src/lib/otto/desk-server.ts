@@ -4,6 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { loadClubSetup } from "@/lib/club-links/setup";
 import { parseCheckinStateRows, type CheckinStateRow } from "@/lib/events/event-checkin";
+import { lessHidden, loadHiddenTallies, shownCheckinCount } from "@/lib/events/visible-counts";
 import { isSchoolSystem } from "@/lib/iu/campuses";
 import { orgAssetProxyUrl } from "@/lib/org-asset-url";
 import { loadVisibleOrgCards } from "@/lib/orgs/following";
@@ -253,8 +254,16 @@ async function loadRequests(
  * ones (soonest first) and, separately, those that ended in the last 30 days
  * (newest first), so a busy past month never crowds out what's coming up.
  * A hidden event (call 14) is in neither: the officer reads it in Past events.
+ * D1 (Dec 12, 2026): accounts restricted now come off all three counts
+ * (`service`, numbers only), as on the events list; the desk is the
+ * officer's own club, so the check-in number stays exact.
  */
-async function loadClubEvents(supabase: SupabaseClient, orgId: string, nowMs: number): Promise<Ok<DeskClubEvent[]> | Fail> {
+async function loadClubEvents(
+  supabase: SupabaseClient,
+  service: SupabaseClient,
+  orgId: string,
+  nowMs: number,
+): Promise<Ok<DeskClubEvent[]> | Fail> {
   const since = new Date(nowMs - EARLIER_DAYS * DAY_MS).toISOString();
   const nowIso = new Date(nowMs).toISOString();
   const COLS = "id, title, starts_at, ends_at, location, visibility, created_at";
@@ -286,9 +295,10 @@ async function loadClubEvents(supabase: SupabaseClient, orgId: string, nowMs: nu
   );
   if (rows.length === 0) return { ok: true, value: [] };
   const ids = rows.map((r) => r.id);
-  const [countsRes, checkinRes] = await Promise.all([
+  const [countsRes, checkinRes, hidden] = await Promise.all([
     supabase.rpc("event_rsvp_counts", { p_event_ids: ids }),
     supabase.rpc("event_checkin_state", { p_event_ids: ids }),
+    loadHiddenTallies(service, ids, undefined, supabase),
   ]);
   if (countsRes.error) return fail("events rsvp counts", countsRes.error);
   // As on the events list: no check-in shown is honest, a broken desk isn't.
@@ -299,8 +309,9 @@ async function loadClubEvents(supabase: SupabaseClient, orgId: string, nowMs: nu
   for (const raw of Array.isArray(countsRes.data) ? countsRes.data : []) {
     const r = raw as { event_id?: unknown; going_count?: unknown; maybe_count?: unknown };
     if (typeof r.event_id !== "string") continue;
-    going.set(r.event_id, toCount(r.going_count));
-    maybe.set(r.event_id, toCount(r.maybe_count));
+    const off = hidden.get(r.event_id);
+    going.set(r.event_id, lessHidden(toCount(r.going_count), off?.going));
+    maybe.set(r.event_id, lessHidden(toCount(r.maybe_count), off?.maybe));
   }
   return {
     ok: true,
@@ -317,7 +328,7 @@ async function loadClubEvents(supabase: SupabaseClient, orgId: string, nowMs: nu
         going_count: going.get(r.id) ?? 0,
         interested_count: maybe.get(r.id) ?? 0,
         checkin_open: c?.open === true,
-        checked_in_count: c ? c.count : null,
+        checked_in_count: c ? shownCheckinCount(c.count, hidden.get(r.id)?.checkins, true) : null,
       };
     }),
   };
@@ -347,7 +358,7 @@ async function loadClubFacts(args: DeskLoadArgs, club: RunClub): Promise<Ok<Desk
     service.from("org_members").select("id", { count: "exact", head: true }).eq("org_id", club.orgId),
     joinsQuery.gte("joined_at", since).order("joined_at", { ascending: false }).limit(JOINS_MAX),
     loadRequests(service, supabase, club, org, blocked),
-    loadClubEvents(supabase, club.orgId, nowMs),
+    loadClubEvents(supabase, service, club.orgId, nowMs),
     supabase
       .from("posts")
       .select("id, content, created_at")

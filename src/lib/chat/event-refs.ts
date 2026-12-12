@@ -34,6 +34,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { eventAdmissionOf, eventRequestStatusOf, viewerAskFor, type EventRequestStatus } from "@/lib/events/admission";
 import { eventVisibilityOf } from "@/lib/events/validate";
+import { lessHidden, loadHiddenTallies, loadRestrictedIds, type HiddenTally } from "@/lib/events/visible-counts";
 import { createSupabaseServiceClient, isSupabaseServiceConfigured } from "@/lib/supabase/service";
 
 import { BOARD_POSTER_ROLES, isClubRole } from "./room-rules";
@@ -106,8 +107,18 @@ function logFailed(what: string, error: { code?: string; message?: string }): vo
  * The going / maybe RSVPs of one chunk of events, in one read with the exact
  * total. More rows than one read holds: the two counts and the viewer's own
  * answer are asked apart, per event of the chunk, as `readRoomEvent` does.
+ * D1 (Dec 12, 2026): accounts restricted now (`restricted`, read once per
+ * call) are not counted: their rows are dropped from a whole read, and their
+ * RSVPs subtracted from the split counts, so the cards agree with the
+ * attendee list. The viewer's own answer is always theirs.
  */
-async function tallyRsvps(service: SupabaseClient, chunk: string[], viewerId: string, tally: Tally): Promise<boolean> {
+async function tallyRsvps(
+  service: SupabaseClient,
+  chunk: string[],
+  viewerId: string,
+  tally: Tally,
+  restricted: ReadonlySet<string>,
+): Promise<boolean> {
   const { data, error, count } = await service
     .from("rsvps")
     .select("event_id, user_id, status", { count: "exact" })
@@ -123,12 +134,14 @@ async function tallyRsvps(service: SupabaseClient, chunk: string[], viewerId: st
   if (whole) {
     for (const row of rows) {
       if (row.status !== "going" && row.status !== "maybe") continue;
+      if (row.user_id === viewerId) tally.mine.set(row.event_id, row.status);
+      if (restricted.has(String(row.user_id).toLowerCase())) continue;
       const bucket = row.status === "going" ? tally.going : tally.maybe;
       bucket.set(row.event_id, (bucket.get(row.event_id) ?? 0) + 1);
-      if (row.user_id === viewerId) tally.mine.set(row.event_id, row.status);
     }
     return true;
   }
+  const hidden = restricted.size > 0 ? await loadHiddenTallies(service, chunk, restricted) : new Map<string, HiddenTally>();
   for (const eventId of chunk) {
     const countOf = (s: Status) =>
       service.from("rsvps").select("id", { count: "exact", head: true }).eq("event_id", eventId).eq("status", s);
@@ -143,8 +156,8 @@ async function tallyRsvps(service: SupabaseClient, chunk: string[], viewerId: st
         return false;
       }
     }
-    tally.going.set(eventId, going.count ?? 0);
-    tally.maybe.set(eventId, maybe.count ?? 0);
+    tally.going.set(eventId, lessHidden(going.count ?? 0, hidden.get(eventId)?.going));
+    tally.maybe.set(eventId, lessHidden(maybe.count ?? 0, hidden.get(eventId)?.maybe));
     const status = (mine.data as { status?: unknown } | null)?.status;
     if (status === "going" || status === "maybe") tally.mine.set(eventId, status);
   }
@@ -185,8 +198,10 @@ export async function eventRefsFor(
   // The RSVPs, the rooms and the viewer's roles do not depend on each other.
   const rsvpsRead = withCounts
     ? (async () => {
+        // Who is restricted now (D1), once for every chunk; usually nobody.
+        const restricted = await loadRestrictedIds(service);
         for (const chunk of inChunks(ids, IDS_PER_READ)) {
-          if (!(await tallyRsvps(service, chunk, viewerId, tally))) return false;
+          if (!(await tallyRsvps(service, chunk, viewerId, tally, restricted))) return false;
         }
         return true;
       })()
