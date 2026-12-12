@@ -9,6 +9,7 @@ import { toast } from "@/lib/feedback/toast";
 import { deskFx } from "@/lib/motion/feedback";
 import { readSwitchedClub, sameHandle } from "@/lib/orgs/club-switch";
 import type { DeskItem, DeskModel } from "@/lib/otto/desk";
+import { DESK_AS_KEY, keepDeskInUrl, readDeskAs, samePick, useDeskAs, writeDeskAs } from "@/lib/otto/desk-as";
 
 import type { SavedReminder } from "./ReminderBar";
 
@@ -20,28 +21,14 @@ import type { SavedReminder } from "./ReminderBar";
  * again, so its counts, its one coral button and Otto's line stay true.
  *
  * ACTING AS. `?club=<handle>` (or "me", an officer's own desk). The desk
- * remembers its own pick on this phone (DESK_AS_KEY); with none it follows
- * the phone's club switch (club-switch.ts), else the server's first club.
- * Picking here never changes the Profile tab.
+ * follows the pick on this phone (desk-as.ts), which the chip here and the
+ * Profile switch both write, so the latest choice wins (Dec 11, 2026); with
+ * no pick yet, the phone's club switch (club-switch.ts), else the server's
+ * default. Picking here never changes the Profile tab.
  */
 
-export const DESK_AS_KEY = "vibe.otto-desk-as.v1";
-
-function readDeskAs(): string | null {
-  try {
-    return window.localStorage.getItem(DESK_AS_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function writeDeskAs(v: string): void {
-  try {
-    window.localStorage.setItem(DESK_AS_KEY, v);
-  } catch {
-    /* blocked storage: the pick lasts for this visit */
-  }
-}
+/** Kept for older imports; the store lives in src/lib/otto/desk-as.ts. */
+export { DESK_AS_KEY };
 
 /** The `?club=` for a desk: its club's handle, "me" for an officer's own desk, null for a student. */
 export function deskClubParam(desk: DeskModel | null): string | null {
@@ -74,66 +61,104 @@ export function useOttoDesk(initial: OttoPayload) {
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const seq = useRef(0);
+  // `want`: the desk asked for last, set as each read starts, so the read
+  // after an Accept, Done or saved reminder asks for the newest pick, not the
+  // desk the action began on. `shown`: the desk on screen, which `want` falls
+  // back to when a read fails. `pending`: a chip pick, saved on this phone
+  // once a read lands on its desk, whichever read that is (review, Dec 12).
   const want = useRef<string | null>(deskClubParam(initial.desk ?? null));
+  const shown = useRef<string | null>(deskClubParam(initial.desk ?? null));
+  const pending = useRef<string | null>(null);
 
   /** Reads the desk for `club`; `quiet` keeps a failed background read from toasting. */
   const load = useCallback(async (club: string | null, quiet: boolean): Promise<boolean> => {
     const my = ++seq.current;
+    want.current = club;
     setLoading(true);
     const url = club ? `/api/me/otto?club=${encodeURIComponent(club)}` : "/api/me/otto";
     const r = await vibeRequest<OttoPayload>(url, { method: "GET", cache: "no-store", quiet, failure: "Couldn't load your desk." });
     if (my !== seq.current) return false;
     setLoading(false);
-    if (!r.ok) return false;
+    const fail = (): false => {
+      want.current = shown.current;
+      if (samePick(pending.current, club)) pending.current = null;
+      return false;
+    };
+    if (!r.ok) return fail();
     setFailed(r.data.failed ?? []);
     if (!r.data.desk) {
       if (!quiet) toast({ message: "Couldn't load your desk.", tone: "error" });
-      return false;
+      return fail();
     }
     setDesk(r.data.desk);
-    want.current = deskClubParam(r.data.desk);
+    shown.current = want.current = deskClubParam(r.data.desk);
+    keepDeskInUrl(shown.current);
+    if (pending.current && samePick(pending.current, shown.current)) {
+      writeDeskAs(pending.current);
+      pending.current = null;
+    }
     return true;
   }, []);
 
-  const refresh = useCallback(() => load(want.current, true), [load]);
+  // Not quiet while a chip pick rides on the read (it replaced the chip's own
+  // read, after a stamp): a failure still says so (review, Dec 12).
+  const refresh = useCallback(() => load(want.current, !(pending.current && samePick(pending.current, want.current))), [load]);
   const retry = useCallback(() => load(want.current, false), [load]);
 
   /**
    * Act as `handle`, or as you with null. The pick is remembered on this
    * phone only once that desk has loaded; a failed read keeps the old desk
-   * and the old pick (walk fix, Nov 11).
+   * and the old pick (walk fix, Nov 11). Picked while a card's stamp lands,
+   * the read after it asks for this desk and saves the pick (review, Dec 12).
    */
   const actAs = useCallback(
     (handle: string | null) => {
       const v = handle ?? "me";
-      void load(v, false).then((ok) => {
-        if (ok) writeDeskAs(v);
-      });
+      pending.current = v;
+      void load(v, false);
     },
     [load],
   );
 
-  // Once, after the first paint: this phone's own pick, else its club switch.
+  // The pick on this phone (desk-as.ts), live: the chip here and the Profile
+  // switch both write it, so Otto follows whichever was chosen last. With no
+  // pick yet, the Profile switch as it stands. The pick wins over the
+  // address: the Otto tab's link already carries it (so the server drew that
+  // desk), and the address only follows the desk (keepDeskInUrl), so an old
+  // `?club=` (Back, a bookmark, a first render as a computer) never outranks
+  // the person's latest choice (review, Dec 12).
+  const pick = useDeskAs();
+  const clubs = desk?.clubs ?? initial.desk?.clubs ?? null;
+  const followed = useRef<string | null | undefined>(undefined);
   useEffect(() => {
-    const first = initial.desk;
-    if (!first || first.clubs.length === 0) return;
-    // A link that names the club (`?club=`) wins: the server already drew it.
-    try {
-      if (new URLSearchParams(window.location.search).get("club")) return;
-    } catch {
-      /* no location: fall through to the stored pick */
-    }
-    const known = (h: string | null | undefined) => !!h && first.clubs.some((c) => sameHandle(c.handle, h));
-    const stored = readDeskAs();
-    const target =
-      stored === "me" || known(stored) ? stored : known(readSwitchedClub()?.handle) ? readSwitchedClub()!.handle : null;
-    const now = deskClubParam(first);
-    if (!target || target === now || (target !== "me" && sameHandle(target, now))) return;
+    if (!clubs || clubs.length === 0) return;
+    // Read the store itself, not `pick`: while hydrating, `pick` is the
+    // server's null for one commit. `pick` only re-runs this.
+    void pick;
+    const live = readDeskAs();
+    const switchedHandle = live ? null : (readSwitchedClub()?.handle ?? null);
+    const source = live ?? (switchedHandle ? `switch:${switchedHandle}` : null);
+    if (followed.current === source) return;
+    followed.current = source;
+    const known = (h: string | null | undefined) => !!h && clubs.some((c) => sameHandle(c.handle, h));
+    const target = live === "me" || known(live) ? live : known(switchedHandle) ? switchedHandle : null;
+    // `want` is the desk asked for last (set before its read lands), so two
+    // quick picks never leave the first one's answer on screen.
+    if (!target || samePick(target, want.current)) return;
+    // A chip pick still on its way gives way to this newer choice.
+    if (!samePick(pending.current, target)) pending.current = null;
     want.current = target;
     // A tick later, so the read starts outside the effect's own render pass.
-    const t = window.setTimeout(() => void load(target, true), 0);
-    return () => window.clearTimeout(t);
-  }, [initial.desk, load]);
+    // Not cancelled when the desk re-renders: `followed` has already moved on,
+    // so a cancelled read would never be asked again (load keeps only the newest).
+    window.setTimeout(() => void load(target, true), 0);
+  }, [pick, clubs, load]);
+
+  // The address names the desk the server drew (each read after keeps it, in
+  // load), so a reload or Back opens on it. A failed read leaves it alone.
+  useEffect(() => {
+    if (initial.desk) keepDeskInUrl(deskClubParam(initial.desk));
+  }, [initial.desk]);
 
   // Cards whose stamp is landing (motion 1 repair): the server has said yes,
   // so the others' buttons are free again at once, while this one's own taps
@@ -206,11 +231,12 @@ export function useOttoDesk(initial: OttoPayload) {
   const reminderSaved = useCallback(
     (saved: SavedReminder) => {
       // An officer's club desk holds the club's things; reminders are their own.
+      // Still read again: the "You · N waiting" beside the chip counts it.
       if (desk?.actingAs) {
         toast({ message: "Reminder saved. It's on your own desk, under You.", tone: "info" });
-        return;
+      } else {
+        toast({ message: saved.remind_at ? "Reminder saved to Scheduled." : "Reminder saved to Ready for you.", tone: "info" });
       }
-      toast({ message: saved.remind_at ? "Reminder saved to Scheduled." : "Reminder saved to Ready for you.", tone: "info" });
       void refresh();
     },
     [desk, refresh],

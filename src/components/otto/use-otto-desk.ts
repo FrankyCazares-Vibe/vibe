@@ -3,12 +3,13 @@
 import { useCallback, useRef, useState } from "react";
 
 import type { OttoFailedSection, OttoPayload } from "@/app/api/me/otto/route";
-import { DESK_AS_KEY } from "@/components/mobile/use-otto-desk";
+import { deskClubParam } from "@/components/mobile/use-otto-desk";
 import { requestRefusal } from "@/components/orgs/tools/member-rules";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
 import { deskFx } from "@/lib/motion/feedback";
 import type { DeskItem, DeskModel } from "@/lib/otto/desk";
+import { DESK_AS_EVENT, samePick, writeDeskAs } from "@/lib/otto/desk-as";
 
 /**
  * The computer desk's live state (Wave 2A, Nov 10, 2026): the desk model from
@@ -35,28 +36,11 @@ const COPY = Object.freeze({
 });
 
 /**
- * Told when the desk's pick on this device changes (detail: the new `?club=`),
- * so a side panel open beside the desk follows it (OttoSidePanel.tsx).
+ * Told when the pick on this device changes (detail: the new `?club=`), so a
+ * side panel open beside the desk follows it (OttoSidePanel.tsx). The store
+ * and its writer live in src/lib/otto/desk-as.ts (Dec 11, 2026).
  */
-export const DESK_AS_EVENT = "vibe:otto-desk-as";
-
-/**
- * Remembers the pick on this device, under the phone desk's key (DESK_AS_KEY),
- * so the side panel (React and _otto.js) acts as the same club (walk fix,
- * Nov 11). Blocked storage: the pick lasts for this visit.
- */
-function writeDeskAs(v: string): void {
-  try {
-    window.localStorage.setItem(DESK_AS_KEY, v);
-  } catch {
-    /* blocked storage */
-  }
-  try {
-    window.dispatchEvent(new CustomEvent<string>(DESK_AS_EVENT, { detail: v }));
-  } catch {
-    /* no window */
-  }
-}
+export { DESK_AS_EVENT };
 
 function payloadUrl(club: DeskClubParam): string {
   return club ? `/api/me/otto?club=${encodeURIComponent(club)}` : "/api/me/otto";
@@ -81,33 +65,76 @@ export function useOttoDesk(initial: Pick<OttoPayload, "desk" | "failed">, initi
   const [desk, setDesk] = useState<DeskModel | null>(initial.desk ?? null);
   // The route's reads that failed: a pile they feed says so, not "nothing here".
   const [failed, setFailed] = useState<OttoFailedSection[]>(initial.failed ?? []);
-  const [club, setClub] = useState<DeskClubParam>(initialClub);
+  // Seeded from the desk the server drew, not the one asked for: a stale or
+  // missing `?club=` must not make the first Accept or save re-ask the
+  // server to choose again (review, Dec 11). The side panel starts with no desk.
+  const [club, setClub] = useState<DeskClubParam>(() => (initial.desk ? deskClubParam(initial.desk) : initialClub));
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   // Only the newest read may land: a slow answer for the club you left must
   // not paint over the club you picked.
   const seq = useRef(0);
+  // `want`: the desk asked for last (set as each read starts), so the read
+  // after an Accept, Done or saved reminder asks for the newest pick, not the
+  // desk the action began on. `shown`: the desk on screen, `want`'s fallback
+  // when a read fails. `pending`: an Acting as pick, saved once a read lands
+  // on its desk, whichever read that is (review, Dec 12).
+  const want = useRef<DeskClubParam>(club);
+  const shown = useRef<DeskClubParam>(club);
+  const pending = useRef<string | null>(null);
 
   /** `quiet`: no toast on a failure (the side panel shows its own failure card, Wave 2B). */
   const load = useCallback(async (next: DeskClubParam, opts?: { quiet?: boolean }): Promise<boolean> => {
     const n = ++seq.current;
+    want.current = next;
     setLoading(true);
     const quiet = opts?.quiet === true;
     const r = await vibeRequest<OttoPayload>(payloadUrl(next), { failure: COPY.loadFailed, quiet });
     if (n !== seq.current) return false;
     setLoading(false);
-    if (!r.ok) return false;
+    const fail = (): false => {
+      want.current = shown.current;
+      if (samePick(pending.current, next)) pending.current = null;
+      return false;
+    };
+    if (!r.ok) return fail();
     setFailed(r.data.failed ?? []);
     if (!r.data.desk) {
       if (!quiet) toast({ message: COPY.loadFailed, tone: "error" });
-      return false;
+      return fail();
     }
     setDesk(r.data.desk);
-    setClub(next);
+    shown.current = want.current = deskClubParam(r.data.desk);
+    if (pending.current && samePick(pending.current, shown.current)) {
+      writeDeskAs(pending.current);
+      pending.current = null;
+    }
+    // The desk shown, not the one asked for: a read with no `?club=` gets the
+    // server's default, and the reads after Accept or Done must keep that
+    // desk rather than ask the server to choose again (the phone does too).
+    setClub(deskClubParam(r.data.desk));
     return true;
   }, []);
 
-  const reload = useCallback(() => load(club), [load, club]);
+  const reload = useCallback(() => load(want.current), [load]);
+
+  /** Drop any read on its way: its answer won't land (the desk follows a newer pick). */
+  const cancel = useCallback(() => {
+    seq.current += 1;
+    want.current = shown.current;
+    pending.current = null;
+    setLoading(false);
+  }, []);
+
+  /** Forget the desk shown, so a panel reopening for another club shows "opening…", not the old one. */
+  const reset = useCallback(() => {
+    seq.current += 1;
+    want.current = shown.current = null;
+    pending.current = null;
+    setDesk(null);
+    setFailed([]);
+    setLoading(false);
+  }, []);
 
   /**
    * Act as a club (its handle) or as yourself ("me"); the URL keeps the pick,
@@ -116,16 +143,8 @@ export function useOttoDesk(initial: Pick<OttoPayload, "desk" | "failed">, initi
    */
   const pickClub = useCallback(
     async (next: string) => {
-      const ok = await load(next);
-      if (!ok) return;
-      writeDeskAs(next);
-      try {
-        const url = new URL(window.location.href);
-        url.searchParams.set("club", next);
-        window.history.replaceState(window.history.state, "", url.toString());
-      } catch {
-        /* no window: nothing to keep */
-      }
+      pending.current = next;
+      await load(next);
     },
     [load],
   );
@@ -155,7 +174,7 @@ export function useOttoDesk(initial: Pick<OttoPayload, "desk" | "failed">, initi
         await fx.done();
         leaving.current.delete(item.id);
         setDesk((d) => (d ? withoutItem(d, item.id) : d));
-        void load(club);
+        void load(want.current);
         return;
       }
       setBusyId(null);
@@ -164,9 +183,9 @@ export function useOttoDesk(initial: Pick<OttoPayload, "desk" | "failed">, initi
       const { line, then } = requestRefusal(r.status, r.code, r.message);
       toast({ message: r.action ? r.message : line, tone: "error", action: r.action });
       if (then === "drop") setDesk((d) => (d ? withoutItem(d, item.id) : d));
-      if (then !== "keep") void load(club);
+      if (then !== "keep") void load(want.current);
     },
-    [busyId, load, club],
+    [busyId, load],
   );
 
   /** A reminder's id on the desk is `reminder:<id>`. */
@@ -186,20 +205,18 @@ export function useOttoDesk(initial: Pick<OttoPayload, "desk" | "failed">, initi
         await fx.done();
         leaving.current.delete(item.id);
         setDesk((d) => (d ? withoutItem(d, item.id) : d));
-        void load(club);
+        void load(want.current);
       }
     },
-    [busyId, load, club],
+    [busyId, load],
   );
 
   /** After the ask bar saves: an officer's club desk holds the club's things, not their reminders. */
   const reminderSaved = useCallback(() => {
-    if (desk?.actingAs) {
-      toast({ message: "Reminder saved. It's on your own desk, under You.", tone: "info" });
-      return;
-    }
-    void load(club);
-  }, [desk, load, club]);
+    // Still read again: the "You · N waiting" beside Acting as counts it.
+    if (desk?.actingAs) toast({ message: "Reminder saved. It's on your own desk, under You.", tone: "info" });
+    void load(want.current);
+  }, [desk, load]);
 
-  return { desk, failed, club, loading, busyId, load, reload, pickClub, accept, reminderDone, reminderSaved };
+  return { desk, failed, club, loading, busyId, load, reload, cancel, reset, pickClub, accept, reminderDone, reminderSaved };
 }

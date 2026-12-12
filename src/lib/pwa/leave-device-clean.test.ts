@@ -44,6 +44,14 @@ test("the club the Profile tab stands for is cleared at sign-out", () => {
   assert.doesNotMatch(repoFile("src/lib/orgs/club-switch.ts"), /sessionStorage\.(get|set)Item/);
 });
 
+test("who Otto acts as is cleared at sign-out (shared phone)", () => {
+  const pick = keyNamed("src/lib/otto/desk-as.ts", "DESK_AS_KEY");
+  assert.equal(pick, "vibe.otto-desk-as.v1");
+  assert.ok(accountKeys.includes(pick), `${pick} stays after sign-out`);
+  // The static twin reads the same key, so the same line clears it.
+  assert.match(repoFile("public/html/_otto.js"), /["']vibe\.otto-desk-as\.v1["']/);
+});
+
 test("a tour this account was about to see is cleared at sign-out (shared laptop)", () => {
   const pending = keyNamed("src/components/mobile/use-mobile-tour.ts", "PENDING_KEY");
   assert.equal(pending, "vibe_tour_pending");

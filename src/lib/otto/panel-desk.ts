@@ -12,9 +12,9 @@
  * and stays quiet.
  *
  * ACTING AS. The panel never switches clubs. It reads the desk's own pick on
- * this device (the phone desk's DESK_AS_KEY), else the club switch, and asks
- * for that desk with `?club=`; an unknown handle falls back to the server's
- * first club (chooseActingClub), as on /otto.
+ * this device (desk-as.ts), else the club switch, and asks for that desk
+ * with `?club=`; a handle the person doesn't run opens as if none were named
+ * (the server's default, loadDesk), as on /otto.
  *
  * PURE: type-only imports, so panel-desk.test.ts runs under plain `node --test`.
  */

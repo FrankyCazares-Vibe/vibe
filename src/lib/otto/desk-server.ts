@@ -584,7 +584,11 @@ export async function loadDesk(args: DeskLoadArgs): Promise<{ ok: true; desk: De
   // club desk counts them as waiting "on your own desk".
   let early: Ok<DeskDraft[]> | Fail | null = null;
   let chosen: DeskClub | null;
-  if ((args.clubParam ?? "").trim() !== "" || runClubs.length === 0) {
+  // A handle you don't run (a pick left on this device from a club you've
+  // since left) names no desk: it opens as if none were named (Dec 11, 2026).
+  const named = (args.clubParam ?? "").trim().toLowerCase();
+  const namesDesk = named === "me" || clubs.some((c) => c.handle.toLowerCase() === named);
+  if (namesDesk || runClubs.length === 0) {
     chosen = chooseActingClub(clubs, args.clubParam);
   } else {
     // No desk named: open where the most waits (R30), not simply the first club.

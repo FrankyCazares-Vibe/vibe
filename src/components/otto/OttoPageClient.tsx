@@ -8,10 +8,10 @@ import { useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from "react";
 
 import type { OttoPayload } from "@/app/api/me/otto/route";
-import { DESK_AS_KEY } from "@/components/mobile/use-otto-desk";
+import { deskClubParam } from "@/components/mobile/use-otto-desk";
 import { vbButton } from "@/components/ui/vibe-button";
-import { useSwitchedClub } from "@/lib/orgs/club-switch";
-import { panelClubParam } from "@/lib/otto/panel-desk";
+import { readSwitchedClub, sameHandle } from "@/lib/orgs/club-switch";
+import { keepDeskInUrl, readDeskAs, useDeskAs } from "@/lib/otto/desk-as";
 import { ottoTourSteps } from "@/lib/tour/campus-tour-steps";
 import { useDesktopTourPart } from "@/lib/tour/use-desktop-tour";
 
@@ -49,15 +49,6 @@ const TABS: { id: Tab; label: string }[] = [
 const TAB_ORDER: readonly Tab[] = TABS.map((t) => t.id);
 const tabId = (t: Tab) => `odc-tab-${t}`;
 const panelId = (t: Tab) => `odc-panel-${t}`;
-
-/** The desk's saved pick on this device, guarded (blocked storage reads as none). */
-function readDeskAs(): string | null {
-  try {
-    return window.localStorage.getItem(DESK_AS_KEY);
-  } catch {
-    return null;
-  }
-}
 
 function tabOf(raw: string | null): Tab {
   return raw === "stats" || raw === "settings" ? raw : "desk";
@@ -121,26 +112,39 @@ function OttoDeskPage({ initial }: { initial: OttoPayload }) {
     if (from !== tab) arriveFrom(panelRef.current, travel(TAB_ORDER, from, tab));
   }, [tab]);
 
-  // No `?club=` in the link: the desk's own pick on this device (DESK_AS_KEY,
-  // the phone's and the side panel's too), else the club this browser last
-  // switched to (club-switch.ts), when it is "me" or a club you run. The side
-  // panel reads the same order (panelClubParam), so the two agree.
-  const switched = useSwitchedClub();
-  const triedSwitch = useRef(false);
+  // The pick on this device (desk-as.ts), live: Acting as here, the phone's
+  // Profile switch and the side panel all share it, and the latest choice
+  // wins (Dec 11, 2026). With no pick yet, the club this browser last
+  // switched to (club-switch.ts). The pick wins over the address: links to
+  // /otto carry it, and the address only follows the desk (review, Dec 12).
+  const pick = useDeskAs();
+  const followed = useRef<string | null | undefined>(undefined);
+  const { cancel } = d;
   useEffect(() => {
-    if (triedSwitch.current || urlClub || !desk) return;
-    const runs = (h: string | null) => !!h && desk.clubs.some((c) => c.handle.toLowerCase() === h);
-    const saved = panelClubParam(readDeskAs(), null);
-    const want = saved === "me" || runs(saved) ? saved : null;
-    if (!want && !switched) return;
-    triedSwitch.current = true;
-    const target = want ?? switched!.handle.toLowerCase();
-    if (target === "me") {
-      if (desk.actingAs) void load("me");
-      return;
-    }
-    if (runs(target) && desk.actingAs?.handle.toLowerCase() !== target) void load(target);
-  }, [switched, urlClub, desk, load]);
+    if (!desk || desk.clubs.length === 0) return;
+    // The store itself, not `pick` (the server's null while hydrating).
+    void pick;
+    const live = readDeskAs();
+    const switchedHandle = live ? null : (readSwitchedClub()?.handle ?? null);
+    const source = live ?? (switchedHandle ? `switch:${switchedHandle}` : null);
+    if (followed.current === source) return;
+    followed.current = source;
+    const runs = (h: string | null) => !!h && desk.clubs.some((c) => sameHandle(c.handle, h));
+    const target = live === "me" || runs(live) ? live : runs(switchedHandle) ? switchedHandle : null;
+    if (!target) return;
+    const now = deskClubParam(desk);
+    // Already on screen: drop any read still on its way for an earlier pick
+    // (two quick picks from another tab), so its answer can't land over this.
+    if (target === now || (target !== "me" && sameHandle(target, now))) return cancel();
+    void load(target);
+  }, [pick, desk, load, cancel]);
+
+  // The address names the desk on screen, however it got there (a pick here,
+  // one followed from elsewhere, the server's default), so a reload, Back
+  // and the side panel beside it agree with it.
+  useEffect(() => {
+    if (desk) keepDeskInUrl(deskClubParam(desk));
+  }, [desk]);
 
   return (
     <div className="odc-page">
@@ -182,7 +186,7 @@ function OttoDeskPage({ initial }: { initial: OttoPayload }) {
         <div ref={panelRef} id={panelId(tab)} role="tabpanel" aria-labelledby={tabId(tab)}>
         {tab === "stats" ? (
           <div className="odc-wide">
-            <OttoMetrics club={desk?.actingAs ?? null} />
+            <OttoMetrics key={desk?.actingAs?.handle ?? "me"} club={desk?.actingAs ?? null} />
           </div>
         ) : tab === "settings" ? (
           <div className="odc-wide">

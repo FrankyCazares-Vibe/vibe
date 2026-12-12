@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 
+import type { OttoPayload } from "@/app/api/me/otto/route";
 import { enforceCampusAccess } from "@/lib/auth/campus-access";
 import { isPhoneRequest } from "@/lib/device-hint";
 import { ottoDeskOn } from "@/lib/otto/desk-flag";
@@ -44,18 +45,24 @@ export default async function OttoPage({
   // Same-origin fetch with the user's cookies — Supabase auth flows through.
   // We don't cache because the payload is per-user and changes constantly.
   const query = club ? `?club=${encodeURIComponent(club)}` : "";
-  const res = await fetch(`${proto}://${host}/api/me/otto${query}`, {
-    headers: { cookie },
-    cache: "no-store",
-  });
+  // A read that throws (the network, or a body that isn't JSON) is the same
+  // "otto's offline" as a refusal, not a 500 page (Dec 11, 2026).
+  let payload: OttoPayload | null = null;
+  try {
+    const res = await fetch(`${proto}://${host}/api/me/otto${query}`, {
+      headers: { cookie },
+      cache: "no-store",
+    });
+    if (res.ok) payload = (await res.json()) as OttoPayload;
+  } catch {
+    payload = null;
+  }
 
-  if (!res.ok) {
+  if (!payload) {
     // The shell and its one line, from OttoSwitch.tsx: this file must not
     // import the desktop shell itself (see OttoOffline for why).
     return <OttoOffline />;
   }
-
-  const payload = await res.json();
 
   // No Suspense boundary here (motion 1 repair, Nov 12, 2026). OttoPageClient
   // reads useSearchParams, which needs one only on a statically prerendered

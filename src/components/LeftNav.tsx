@@ -34,6 +34,7 @@ import {
 import { CAL_MIN_DAY_HEIGHT, chipsThatFit, monthRowCount, rowHeightFor } from "@/lib/calendar/month-layout";
 import { downloadFile, vibeRequest } from "@/lib/feedback/request";
 import { glideMarker } from "@/lib/motion/nav-glide";
+import { ottoHref, useDeskAs } from "@/lib/otto/desk-as";
 import { navTransitionTypes, StayPut } from "@/lib/motion/page-transition";
 import {
   badgeText,
@@ -244,6 +245,10 @@ export default function LeftNav({ campusHref }: { campusHref?: string } = {}) {
   // as the counts are known, mark the activity read so Otto's dot and the
   // icon clear. The desk page itself never marks anything read.
   const onOtto = pathname === "/otto" || pathname.startsWith("/otto/");
+  // Otto opens on who it acts as on this device (desk-as.ts), drawn by the
+  // server on the first paint instead of swapping a beat later (Dec 11, 2026).
+  // Plain "/otto" until hydrated, so the first paint matches the server's.
+  const ottoLink = ottoHref(useDeskAs());
   const ottoVisitDecided = useRef(false);
   const countsKnown = badge !== null;
   const activity = badge?.activity ?? 0;
@@ -419,7 +424,7 @@ export default function LeftNav({ campusHref }: { campusHref?: string } = {}) {
           return (
             <Link
               key={item.href}
-              href={item.href === "/campus" && campusHref ? campusHref : item.href}
+              href={item.href === "/campus" && campusHref ? campusHref : item.href === "/otto" ? ottoLink : item.href}
               // The page slides in from the side of this item (page-transition.tsx).
               transitionTypes={navTransitionTypes(litIndex, i)}
               aria-current={i === litIndex ? (pathname === item.href ? "page" : "true") : undefined}
