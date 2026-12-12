@@ -39,7 +39,7 @@ export async function GET(_req: Request, ctx: RouteContext) {
     .from("events")
     .select(
       "id,title,description,location,starts_at,ends_at,created_at," +
-        "org:orgs(name)",
+        "org:orgs!events_org_id_fkey(name)",
     )
     .eq("id", id)
     .maybeSingle();

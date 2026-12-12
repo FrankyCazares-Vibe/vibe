@@ -187,7 +187,7 @@ export async function GET(req: Request) {
       .from("events")
       .select(
         "id,title,description,starts_at,ends_at,location,visibility," +
-          "org:orgs(id,handle,name,logo_url,verified)",
+          "org:orgs!events_org_id_fkey(id,handle,name,logo_url,verified)",
       )
       .gte("ends_at", new Date().toISOString())
       // Hidden while under way (call 14): never a search result, an officer's too.
