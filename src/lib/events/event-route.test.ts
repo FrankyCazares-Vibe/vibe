@@ -200,8 +200,8 @@ function setup(w: World) {
     const first = calls[0]?.[0];
     const eq = (column: string) => calls.find((c) => c[0] === "eq" && c[1] === column)?.[2];
     // D1 (Dec 12, 2026): who is restricted now (nobody unless a test says),
-    // then their RSVPs, asked by event id list. Their check-ins come on the
-    // viewer's client: the service role has no grant on event_checkins.
+    // then their RSVPs, asked by event id list. Never their
+    // check-ins: the database leaves those out (20261214100000).
     if (table === "account_restrictions") return { data: (w.restricted ?? []).map((user_id) => ({ user_id })), error: null };
     if (table === "rsvps" && first === "select" && calls.some((c) => c[0] === "in" && c[1] === "event_id")) {
       log.push(`hidden:${table}`);
@@ -246,10 +246,9 @@ function setup(w: World) {
       hides.push({ patch: calls[0][1], calls: calls.slice(1) });
       return { data: w.hideError ? null : Array.from({ length: w.hideRows ?? 1 }, () => ({ id: EVENT })), error: w.hideError ?? null };
     }
+    // The real grant: none (20261019120000), so a service read is refused.
     if (table === "event_checkins") {
-      log.push("checkins:count");
-      assert.equal(eq("event_id"), EVENT);
-      return { data: null, error: w.checkinsError ?? null, count: w.checkins ?? 0 } as { data: unknown; error: unknown };
+      return { data: null, error: { code: "42501", message: "permission denied for table event_checkins" } };
     }
     if (table === "channels" && first === "delete") {
       log.push("chat:delete");
@@ -346,6 +345,11 @@ function setup(w: World) {
       return { data: w.deleteRows ?? [{ id: EVENT }], error: w.deleteError ?? null };
     }
     if (table === "rsvps") return { data: null, error: null };
+    if (table === "event_checkins" && first === "select" && calls.some((c) => c[0] === "eq" && c[1] === "event_id")) {
+      log.push("checkins:count");
+      assert.equal(calls.find((c) => c[0] === "eq")?.[2], EVENT);
+      return { data: null, error: w.checkinsError ?? null, count: w.checkins ?? 0 } as { data: unknown; error: unknown };
+    }
     if (table === "event_checkins" && first === "select" && calls.some((c) => c[0] === "in" && c[1] === "user_id")) {
       log.push("hidden:event_checkins");
       return { data: w.hiddenCheckins ?? [], error: null };
@@ -772,7 +776,7 @@ test("PATCH: the answer's event carries the check-in state, the three keys, then
   assert.deepEqual([event.going_count, event.interested_count], [3, 1]);
 });
 
-test("PATCH: restricted accounts come off the counts; the officer's check-in number stays exact (D1)", async (t) => {
+test("PATCH: restricted accounts come off Going and Interested; the check-in number is the database's, never lowered twice (D1)", async (t) => {
   quiet(t);
   const { log } = setup({
     event: UPCOMING,
@@ -786,8 +790,8 @@ test("PATCH: restricted accounts come off the counts; the officer's check-in num
   assert.equal(res.status, 200);
   const { event } = (await res.json()) as PatchAnswer;
   assert.ok(event);
-  assert.deepEqual([event.going_count, event.interested_count, event.checked_in_count], [2, 0, 4]);
-  assert.deepEqual(log.filter((l) => l.startsWith("hidden:")).sort(), ["hidden:event_checkins", "hidden:rsvps"]);
+  assert.deepEqual([event.going_count, event.interested_count, event.checked_in_count], [2, 0, 6]);
+  assert.deepEqual(log.filter((l) => l.startsWith("hidden:")).sort(), ["hidden:rsvps"]);
 });
 
 test("PATCH: a failed check-in state read still saves and answers, the fields 'nothing known', the log code only", async (t) => {

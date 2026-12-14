@@ -9,7 +9,7 @@
  *     walk-ins are the check-ins without a Going or Interested RSVP;
  *   - checkin.count is the check-ins LISTED (D1, Dec 12, 2026: restricted
  *     people are in neither); only a full read (1000 rows) falls back to the
- *     state RPC's number less the restricted people's check-ins; a failed
+ *     state RPC's number, which leaves them out too; a failed
  *     check-in read is a 500, like a failed RSVP read, except a database
  *     without check-in yet, where nobody checked in;
  *   - every person carries school_verified (the ring), true only when the
@@ -317,24 +317,17 @@ test("checkin.count is the check-ins listed, whatever the state RPC counted (D1:
   assert.deepEqual((await body(await get())).checkin.count, 0, "another event's row is never this one's");
 });
 
-test("a full check-in read: the state's number less the restricted people's check-ins (read on the viewer's client)", async () => {
+test("a full check-in read: the state's number as the database gave it, restricted people never taken off twice", async () => {
   const full = Array.from({ length: 1000 }, (_, i) => {
     const p = person(100 + i, `P${i}`);
     return { user_id: p.id, user: p };
   });
   const state = [{ event_id: EVENT, is_open: true, viewer_checked_in: false, checked_in_count: 1203 }];
+  // event_checkin_state leaves restricted accounts out itself (20261214100000).
   const { log } = setup({ checkins: full, state, restricted: [uid(9)], hiddenCheckins: [{ event_id: EVENT }, { event_id: EVENT }] });
-  assert.equal((await body(await get())).checkin.count, 1201);
-  assert.deepEqual(log.filter((l) => l.startsWith("service")).sort(), [
-    "service",
-    "service:account_restrictions",
-    "service:rsvps",
-  ]);
-  assert.equal(log.filter((l) => l === "read:event_checkins:hidden").length, 1);
-  // Nobody restricted: the state's number as it is, one service read.
-  const none = setup({ checkins: full, state });
   assert.equal((await body(await get())).checkin.count, 1203);
-  assert.deepEqual(none.log.filter((l) => l.startsWith("service")), ["service", "service:account_restrictions"]);
+  assert.deepEqual(log.filter((l) => l.startsWith("service")), []);
+  assert.equal(log.includes("read:event_checkins:hidden"), false);
 });
 
 test("the ring: school_verified is true only when the database says exactly true", async () => {

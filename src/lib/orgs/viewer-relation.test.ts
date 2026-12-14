@@ -217,7 +217,7 @@ test("the sheet passes the line in both shapes, and the slot hands it on", () =>
   assert.match(slot, /<CheckinSheet[\s\S]*?officersLine=\{officersLine\}/);
 });
 
-test("the QR page: the officers line always goes to the form (it draws only while it shows); Follow and the D1 count", () => {
+test("the QR page: the officers line always goes to the form (it draws only while it shows); Follow", () => {
   const page = read("app/campus/checkin/[id]/page.tsx");
   assert.match(
     page,
@@ -226,9 +226,9 @@ test("the QR page: the officers line always goes to the form (it draws only whil
   assert.match(page, /loadCheckinFollow\(/);
   assert.match(page, /follow: follow\.relation,/);
   assert.match(page, /officersLine,\n/);
-  // Check-ins through the viewer's own client: the service role can't read event_checkins.
-  assert.match(page, /loadHiddenTallies\(createSupabaseServiceClient\(\), \[eventId\], undefined, supabase\)/);
-  assert.match(page, /checkinCountFor\(supabase, eventId, raw, /);
+  // The number is event_checkin_state's own: it leaves restricted accounts out (20261214100000).
+  assert.match(page, /count: s\.count,/);
+  assert.doesNotMatch(page, /visible-counts/);
   // The unchecked-club pins stay (unchecked-club.test.ts).
   assert.match(page, /clubUnchecked,\n/);
   assert.match(page, /async function showUncheckedLine\(/);

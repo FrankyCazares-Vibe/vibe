@@ -13,7 +13,6 @@ import {
 } from "@/lib/events/event-checkin";
 import { officersSeeLine } from "@/lib/events/officers-line";
 import { needsUncheckedClubAsk } from "@/lib/events/unchecked-club";
-import { checkinCountFor, loadHiddenTallies } from "@/lib/events/visible-counts";
 import type { JoinPolicy, OrgAudience } from "@/lib/orgs/join-state";
 import { loadCheckinFollow, type CheckinFollow } from "@/lib/orgs/viewer-relation";
 import { isUuid } from "@/lib/pgrest";
@@ -47,8 +46,8 @@ import { createSupabaseServiceClient } from "@/lib/supabase/service";
  *     hidden club and a failed membership read get nothing.
  *   - D9: someone outside a CHECKED club who isn't checked in yet sees
  *     "Officers of <Club> can see who checks in." above the code box.
- *   - D1: the count leaves out accounts suspended or banned right now
- *     (visible-counts.ts), with the from-5 floor again for a non-manager.
+ *   - D1: the count leaves out accounts suspended or banned right now; the
+ *     database does that (event_checkin_state, 20261214100000).
  */
 export const metadata: Metadata = {
   title: "Check in · Vibe",
@@ -152,25 +151,6 @@ async function checkinFollow(orgId: string, o: ClubRow, userId: string): Promise
   }
 }
 
-/**
- * The state's check-in number less accounts restricted now (D1), with the
- * from-5 floor again for someone who doesn't manage the event: the same
- * four lines as checkin-route.ts's `visibleCheckinCount`. Fails open to the
- * database's number.
- */
-async function visibleCount(
-  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
-  eventId: string,
-  raw: number,
-): Promise<number | null> {
-  try {
-    const hidden = await loadHiddenTallies(createSupabaseServiceClient(), [eventId], undefined, supabase);
-    return await checkinCountFor(supabase, eventId, raw, hidden.get(eventId)?.checkins);
-  } catch {
-    return raw;
-  }
-}
-
 export default async function CheckinPage({ params, searchParams }: Props) {
   const { id } = await params;
   const sp = await searchParams;
@@ -238,13 +218,10 @@ export default async function CheckinPage({ params, searchParams }: Props) {
     }
   }
 
-  const rawCount = initial?.count ?? null;
-  const [clubUnchecked, follow, shownCount] = await Promise.all([
+  const [clubUnchecked, follow] = await Promise.all([
     row.org_id && orgVerified === false ? showUncheckedLine(supabase, row.org_id, row.id, initial) : false,
     row.org_id && orgRow ? checkinFollow(row.org_id, orgRow, userId) : NO_FOLLOW,
-    rawCount === null ? null : visibleCount(supabase, row.id, rawCount),
   ]);
-  if (initial) initial = { ...initial, count: shownCount };
   // Before they type (the code sends itself at the fourth digit). Sent even
   // when they're checked in already: the form only draws it while it shows,
   // so after "Remove my check-in" the line is there for the second try. An

@@ -333,10 +333,8 @@ test("POST: ids, sign-in, then the limiter, then the restriction gate, then the 
   // The state is read back on the viewer's own client, never the service one.
   const reads = w.rpcCalls.filter((c) => c.name === "event_checkin_state");
   assert.deepEqual(reads.map((c) => [c.who, c.args]), [["cookie", { p_event_ids: [EVENT] }]]);
-  // D1 (Dec 12, 2026): the service role reads only who is restricted now
-  // (ids, nobody here), to take them off the number. It starts beside the
-  // read-back's own reads, not after them.
-  assert.deepEqual(w.queries.map((q) => [q.who, q.table]), [["cookie", "events"], ["service", "account_restrictions"], ["cookie", "events"]]);
+  // The database leaves restricted accounts out of the number (20261214100000).
+  assert.deepEqual(w.queries.map((q) => [q.who, q.table]), [["cookie", "events"], ["cookie", "events"]]);
 });
 
 test("POST: a bad event id is 400 before sign-in; signed out is 401 before the body is read", async () => {
@@ -528,9 +526,8 @@ test("GET: the viewer's state, on their own client, behind eventCheckinRead, nev
   assert.deepEqual(w.limits, [{ key: `budget-eventCheckinRead:${ME}`, opts: { limit: 1000, windowSec: 86_400 } }]);
   assert.equal(w.log[0], "getUser");
   assert.equal(w.log[1], `limit:budget-eventCheckinRead:${ME}`);
-  // D1 (Dec 12, 2026): the service role reads only who is restricted now;
-  // the state itself stays on the viewer's own client.
-  assert.deepEqual(w.queries.filter((q) => q.who === "service").map((q) => q.table), ["account_restrictions"]);
+  assert.equal(w.log.includes("service"), false);
+  assert.deepEqual(w.queries.filter((q) => q.who === "service"), []);
   assert.deepEqual(w.rpcCalls.filter((c) => c.who === "service"), []);
   assert.deepEqual(w.queries.find((q) => q.who === "cookie")?.chain, [["select", "id,starts_at,ends_at"], ["eq", "id", EVENT], ["maybeSingle"]]);
   // A count under the floor comes back as the database sent it: null.
@@ -540,32 +537,20 @@ test("GET: the viewer's state, on their own client, behind eventCheckinRead, nev
   assert.equal((low.body.state as Record<string, unknown>).checked_in, false);
 });
 
-test("GET (D1): restricted people's check-ins come off the number; the from-5 floor applies again", async () => {
-  const BAD = "44444444-4444-4444-8444-444444444444";
-  const restrictedWorld = (canManage: boolean) =>
-    setup({
-      rpc: {
-        event_checkin_state: () => ({ data: [{ ...STATE_ROW, checked_in_count: 6 }] }),
-        can_manage_event: () => ({ data: canManage }),
-      },
-      table: (q) => {
-        if (q.table === "events") return { data: VISIBLE_EVENT };
-        if (q.table === "account_restrictions") return { data: [{ user_id: BAD }] };
-        if (q.table === "event_checkins") return { data: [{ event_id: EVENT }, { event_id: EVENT }] };
-        return { data: [] };
-      },
-    });
-  // 6 less 2 is under 5: someone who doesn't manage the event sees no number.
-  const other = restrictedWorld(false);
-  assert.equal(((await getState()).body.state as Record<string, unknown>).count, null);
-  assert.deepEqual(other.rpcCalls.filter((c) => c.name === "can_manage_event").map((c) => [c.who, c.args]), [["cookie", { p_event_id: EVENT }]]);
-  // An officer sees the exact 4.
-  restrictedWorld(true);
-  assert.equal(((await getState()).body.state as Record<string, unknown>).count, 4);
-  // 7 with nobody restricted: no question asked, the number as it was.
-  const plain = setup();
-  assert.equal(((await getState()).body.state as Record<string, unknown>).count, 7);
-  assert.equal(plain.rpcCalls.some((c) => c.name === "can_manage_event"), false);
+test("GET (D1): the number is the database's, restricted people never taken off twice", async () => {
+  // event_checkin_state leaves them out itself (20261214100000); a world with
+  // two restricted check-ins must not lower its 6, nor hide it.
+  const w = setup({
+    rpc: { event_checkin_state: () => ({ data: [{ ...STATE_ROW, checked_in_count: 6 }] }) },
+    table: (q) => {
+      if (q.table === "events") return { data: VISIBLE_EVENT };
+      if (q.table === "account_restrictions") return { data: [{ user_id: OTHER }] };
+      if (q.table === "event_checkins") return { data: [{ event_id: EVENT }, { event_id: EVENT }] };
+      return { data: [] };
+    },
+  });
+  assert.equal(((await getState()).body.state as Record<string, unknown>).count, 6);
+  assert.deepEqual(w.queries.map((q) => [q.who, q.table]), [["cookie", "events"]]);
 });
 
 test("GET: an event the viewer can't see, or no state row, is 404; a failed read is 500; all no-store", async () => {
@@ -617,8 +602,8 @@ test("DELETE: removes only the viewer's own row on their own client, with no Ter
   const r = await remove();
   assert.equal(r.status, 200, r.text);
   assert.equal(w.log.some((l) => l.startsWith("requireNotRestricted")), false);
-  // The service role only reads who is restricted now, for the number after (D1).
-  assert.deepEqual(w.queries.filter((q) => q.who === "service").map((q) => q.table), ["account_restrictions"]);
+  assert.equal(w.log.includes("service"), false);
+  assert.deepEqual(w.queries.filter((q) => q.who === "service"), []);
   assert.deepEqual(w.rpcCalls.filter((c) => c.who === "service"), []);
   assert.deepEqual(w.limits, [{ key: `budget-eventCheckinRemove:${ME}`, opts: { limit: 60, windowSec: 86_400 } }]);
   const del = w.queries.find((q) => q.table === "event_checkins");

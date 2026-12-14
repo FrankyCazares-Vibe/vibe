@@ -18,7 +18,7 @@ import {
   type MyEventCheckin,
 } from "@/lib/events/event-checkin";
 import { toCount } from "@/lib/events/event-item";
-import { checkinCountFor, lessHidden, loadHiddenTallies } from "@/lib/events/visible-counts";
+import { lessHidden, loadHiddenTallies } from "@/lib/events/visible-counts";
 import { accountRestrictedResponse } from "@/lib/moderation/access";
 import { tooManyRequests, type RateLimitResult } from "@/lib/rate-limit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -354,13 +354,9 @@ export type ViewerStateRead =
  * What the viewer knows about one event's check-in, on their own client:
  * the event as RLS shows it to them (nothing back = 404, they may not see
  * it) and its event_checkin_state row (the from-5 floor is applied in the
- * database, so this can't read under it). D1 (Dec 12, 2026): a number the
- * database gave loses the check-ins of accounts restricted now, and the
- * floor applies again (`checkinCountFor`).
+ * database, after it leaves out accounts restricted now: 20261214100000).
  */
 export async function readViewerState(client: ViewerClient, eventId: string): Promise<ViewerStateRead> {
-  // Started with the viewer's reads, not after them (one round trip, not two).
-  const hiddenRead = hiddenCheckins(client, eventId);
   const [eventRes, stateRes] = await Promise.all([
     client.from("events").select("id,starts_at,ends_at").eq("id", eventId).maybeSingle(),
     client.rpc("event_checkin_state", { p_event_ids: [eventId] }),
@@ -377,14 +373,13 @@ export async function readViewerState(client: ViewerClient, eventId: string): Pr
   const row = parseCheckinStateRows(stateRes.data).get(eventId);
   if (!row) return { ok: false, reason: "not_found" };
   const ev = eventRes.data as { starts_at?: unknown; ends_at?: unknown };
-  const count = row.count === null ? null : await checkinCountFor(client, eventId, row.count, await hiddenRead);
   return {
     ok: true,
     state: {
       event_id: eventId,
       open: row.open,
       checked_in: row.viewerCheckedIn,
-      count,
+      count: row.count,
       opens_at: shiftIso(ev.starts_at, -CHECKIN_OPENS_BEFORE_MS),
       closes_at: shiftIso(ev.ends_at, CHECKIN_CLOSES_AFTER_MS),
     },
@@ -392,12 +387,12 @@ export async function readViewerState(client: ViewerClient, eventId: string): Pr
 }
 
 /**
- * The check-ins of accounts restricted now at one event (who is restricted
+ * For the door's number only (`event_checkin_door` counts every row): the
+ * check-ins of accounts restricted now at one event (who is restricted
  * through the service role, their check-ins through the viewer's own client:
  * the service role can't read event_checkins; numbers only, usually one read
- * that finds nobody). Undefined when there
- * are none or the read can't run (no service key, a failure: today's number).
- * Never rejects, so it can be started before the reads it waits beside.
+ * that finds nobody). Undefined when there are none or the read can't run
+ * (no service key, a failure: today's number). Never rejects.
  */
 async function hiddenCheckins(client: ViewerClient, eventId: string): Promise<number | undefined> {
   if (!isSupabaseServiceConfigured()) return undefined;

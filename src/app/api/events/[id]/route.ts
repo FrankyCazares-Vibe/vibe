@@ -21,7 +21,7 @@ import {
 import { loadPartState } from "@/lib/events/part-state";
 import { REQUEST_COPY } from "@/lib/events/request-copy";
 import { isEventCoverKey } from "@/lib/events/event-cover-url";
-import { lessHidden, loadHiddenTallies, shownCheckinCount } from "@/lib/events/visible-counts";
+import { lessHidden, loadHiddenTallies } from "@/lib/events/visible-counts";
 import { CHECKIN_OPENS_BEFORE_MS, parseCheckinStateRows } from "@/lib/events/event-checkin";
 import {
   EVENT_ROW_COLUMNS,
@@ -229,7 +229,7 @@ export async function DELETE(_req: Request, ctx: RouteContext) {
   // ended event is hidden whatever the answer). A failed read stops here.
   let checkedIn = 0;
   if (notify && nowMs >= Date.parse(event.starts_at) - CHECKIN_OPENS_BEFORE_MS) {
-    const counted = await countCheckins(service, event.id);
+    const counted = await countCheckins(supabase, event.id);
     if (counted === null) return fail(500, "request_failed", FAILED);
     checkedIn = counted;
   }
@@ -277,7 +277,7 @@ export async function DELETE(_req: Request, ctx: RouteContext) {
     if (!(Date.parse(event.ends_at) > laterMs)) {
       return hideEvent(service, event, user.id, { nowMs: laterMs, notify: false, recipientIds: [], cards: null });
     }
-    const again = await countCheckins(service, event.id);
+    const again = await countCheckins(supabase, event.id);
     if (again !== null && again > 0) {
       return hideEvent(service, event, user.id, { nowMs: laterMs, notify, recipientIds, cards });
     }
@@ -294,12 +294,18 @@ export async function DELETE(_req: Request, ctx: RouteContext) {
 type Cards = Awaited<ReturnType<typeof loadEventCardMessages>>;
 type GoneEvent = EventRecord & { org_id: string };
 
-/** How many checked in at the event (service role); null when the read failed. */
+/**
+ * How many checked in at the event; null when the read failed. On the
+ * officer's own client: the service role has no grant on event_checkins
+ * (20261019120000), so until Dec 14, 2026 this read always failed and nobody
+ * could cancel an event from an hour before its start to its end. The
+ * table's policy shows whoever manages the event every row.
+ */
 async function countCheckins(
-  service: ReturnType<typeof createSupabaseServiceClient>,
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
   eventId: string,
 ): Promise<number | null> {
-  const { count, error } = await service
+  const { count, error } = await supabase
     .from("event_checkins")
     .select("event_id", { count: "exact", head: true })
     .eq("event_id", eventId);
@@ -632,8 +638,8 @@ async function dropOldCover(
  * Event check-in's fields come from `event_checkin_state` in the same round
  * trip; a failure there only leaves them "nothing known" (the edit is saved,
  * and no check-in shown is honest). D1 (Dec 12, 2026): accounts restricted
- * now come off all three counts (visible-counts.ts), as on the list; the
- * caller manages the event, so the check-in number stays exact.
+ * now come off Going and Interested here (visible-counts.ts), as on the
+ * list; the database already leaves them out of the check-in number.
  */
 async function itemFor(
   supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
@@ -665,7 +671,7 @@ async function itemFor(
       .eq("user_id", viewerId)
       .maybeSingle(),
     supabase.rpc("event_checkin_state", { p_event_ids: [row.id] }),
-    loadHiddenTallies(service, [row.id], undefined, supabase),
+    loadHiddenTallies(service, [row.id]),
   ]);
   if (countsRes.error) {
     console.error("[events/:id PATCH rsvp counts]", countsRes.error);
@@ -677,8 +683,7 @@ async function itemFor(
   }
   // undefined, never null, on a failure: toEventListItem reads it as "nothing known".
   const off = hidden.get(row.id);
-  const state = checkinRes.error ? undefined : parseCheckinStateRows(checkinRes.data).get(row.id);
-  const checkin = state && off ? { ...state, count: shownCheckinCount(state.count, off.checkins, true) } : state;
+  const checkin = checkinRes.error ? undefined : parseCheckinStateRows(checkinRes.data).get(row.id);
   const counts = (Array.isArray(countsRes.data) ? countsRes.data : []).find(
     (r) => (r as { event_id?: unknown }).event_id === row.id,
   ) as { going_count?: unknown; maybe_count?: unknown } | undefined;

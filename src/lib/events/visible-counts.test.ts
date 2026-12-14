@@ -2,14 +2,13 @@
  * Counts that agree with the lists (D1, Dec 12, 2026):
  * src/lib/events/visible-counts.ts, against a fake service client.
  *
- *   - the floor again after the subtraction (`shownCheckinCount`);
  *   - nobody restricted is exactly one read; restricted people's Going
  *     (service role) and check-ins (the viewer's client: the service role
  *     has no grant on event_checkins) come back per event; each read fails
  *     on its own with a code-only log, and the other still counts; a
  *     missing table is nobody, with no log;
- *   - `checkinCountFor` asks `can_manage_event` only when the floor would
- *     hide a number the database showed.
+ *   - event_checkin_state's number is never lowered here: the database
+ *     leaves restricted accounts out of it (20261214100000).
  *
  * Run with:
  *   node --test src/lib/events/visible-counts.test.ts
@@ -42,7 +41,7 @@ registerHooks({
 
 const spec = "./visible-counts.ts";
 const vc = (await import(spec)) as typeof import("./visible-counts");
-const { CHECKIN_COUNT_FLOOR, checkinCountFor, lessHidden, loadHiddenTallies, loadRestrictedIds, shownCheckinCount } = vc;
+const { lessHidden, loadHiddenTallies, loadRestrictedIds } = vc;
 
 const EV_A = "eeeeeeee-0000-4000-8000-00000000000a";
 const EV_B = "eeeeeeee-0000-4000-8000-00000000000b";
@@ -91,18 +90,7 @@ function captureLogs() {
   };
 }
 
-test("the floor again after the subtraction", () => {
-  assert.equal(CHECKIN_COUNT_FLOOR, 5);
-  assert.equal(shownCheckinCount(null, 2, true), null);
-  assert.equal(shownCheckinCount(null, 0, false), null);
-  assert.equal(shownCheckinCount(8, 2, false), 6);
-  assert.equal(shownCheckinCount(6, 2, false), null);
-  assert.equal(shownCheckinCount(5, 0, false), 5);
-  assert.equal(shownCheckinCount(5, undefined, false), 5);
-  // Under the floor from the database means a manager asked.
-  assert.equal(shownCheckinCount(3, 1, false), 2);
-  assert.equal(shownCheckinCount(6, 2, true), 4);
-  assert.equal(shownCheckinCount(2, 9, true), 0);
+test("lessHidden never goes below 0", () => {
   assert.equal(lessHidden(1, 3), 0);
   assert.equal(lessHidden(7, undefined), 7);
   assert.equal(lessHidden(7, 2), 5);
@@ -246,38 +234,17 @@ test("loadHiddenTallies: a missing table is nobody, with no log", async () => {
   }
 });
 
-test("checkinCountFor asks can_manage_event only when the floor would hide a number the database showed", async () => {
-  const asked: unknown[] = [];
-  const asker = (answer: { data: unknown; error: unknown }) => ({
-    rpc: (fn: "can_manage_event", args: { p_event_id: string }) => {
-      asked.push([fn, args]);
-      return Promise.resolve(answer);
-    },
-  });
-  const manager = asker({ data: true, error: null });
-  const other = asker({ data: false, error: null });
-
-  // Nothing to hide, or nothing hidden: no question.
-  assert.equal(await checkinCountFor(manager, EV_A, null, 3), null);
-  assert.equal(await checkinCountFor(manager, EV_A, 9, undefined), 9);
-  assert.equal(await checkinCountFor(manager, EV_A, 9, 2), 7);
-  assert.equal(await checkinCountFor(manager, EV_A, 3, 1), 2);
-  assert.deepEqual(asked, []);
-
-  // 6 shown, 2 restricted: a manager sees 4, anyone else nothing.
-  assert.equal(await checkinCountFor(manager, EV_A, 6, 2), 4);
-  assert.deepEqual(asked, [["can_manage_event", { p_event_id: EV_A }]]);
-  assert.equal(await checkinCountFor(other, EV_A, 6, 2), null);
-  assert.equal(asked.length, 2);
-
-  // A failed ask keeps the floor.
-  const restore = captureLogs();
-  try {
-    assert.equal(await checkinCountFor(asker({ data: null, error: { code: "XX000" } }), EV_A, 6, 2), null);
-    assert.equal(LOGGED.length, 1);
-  } finally {
-    restore();
-  }
+test("only the door reads restricted people's check-ins: every other check-in number already leaves them out", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const src = new URL("../../", import.meta.url);
+  // A call that hands over a check-in reader (the 4th argument).
+  const withCheckins = readdirSync(src, { recursive: true, encoding: "utf8" })
+    .filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f) && !f.endsWith("visible-counts.ts"))
+    .filter((f) => /loadHiddenTallies\((?:[^(),]|\(\))+,[^,]+,[^,)]+,[^)]+\)/.test(readFileSync(new URL(f, src), "utf8")));
+  assert.deepEqual(withCheckins, ["lib/events/checkin-route.ts"]);
+  const route = readFileSync(new URL("lib/events/checkin-route.ts", src), "utf8");
+  assert.equal(route.split("await hiddenCheckins(").length - 1, 1);
+  assert.ok(route.indexOf("await hiddenCheckins(") < route.indexOf("export async function readViewerState("), "the door's, not the state's");
 });
 
 test("the service role never reads event_checkins here: the migrations give it no grant (the walk's 42501)", async () => {
@@ -286,6 +253,13 @@ test("the service role never reads event_checkins here: the migrations give it n
   const helper = readFileSync(new URL("src/lib/events/visible-counts.ts", root), "utf8");
   assert.doesNotMatch(helper, /service\s*\.from\("event_checkins"\)/);
   assert.match(helper, /checkins\.from\("event_checkins"\)/);
+  // Nor anywhere else: the same slip broke check-in at unchecked clubs and
+  // cancelling an event under way.
+  const src = new URL("src/", root);
+  const slips = readdirSync(src, { recursive: true, encoding: "utf8" })
+    .filter((f) => /\.tsx?$/.test(f) && !/\.test\.ts$/.test(f))
+    .filter((f) => /(?:service|createSupabaseServiceClient\(\))\s*\.from\("event_checkin(?:s|_sessions)"\)/i.test(readFileSync(new URL(f, src), "utf8")));
+  assert.deepEqual(slips, []);
   // If a later migration ever grants it, this pin is the place to revisit.
   const dir = new URL("supabase/migrations/", root);
   const grants = readdirSync(dir)

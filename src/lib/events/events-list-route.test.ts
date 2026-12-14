@@ -9,8 +9,8 @@
  *     known" and a code-only log, which is what keeps the list working if
  *     this build reaches production before the migration does;
  *   - every answer, refusals included, says Cache-Control: no-store;
- *   - D1 (Dec 12, 2026): accounts restricted now come off going, interested
- *     and checked in, and the from-5 floor applies again after that.
+ *   - D1 (Dec 12, 2026): accounts restricted now come off going and
+ *     interested; the check-in number is the database's, never lowered twice.
  *
  * Run with:
  *   node --test src/lib/events/events-list-route.test.ts
@@ -154,10 +154,9 @@ function setup(w: World) {
       return { data: w.officer ? [{ org_id: ORG, role: "admin" }] : [], error: null };
     }
     if (client === "cookie" && table === "org_members") return { data: w.hostMember ? [{ org_id: ORG }] : [], error: null };
-    // D1: the restricted people's check-ins come on the viewer's own client (the
-    // service role has no grant on event_checkins). In the database RLS shows
-    // them only to the event's managers; this fake answers anyone, so the
-    // floor-again path is still driven.
+    // D1: the route never asks for restricted people's check-ins (the database
+    // leaves them out of the number, 20261214100000); this answers if it did,
+    // so taking them off twice would show.
     if (client === "cookie" && table === "event_checkins" && has("in", "user_id")) return { data: w.hiddenCheckins ?? [], error: null };
     if (client === "cookie" && (table === "rsvps" || table === "event_checkins")) return { data: [], error: null };
     if (client === "cookie" && table === "event_requests") {
@@ -390,32 +389,26 @@ test("nobody restricted: one service read of who is, and every count as the data
   assert.equal(reads.some((r) => r.client === "service" && (r.table === "rsvps" || r.table === "event_checkins")), false);
 });
 
-test("a restricted account's Going and check-in come off the counts; the from-5 floor applies again", async (t) => {
+test("a restricted account's Going comes off; the check-in number is the database's, never lowered twice", async (t) => {
   fixed(t);
-  const state = [
-    { event_id: EV1, is_open: true, viewer_checked_in: false, checked_in_count: 6 },
-    { event_id: EV2, is_open: false, viewer_checked_in: false, checked_in_count: 9 },
-  ];
   const w = {
-    checkinState: state,
+    checkinState: [
+      { event_id: EV1, is_open: true, viewer_checked_in: false, checked_in_count: 6 },
+      { event_id: EV2, is_open: false, viewer_checked_in: false, checked_in_count: 9 },
+    ],
     restricted: [BAD],
     hiddenRsvps: [{ event_id: EV1, status: "going" }],
     hiddenCheckins: [{ event_id: EV1 }, { event_id: EV1 }, { event_id: EV2 }],
   };
-  // Not an officer: 6 - 2 is under 5, so nothing; 9 - 1 is 8.
-  const { reads } = setup(w);
-  const list = await items(await get(`?org_id=${ORG}`));
-  assert.deepEqual([list[0]?.going_count, list[0]?.interested_count, list[0]?.checked_in_count], [1, 1, null]);
-  assert.deepEqual([list[1]?.going_count, list[1]?.interested_count, list[1]?.checked_in_count], [2, 1, 8]);
-  const hidden = reads.find((r) => r.client === "service" && r.table === "rsvps");
-  assert.deepEqual(hidden?.calls.find((c) => c[0] === "in" && c[1] === "user_id"), ["in", "user_id", [BAD]]);
-  const hiddenHere = reads.find((r) => r.client === "cookie" && r.table === "event_checkins" && r.calls.some((c) => c[0] === "in" && c[1] === "user_id"));
-  assert.deepEqual(hiddenHere?.calls.find((c) => c[0] === "in" && c[1] === "user_id"), ["in", "user_id", [BAD]]);
-  assert.equal(reads.some((r) => r.client === "service" && r.table === "event_checkins"), false);
-  // An officer of the club gets the exact number.
-  setup({ ...w, officer: true });
-  const mine = await items(await get(`?org_id=${ORG}`));
-  assert.deepEqual([mine[0]?.going_count, mine[0]?.checked_in_count], [1, 4]);
+  for (const officer of [false, true]) {
+    const { reads } = setup({ ...w, officer });
+    const list = await items(await get(`?org_id=${ORG}`));
+    assert.deepEqual([list[0]?.going_count, list[0]?.interested_count, list[0]?.checked_in_count], [1, 1, 6]);
+    assert.deepEqual([list[1]?.going_count, list[1]?.interested_count, list[1]?.checked_in_count], [2, 1, 9]);
+    const hidden = reads.find((r) => r.client === "service" && r.table === "rsvps");
+    assert.deepEqual(hidden?.calls.find((c) => c[0] === "in" && c[1] === "user_id"), ["in", "user_id", [BAD]]);
+    assert.equal(reads.some((r) => r.table === "event_checkins"), false);
+  }
 });
 
 // ── Cover photos (Oct 23, 2026, event covers, batch B1) ─────────────────────
