@@ -9,9 +9,7 @@ import {
 import { limitFor } from "@/lib/limits/budgets";
 import { isUuid } from "@/lib/pgrest";
 import { tooManyRequests } from "@/lib/rate-limit";
-import { lessHidden, loadHiddenTallies, type CheckinReader } from "@/lib/events/visible-counts";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { createSupabaseServiceClient, isSupabaseServiceConfigured } from "@/lib/supabase/service";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -53,18 +51,6 @@ function withRing(user: AttendeeUser): AttendeeUser {
   return { ...user, school_verified: user.school_verified === true };
 }
 
-/** The check-ins of accounts restricted now (a number only; read on the viewer's client, who manages here); 0 when it can't be read. */
-async function hiddenCheckinsAt(viewer: CheckinReader, eventId: string): Promise<number> {
-  if (!isSupabaseServiceConfigured()) return 0;
-  try {
-    const hidden = await loadHiddenTallies(createSupabaseServiceClient(), [eventId], undefined, viewer);
-    return hidden.get(eventId)?.checkins ?? 0;
-  } catch {
-    console.error("[events/:id/attendees hidden checkins]", { code: "threw" });
-    return 0;
-  }
-}
-
 /** A stable order for walk-ins (their rows carry no time): by name, then id. */
 function byName(a: EventAttendee, b: EventAttendee): number {
   const an = (a.user.name ?? a.user.handle ?? "").toLowerCase();
@@ -89,8 +75,8 @@ function byName(a: EventAttendee, b: EventAttendee): number {
  * starts_at, ends_at }. Its count is the check-ins LISTED (D1, Dec 12,
  * 2026): the rows, which RLS already rid of suspended and banned people, so
  * the heading and every card agree. Only a read that fills MAX_CHECKINS
- * falls back to event_checkin_state's exact number less the restricted
- * people's check-ins (visible-counts.ts).
+ * falls back to event_checkin_state's exact number, which leaves them out
+ * too (20261214100000).
  *
  * THE RING (D1): each person carries `school_verified` (true only when it
  * is exactly true), which every signed-in account may already read; the
@@ -230,11 +216,10 @@ export async function GET(_req: Request, ctx: RouteContext) {
     .sort(byName);
 
   const state = stateRes.error ? undefined : parseCheckinStateRows(stateRes.data).get(id);
-  // D1: the rows listed, unless the read was full; then the state's number
-  // less the restricted people's check-ins.
+  // D1: the rows listed, unless the read was full; then the state's number.
   let count = checkins.length;
   if (checkinRows.length >= MAX_CHECKINS && state?.count != null) {
-    count = lessHidden(state.count, await hiddenCheckinsAt(supabase, id));
+    count = state.count;
   }
   const event = ev as { starts_at: string; ends_at: string };
   // `viewer_id` (R20, Dec 10, 2026): who asked, so the sheet leaves the

@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { loadClubSetup } from "@/lib/club-links/setup";
 import { parseCheckinStateRows, type CheckinStateRow } from "@/lib/events/event-checkin";
-import { lessHidden, loadHiddenTallies, shownCheckinCount } from "@/lib/events/visible-counts";
+import { lessHidden, loadHiddenTallies } from "@/lib/events/visible-counts";
 import { isSchoolSystem } from "@/lib/iu/campuses";
 import { orgAssetProxyUrl } from "@/lib/org-asset-url";
 import { loadVisibleOrgCards } from "@/lib/orgs/following";
@@ -254,9 +254,10 @@ async function loadRequests(
  * ones (soonest first) and, separately, those that ended in the last 30 days
  * (newest first), so a busy past month never crowds out what's coming up.
  * A hidden event (call 14) is in neither: the officer reads it in Past events.
- * D1 (Dec 12, 2026): accounts restricted now come off all three counts
- * (`service`, numbers only), as on the events list; the desk is the
- * officer's own club, so the check-in number stays exact.
+ * D1 (Dec 12, 2026): accounts restricted now come off Going and Interested
+ * here (`service`, numbers only), as on the events list; the database
+ * already leaves them out of the check-in number (20261214100000), which is
+ * exact here: the desk is the officer's own club.
  */
 async function loadClubEvents(
   supabase: SupabaseClient,
@@ -298,7 +299,7 @@ async function loadClubEvents(
   const [countsRes, checkinRes, hidden] = await Promise.all([
     supabase.rpc("event_rsvp_counts", { p_event_ids: ids }),
     supabase.rpc("event_checkin_state", { p_event_ids: ids }),
-    loadHiddenTallies(service, ids, undefined, supabase),
+    loadHiddenTallies(service, ids),
   ]);
   if (countsRes.error) return fail("events rsvp counts", countsRes.error);
   // As on the events list: no check-in shown is honest, a broken desk isn't.
@@ -328,7 +329,7 @@ async function loadClubEvents(
         going_count: going.get(r.id) ?? 0,
         interested_count: maybe.get(r.id) ?? 0,
         checkin_open: c?.open === true,
-        checked_in_count: c ? shownCheckinCount(c.count, hidden.get(r.id)?.checkins, true) : null,
+        checked_in_count: c ? c.count : null,
       };
     }),
   };

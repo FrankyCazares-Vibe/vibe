@@ -5,12 +5,16 @@
  * (`users_select_authenticated` hides a restricted person's row, and the list
  * embeds users with `!inner`).
  *
- * The two count functions (`event_rsvp_counts`, `event_checkin_state`) and
- * the chat's service-role tallies count raw rows, so a suspended student's
- * Going made the card say "8 going" while the sheet said "Going · 7". No
- * database change: one service-role read of who is restricted now (usually
- * nobody, and then nothing else runs), then their RSVPs and check-ins per
- * event, subtracted wherever an event's count is read.
+ * `event_rsvp_counts`, the door's feed (`event_checkin_door`) and the chat's
+ * service-role tallies count raw rows, so a suspended student's Going made
+ * the card say "8 going" while the sheet said "Going · 7". One service-role
+ * read of who is restricted now (usually nobody, and then nothing else runs),
+ * then their RSVPs (and, for the door, their check-ins) per event, subtracted
+ * wherever one of those numbers is read.
+ *
+ * NOT `event_checkin_state`: since 20261214100000 the database leaves
+ * restricted accounts out of "N checked in" itself, before its from-5 floor,
+ * for every viewer. Subtracting from that number would take them off twice.
  *
  * WHAT LEAVES: numbers only. The restricted ids never leave this module's
  * callers, and only ids are read. A failed read fails OPEN to today's
@@ -23,24 +27,12 @@
  * read them with the service role, got 42501 in every environment, and threw
  * the RSVP tally away with it, so no count moved.
  *
- * THE FLOOR. `event_checkin_state` shows people who don't manage the event a
- * number only from 5 up. After a subtraction the floor is applied again
- * (`shownCheckinCount`, `checkinCountFor`), so 6 check-ins with 2 restricted
- * never shows a non-manager "4".
- *
- * Option B (needs Franky's OK, a production DB change): the same rule inside
- * the two SQL functions. This helper would then stay as the belt for the
- * service-role tallies.
- *
  * No "server-only" (tests load it directly); the service client is handed in.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { isMissingRestrictionsStore } from "@/lib/club-routes/club-posts";
-
-/** `event_checkin_state`'s "from 5 up" for people who don't manage the event. */
-export const CHECKIN_COUNT_FLOOR = 5;
 
 /** The most restriction rows one read takes (far above any real day's count). */
 export const RESTRICTED_READ_MAX = 500;
@@ -97,9 +89,8 @@ export async function loadRestrictedIds(service: SupabaseClient): Promise<Set<st
  * has no grant on that table (20261019120000:207 revokes it, nothing grants it
  * back: a service-role read is 42501), so the restricted people's check-ins
  * come through the viewer's RLS (`event_checkins_select_own_or_manager`): every
- * row at events they manage, else their own. That covers everyone who sees an
- * exact number; someone who doesn't manage the event sees it only from 5 up
- * and isn't shown the list, and their number loses nothing until Option B.
+ * row at events they manage, else their own. Only the door passes one, and
+ * only its managers see the door.
  */
 export type CheckinReader = Pick<SupabaseClient, "from">;
 
@@ -170,49 +161,4 @@ export async function loadHiddenTallies(
 /** A count less the hidden ones, never below 0. */
 export function lessHidden(n: number, minus: number | undefined): number {
   return Math.max(0, n - (minus ?? 0));
-}
-
-/**
- * The check-in number to show. Null stays null (the floor already hid it).
- * Exact for a manager, and for a number the database gave under the floor
- * (only managers get those). Otherwise the floor again: under 5 after the
- * subtraction is null.
- */
-export function shownCheckinCount(raw: number | null, minus: number | undefined, manages: boolean): number | null {
-  if (raw === null) return null;
-  const n = lessHidden(raw, minus);
-  if (manages || raw < CHECKIN_COUNT_FLOOR) return n;
-  return n >= CHECKIN_COUNT_FLOOR ? n : null;
-}
-
-/** Just what `checkinCountFor` needs of a client (the viewer's own). */
-type ManageAsker = {
-  rpc: (fn: "can_manage_event", args: { p_event_id: string }) => PromiseLike<{ data: unknown; error: unknown }>;
-};
-
-/**
- * `shownCheckinCount` for a caller that doesn't know whether the viewer
- * manages the event: asks `can_manage_event` on the viewer's own client,
- * and only when the subtraction would hide a number the database showed.
- * A failed ask hides it (the floor is the safe side).
- */
-export async function checkinCountFor(
-  client: ManageAsker,
-  eventId: string,
-  raw: number | null,
-  minus: number | undefined,
-): Promise<number | null> {
-  const asOther = shownCheckinCount(raw, minus, false);
-  if (raw === null || asOther !== null) return asOther;
-  try {
-    const { data, error } = await client.rpc("can_manage_event", { p_event_id: eventId });
-    if (error) {
-      logCode("can_manage_event", error);
-      return null;
-    }
-    return data === true ? lessHidden(raw, minus) : null;
-  } catch (err) {
-    logCode("can_manage_event", err);
-    return null;
-  }
 }

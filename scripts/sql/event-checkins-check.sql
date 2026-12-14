@@ -2,6 +2,7 @@
 -- (Franky's calls of Oct 19, 2026; handoffs/2026-10-19-checkin-build/CONTRACT.md
 -- section 6):
 --   supabase/migrations/20261019120000_event_checkins.sql
+--   supabase/migrations/20261214100000_checkin_count_restricted.sql (part G)
 -- An officer starts check-in and their screen shows a 4-digit code and a QR
 -- link that change every 30 seconds; anyone who may see the event checks in
 -- with one of them (through the route, as the service role); officers mark
@@ -38,6 +39,8 @@
 --   D  the door's feed: this step's and the next step's codes, the exact count.
 --   M  Mark as here: the list rule, the 24 h window, the gates.
 --   F  the count from 5 up (event_checkin_state), and is_open.
+--   G  that count without accounts suspended or banned now, and the floor
+--      tested after they are left out.
 --   R  the table's policies, straight from the database.
 --   U  take one off, clear all.
 --   C  stop check-in: the codes die, a new start makes new ones, open tidies
@@ -379,6 +382,62 @@ begin
     pg_temp.as_('s3', format('select count(*)::text from public.event_checkin_state(array[%L, %L, %L, %L]::uuid[])',
       pg_temp.id('live'), pg_temp.id('future'), pg_temp.id('ended3'), pg_temp.id('hidlive'))), '3');
   perform pg_temp.ok('F9 the future event: not open, no number', pg_temp.state('s3', 'future', 'is_open') || '/' || pg_temp.state('owner', 'future', 'checked_in_count'), 'false/0');
+end $$;
+
+-- G. The count without accounts restricted now (20261214100000) --------------------
+-- What a stranger who isn't in, the member and the owner read, e.g. '6/6/6'.
+create function pg_temp.seen() returns text language sql as $$
+  select concat_ws('/', pg_temp.state('offcount', 'live', 'checked_in_count'), pg_temp.state('member', 'live', 'checked_in_count'),
+                        pg_temp.state('owner', 'live', 'checked_in_count')) $$;
+-- A restriction on someone, with its own start, end and lift.
+create function pg_temp.restrict(who text, tag text, p_kind text, p_from interval, p_to interval, p_lifted boolean) returns void language sql as $$
+  insert into public.account_restrictions (identity_key, key_kind, user_id, kind, starts_at, ends_at, lifted_at, reason_code)
+  values ('ecc-g-' || tag || '-' || pg_temp.id(who), 'school', pg_temp.id(who), p_kind, now() + p_from, now() + p_to,
+          case when p_lifted then now() end, 'other') $$;
+do $$
+declare v_before text := pg_temp.here('live');
+begin
+  -- 'noterms' isn't in and runs nothing: the stranger who only looks.
+  perform pg_temp.keep('offcount', pg_temp.id('noterms'));
+  insert into public.event_checkins (event_id, user_id) values
+    (pg_temp.id('live'), pg_temp.id('s3')), (pg_temp.id('live'), pg_temp.id('s6'));
+  perform pg_temp.ok('G0 seven in, nobody of them restricted: 7 for everyone', pg_temp.here('live') || ' ' || pg_temp.seen(), '7 7/7/7');
+
+  perform pg_temp.restrict('s1', 'lifted', 'suspension', '-2 days', '5 days', true);
+  perform pg_temp.restrict('s1', 'over', 'suspension', '-9 days', '-2 days', false);
+  perform pg_temp.restrict('s1', 'later', 'suspension', '1 day', '8 days', false);
+  perform pg_temp.ok('G1 lifted, run out and not started yet: still 7', pg_temp.seen(), '7/7/7');
+
+  perform pg_temp.restrict('s1', 'now', 'suspension', '-1 hour', '7 days', false);
+  perform pg_temp.ok('G2 one suspended now: 6 for everyone', pg_temp.seen(), '6/6/6');
+  perform pg_temp.restrict('s1', 'twice', 'ban', '-1 hour', null, false);
+  perform pg_temp.ok('G3 two restrictions on one person take one off', pg_temp.seen(), '6/6/6');
+  perform pg_temp.restrict('s2', 'ban', 'ban', '-1 hour', null, false);
+  perform pg_temp.ok('G4 a permanent ban too: 5, still shown', pg_temp.seen(), '5/5/5');
+  perform pg_temp.restrict('s4', 'now', 'suspension', '-1 hour', '7 days', false);
+  perform pg_temp.ok('G5 under 5 without them: no number, though seven rows are there; the owner reads 4',
+    pg_temp.here('live') || ' ' || pg_temp.seen(), '7 null/null/4');
+
+  perform pg_temp.ok('G6 the number is the people user_visible() lets through',
+    pg_temp.state('owner', 'live', 'checked_in_count'),
+    (select count(*)::text from public.event_checkins c where c.event_id = pg_temp.id('live') and public.user_visible(c.user_id)));
+  perform pg_temp.ok('G6 and the rows the owner''s attendee list reads',
+    pg_temp.state('owner', 'live', 'checked_in_count'),
+    pg_temp.as_('owner', format('select count(*)::text from public.event_checkins c join public.users u on u.id = c.user_id where c.event_id = %L', pg_temp.id('live'))));
+  perform pg_temp.ok('G7 viewer_checked_in and is_open don''t move',
+    pg_temp.state('s5', 'live', 'viewer_checked_in') || '/' || pg_temp.state('s5', 'live', 'is_open'), 'true/true');
+
+  perform pg_temp.ok('G7 nor for someone suspended who is in: still in, to themselves',
+    pg_temp.state('s1', 'live', 'viewer_checked_in'), 'true');
+  -- A deleted account's lasting ban stays with no account on it.
+  insert into public.account_restrictions (identity_key, key_kind, user_id, kind, starts_at, reason_code)
+  values ('ecc-g-nobody-' || gen_random_uuid(), 'school', null, 'ban', now() - interval '1 hour', 'other');
+  perform pg_temp.ok('G7 a ban whose account is gone takes nobody off', pg_temp.state('owner', 'live', 'checked_in_count'), '4');
+
+  delete from public.account_restrictions where identity_key like 'ecc-g-%' and user_id is not null;
+  perform pg_temp.ok('G8 the restrictions gone: 7 again', pg_temp.seen(), '7/7/7');
+  delete from public.event_checkins where event_id = pg_temp.id('live') and user_id in (pg_temp.id('s3'), pg_temp.id('s6'));
+  perform pg_temp.ok('G9 the live event as part F left it', pg_temp.here('live'), v_before);
 end $$;
 
 -- F (forgotten sessions). A session left on an event that ended, and one on a
