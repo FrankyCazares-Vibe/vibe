@@ -2,14 +2,22 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { AttendeesModal, type CampusEvent, EventIconTile } from "@/app/campus/campus-home";
+import { AttendeesModal, type CampusEvent, EventIconTile, PastEventSheet } from "@/app/campus/campus-home";
 import { vbButton } from "@/components/ui/vibe-button";
 import { CHECKIN_COPY, CHECKIN_ERRORS, checkinCountLine } from "@/lib/events/event-checkin";
 import { REQUEST_COPY } from "@/lib/events/request-copy";
 import { vibeRequest } from "@/lib/feedback/request";
 
 import { SectionHead } from "./club-page/ClubHeader";
-import { LinkedFlash, LinkedFocusStyle, useLinkedEvent, useLinkedEventParam } from "./linked-event";
+import {
+  EVENT_ANCHOR_ATTR,
+  LinkedFlash,
+  LinkedFocusStyle,
+  showLinkedRow,
+  useLinkedEvent,
+  useLinkedEventParam,
+  useOpenLinkedEvent,
+} from "./linked-event";
 
 /**
  * Past events on a club page (event check-in, contract 4.6 and D10): the
@@ -25,8 +33,10 @@ import { LinkedFlash, LinkedFocusStyle, useLinkedEvent, useLinkedEventParam } fr
  *
  * `?event=<id>` (Oct 19, 2026, critique D13): a calendar link to an event
  * that has ended lands on its row here, scrolled into view and flashed
- * (linked-event.tsx). A read that failed can't say the event is gone.
- * The read takes the route's full 20 rows and passes the id as `include`
+ * (linked-event.tsx), and the event opens over it (PastEventSheet, Dec 14,
+ * 2026): a notice about it, tapped after it ended, still shows what the club
+ * sent. The rows themselves stay plain. A read that failed can't say the
+ * event is gone. The read takes the route's full 20 rows and passes the id as `include`
  * (Oct 19, 2026 repair): a club that meets three times a week has more than
  * 10 events in the 30 days My Calendar looks back, and an RSVP from three
  * weeks ago would otherwise be "not listed".
@@ -118,6 +128,18 @@ export function OrgPastEvents({ orgId, orgHandle, officer }: { orgId: string; or
 
   const linkedId = useLinkedEvent("past", events ? events.map((e) => e.id) : failed ? "unknown" : null);
 
+  const [openedId, setOpenedId] = useState<string | null>(null);
+  useOpenLinkedEvent({ heldId: linkedId, openedId, open: setOpenedId, close: () => setOpenedId(null) });
+  const opened = openedId ? events?.find((e) => e.id === openedId) : undefined;
+  const closeOpened = (id: string) => {
+    setOpenedId(null);
+    showLinkedRow(id);
+    // A phone's sheet hands no focus back: the linked row takes it.
+    window.setTimeout(() => {
+      document.querySelector<HTMLElement>(`[${EVENT_ANCHOR_ATTR}="${CSS.escape(id)}"]`)?.focus({ preventScroll: true });
+    }, 0);
+  };
+
   if (!events || events.length === 0) return null;
 
   const headingId = `org-${orgHandle}-past-events`;
@@ -173,6 +195,7 @@ export function OrgPastEvents({ orgId, orgHandle, officer }: { orgId: string; or
         })}
       </ul>
       {termLabel && events.length >= TERM_LIMIT ? <p style={termSubStyle}>{REQUEST_COPY.latest200}</p> : null}
+      {opened ? <PastEventSheet ev={opened} onClose={() => closeOpened(opened.id)} /> : null}
       {open ? (
         <AttendeesModal
           eventId={open.id}

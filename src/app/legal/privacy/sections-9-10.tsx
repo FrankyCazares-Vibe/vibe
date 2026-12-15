@@ -116,6 +116,9 @@ export function Sections9To10() {
               RSVPs, event
               check-ins, blocks and mutes, club mutes included;
             </li>
+            <li>
+              any offer to hand over a club that you made or were sent;
+            </li>
             <li>the records of what you viewed and of who viewed you;</li>
             <li>
               your notifications, your waitlist entry and the record of which
@@ -141,7 +144,7 @@ export function Sections9To10() {
         you posted. Other people&apos;s comments, likes and reposts on your
         posts go with the posts. Posts and events you made as a club are
         deleted, and each event takes everyone&apos;s RSVPs, check-ins and its
-        whole chat with it.
+        whole chat with it, and the updates sent about it.
       </LegalP>
       <LegalP>
         <strong>What stays with Vibe after deletion.</strong>
@@ -158,7 +161,9 @@ export function Sections9To10() {
         </li>
         <li>
           <strong>Reports about you,</strong> with the copy of what was
-          reported. Reports you filed stay, with your name taken off.
+          reported. Reports you filed stay, with your name taken off. If you
+          sent an update about an event that was reported, the report can keep
+          its words and your old account ID.
         </li>
         <li>
           <strong>The moderation log:</strong> your old account ID, your handle
@@ -199,14 +204,15 @@ export function Sections9To10() {
           <strong>
             Club records of things you did as a club owner or officer,
           </strong>{" "}
-          such as titles you gave and followers you removed, with your name
-          taken off. Your lines in a club&apos;s Club log stay until their year
-          is up, and read &ldquo;A former officer&rdquo;{" "}
-          (<Sec to="5f">section 5f</Sec>). While you&apos;re the only owner of a
-          club with other people in it, you can&apos;t delete your account. A
-          club you own with nobody else in it is deleted with your account,
-          unless the Vibe team has hidden it for review: then it stays, with
-          no owner.
+          such as titles you gave, followers you removed and updates you sent
+          about an event someone else made, with your name taken off. Your lines
+          in a club&apos;s Club log stay until their year is up, and read
+          &ldquo;A former officer&rdquo; (<Sec to="5f">section 5f</Sec>).
+          While you&apos;re the only owner of a club with other people in it,
+          you can&apos;t delete your account. Hand it to one of its officers
+          first, in Club settings (<Sec to="5f">section 5f</Sec>). A club you
+          own with nobody else in it is deleted with your account, unless the
+          Vibe team has hidden it for review: then it stays, with no owner.
         </li>
         <li>
           <strong>Our email log,</strong> without the scrambled code or your

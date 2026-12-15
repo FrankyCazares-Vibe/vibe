@@ -1,6 +1,6 @@
 /**
  * Every notification kind, and the in-app words and taps for the kinds added
- * on Dec 9, 2026 (migration 20261209120000_notice_kinds.sql; Franky:
+ * since Dec 9, 2026 (migration 20261209120000_notice_kinds.sql; Franky:
  * "literally everything, think of Instagram").
  *
  * PURE AND CLIENT-SAFE: two runtime imports, event-notice.ts (pure, the campus
@@ -23,8 +23,9 @@ import { REQUEST_COPY } from "../events/request-copy";
 import { clubNameText, eventTitleText, eventWhenText } from "../push/event-notice";
 
 /**
- * Every type `notifications_type_check` allows after 20261211180000, old ones
- * first: the Dec 9 kinds (20261209120000), then the two "By request" kinds.
+ * Every type `notifications_type_check` allows, old ones first: the Dec 9
+ * kinds (20261209120000), the two "By request" kinds (20261211180000), then
+ * the event update and the three hand-over kinds (Dec 14, 2026).
  */
 export const NOTICE_TYPES = [
   "follow",
@@ -47,6 +48,10 @@ export const NOTICE_TYPES = [
   "repost",
   "event_request",
   "event_request_approved",
+  "event_update",
+  "club_handover_offer",
+  "club_handover_done",
+  "club_handover_declined",
 ] as const;
 export type NoticeType = (typeof NOTICE_TYPES)[number];
 
@@ -65,6 +70,27 @@ export const NEW_NOTICE_TYPES = NOTICE_TYPES.slice(9, 18) as readonly NoticeType
  */
 export const REQUEST_NOTICE_TYPES: readonly NoticeType[] = ["event_request", "event_request_approved"];
 
+/**
+ * An update from a club to the people going to its event (Dec 14, 2026). The
+ * row holds `event_update_id`, never the words: they stay in `event_updates`
+ * and the readers fetch them (withEventNotices in event-notice.ts). Only the
+ * database writes these rows (`event_update_send`: the cap, who is going and
+ * the notices are one transaction), so planNoticeRows refuses the kind. Its
+ * `actor_id` is the event's creator, never shown.
+ */
+export const UPDATE_NOTICE_TYPES: readonly NoticeType[] = ["event_update"];
+
+/**
+ * Handing a club to one of its officers (Dec 14, 2026): the offer, to the
+ * officer asked; done, to the old owner; declined, to the owner. They name
+ * the club, never a person (src/lib/orgs/handover-notices.ts writes them).
+ */
+export const HANDOVER_NOTICE_TYPES: readonly NoticeType[] = [
+  "club_handover_offer",
+  "club_handover_done",
+  "club_handover_declined",
+];
+
 /** The two reminder kinds: one each per student per event (a unique index). */
 export const REMINDER_TYPES: readonly NoticeType[] = ["event_reminder_day", "event_reminder_hour"];
 
@@ -76,6 +102,7 @@ export const EVENT_NOTICE_TYPES: readonly NoticeType[] = [
   "event_reminder_hour",
   "event_request",
   "event_request_approved",
+  "event_update",
 ];
 
 /** Kinds about one club: the row carries `org_id`. */
@@ -87,15 +114,20 @@ export const ORG_NOTICE_TYPES: readonly NoticeType[] = [
   "board_post",
   "event_request",
   "event_request_approved",
+  "event_update",
+  ...HANDOVER_NOTICE_TYPES,
 ];
 
 /**
  * The new kinds that are from a club (or Vibe), never a person: the Dec 9
- * kinds but `repost`, and both request kinds.
+ * kinds but `repost`, both request kinds, the event update and the hand-over
+ * kinds.
  */
 export const NEW_CLUB_NOTICE_TYPES: readonly NoticeType[] = [
   ...NEW_NOTICE_TYPES.filter((t) => t !== "repost"),
   ...REQUEST_NOTICE_TYPES,
+  ...UPDATE_NOTICE_TYPES,
+  ...HANDOVER_NOTICE_TYPES,
 ];
 
 const has = (list: readonly string[], t: unknown): boolean => typeof t === "string" && list.includes(t);
@@ -109,7 +141,7 @@ export function isReminderType(t: unknown): boolean {
 export function isEventNoticeType(t: unknown): boolean {
   return has(EVENT_NOTICE_TYPES, t);
 }
-/** One of the Dec 9 or request club kinds (not `event_cancelled`, which has its own words). */
+/** One of the club kinds added since Dec 9 (not `event_cancelled`, which has its own words). */
 export function isNewClubNotice(t: unknown): boolean {
   return has(NEW_CLUB_NOTICE_TYPES, t);
 }
@@ -125,10 +157,27 @@ export type NoticeFacts = {
   eventTitle?: string | null;
   eventStartsAt?: string | null;
   postId?: string | null;
+  /** An `event_update`'s words; the readers fetch them (event-notice.ts). */
+  updateText?: string | null;
 };
 
 /**
- * The words for one of the Dec 9 club kinds, or null for any other type.
+ * How much of an update a row shows. With "Update · " and the time it fits a
+ * row's two lines on a computer; a phone's row cuts at two lines by itself.
+ * The whole text is on the event, one tap away.
+ */
+const UPDATE_ROW_MAX = 60;
+
+/** An update's words on one line, cut to UPDATE_ROW_MAX; null when unread. */
+function updateRowText(text: string | null | undefined): string | null {
+  const flat = (text ?? "").replace(/\s+/g, " ").trim();
+  if (!flat) return null;
+  const chars = Array.from(flat);
+  return chars.length <= UPDATE_ROW_MAX ? flat : `${chars.slice(0, UPDATE_ROW_MAX - 1).join("").trimEnd()}…`;
+}
+
+/**
+ * The words for one of the club kinds added since Dec 9, or null for any other type.
  * - `title`: the desk row's title. An event kind is titled with the event's
  *   name, so a narrow row never cuts it off (the cancelled row's rule); a
  *   club kind with what happened ("New on the Board"), never the club.
@@ -185,6 +234,19 @@ export function clubNoticeWords(f: NoticeFacts): { title: string; detail?: strin
       // The sentence's full stop goes when the time follows it.
       return eventRow(REQUEST_COPY.noticeApprovedTitle, said.replace(/\.$/, ""));
     }
+    case "event_update":
+      // No start time beside it: it would read as when the update came.
+      return {
+        title: event,
+        detail: dot("Update", updateRowText(f.updateText)),
+        line: `${club} sent an update about ${event}`,
+      };
+    case "club_handover_offer":
+      return clubRow("Wants you to be its owner", `${club} wants you to be its owner`);
+    case "club_handover_done":
+      return clubRow("Has a new owner", `${club} has a new owner`);
+    case "club_handover_declined":
+      return clubRow("Your officer said no to taking over", `Your officer said no to taking over ${f.orgName?.trim() ? club : "your club"}`);
     default:
       return null;
   }
@@ -193,9 +255,11 @@ export function clubNoticeWords(f: NoticeFacts): { title: string; detail?: strin
 /**
  * The words after the club's name, for rows that print the club as their
  * bold lead (the legacy desktop panel, the static profile's Otto). An event
- * kind's event title follows in bold, then its time. Null for other types.
+ * kind's event title follows in bold, then its time (an `event_update` shows
+ * no time: it would read as when the update came). `lead`: the words come
+ * BEFORE the club's name. Null for other types.
  */
-export function clubNoticeVerb(type: string): { verb: string; event: boolean } | null {
+export function clubNoticeVerb(type: string): { verb: string; event: boolean; lead?: true } | null {
   switch (type) {
     case "org_role_given": return { verb: "gave you a new role", event: false };
     case "org_verified": return { verb: "is verified by Vibe", event: false };
@@ -207,6 +271,10 @@ export function clubNoticeVerb(type: string): { verb: string; event: boolean } |
     case "event_reminder_hour": return { verb: "reminder:", event: true };
     case "event_request": return { verb: "has new requests to go to", event: true };
     case "event_request_approved": return { verb: "approved your request to go to", event: true };
+    case "event_update": return { verb: "sent an update about", event: true };
+    case "club_handover_offer": return { verb: "wants you to be its owner", event: false };
+    case "club_handover_done": return { verb: "has a new owner", event: false };
+    case "club_handover_declined": return { verb: "Your officer said no to taking over", event: false, lead: true };
     default: return null;
   }
 }
@@ -216,7 +284,7 @@ export function clubNoticeVerb(type: string): { verb: string; event: boolean } |
 const enc = encodeURIComponent;
 
 /**
- * Where one of the Dec 9 kinds opens, or null for any other type:
+ * Where one of the kinds added since Dec 9 opens, or null for any other type:
  * - an event kind opens the event on its club's page (`/orgs/<h>?event=<id>`,
  *   clubEventPath's shape), else the club, else the Events tab;
  * - a request to go opens the club's Requests (`/orgs/<h>/tools/requests`),
@@ -224,6 +292,8 @@ const enc = encodeURIComponent;
  * - a verify request opens Admin > Clubs (only founders get one);
  * - a repost opens the post;
  * - a Board post opens the club on its Board tab (`?tab=board`);
+ * - an offer to take over a club, and the answer "no", open Club settings,
+ *   where the offer is (or says it's gone);
  * - every other club kind opens the club, or the Clubs tab without one.
  */
 export function noticeKindHref(f: NoticeFacts): string | null {
@@ -243,8 +313,12 @@ export function noticeKindHref(f: NoticeFacts): string | null {
     case "board_post":
       // The club page opens on Posts unless asked (R24): land on the Board.
       return club ? `${club}?tab=board` : "/campus?tab=orgs";
+    case "club_handover_offer":
+    case "club_handover_declined":
+      return club ? `${club}/tools/settings` : "/campus?tab=orgs";
     case "org_role_given":
     case "org_verified":
+    case "club_handover_done":
       return club ?? "/campus?tab=orgs";
     default:
       return null;
@@ -298,7 +372,8 @@ const EVENT_TITLE_MAX = 120;
 
 /**
  * Turn inputs into rows, or say why one can't be written. Rules:
- * - ids must be UUIDs; `connection` and unknown types are refused;
+ * - ids must be UUIDs; `connection` and unknown types are refused, and so is
+ *   `event_update`, which only the database writes (UPDATE_NOTICE_TYPES);
  * - an event kind needs an event that still exists (`events` holds the ones
  *   read); its title, start, club and (when no actor is given) its creator
  *   fill in whatever the input left out;
@@ -315,6 +390,7 @@ export function planNoticeRows(
   inputs.forEach((n, index) => {
     const skip = (reason: string) => skipped.push({ index, reason });
     if (!isNoticeType(n.type) || n.type === "connection") return skip("bad_type");
+    if (has(UPDATE_NOTICE_TYPES, n.type)) return skip("database_only");
     const userId = uuidOrNull(n.userId);
     if (!userId) return skip("bad_user");
     const eventId = uuidOrNull(n.eventId);

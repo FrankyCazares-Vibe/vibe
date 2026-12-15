@@ -139,3 +139,61 @@ test("N7: the line is plain and keeps to the page's words", async () => {
   assert.match(VERIFY_LINE, /^Vibe checks a club before it gets a members’ link and events\.$/);
   assert.doesNotMatch(VERIFY_LINE, /\b(orgs?|organi[sz]ations?|publish|create|attendees)\b/i);
 });
+
+// ── Dec 14, 2026: an ?event= link opens its event, once ─────────────────────
+
+const linkedEventPath = "./linked-event.tsx";
+const linkedEvent = (await import(linkedEventPath)) as typeof import("./linked-event");
+
+test("a link opens its event once per history entry, and the mark keeps the entry's own state", () => {
+  const { linkAlreadyOpened, markLinkOpened } = linkedEvent;
+  const next = { __NA: true, tree: ["x"] };
+  assert.equal(linkAlreadyOpened(null, "e1"), false);
+  assert.equal(linkAlreadyOpened(next, "e1"), false, "a new tap on the same notice is a new entry");
+  const marked = markLinkOpened(next, "e1");
+  assert.equal(linkAlreadyOpened(marked, "e1"), true, "closed, refreshed, or come back to: not again");
+  assert.equal(linkAlreadyOpened(marked, "e2"), false, "another event's link on the same entry opens");
+  assert.equal(marked.__NA, true, "without Next's own key, Back would reload the page");
+  assert.deepEqual(marked.tree, ["x"]);
+  assert.equal(linkAlreadyOpened(markLinkOpened(null, "e1"), "e1"), true);
+});
+
+test("the opened mark outlives a router refresh that rewrites the entry's state, and a new entry opens", () => {
+  const { linkOpenedIn, rememberLinkOpened, OPENED_KEY_PREFIX } = linkedEvent;
+  const store = new Map<string, string>();
+  const storage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) };
+  const next = { __NA: true, tree: ["x"] };
+  const entry = { state: next, entryKey: "k1", storage };
+  assert.equal(linkOpenedIn(entry, "e1"), false);
+  const marked = rememberLinkOpened(entry, "e1");
+  assert.equal(store.get(OPENED_KEY_PREFIX + "k1"), "e1");
+  assert.equal(linkOpenedIn({ ...entry, state: marked }, "e1"), true);
+  // router.refresh(): Next writes the entry's state again without the mark; the key stays.
+  assert.equal(linkOpenedIn({ state: { __NA: true, tree: ["y"] }, entryKey: "k1", storage }, "e1"), true, "Back after a refresh: not again");
+  assert.equal(linkOpenedIn({ state: null, entryKey: "k2", storage }, "e1"), false, "a notice tapped from another page is a new entry");
+  assert.equal(linkOpenedIn({ state: null, entryKey: "k1", storage }, "e2"), false, "another event on the same entry opens");
+  // No Navigation API, or no storage: the state's mark is all there is.
+  assert.equal(linkOpenedIn({ state: marked, entryKey: null, storage: null }, "e1"), true);
+  assert.equal(linkOpenedIn({ state: null, entryKey: null, storage }, "e1"), false);
+  const broken = { getItem: () => { throw new Error("off"); }, setItem: () => { throw new Error("off"); } };
+  assert.equal(linkOpenedIn({ state: null, entryKey: "k1", storage: broken }, "e1"), false);
+  assert.equal(rememberLinkOpened({ state: null, entryKey: "k1", storage: broken }, "e1").vibeEventOpened, "e1");
+});
+
+test("both lists open the linked event, over no other layer and over a page that has stopped moving", () => {
+  const linked = read("app/orgs/[handle]/linked-event.tsx");
+  assert.match(linked, /const MODAL_ON_SCREEN = '\[aria-modal="true"\], \[data-vaul-drawer\]';/);
+  // The mark goes on the link's own entry, before the sheet pushes its Back entry.
+  assert.match(linked, /replaceState\(rememberLinkOpened\(pageMarks\(\), heldId\), ""\);\s*if \(!here\) now\.open\(heldId\);/);
+  assert.doesNotMatch(linked, /"smooth"/);
+  assert.match(read("app/orgs/[handle]/OrgEventsSection.tsx"), /useOpenLinkedEvent\(\{ heldId: linkedId, openedId, open: openEvent, close: \(\) => setOpenedId\(null\) \}\);/);
+  const past = read("app/orgs/[handle]/OrgPastEvents.tsx");
+  assert.match(past, /useOpenLinkedEvent\(\{ heldId: linkedId, openedId, open: setOpenedId, close: \(\) => setOpenedId\(null\) \}\);/);
+  assert.match(past, /<PastEventSheet ev=\{opened\}/);
+});
+
+test("the opened row keeps its key while the list lands again under its sheet", () => {
+  const src = read("app/orgs/[handle]/OrgEventsSection.tsx");
+  assert.match(src, /key=\{`\$\{ev\.id\}:\$\{pinned\?\.id === ev\.id \? pinned\.rev : rev\.list\}`\}/);
+  assert.match(src, /opened=\{openedId === ev\.id\}/);
+});

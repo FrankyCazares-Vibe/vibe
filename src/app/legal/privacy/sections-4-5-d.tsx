@@ -60,12 +60,14 @@ export function Section5h() {
       <LegalP>
         <strong>Reports.</strong> When you report something, we keep a copy of
         it as it was: its text, links to its photos and videos, and the
-        owner&apos;s name and handle. All three cofounders can see that copy. A
-        new report also emails the three cofounders that one came in, without
-        its content. The person reported is not told about the report or who
-        filed it, though they may guess. People on the Vibe team decide reports,
-        suspensions and bans, not software. We aim to look at each report within
-        24 hours.
+        owner&apos;s name and handle. When you report an event, the copy also
+        holds the updates about it that you could see, with when each was sent
+        and the account ID of who sent it. All three cofounders can see that
+        copy. A new report also emails the three cofounders that one came in,
+        without its content. The person reported is not told about the report or
+        who filed it, though they may guess. People on the Vibe team decide
+        reports, suspensions and bans, not software. We aim to look at each
+        report within 24 hours.
       </LegalP>
       <LegalP>
         <strong>Removed content.</strong> If the Vibe team removes your post or

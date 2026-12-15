@@ -301,3 +301,8 @@ test("mark-read { all: true } (the Otto panels' own call on open) is never count
   const odd = await run(markRead, false, { all: "yes" });
   assert.equal(odd.res.status, 429, "any other body counts");
 });
+
+test("event updates (Dec 14, 2026): reads count by the day, sends by the hour and never unlimited", () => {
+  assert.deepEqual(BUDGETS.eventUpdatesRead, { limit: 1000, windowSec: 86_400 });
+  assert.deepEqual(BUDGETS.eventUpdateSend, { limit: 10, windowSec: 3600, failClosed: true });
+});

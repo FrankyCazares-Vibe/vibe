@@ -164,6 +164,14 @@ export function Sections6To8() {
             "An owner or officer cancels the event before it ends and before anyone checked in, or the club or the account that made it is deleted. An event the club deletes after it ends, or after people checked in, is hidden instead: only the club's current owner and officers still see it, in who came, and you still see your own check-in at it in Settings. It stays until the club or the account that made it is deleted",
           ],
           [
+            "An update about an event",
+            "Deleted with the event, or when the club deletes the event after it ends or after people checked in. One that was removed is hidden from everyone and kept until then. If the account that sent it is deleted, the update stays, with the sender's name taken off. If the event was reported, the report keeps its copy",
+          ],
+          [
+            "An offer to hand over a club",
+            "The officer answers it, the owner calls it off or makes a new one in its place, either person leaves the club or changes role, the Vibe team hides the club, or the club or either account is deleted. It stops working after 7 days, but nothing deletes it on that day",
+          ],
+          [
             "Join requests and invites",
             "The club or your account is deleted",
           ],

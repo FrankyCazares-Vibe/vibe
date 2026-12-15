@@ -5,6 +5,7 @@ import {
   logModerationAction,
   requirePlatformAdmin,
 } from "@/lib/auth/require-platform-admin";
+import { endHandoverOfHiddenClub } from "@/lib/orgs/handover-server";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 
@@ -33,6 +34,9 @@ type Body = { hidden?: unknown };
  * button that answers 409. The invite rows become `revoked` with the admin on
  * `resolved_by`, and the matching `org_invite` notifications are deleted so
  * Otto stops pointing at an invitation that no longer exists.
+ *
+ * AN OFFER TO HAND THE CLUB OVER ENDS TOO (Dec 14, 2026), with its Otto row,
+ * and unhiding doesn't bring it back: a hidden club can't change hands.
  *
  * PENDING JOIN REQUESTS ARE LEFT ALONE. A request is the student's own
  * standing ask, not the org's promise, and the approve route already refuses
@@ -99,9 +103,10 @@ export async function POST(req: Request, { params }: Params) {
   const alreadyInState = hidden === !!currentHiddenAt;
 
   if (alreadyInState) {
-    // Nothing to write. A repeat HIDE still sweeps invites: one sent in the
-    // window between two taps would otherwise survive, and the whole point is
-    // that a hidden org has no live invitations.
+    // Nothing to write. A repeat HIDE still sweeps invites and the hand-over
+    // offer: one sent in the window between two taps would otherwise survive,
+    // and the whole point is that a hidden org has no live invitations.
+    if (hidden) await endHandoverOfHiddenClub(service, orgId);
     const revokedInvites = hidden
       ? await revokePendingInvites(service, orgId, gate.userId)
       : 0;
@@ -156,6 +161,7 @@ export async function POST(req: Request, { params }: Params) {
   const revokedInvites = hidden
     ? await revokePendingInvites(service, orgId, gate.userId)
     : 0;
+  if (hidden) await endHandoverOfHiddenClub(service, orgId);
 
   const logged = await logModerationAction(service, {
     actorId: gate.userId,

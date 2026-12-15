@@ -24,6 +24,7 @@ import {
   settleJoinRequestNotifications,
 } from "@/lib/orgs/membership";
 import { dropMembersOnlyRsvpsOnLeave, membersOnlyRsvpsOnLeave } from "@/lib/orgs/leave-rsvps";
+import { HAND_CLUB_LINE } from "@/lib/orgs/handover";
 import { loadOrgBlocks } from "@/lib/orgs/org-blocks";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -513,8 +514,8 @@ export async function POST(req: Request, { params }: Params) {
 }
 
 /**
- * DELETE /api/orgs/[slug]/join — self-leave. Owners can't leave (they have to
- * transfer ownership first), which is blocked here for a friendly error.
+ * DELETE /api/orgs/[slug]/join — self-leave. Owners can't leave (they hand the
+ * club to an officer first), which is blocked here for a friendly error.
  *
  * The org load runs on the service client like every other org route now
  * (spec §4.2): leaving a private or hidden org must not 404 on the lookup.
@@ -604,7 +605,7 @@ export async function DELETE(req: Request, { params }: Params) {
     return fail(
       400,
       "owner_cannot_leave",
-      "Owners must transfer ownership before leaving",
+      `You're the owner of this club. ${HAND_CLUB_LINE}`,
     );
   }
 

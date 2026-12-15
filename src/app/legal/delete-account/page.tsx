@@ -41,7 +41,8 @@ import { LEGAL_PAGES_DATE } from "../pages-date";
 //     provider_message_id and drops recipient_hash (it never had an address
 //     column); orgs.owner_id is ON DELETE SET NULL, so DELETE /api/me
 //     refuses (409) while the account is the only owner of a club with
-//     other members, and deletes a club with nobody else in it through the
+//     other members (they hand it to an officer first, in Club settings),
+//     and deletes a club with nobody else in it through the
 //     club's own delete (src/lib/orgs/delete-club.ts, Dec 9 B6/B7); the signup_allowlist
 //     row is deleted by DELETE /api/me; auth.audit_log_entries has no FK to auth.users;
 //     username_holds gets the handle of an account that finished setup, held
@@ -211,7 +212,8 @@ export default function DeleteAccountPage() {
           events you created, including the posts and events you made as a
           club. Other people&apos;s comments, likes and reposts on your posts
           go with the posts. Each event takes everyone&apos;s RSVPs,
-          check-ins and its whole chat with it.
+          check-ins and its whole chat with it, and the updates sent about
+          it.
         </li>
         <li>
           <strong>Your messages:</strong> every message you sent in direct
@@ -225,7 +227,8 @@ export default function DeleteAccountPage() {
           followers, club memberships and roles, join requests and invites,
           requests to go, RSVPs, event check-ins and personal calendar
           entries, blocks and
-          mutes, message requests and your New message requests setting,
+          mutes, any offer to hand over a club that you made or were sent,
+          message requests and your New message requests setting,
           notifications, and the records of what you viewed and of who viewed
           you.
         </li>
@@ -255,13 +258,13 @@ export default function DeleteAccountPage() {
       </LegalUL>
       <LegalP>
         If you own a club that has other people in it, you can&apos;t delete
-        your account yet. To hand your club to someone else, message Vibe. A
-        club you own with nobody else in it is deleted with your account,
-        with its posts and events, unless the Vibe team has hidden it for
-        review. If one of its events hasn&apos;t ended and
-        people are going, cancel the event first, so they hear about it. If
-        your account is suspended or banned, email <Email to={HELP_EMAIL} />{" "}
-        for either one instead.
+        your account yet. Hand it to one of its officers first, in Club
+        settings. A club you own with nobody else in it is deleted with your
+        account, with its posts and events, unless the Vibe team has hidden it
+        for review. If one of its events hasn&apos;t ended and people are going,
+        cancel the event first, so they hear about it. If your account is
+        suspended or banned, or the Vibe team has hidden the club, email{" "}
+        <Email to={HELP_EMAIL} /> for either one instead.
       </LegalP>
       <LegalP>
         In a club someone else owns, your posts and your role in it are
@@ -292,7 +295,9 @@ export default function DeleteAccountPage() {
           <strong>Reports about you or your content.</strong> The report stays,
           with the copy we took when it was filed: its text, links to its
           photos and videos, and your name and handle as they were then. It
-          keeps your old account ID, which no longer leads to an account.
+          keeps your old account ID, which no longer leads to an account. If
+          you sent an update about an event that was reported, the report can
+          keep its words and that ID too.
         </li>
         <li>
           <strong>Reports you filed.</strong> They stay, with your name taken
@@ -349,7 +354,8 @@ export default function DeleteAccountPage() {
         </li>
         <li>
           <strong>Club records.</strong> Records of things you did as a club
-          owner or officer stay, with your name taken off.
+          owner or officer stay, with your name taken off. That includes
+          updates you sent about an event someone else made.
         </li>
         <li>
           <strong>Our email log.</strong> For each email our software sent

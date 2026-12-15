@@ -41,6 +41,10 @@ const SQL = readFileSync(new URL("../../../supabase/migrations/20261209120000_no
 const body = SQL.split("\n").filter((l) => !l.trimStart().startsWith("--")).join("\n");
 /** "By request" events (Dec 11, 2026) widen the CHECK to 20 kinds. */
 const REQUESTS_SQL_URL = new URL("../../../supabase/migrations/20261211180000_event_requests.sql", import.meta.url);
+/** The event update and the hand-over kinds (Dec 14, 2026) widen it to 24. */
+const UPDATES_SQL_URL = new URL("../../../supabase/migrations/20261215100000_event_updates_and_handover.sql", import.meta.url);
+/** A migration's SQL without its comment lines. */
+const sqlOf = (url: URL) => readFileSync(url, "utf8").split("\n").filter((l) => !l.trimStart().startsWith("--")).join("\n");
 
 const U = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const START = "2026-11-14T00:00:00Z"; // Fri Nov 13, 7:00 PM on campus
@@ -64,15 +68,25 @@ test("the Dec 9 migration's CHECK list is NOTICE_TYPES' first 18, in order", () 
   ]);
 });
 
-test("NOTICE_TYPES is exactly 20261211180000's CHECK list, in order (both request kinds last)", () => {
+test("20261211180000's CHECK list is NOTICE_TYPES' first 20, in order (both request kinds last)", () => {
   assert.ok(existsSync(REQUESTS_SQL_URL), "migration 20261211180000_event_requests.sql is in the tree");
-  const sql = readFileSync(REQUESTS_SQL_URL, "utf8");
-  const reqBody = sql.split("\n").filter((l) => !l.trimStart().startsWith("--")).join("\n");
-  const lists = checkLists(reqBody);
+  const lists = checkLists(sqlOf(REQUESTS_SQL_URL));
   assert.ok(lists.length >= 1, "the migration adds notifications_type_check");
-  assert.deepEqual(lists.at(-1), [...K.NOTICE_TYPES]);
+  assert.deepEqual(lists.at(-1), [...K.NOTICE_TYPES].slice(0, 20));
   assert.deepEqual([...K.REQUEST_NOTICE_TYPES], ["event_request", "event_request_approved"]);
-  assert.deepEqual(K.NOTICE_TYPES.slice(18), ["event_request", "event_request_approved"]);
+  assert.deepEqual(K.NOTICE_TYPES.slice(18, 20), ["event_request", "event_request_approved"]);
+});
+
+test("NOTICE_TYPES is exactly 20261215100000's CHECK list, in order, and its shape names the same kinds", () => {
+  const sql = sqlOf(UPDATES_SQL_URL);
+  assert.deepEqual(checkLists(sql).at(-1), [...K.NOTICE_TYPES]);
+  assert.deepEqual(K.NOTICE_TYPES.slice(20), [...K.UPDATE_NOTICE_TYPES, ...K.HANDOVER_NOTICE_TYPES]);
+  // Which kinds must name an event, and which a club.
+  const shape = sql.match(/add constraint notifications_notice_kinds_shape\s+check \(([\s\S]*?)\n\s+\);/)?.[1] ?? "";
+  const kindsBefore = (col: string) =>
+    [...(shape.match(new RegExp(`type not in \\(([^)]*)\\)\\s*or ${col} is not null`))?.[1] ?? "").matchAll(/'(\w+)'/g)].map((m) => m[1]).sort();
+  assert.deepEqual(kindsBefore("event_id"), [...K.EVENT_NOTICE_TYPES].sort());
+  assert.deepEqual(kindsBefore("org_id"), [...K.ORG_NOTICE_TYPES].sort());
 });
 
 test("the migration is one transaction with in-transaction post-checks and the reminder index", () => {
@@ -152,6 +166,57 @@ test("request rows carry the event and its club; the asker is told nothing of th
     assert.equal(r.event_title, "Blitz night");
     assert.equal(r.event_starts_at, START);
   }
+});
+
+// ── An event update, and handing a club over (Dec 14, 2026) ─────────────────
+
+test("an update: the event's name, then the words cut short; the plain sentence never carries them", () => {
+  const f = { type: "event_update", orgName: "Chess", orgHandle: "chess", eventId: "e1", eventTitle: "Blitz night", eventStartsAt: START };
+  const w = K.clubNoticeWords({ ...f, updateText: "The door is on\n the 11th Street side." });
+  assert.deepEqual(w, {
+    title: "Blitz night",
+    detail: "Update · The door is on the 11th Street side.",
+    line: "Chess sent an update about Blitz night",
+  });
+  // 280 characters of emoji: cut by code point, so never half of one.
+  const long = K.clubNoticeWords({ ...f, updateText: "🎉".repeat(280) })?.detail ?? "";
+  assert.equal(Array.from(long).length, "Update · ".length + 60);
+  assert.match(long, /🎉…$/u);
+  // Words that couldn't be read, a club and an event that lost their names.
+  assert.equal(K.clubNoticeWords(f)?.detail, "Update");
+  assert.equal(K.clubNoticeWords({ type: "event_update" })?.line, "A club sent an update about an event");
+  assert.equal(K.noticeKindHref(f), "/orgs/chess?event=e1");
+});
+
+test("a hand-over names the club, never a person, and an offer opens Club settings", () => {
+  const line = (type: string, orgName: string | null = "Chess") => K.clubNoticeWords({ type, orgName })?.line;
+  assert.equal(line("club_handover_offer"), "Chess wants you to be its owner");
+  assert.equal(line("club_handover_done"), "Chess has a new owner");
+  assert.equal(line("club_handover_declined"), "Your officer said no to taking over Chess");
+  assert.equal(line("club_handover_declined", null), "Your officer said no to taking over your club");
+  for (const type of K.HANDOVER_NOTICE_TYPES) {
+    const w = K.clubNoticeWords({ type, orgName: "Chess" });
+    assert.ok(w && !w.title.includes("Chess") && w.detail === "Chess", `${type}: the club is the second line (N8)`);
+  }
+  assert.equal(K.noticeKindHref({ type: "club_handover_offer", orgHandle: "chess" }), "/orgs/chess/tools/settings");
+  assert.equal(K.noticeKindHref({ type: "club_handover_declined", orgHandle: "chess" }), "/orgs/chess/tools/settings");
+  assert.equal(K.noticeKindHref({ type: "club_handover_done", orgHandle: "chess" }), "/orgs/chess");
+  assert.equal(K.noticeKindHref({ type: "club_handover_offer" }), "/campus?tab=orgs");
+});
+
+test("only the database writes an update's notice; a hand-over's needs its club; no row names event_update_id", () => {
+  const { rows, skipped } = K.planNoticeRows(
+    [
+      { userId: U(1), type: "event_update", actorId: U(2), eventId: EVENT.id },
+      { userId: U(1), type: "club_handover_offer", actorId: U(2) },
+      { userId: U(1), type: "club_handover_offer", actorId: U(2), orgId: U(60) },
+    ],
+    events,
+  );
+  assert.deepEqual(skipped.map((s) => s.reason), ["database_only", "no_club"]);
+  assert.equal(rows.length, 1);
+  // A column a database that's behind doesn't have would sink every notice.
+  assert.equal("event_update_id" in rows[0], false);
 });
 
 // ── Words and taps ──────────────────────────────────────────────────────────
@@ -303,17 +368,34 @@ const OTTO_JS = readFileSync(new URL("../../../public/html/_otto.js", import.met
 test("the static verbs match clubNoticeVerb", () => {
   const block = OTTO_JS.match(/const _OTTO_CLUB_VERBS = Object\.assign\(Object\.create\(null\), \{([\s\S]*?)\}\);/)?.[1];
   assert.ok(block, "_otto.js defines _OTTO_CLUB_VERBS");
-  const rows = [...block.matchAll(/(\w+): \['([^']*)', (true|false)\]/g)];
+  const rows = [...block.matchAll(/(\w+): \['([^']*)', (true|false)(, true)?\]/g)];
   assert.deepEqual(rows.map((m) => m[1]), NEW_CLUB_KINDS);
-  for (const [, type, verb, event] of rows) {
-    assert.deepEqual({ verb, event: event === "true" }, K.clubNoticeVerb(type), type);
+  for (const [, type, verb, event, lead] of rows) {
+    assert.deepEqual({ verb, event: event === "true", ...(lead ? { lead: true } : {}) }, K.clubNoticeVerb(type), type);
   }
 });
 const NEW_CLUB_KINDS = [
   "org_role_given", "org_verified", "org_verify_asked", "board_post",
   "event_new", "event_changed", "event_reminder_day", "event_reminder_hour",
   "event_request", "event_request_approved",
+  "event_update", "club_handover_offer", "club_handover_done", "club_handover_declined",
 ];
+
+test("the static taps match noticeKindHref for every kind", () => {
+  const kinds = OTTO_JS.match(/const _OTTO_EVENT_KINDS = \[[^\]]*\];/)?.[0];
+  const fn = OTTO_JS.match(/function _ottoKindHref\(n\) \{[\s\S]*?\n {2}\}/)?.[0];
+  assert.ok(kinds && fn, "_otto.js defines _OTTO_EVENT_KINDS and _ottoKindHref");
+  const hrefOf = new Function(`${kinds} ${fn}; return _ottoKindHref;`)() as (n: unknown) => string | null;
+  for (const type of K.NOTICE_TYPES) {
+    for (const org of [{ handle: "chess" }, null]) {
+      assert.equal(
+        hrefOf({ type, org, event_id: "e1", post_id: "p1" }),
+        K.noticeKindHref({ type, orgHandle: org?.handle, eventId: "e1", postId: "p1" }),
+        `${type} ${org ? "with" : "without"} its club`,
+      );
+    }
+  }
+});
 
 test("the static Otto corner's label matches ottoCornerLabel: never '0 new' (N10)", async () => {
   const src = OTTO_JS.match(/function _ottoCornerLabel\(open, news, chats\) \{[\s\S]*?\n {2}\}/)?.[0];

@@ -108,6 +108,8 @@ import {
   removedToastWords,
 } from "@/components/events/opened/opened-words";
 import { RsvpPill } from "@/components/events/opened/RsvpPill";
+import { EventUpdateSheet, type UpdateClub } from "@/components/events/updates/EventUpdateSheet";
+import { UPDATE_COPY } from "@/components/events/updates/update-copy";
 import { EventRequestsSheet } from "@/components/events/requests/EventRequestsSheet";
 import { NewEventFrame } from "@/components/events/new-event/NewEventFrame";
 import { NewEventSheet } from "@/components/events/new-event/NewEventSheet";
@@ -155,6 +157,7 @@ import {
   type AttendeesResponse,
   CHECKIN_COPY,
   CHECKIN_ERRORS,
+  checkinCountLine,
   checkinPhase,
   type ClearResponse,
   clearConfirmLine,
@@ -3402,12 +3405,12 @@ function SettingsDanger({
           disabled={busy}
         />
       ) : (
+        // The hand-over lives on Club settings (Dec 14, 2026); this older panel says the same and goes there.
         <DangerCard
-          title="Leaving"
-          desc="Owners can't leave. To hand the club to someone else, email help@connectvibe.app. Or delete the club below."
-          actionLabel="—"
-          onClick={() => {}}
-          disabled
+          title="Hand the club to someone else"
+          desc="Pick one of your officers. If they say yes, they become the owner and you become an officer. You can leave after that."
+          actionLabel="Open Club settings"
+          href={`/orgs/${encodeURIComponent(org.handle)}/tools/settings`}
         />
       )}
 
@@ -3432,12 +3435,15 @@ function DangerCard({
   disabled,
   children,
   onCancel,
+  href,
 }: {
   title: string;
   desc: string;
   actionLabel: string;
-  onClick: () => void;
+  onClick?: () => void;
   disabled?: boolean;
+  /** The action is a way to another page, not a danger: a quiet card with a link in the button's place. */
+  href?: string;
   /** Between the words and the button (the leave confirm's Keep following). */
   children?: React.ReactNode;
   /** A Cancel beside the button, for a question asked in place. */
@@ -3448,9 +3454,10 @@ function DangerCard({
       style={{
         padding: 14,
         borderRadius: 12,
-        background:
-          "linear-gradient(180deg, rgba(232,77,77,0.16) 0%, rgba(232,77,77,0.04) 100%)",
-        border: "1px solid rgba(232,77,77,0.35)",
+        background: href
+          ? "rgba(255,255,255,0.04)"
+          : "linear-gradient(180deg, rgba(232,77,77,0.16) 0%, rgba(232,77,77,0.04) 100%)",
+        border: href ? "1px solid rgba(255,255,255,0.12)" : "1px solid rgba(232,77,77,0.35)",
       }}
     >
       <div style={{ fontFamily: "Fraunces, serif", fontWeight: 800, fontSize: 16, color: "#fff" }}>
@@ -3469,14 +3476,20 @@ function DangerCard({
       </p>
       {children}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-        <button
-          type="button"
-          onClick={onClick}
-          disabled={disabled}
-          className={modalDangerClass}
-        >
-          {actionLabel}
-        </button>
+        {href ? (
+          <Link href={href} className={modalCancelClass}>
+            {actionLabel}
+          </Link>
+        ) : (
+          <button
+            type="button"
+            onClick={onClick}
+            disabled={disabled}
+            className={modalDangerClass}
+          >
+            {actionLabel}
+          </button>
+        )}
         {onCancel ? (
           <button type="button" onClick={onCancel} disabled={disabled} className={modalCancelClass}>
             Cancel
@@ -3545,11 +3558,16 @@ function LeaveClubConfirm({
       {
         method: "DELETE",
         ...(org.hidden ? {} : { json: { keep_following: keep } }),
+        quiet: true,
         failure: fillCopy(ORG_COPY.menu.leaveFailed, { org: org.name }),
       },
     );
     setBusy(false);
-    if (!r.ok) return;
+    if (!r.ok) {
+      // The club's refusals (an owner, Dec 14) get their own line, as in Club settings.
+      toast({ message: r.action ? r.message : (orgErrorCopy(r.code) ?? r.message), tone: "error", action: r.action });
+      return;
+    }
     toast({ message: leaveToastText(org.name, r.data), tone: "info" });
     onLeft();
   };
@@ -10743,6 +10761,61 @@ export function EventIconTile({
   );
 }
 
+/** The event's face as the card and the opened event draw it. `now` is 0 until hydrated. */
+function openedFaceOf(ev: CampusEvent, now: number, cover: ReturnType<typeof useEventCoverSrc>): OpenedFace {
+  const startMs = Date.parse(ev.starts_at);
+  const timed = Number.isFinite(startMs);
+  return {
+    club: ev.org
+      ? { id: ev.org.id, name: ev.org.name, logo_url: ev.org.logo_url, verified: ev.org.verified }
+      : null,
+    // A legacy event with no club still says who made it, as the old card did.
+    clubSlot:
+      !ev.org && ev.creator?.handle ? (
+        <span style={{ fontSize: 14.5, fontWeight: 700 }}>@{ev.creator.handle}</span>
+      ) : undefined,
+    rightLabel: timed && now ? relativeDay(startMs, now) : null,
+    tile: timed ? dateTile(startMs, now || startMs) : null,
+    title: ev.title,
+    rows: {
+      time: { text: timed ? timeRange(startMs, Date.parse(ev.ends_at)) : null },
+      place: { text: ev.location || null },
+      details: { text: ev.description || null },
+    },
+    cover: cover.src ? { src: cover.src, onError: cover.onError } : null,
+    // Members only (Oct 22, 2026): only the club's members can see this card
+    // at all, so the chip tells them it isn't public.
+    membersOnly: isMembersOnly(ev),
+  };
+}
+
+/**
+ * An event that has ended, opened from a link to it (Dec 14, 2026): a notice
+ * tapped after the event lands on the club page's Past events, where the rows
+ * have no card to open. The face, who was there and what the club sent about it,
+ * with no keys: there is nothing left to answer. The caller keeps it open and
+ * hands focus back to its row.
+ */
+export function PastEventSheet({ ev, onClose }: { ev: CampusEvent; onClose: () => void }) {
+  const now = useCampusNow(60_000);
+  const cover = useEventCoverSrc(ev.cover_url);
+  return (
+    <OpenedEventSheet
+      face={openedFaceOf(ev, now, cover)}
+      rsvp={null}
+      modes={eventModeChipWords(ev)}
+      updates={ev.org ? { eventId: ev.id, club: ev.org.name, canRead: ev.viewer_can_manage || ev.viewer_status === "going" } : null}
+      counts={checkinCountLine(ev.checked_in_count, true, ev.viewer_can_manage)}
+      chatLine={false}
+      calendarHref={null}
+      onShare={null}
+      clubHref={null}
+      menu={[]}
+      onClose={onClose}
+    />
+  );
+}
+
 /** A "no" to the unchecked-club line: the RSVP is put back, with no error. */
 class UncheckedClubDeclined extends Error {}
 
@@ -11000,30 +11073,8 @@ export function EventCard({
   // load hides it and the card reads as before).
   const cover = useEventCoverSrc(ev.cover_url);
   const startMs = Date.parse(ev.starts_at);
-  const endMs = Date.parse(ev.ends_at);
   const timed = Number.isFinite(startMs);
-  const face: OpenedFace = {
-    club: ev.org
-      ? { id: ev.org.id, name: ev.org.name, logo_url: ev.org.logo_url, verified: ev.org.verified }
-      : null,
-    // A legacy event with no club still says who made it, as the old card did.
-    clubSlot:
-      !ev.org && ev.creator?.handle ? (
-        <span style={{ fontSize: 14.5, fontWeight: 700 }}>@{ev.creator.handle}</span>
-      ) : undefined,
-    rightLabel: timed && now ? relativeDay(startMs, now) : null,
-    tile: timed ? dateTile(startMs, now || startMs) : null,
-    title: ev.title,
-    rows: {
-      time: { text: timed ? timeRange(startMs, endMs) : null },
-      place: { text: ev.location || null },
-      details: { text: ev.description || null },
-    },
-    cover: cover.src ? { src: cover.src, onError: cover.onError } : null,
-    // Members only (Oct 22, 2026): only the club's members can see this card
-    // at all, so the chip tells them it isn't public.
-    membersOnly: isMembersOnly(ev),
-  };
+  const face = openedFaceOf(ev, now, cover);
   // Officers see the exact count (it's their event); everyone else from 5 up.
   const exact = ev.viewer_can_manage;
   const goingLine = goingWords(going, exact);
@@ -11297,6 +11348,11 @@ export function EventCard({
           }}
           modes={modeWords}
           asking={asking ? { words: asking, pending, onOpen: openRequests } : null}
+          // Read once the server has the answer, so saying Going brings the
+          // earlier updates (the route gives them to nobody else).
+          updates={
+            org ? { eventId: ev.id, club: org.name, canRead: ev.viewer_can_manage || (status === "going" && !busy) } : null
+          }
           counts={countsLine(going, interested, exact)}
           // Club chat v1: only the club's members join its event chat, and
           // not where the buttons are off (away with no RSVP to take back).
@@ -11326,6 +11382,12 @@ export function EventCard({
         onDone={() => {
           setAction(null);
           focusCard();
+        }}
+        onNext={(next) => {
+          // Who's going hands over to the composer: one sheet goes before the
+          // next comes, as a "···" pick does.
+          setAction(null);
+          window.setTimeout(() => setAction(next), 0);
         }}
         onRemoved={onRemoved}
         onUpdated={(next) => {
@@ -11397,9 +11459,18 @@ function useEventEnded(endsAt: string): boolean {
 // The Cancel / Delete confirm and its toast moved to opened-words.ts
 // (removeConfirmWords, removedToastWords; Dec 11, 2026), where node:test reads them.
 
+/** The club an event's update goes out as. A club event always carries its club; the plain words stand in if it didn't. */
+export function updateClubOf(ev: Pick<CampusEvent, "id" | "org_id" | "org">): UpdateClub {
+  return ev.org
+    ? { id: ev.org.id, name: ev.org.name, logo_url: ev.org.logo_url, verified: ev.org.verified }
+    : { id: ev.org_id ?? ev.id, name: "your club", verified: false };
+}
+
 /** What the opened event's "···" asked for, opened once its sheet has gone. */
 type EventCardAction =
   | { kind: "edit" }
+  /** Officers: one short text to everyone Going (Dec 14, 2026). */
+  | { kind: "update" }
   | { kind: "who" }
   | { kind: "report" }
   /** Officers: the By request event's Requests sheet (Dec 11, 2026). */
@@ -11411,7 +11482,7 @@ type EventCardAction =
 
 /**
  * The layers the opened event's "···" opens (round 5, Dec 7, 2026): Edit
- * (the New event sheet in edit mode), Who's going / Who came (the attendee list),
+ * (the New event sheet in edit mode), Send an update, Who's going / Who came (the attendee list),
  * Cancel / Delete (S68 officer tools, C5: the same confirm words) and Report.
  * EventCard renders it beside the face; each layer is portalled to <body>.
  *
@@ -11426,6 +11497,7 @@ function EventActionLayer({
   action,
   rsvpCount,
   onDone,
+  onNext,
   onRemoved,
   onUpdated,
   onWithdrawn,
@@ -11438,6 +11510,8 @@ function EventActionLayer({
   rsvpCount: number | null;
   /** The layer closed (done or not): the card takes focus back. */
   onDone: () => void;
+  /** This layer hands over to another one (Who's going → Send an update). */
+  onNext: (next: EventCardAction) => void;
   onRemoved: (id: string) => void;
   /** The event PATCH answered with, or null to refetch. */
   onUpdated: (next: CampusEvent | null) => void;
@@ -11566,8 +11640,19 @@ function EventActionLayer({
       />
     );
   }
+  if (action.kind === "update") {
+    return <EventUpdateSheet eventId={ev.id} club={updateClubOf(ev)} onClose={onDone} />;
+  }
   if (action.kind === "who") {
-    return <AttendeesModal eventId={ev.id} eventTitle={ev.title} ended={eventHasEnded(ev.ends_at)} onClose={onDone} />;
+    return (
+      <AttendeesModal
+        eventId={ev.id}
+        eventTitle={ev.title}
+        ended={eventHasEnded(ev.ends_at)}
+        onClose={onDone}
+        onSendUpdate={ev.org_id ? () => onNext({ kind: "update" }) : undefined}
+      />
+    );
   }
   return (
     <ReportSheet
@@ -11801,6 +11886,7 @@ export function AttendeesModal({
   eventTitle,
   ended,
   onClose,
+  onSendUpdate,
 }: {
   eventId: string;
   eventTitle: string;
@@ -11809,12 +11895,15 @@ export function AttendeesModal({
    *  and if the read brings no window). Openers that know should pass it. */
   ended?: boolean;
   onClose: () => void;
+  /** "Send an update" was pressed (SPEC.md part A, Dec 14, 2026): the opener
+   *  closes this sheet, then opens EventUpdateSheet. Omitted: no key (a past
+   *  event, or one with no club). */
+  onSendUpdate?: () => void;
 }) {
   const [lists, setLists] = useState<AttendeeLists | null>(null);
   // Who is looking (the route's `viewer_id`, R20): their own row has no Message.
   const [selfId, setSelfId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
   const clearingRef = useRef(false);
@@ -11978,7 +12067,7 @@ export function AttendeesModal({
           }
         : prev,
     );
-    // "Clear check-ins" goes with the count; the key ("Message all") is the
+    // "Clear check-ins" goes with the count; the key ("Send an update") is the
     // next control when there is one (else the sheet keeps focus itself).
     keyRef.current?.focus();
   };
@@ -11996,36 +12085,6 @@ export function AttendeesModal({
       window.location.href = `/messages?channel=${data.channel_id}`;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't start the chat.");
-    }
-  };
-
-  const messageAll = async () => {
-    if (busy) return;
-    // The whole Going list, checked in or not (contract 4.2).
-    const recipients = (lists?.going ?? []).map((a) => a.user.id);
-    if (recipients.length < 2) {
-      setError("Need at least 2 people marked Going to start a group chat.");
-      return;
-    }
-    setBusy(true);
-    setError(null);
-    try {
-      const res = await fetch("/api/me/threads", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: "group",
-          name: eventTitle.slice(0, 80),
-          members: recipients,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data?.ok) throw new Error(data?.error || `HTTP ${res.status}`);
-      window.location.href = `/messages?channel=${data.channel_id}`;
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't start the group chat.");
-    } finally {
-      setBusy(false);
     }
   };
 
@@ -12119,7 +12178,11 @@ export function AttendeesModal({
   ) : null;
 
   const showClear = checkin !== null && checkin.count > 0;
-  const showKey = goingCount >= 2;
+  // "Send an update" replaced the old group chat (Dec 14, 2026): one text to
+  // everyone Going, from the club. While the event is on, from 1 Going up;
+  // the composer says who it reaches (the server's number, not this list's).
+  const over = ended === true || (checkin !== null && now > 0 && now >= Date.parse(checkin.ends_at));
+  const showKey = onSendUpdate !== undefined && !over && goingCount >= 1;
   const clearButton = showClear ? (
     <button
       ref={clearRef}
@@ -12135,12 +12198,10 @@ export function AttendeesModal({
     <button
       ref={keyRef}
       type="button"
-      onClick={messageAll}
-      disabled={busy}
-      aria-busy={busy || undefined}
+      onClick={onSendUpdate}
       className={vbButton({ variant: "primary", block: phone })}
     >
-      {busy ? "Starting…" : `Message all (${goingCount})`}
+      {UPDATE_COPY.action}
     </button>
   ) : null;
   const keys =

@@ -160,3 +160,12 @@ test("snippet: one line, cut to 80 characters with an ellipsis", () => {
   assert.ok(!/[\s,]…$/.test(cut));
   assert.equal(words({ kind: "board_posted", subject: here(long) }).sub, `“${cut}”`);
 });
+
+test("updates to the people going, and a new owner (Dec 14, 2026): the event, never the words", () => {
+  const detail = { title: "Thursday night run", body: "Use the side door." };
+  assert.deepEqual(words({ kind: "event_update_sent", detail }), { line: "sent an update about Thursday night run", sub: null });
+  assert.deepEqual(words({ kind: "event_update_removed", detail }), { line: "removed an update about Thursday night run", sub: null });
+  assert.equal(words({ kind: "event_update_sent" }).line, "sent an update about an event");
+  assert.deepEqual(words({ kind: "owner_changed", target: priya }), { line: "made Priya the owner", sub: null });
+  assert.equal(words({ kind: "owner_changed", target: null }).line, "made someone the owner");
+});

@@ -322,7 +322,9 @@ async function countCheckins(
  * the cover key cleared (service role, only while it isn't hidden yet; no
  * row = 404). Its RSVPs and check-ins stay, so who came this term still
  * shows it to the club's officers. Its event chat goes (the channel, and
- * its messages with it), its requests to go go, its cover file goes unless
+ * its messages with it), its requests to go go, its updates go (and their
+ * notices and queued pushes with them, by cascade: Dec 14, 2026, a cancelled
+ * event's words don't outlive it), its cover file goes unless
  * something still needs it, and the Club log line is written here (the
  * database's line fires only on a real delete): "deleted a past event" when
  * it had ended, "cancelled an event" when it was under way, whose people
@@ -347,12 +349,14 @@ async function hideEvent(
   }
   if (!hidden || hidden.length !== 1) return fail(404, "not_found", GONE);
 
-  const [chat, asks] = await Promise.all([
+  const [chat, asks, updates] = await Promise.all([
     service.from("channels").delete().eq("event_id", event.id),
     service.from("event_requests").delete().eq("event_id", event.id),
+    service.from("event_updates").delete().eq("event_id", event.id),
   ]);
   if (chat.error) console.error(tag, "chat", { eventId: event.id, code: chat.error.code });
   if (asks.error) console.error(tag, "requests", { eventId: event.id, code: asks.error.code });
+  if (updates.error) console.error(tag, "updates", { eventId: event.id, code: updates.error.code });
 
   const ended = !(Date.parse(event.ends_at) > opts.nowMs);
   await recordClubLog(service, {

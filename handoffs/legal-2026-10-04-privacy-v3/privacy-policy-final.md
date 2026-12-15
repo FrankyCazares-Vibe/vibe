@@ -1,6 +1,6 @@
 # Vibe Privacy Policy
 
-Effective December 12, 2026
+Effective December 14, 2026
 
 Vibe is a campus social app for people with an Indiana University or Purdue University email address. It is run by **CONNECTVIBE. LLC**, an Indiana limited liability company. In this policy, "we" means that company. Vibe is independent. It is not run or backed by Indiana University, Purdue University, or any campus, school or club.
 
@@ -110,10 +110,11 @@ Your profile holds:
 
 - Posts, drafts, comments, likes, reposts and saves.
 - Who you follow and who follows you.
-- Clubs: memberships and roles, the title a club's owner or an officer gave you, clubs you follow, requests to join with your message, and invites. Asking to join a club also follows it. If a club's owner or an officer takes you out of the club, adds you to a room, gives you a title or removes you as a follower, we store who did it and when.
+- Clubs: memberships and roles, the title a club's owner or an officer gave you, clubs you follow, requests to join with your message, and invites. Asking to join a club also follows it. If a club's owner or an officer takes you out of the club, adds you to a room, gives you a title or removes you as a follower, we store who did it and when. If a club's owner asks an officer to take the club over, we store who asked whom, when, and when the offer runs out. We also store when a club last changed owners. The Vibe team's admin tools show that date. No other screen does, but a signed-in account could still read it.
 - The Club log: what a club's owner and officers do with the club, and which of them did it (section 5f). It never records what members or followers read, open, tap or RSVP to.
 - Club events and whether each is marked "Members only", shown only to clubs it invites (and which ones) or By request, the cover photo and the icon its club picked for it, your RSVPs (Going or Interested), your requests to go to By request events and whether each is waiting, approved or declined, with when you asked and when it was answered, and personal calendar entries.
 - Event check-ins: the club events you checked in at. You check in yourself, with the 4-digit code or the QR code on the club's check-in screen, or the club's owner or an officer marks you as here. Our database does not store the time you checked in or which way you did it, but Vercel's visit logs can show both (section 6). If a club deletes an event after it ends, or after people checked in, the event is hidden and your check-in stays (section 8).
+- Updates about an event: a short text a club's owner or an officer sends to the people who said Going. We store its words, who sent it, when, and how many people it reached. If it is removed, we also store who removed it and when.
 - Messages and everything in them.
 - Message requests (section 5e): who asked whom, the chat, when, whether and when the one text was sent, and when a request was declined. A request's record is deleted when the person asked accepts, replies or starts a direct chat with the sender. A decline is kept 30 days (section 8).
 - Which messages are pinned in a chat, who pinned each one, and when.
@@ -167,7 +168,7 @@ Vibe makes one automatic check. Before your text is saved, messages included, it
 
 **Paying for Vibe+.** Vibe+ exists today only on accounts we give it to (section 5d). Once billing is on, you pay on Stripe's own pages and card numbers never reach us. We send Stripe only your Vibe account ID (a random label Vibe gives each account). We store your Stripe customer and subscription numbers, your Vibe+ status and a list of payment events. Vibe+ is not sold inside the iPhone or Android app.
 
-**Notifications to your phone or browser.** If you turn them on, we store the notification address your device gives us until you sign out, turn them off or delete your account. When you mark Going on an event, Vibe reminds you the day before and an hour before it starts, in Otto and, with notifications on, on your device; the Event reminders switch in Settings turns the device reminders off. A notification about something a person did shows their name, and that includes an invite to a club or an approved request to join one. A club's notices about its events, its Board and roles show the club's name or no name at all, never the officer's. When someone asks to go to a club's By request event, its owner and officers get a notice that names the event, not the person. When the club approves your request, the notice says you are in and names the club or no one, never the officer. A decline sends no notice. With previews on, a notification can show up to 100 characters of the message. Browser notifications travel encrypted through the browser maker's service (Google, Apple, Mozilla or Microsoft). App notifications go through Firebase, a Google service, and on iPhone through Apple as well. Both companies can read them. After your first yes in the app, Firebase contacts Google each time the app opens, even after you turn notifications off or sign out.
+**Notifications to your phone or browser.** If you turn them on, we store the notification address your device gives us until you sign out, turn them off or delete your account. When you mark Going on an event, Vibe reminds you the day before and an hour before it starts, in Otto and, with notifications on, on your device; the Event reminders switch in Settings turns the device reminders off. A notification about something a person did shows their name, and that includes an invite to a club or an approved request to join one. A club's notices about its events, its Board and roles show the club's name or no name at all, never the officer's. When someone asks to go to a club's By request event, its owner and officers get a notice that names the event, not the person. When the club approves your request, the notice says you are in and names the club or no one, never the officer. A decline sends no notice. A club can also send an update about an event to the people who said Going. It lands in Otto and, with notifications and Event reminders on, on your device. With previews on, its notification can show the club's name and the start of its words. The notices about handing a club over name the club or no one, never a person. The officer who is asked sees who asked inside Club settings. With previews on, a notification can show up to 100 characters of the message. Browser notifications travel encrypted through the browser maker's service (Google, Apple, Mozilla or Microsoft). App notifications go through Firebase, a Google service, and on iPhone through Apple as well. Both companies can read them. After your first yes in the app, Firebase contacts Google each time the app opens, even after you turn notifications off or sign out.
 
 ### 3g. What if I email Vibe?
 
@@ -228,6 +229,8 @@ One paid feature lets a person see who looked at them. With Vibe+, they see the 
 | Club events, with Going and Interested totals | Any signed-in account, except an event its club marks "Members only", which only the club's members see, or shows only to clubs it invites, which only the members of those clubs and of the club see. An event the club deleted after it ended, or after people checked in, only its owner and officers see |
 | Your request to go to a By request event | You, and the club's owner and officers. Nobody else sees who asked or how many did |
 | Which clubs an event invites | The club's owner and officers. A member of an invited club sees that their club is invited |
+| An update a club sends about an event | The people who said Going, and the club's owner and officers. It shows the club, not who sent it. The club's owner and officers can see who sent it, in the Club log |
+| An offer to hand over a club | The club's owner and the officer who was asked. Once someone takes over, the Club log shows it |
 | How many people checked in at an event | Any signed-in account that can see the event, once at least 5 have checked in. The club's owner and officers see the exact number. So does anyone who can see the check-in screen at the door |
 | Drafts, saved posts, your mute list, your personal calendar, the clubs you hid from your profile and your list of the clubs you follow | Only you. A club's owner and officers still see that you follow it |
 | Your sign-in email or sign-in ID, school email, personal email, and any school email typed at the quick sign-up | Only you, except your starter name (section 3a). A short form of your sign-in email can be emailed to your own school or personal inbox (section 4) |
@@ -318,19 +321,25 @@ A club is run by its owner and its officers. Only the owner makes a member an of
 - **The club's owner and officers** also see pending requests to join, with your message. If the club took you out before, the request carries a "Removed before" mark. They see how many people joined the club through its members' link, never who (section 11). They can remove a club room message. It is then hidden from everyone but its author, not deleted, and we record who removed it. On the Board, the Club log shows the club's owner and officers who removed it.
 - Nobody who runs a club is shown email addresses, reports or who muted the club's posts. If they try to remove a message that has an open report, the app tells them one is open.
 
-**The Club log.** Each club has one. Posts, events and Board posts show the club, not the officer who made them. The Club log is where the club's owner and officers see which of them did what with the club. It lists:
+**Updates about an event.** The club's owner and officers can send a short update about an event to the people who said Going, including people who are not in the club. It comes from the club, and nobody can reply to it. It stays on the event for the people who said Going and for the club's owner and officers. Someone who says Going later sees the earlier ones too. The people who get it are not shown who sent it. The club's owner and officers can see that in the Club log. They also see how many people each update reached. The club's owner, an officer or the Vibe team can remove an update. It then goes from the event and from Otto for everyone, but we keep it, hidden (section 8). A notification already on someone's phone or computer can still show it.
+
+**Handing the club over.** The owner can ask one officer to become the owner. Only the two of them can see the offer. It stops working after 7 days. If the officer says yes, they become the owner and the old owner becomes an officer. The owner can call the offer off, and the officer can say no. A club the Vibe team has hidden cannot be handed over.
+
+**The Club log.** Each club has one. Posts, events, updates and Board posts show the club, not the officer who made them. The Club log is where the club's owner and officers see which of them did what with the club. It lists:
 
 - posting to the club's page, and editing or deleting those posts;
 - posting an event, changing its time or place, cancelling it, starting check-in and marking people as here;
+- sending an update about an event, and removing one;
 - posting to the Board and removing a message there;
 - letting people into the club, making someone an officer, giving or changing a title, and removing a member or a follower;
+- handing the club to a new owner;
 - changing the club's name, picture, words or who can join.
 
 Each line shows the officer who did it and when. Only the club's current owner and officers can see it. Someone who stops being an officer can no longer see it. Nobody can edit a line or delete one early: our database refuses it. The cofounder with direct access (section 1) could still reach it.
 
 - **What it never holds.** It never records what members or followers read, open, tap or RSVP to.
-- **Words.** It does not keep the words of a post or a Board message. It shows them from the post or message itself while that is still there. When a post is deleted, its words are gone from the log too, and the line only says that a post was deleted. A line about an event keeps the event's name and, for a change, its old and new time or place, so the line still reads after the event is cancelled or deleted. A line about a title keeps the title.
-- **People.** For letting people in and marking people as here, a line shows how many. The person an officer made an officer, gave a title or removed is shown by name. If that person deletes their account, the line says "someone". If an officer deletes their account, their lines stay and read "A former officer".
+- **Words.** It does not keep the words of a post or a Board message. It shows them from the post or message itself while that is still there. When a post is deleted, its words are gone from the log too, and the line only says that a post was deleted. It never shows the words of an update. A line about an event keeps the event's name and, for a change, its old and new time or place, so the line still reads after the event is cancelled or deleted. A line about a title keeps the title.
+- **People.** For letting people in and marking people as here, a line shows how many. The person an officer made an officer, gave a title or removed is shown by name, and so is a new owner. If that person deletes their account, the line says "someone". If an officer deletes their account, their lines stay and read "A former officer".
 - **How long.** Each line is deleted a year after it was written, or sooner if the club is deleted.
 
 ### 5g. What can only I see?
@@ -366,7 +375,7 @@ Outside these cases, a copy of a message's text could reach Sentry, the service 
 
 Before a message is saved, software checks its text against a short list of blocked words and refuses the message on a match (section 3e).
 
-**Reports.** When you report something, we keep a copy of it as it was: its text, links to its photos and videos, and the owner's name and handle. All three cofounders can see that copy. A new report also emails the three cofounders that one came in, without its content. The person reported is not told about the report or who filed it, though they may guess. People on the Vibe team decide reports, suspensions and bans, not software. We aim to look at each report within 24 hours.
+**Reports.** When you report something, we keep a copy of it as it was: its text, links to its photos and videos, and the owner's name and handle. When you report an event, the copy also holds the updates about it that you could see, with when each was sent and the account ID of who sent it. All three cofounders can see that copy. A new report also emails the three cofounders that one came in, without its content. The person reported is not told about the report or who filed it, though they may guess. People on the Vibe team decide reports, suspensions and bans, not software. We aim to look at each report within 24 hours.
 
 **Removed content.** If the Vibe team removes your post or comment, you still see its text, marked as removed with the reason. A message they remove also stays visible to you and to nobody else, marked as removed. A removed post's photo is hidden from everyone, and the comments under it are hidden from everyone but their writers. Nobody else sees removed content, apart from the Vibe team.
 
@@ -439,6 +448,8 @@ Vibe does not delete things just because they are old. They stay until you, a cl
 | The clubs an event invites | An owner or officer takes a club off the list, or the event or the club is deleted |
 | Event check-ins | You remove yours, the club's owner or an officer takes it off or clears the event's check-ins, or the club, your account or the account that made the event is deleted. When the club deletes an event after it ends, or after people checked in, the event is hidden and keeps its check-ins. Leaving the club, or being taken out of it, does not remove them. Nor does a block |
 | Events | An owner or officer cancels the event before it ends and before anyone checked in, or the club or the account that made it is deleted. An event the club deletes after it ends, or after people checked in, is hidden instead: only the club's current owner and officers still see it, in who came, and you still see your own check-in at it in Settings. It stays until the club or the account that made it is deleted |
+| An update about an event | Deleted with the event, or when the club deletes the event after it ends or after people checked in. One that was removed is hidden from everyone and kept until then. If the account that sent it is deleted, the update stays, with the sender's name taken off. If the event was reported, the report keeps its copy |
+| An offer to hand over a club | The officer answers it, the owner calls it off or makes a new one in its place, either person leaves the club or changes role, the Vibe team hides the club, or the club or either account is deleted. It stops working after 7 days, but nothing deletes it on that day |
 | Join requests and invites | The club or your account is deleted |
 | A title a club gave you | An owner or officer changes or removes it, you leave or are taken out of the club, or the club or your account is deleted |
 | A mute on a club's posts | You unmute it, or the club or your account is deleted |
@@ -508,6 +519,7 @@ What happens, in order:
    - your email addresses, any school email typed at the quick sign-up, your profile and your proof of agreement;
    - everything you posted, sent, liked, saved or voted on;
    - your follows, message requests, requests to go, club memberships and titles, RSVPs, event check-ins, blocks and mutes, club mutes included;
+   - any offer to hand over a club that you made or were sent;
    - the records of what you viewed and of who viewed you;
    - your notifications, your waitlist entry and the record of which club link let you in.
 
@@ -515,12 +527,12 @@ What happens, in order:
 
 If step 1 or 2 fails, the account is not deleted and you can try again. If step 3 fails, your files are already deleted, and trying again finishes the job.
 
-**What do other people lose when I delete my account?** Messages you sent are deleted from other people's chats, with any pins on them, the replies under your Board posts and the votes on polls you posted. Other people's comments, likes and reposts on your posts go with the posts. Posts and events you made as a club are deleted, and each event takes everyone's RSVPs, check-ins and its whole chat with it.
+**What do other people lose when I delete my account?** Messages you sent are deleted from other people's chats, with any pins on them, the replies under your Board posts and the votes on polls you posted. Other people's comments, likes and reposts on your posts go with the posts. Posts and events you made as a club are deleted, and each event takes everyone's RSVPs, check-ins and its whole chat with it, and the updates sent about it.
 
 **What stays with Vibe after deletion.**
 
 - **Suspension and ban records.** For either one we keep which it was, its dates, the reason and the team's private note. We also keep up to two scrambled codes (section 3d): one made from your school email and one from your sign-in email. The scrambled code from your school email stops that address being verified on another account while the suspension or ban lasts.
-- **Reports about you,** with the copy of what was reported. Reports you filed stay, with your name taken off.
+- **Reports about you,** with the copy of what was reported. Reports you filed stay, with your name taken off. If you sent an update about an event that was reported, the report can keep its words and your old account ID.
 - **The moderation log:** your old account ID, your handle at the time and, for a photo that was removed, the old photo's address.
 - **Evidence files.** These are:
   - the photos and videos of a post, if the Vibe team removed it or if a report on it is open or was acted on;
@@ -531,7 +543,7 @@ If step 1 or 2 fails, the account is not deleted and you can try again. If step 
   A photo already kept as evidence stays, even if the report was dismissed.
 - **The files that deleting your account misses** (section 8).
 - **Messages you pinned.** A message someone else wrote stays pinned. The record of who pinned it is emptied.
-- **Club records of things you did as a club owner or officer,** such as titles you gave and followers you removed, with your name taken off. Your lines in a club's Club log stay until their year is up, and read "A former officer" (section 5f). While you're the only owner of a club with other people in it, you can't delete your account. A club you own with nobody else in it is deleted with your account, unless the Vibe team has hidden it for review: then it stays, with no owner.
+- **Club records of things you did as a club owner or officer,** such as titles you gave, followers you removed and updates you sent about an event someone else made, with your name taken off. Your lines in a club's Club log stay until their year is up, and read "A former officer" (section 5f). While you're the only owner of a club with other people in it, you can't delete your account. Hand it to one of its officers first, in Club settings (section 5f). A club you own with nobody else in it is deleted with your account, unless the Vibe team has hidden it for review: then it stays, with no owner.
 - **Our email log,** without the scrambled code or your account ID. It keeps the reference number Resend gave each message.
 - **The sign-in log.** The sign-in system's log of sign-in activity (section 3d) sits in our database at Supabase. It can hold your email address and IP address. It is not tied to your account, and nothing in Vibe clears it today.
 - **Abuse counts,** until they are cleared.

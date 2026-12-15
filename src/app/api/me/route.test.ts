@@ -3,8 +3,8 @@
  * B6 + B7), against fakes: an in-memory service client, billing, the file
  * purge and the waitlist step. Every branch:
  *   - the only owner of a club with other members: 409 naming the club,
- *     "To hand your club to someone else, message Vibe.", nothing deleted
- *     (not even Vibe+ closed);
+ *     "Hand it to one of its officers first, in Club settings.", nothing
+ *     deleted (not even Vibe+ closed);
  *   - a club with nobody else in it goes with the account, through the
  *     club's own delete (its posts' files swept), after billing and before
  *     the file purge;
@@ -13,7 +13,9 @@
  *   - a club moderators hid, alone, stays as it is;
  *   - a failed read or a failed club delete keeps the account;
  *   - a suspended or banned owner gets both refusals worded to send them to
- *     the help address (they can't cancel an event or message anyone).
+ *     the help address (they can't cancel an event or hand a club over);
+ *   - offers to hand them a club end before the clubs are read, and the clubs
+ *     are read again right before the account goes (Dec 14).
  * No live database.
  *
  * Run with:
@@ -49,12 +51,15 @@ const STUBS: Record<string, string> = {
   "@/lib/billing/stripe": stub(
     "export const getStripe = () => null;\nexport const isStripeResourceMissing = () => false;\nexport const logBillingError = () => {};",
   ),
-  "@/lib/profile/storage-purge": stub(`export async function purgeUserUploads() { ${W}.log.push('purge'); return {}; }`),
+  "@/lib/profile/storage-purge": stub(`export async function purgeUserUploads() { ${W}.log.push('purge'); ${W}.onPurge(); return {}; }`),
   "@/lib/waitlist/store": stub(
     "export async function forgetWaitlistForUser() {}\nexport async function forgetAllowlistAddress() {}",
   ),
   "@/lib/moderation/access": stub(
     `export async function getActiveRestriction() { ${W}.log.push('restriction-read'); return ${W}.restriction; }`,
+  ),
+  "@/lib/orgs/handover-notices": stub(
+    `export async function dropHandoverOffer(service, n) { ${W}.log.push('offer-notice:' + n.orgId + ':' + n.userId); }\nexport async function sendHandoverNotice() {}`,
   ),
   "@/lib/posts/delete-media-store": stub(
     `export async function purgeDeletedClubMedia(service, orgId, gone) { ${W}.log.push('club-files:' + orgId + ':' + gone.map((p) => p.id).join(',')); return {}; }`,
@@ -103,13 +108,15 @@ function fakeClient(tables: Tables, fail: Set<string>, log: string[]) {
       if (fail.has(`${table}:${op}`)) return { data: null, error: { code: "XX000", message: "boom" }, count: null };
       const rows = (tables[table] ?? []).filter((r) => filters.every((f) => f(r)));
       if (op === "delete") {
+        // Nothing matched: nothing happened, so nothing to log.
+        if (rows.length === 0) return { data: [], error: null };
         log.push(`delete:${table}:${rows.map((r) => r.id).join(",")}`);
         tables[table] = (tables[table] ?? []).filter((r) => !rows.includes(r));
         const ids = new Set(rows.map((r) => r.id));
         for (const child of ["posts", "events", "org_members"]) {
           tables[child] = (tables[child] ?? []).filter((r) => !ids.has(r.org_id));
         }
-        return { data: null, error: null };
+        return { data: rows, error: null };
       }
       const data = rows.slice(0, max);
       return { data: head ? null : data, error: null, count: data.length };
@@ -145,6 +152,9 @@ type Opts = {
   fail?: string[];
   billingFails?: boolean;
   restriction?: Restriction;
+  offers?: Row[];
+  /** What else happens while the files are being removed. */
+  onPurge?: (tables: Tables) => void;
 };
 
 function world(opts: Opts = {}) {
@@ -159,6 +169,7 @@ function world(opts: Opts = {}) {
     ]),
     events: opts.events ?? [],
     rsvps: opts.rsvps ?? [],
+    org_handovers: opts.offers ?? [],
     posts: clubs.map((c) => ({ id: `post-${c.name}`, org_id: c.id, user_id: ME, media_url: null, media_thumbnail_url: null, removed_at: null })),
   };
   const log: string[] = [];
@@ -166,6 +177,7 @@ function world(opts: Opts = {}) {
     client: fakeClient(tables, new Set(opts.fail ?? []), log),
     billingFails: opts.billingFails ?? false,
     restriction: opts.restriction ?? { ok: true, restriction: null },
+    onPurge: () => opts.onPurge?.(tables),
     log,
   };
   return { tables, log, has: (id: string) => tables.orgs.some((o) => o.id === id) };
@@ -195,7 +207,7 @@ test("B6: the only owner of a club with other members gets 409 naming it; nothin
   const { status, body } = await del();
   assert.equal(status, 409);
   assert.equal(body.code, "owns_club_with_members");
-  assert.equal(body.error, "You're the only owner of Chess Club, and it has other members. To hand your club to someone else, message Vibe.");
+  assert.equal(body.error, "You're the only owner of Chess Club, and it has other members. Hand it to one of its officers first, in Club settings.");
   assert.ok(w.has(BUSY));
   assert.deepEqual(w.log, ["restriction-read"]);
 });
@@ -308,7 +320,7 @@ test("restricted owner, B7: the refusal sends them to the help address, not to c
   }
 });
 
-test("restricted owner, B6: the refusal sends them to the help address, not to message Vibe", async () => {
+test("restricted owner, B6: the refusal sends them to the help address, not to Club settings", async () => {
   const w = world({ clubs: [{ id: BUSY, name: "Chess Club", members: [MEMBER] }], restriction: SUSPENDED });
   const { status, body } = await del();
   assert.equal(status, 409);
@@ -425,4 +437,113 @@ test("made event: a failed events or RSVP read is 500 and deletes nothing", asyn
     assert.equal(body.error, "Couldn't check your clubs, so nothing was deleted. Please try again.", fail);
     assert.deepEqual(w.log, [], fail);
   }
+});
+
+// ── Taking over a club while deleting the account (Dec 14) ──────────────────
+
+const offerTo = (user: string, org: string): Row => ({ id: `offer-${org}`, org_id: org, from_user: MEMBER, to_user: user });
+/** The swap `org_handover_accept` makes. */
+const takeOver = (org: string) => (tables: Tables) => {
+  for (const o of tables.orgs) if (o.id === org) o.owner_id = ME;
+  for (const m of tables.org_members) if (m.org_id === org) m.role = m.user_id === ME ? "owner" : "admin";
+};
+
+test("an offer to hand them a club ends first (the database takes its notice); another person's offer stays", async () => {
+  const clubs = [
+    { id: THEIRS, name: "Run", owner: MEMBER, admins: [ME] },
+    { id: BUSY, name: "Chess", owner: MEMBER, admins: [GUEST] },
+  ];
+  const w = world({ clubs, offers: [offerTo(ME, THEIRS), offerTo(GUEST, BUSY)] });
+  assert.equal((await del()).status, 200);
+  assert.deepEqual(w.log, [`delete:org_handovers:offer-${THEIRS}`, "billing", "purge", `deleteUser:${ME}`]);
+  assert.deepEqual(w.tables.org_handovers.map((o) => o.org_id), [BUSY]);
+});
+
+test("offers that can't be ended keep the account: 500, nothing deleted", async () => {
+  const w = world({ offers: [offerTo(ME, THEIRS)], fail: ["org_handovers:delete"] });
+  const { status, body } = await del();
+  assert.equal(status, 500);
+  assert.equal(body.error, "Couldn't check your clubs, so nothing was deleted. Please try again.");
+  assert.deepEqual(w.log, []);
+});
+
+test("a club they came to own while the files went keeps the account (409), so no club loses its only owner", async () => {
+  const w = world({ clubs: [{ id: THEIRS, name: "Run", owner: MEMBER, admins: [ME] }], onPurge: takeOver(THEIRS) });
+  const { status, body } = await del();
+  assert.equal(status, 409);
+  assert.equal(body.code, "owns_club_with_members");
+  assert.match(body.error ?? "", /^You're the only owner of Run, and it has other members\. Hand it/);
+  // Too late for "nothing was deleted": the line says what already went.
+  assert.match(body.error ?? "", / Your uploaded files were already removed\.$/);
+  assert.ok(w.has(THEIRS) && !accountGone(w.log));
+});
+
+test("a refused delete keeps the offers made to them: the refusals are read before any offer ends", async () => {
+  const clubs = [
+    { id: THEIRS, name: "Run", owner: MEMBER, admins: [ME] },
+    { id: BUSY, name: "Chess", members: [MEMBER] },
+  ];
+  const w = world({ clubs, offers: [offerTo(ME, THEIRS)] });
+  const { status, body } = await del();
+  assert.equal(status, 409);
+  assert.equal(body.code, "owns_club_with_members");
+  assert.deepEqual(w.log, ["restriction-read"]);
+  assert.deepEqual(w.tables.org_handovers.map((o) => o.org_id), [THEIRS]);
+
+  // The same for an event they made with people going.
+  const made = world({
+    clubs: [{ id: THEIRS, name: "Run", owner: MEMBER, admins: [ME] }],
+    offers: [offerTo(ME, THEIRS)],
+    events: [madeBy(THEIRS)],
+    rsvps: [{ event_id: EVENT, user_id: GUEST, status: "going" }],
+  });
+  assert.equal((await del()).body.code, "made_event_has_people");
+  assert.deepEqual(made.tables.org_handovers.map((o) => o.org_id), [THEIRS]);
+});
+
+test("a club taken over just before the offers end refuses before billing: only the offers went", async () => {
+  const w = world({ clubs: [{ id: THEIRS, name: "Run", owner: MEMBER, admins: [ME] }], offers: [offerTo(ME, BUSY)] });
+  const md = (globalThis as unknown as { __md: { client: { from: (t: string) => unknown } } }).__md;
+  const from = md.client.from;
+  md.client.from = (t) => {
+    if (t === "org_handovers") takeOver(THEIRS)(w.tables);
+    return from(t);
+  };
+  const { status, body } = await del();
+  assert.equal(status, 409);
+  assert.equal(body.code, "owns_club_with_members");
+  assert.doesNotMatch(body.error ?? "", /already removed/);
+  assert.ok(!w.log.includes("billing") && !w.log.includes("purge") && !accountGone(w.log));
+});
+
+test("a late refusal names a closed Vibe+ and deleted alone clubs too", async () => {
+  const w = world({
+    clubs: [{ id: SOLO, name: "Film" }, { id: THEIRS, name: "Run", owner: MEMBER, admins: [ME] }],
+    onPurge: takeOver(THEIRS),
+  });
+  const { status, body } = await del();
+  assert.equal(status, 409);
+  assert.match(body.error ?? "", / Your clubs with nobody else in them were deleted\. Your uploaded files were already removed\.$/);
+  assert.ok(!w.has(SOLO) && !accountGone(w.log));
+});
+
+test("a club of theirs handed over before its delete is the new owner's: it stays, and the account still goes", async () => {
+  const w = world({ clubs: [{ id: SOLO, name: "Film" }] });
+  const orgs = w.tables.orgs;
+  // The new owner took it between the clubs read and the delete.
+  const md = (globalThis as unknown as { __md: { client: { from: (t: string) => { select: unknown } } } }).__md;
+  const from = md.client.from;
+  md.client.from = (t) => {
+    if (t === "posts") orgs[0].owner_id = MEMBER;
+    return from(t);
+  };
+  assert.equal((await del()).status, 200);
+  assert.ok(w.has(SOLO));
+  assert.ok(!w.log.some((l) => l.startsWith("club-files:")), "none of the club's files are touched");
+  assert.ok(accountGone(w.log));
+});
+
+test("a hidden club with other people in it can't be handed over in the app: the line sends them to the help address", async () => {
+  world({ clubs: [{ id: BUSY, name: "Chess", hidden: true, members: [MEMBER] }] });
+  assert.match((await del()).body.error ?? "", /To hand it to someone else, email help@connectvibe\.app\.$/);
 });

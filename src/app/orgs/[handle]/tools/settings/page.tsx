@@ -7,8 +7,8 @@ import { ToolsFailed, ToolsPage } from "../frame";
 import { loadOfficerClub, toolsPath } from "../load-officer-club";
 
 /**
- * `/orgs/<handle>/tools/settings`: the Board switch, and leaving or
- * deleting the club (Club tools, the club's view wave 2, C10). The owner
+ * `/orgs/<handle>/tools/settings`: the Board switch, handing the club to
+ * an officer (Dec 14, 2026), and leaving or deleting it (Club tools, the club's view wave 2, C10). The owner
  * and officers only (`loadOfficerClub`); who can join and the page's own
  * words live in Edit page.
  */

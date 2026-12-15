@@ -82,6 +82,8 @@ function cleanDetail(kind: ClubLogKind, raw: unknown): Record<string, unknown> |
     case "event_posted":
     case "checkin_started":
     case "checkin_marked":
+    case "event_update_sent":
+    case "event_update_removed":
       return title ? { title } : {};
     case "event_cancelled":
       return { ...(title ? { title } : {}), ...(d.ended === true ? { ended: true } : {}) };

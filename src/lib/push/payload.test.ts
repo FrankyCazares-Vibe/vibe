@@ -796,3 +796,59 @@ test("both request kinds ride shared switches: asks with Club invites, approvals
   assert.deepEqual(P.deliveryFor("event_request"), { ttlSec: 86_400, urgency: "normal" });
   assert.deepEqual(P.deliveryFor("event_request_approved"), { ttlSec: 86_400, urgency: "normal" });
 });
+
+// ── An event update, and handing a club over (Dec 14, 2026) ─────────────────
+
+const UPDATE = "66666666-6666-4666-8666-666666666666";
+const update = (text: string | null, club: PushClub | null = PUBLIC_CLUB): PushEvent => ({
+  kind: "event_update", eventId: EVENT, updateId: UPDATE, club, text,
+});
+const UPDATE_PLAIN = "An event you're going to has an update.";
+
+test("an update: the club and its words together, or one plain line", () => {
+  const m = build(update("The door is on\nthe 11th Street side."));
+  assert.deepEqual([m.title, m.body], ["Event update", "Chess Club: The door is on the 11th Street side."]);
+  assert.equal(m.url, `${ORIGIN}/orgs/chess?event=${EVENT}`);
+  assert.equal(m.chat, false);
+  // The words alone can give a club away, so they never show without its name.
+  for (const club of [
+    INVITE_ONLY, { ...PUBLIC_CLUB, audience: "iu" }, { ...PUBLIC_CLUB, is_public: false },
+    { ...PUBLIC_CLUB, hidden_at: "2026-09-01T00:00:00Z" }, { ...PUBLIC_CLUB, name: BLOCKED }, null,
+  ]) {
+    assert.equal(build(update("Bring the pledge list.", club)).body, UPDATE_PLAIN, JSON.stringify(club));
+  }
+  assert.equal(build(update("Bring the list."), { previews: false }).body, UPDATE_PLAIN);
+  for (const text of [BLOCKED, "   ", null]) assert.equal(build(update(text)).body, UPDATE_PLAIN);
+  // The longest an update can be still fits the lock screen's 100.
+  const long = build(update("word ".repeat(56))).body;
+  assert.ok(Array.from(long).length <= P.BODY_MAX && long.startsWith("Chess Club: word") && long.endsWith("…"), long);
+});
+
+test("an update: a tag each, the reminders' switch, and it wakes the phone for 6 hours", () => {
+  assert.equal(build(update("a")).tag, `event_update:${UPDATE}`);
+  assert.equal(P.switchFor("event_update"), "event_reminder");
+  assert.ok(!P.ALWAYS_ON_PUSH_KINDS.includes("event_update"), "free text can be turned off");
+  assert.ok(!(P.PUSH_KINDS as readonly string[]).includes("event_update"), "no switch of its own");
+  assert.equal(P.pushKindOn(P.parsePushPrefs({ push: { off: ["event_reminder"] } }), "event_update"), false);
+  assert.equal(P.pushKindOn(P.parsePushPrefs({}), "event_update"), true);
+  assert.deepEqual(P.deliveryFor("event_update"), { ttlSec: 21_600, urgency: "high" });
+});
+
+test("a hand-over names the club only when it may be named, never a person, and rides the roles switch", () => {
+  const b = (kind: "club_handover_offer" | "club_handover_done" | "club_handover_declined", club = PUBLIC_CLUB) =>
+    build({ kind, orgId: ORG, club });
+  assert.equal(b("club_handover_offer").body, "Chess Club wants you to be its owner");
+  assert.equal(b("club_handover_done").body, "Chess Club has a new owner");
+  assert.equal(b("club_handover_declined").body, "Your officer said no to taking over Chess Club");
+  assert.equal(b("club_handover_offer", INVITE_ONLY).body, "One of your clubs wants you to be its owner");
+  assert.equal(b("club_handover_done", INVITE_ONLY).body, "One of your clubs has a new owner");
+  assert.equal(b("club_handover_declined", INVITE_ONLY).body, "Your officer said no to taking over your club");
+  assert.equal(b("club_handover_offer").url, `${ORIGIN}/orgs/chess/tools/settings`);
+  assert.equal(b("club_handover_declined").url, `${ORIGIN}/orgs/chess/tools/settings`);
+  assert.equal(b("club_handover_done").url, `${ORIGIN}/orgs/chess`);
+  for (const k of ["club_handover_offer", "club_handover_done", "club_handover_declined"] as const) {
+    assert.equal(P.switchFor(k), "club_role", k);
+    assert.deepEqual(P.deliveryFor(k), { ttlSec: 86_400, urgency: "normal" }, k);
+    assert.ok(Array.from(b(k, { ...PUBLIC_CLUB, name: "W".repeat(60) }).body).length <= P.BODY_MAX, k);
+  }
+});

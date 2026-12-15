@@ -102,6 +102,56 @@ export function isReportStatus(value: unknown): value is ReportStatus {
 export const EVENT_SNAPSHOT_COLUMNS = "id,title,description,creator_id,org_id,starts_at,cover_key";
 
 /**
+ * One of a reported event's updates, as the report keeps it under
+ * `target_snapshot.updates` (Dec 14, 2026; POST /api/me/reports, only those
+ * the reporter could read). `sent_by` is the officer who wrote it, for
+ * moderators: whoever created the event may be somebody else.
+ */
+export type ReportedUpdate = { id: string; body: string; created_at: string; sent_by: string | null };
+
+/**
+ * Every update the reports on one event kept, each once, newest first. ALL
+ * the reports, not the newest one's: an update can be sent after the first
+ * report, and a reporter who wasn't Going kept none. Anything misshapen in
+ * the stored json is left out.
+ */
+export function reportedUpdates(snapshots: readonly unknown[]): ReportedUpdate[] {
+  const byId = new Map<string, ReportedUpdate>();
+  for (const snapshot of snapshots) {
+    const list = snapshot && typeof snapshot === "object" ? (snapshot as { updates?: unknown }).updates : null;
+    if (!Array.isArray(list)) continue;
+    for (const item of list) {
+      const u = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+      if (typeof u.id !== "string" || typeof u.body !== "string" || typeof u.created_at !== "string") continue;
+      if (byId.has(u.id)) continue;
+      byId.set(u.id, {
+        id: u.id,
+        body: u.body,
+        created_at: u.created_at,
+        sent_by: typeof u.sent_by === "string" ? u.sent_by : null,
+      });
+    }
+  }
+  return [...byId.values()].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+}
+
+/**
+ * The same person reports an event again while their first report is open: the
+ * first one's snapshot with the updates they can read now added to those it
+ * kept (a removed one stays: it's evidence). Null when there is nothing new.
+ */
+export function withNewUpdates(
+  snapshot: unknown,
+  now: readonly ReportedUpdate[],
+): Record<string, unknown> | null {
+  const kept = reportedUpdates([snapshot]);
+  const have = new Set(kept.map((u) => u.id));
+  if (now.every((u) => have.has(u.id))) return null;
+  const base = snapshot && typeof snapshot === "object" ? (snapshot as Record<string, unknown>) : {};
+  return { ...base, updates: reportedUpdates([{ updates: kept }, { updates: now }]) };
+}
+
+/**
  * "a post", "a club" — written to drop into a sentence ("Someone reported a
  * post on Vibe"), which is why each one carries its article.
  */

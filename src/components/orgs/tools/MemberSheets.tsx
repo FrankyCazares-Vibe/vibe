@@ -33,7 +33,7 @@ const ACTION_LABEL: Record<Exclude<MemberAction, "title">, string> = {
  * A refusal said next to the choice (D8: "@handle needs to confirm their
  * school email before they can be an officer."), in the sheet, not a toast.
  */
-function SheetLine({ line }: { line: string | null | undefined }): JSX.Element | null {
+export function SheetLine({ line }: { line: string | null | undefined }): JSX.Element | null {
   if (!line) return null;
   return (
     <p role="alert" style={{ ...quietStyle, padding: "0 18px 10px", fontWeight: 600, color: "var(--error-ink)" }}>

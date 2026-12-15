@@ -300,7 +300,12 @@ export function Sections1To3() {
           officer gave you, clubs you follow, requests to join with your
           message, and invites. Asking to join a club also follows it. If a
           club&apos;s owner or an officer takes you out of the club, adds you to a room, gives you a
-          title or removes you as a follower, we store who did it and when.
+          title or removes you as a follower, we store who did it and when. If
+          a club&apos;s owner asks an officer to take the club over, we store
+          who asked whom, when, and when the offer runs out. We also store when
+          a club last changed owners. The Vibe team&apos;s admin tools show
+          that date. No other screen does, but a signed-in account could still
+          read it.
         </li>
         <li>
           The Club log: what a club&apos;s owner and officers do with the club,
@@ -324,6 +329,12 @@ export function Sections1To3() {
           (<Sec to="6">section 6</Sec>). If a club deletes an event after it
           ends, or after people checked in, the event is hidden and your
           check-in stays (<Sec to="8">section 8</Sec>).
+        </li>
+        <li>
+          Updates about an event: a short text a club&apos;s owner or an
+          officer sends to the people who said Going. We store its words, who
+          sent it, when, and how many people it reached. If it is removed, we
+          also store who removed it and when.
         </li>
         <li>Messages and everything in them.</li>
         <li>

@@ -122,6 +122,15 @@ test("the new club switches carry their keys (Dec 9, 2026)", () => {
   assert.equal(byLabel.get("Reposts"), "repost");
 });
 
+test("the reminders' and roles' switches say they cover updates and a new owner (Dec 14, 2026)", () => {
+  const hint = (kind: string) => V.KIND_GROUPS.flatMap((g) => g.rows).find((r) => r.kind === kind)?.hint ?? "";
+  assert.match(hint("event_reminder"), /updates from the club/);
+  assert.match(hint("club_role"), /changes owners/);
+  const off = P.parsePushPrefs({ push: { off: ["event_reminder", "club_role"] } });
+  assert.equal(P.pushKindOn(off, "event_update"), false);
+  assert.equal(P.pushKindOn(off, "club_handover_offer"), false);
+});
+
 test("always-on kinds have no switch, and the Clubs group says so in one quiet line", () => {
   const rows = V.KIND_GROUPS.flatMap((g) => g.rows);
   for (const kind of P.ALWAYS_ON_PUSH_KINDS) {

@@ -230,7 +230,8 @@ export function QuietRow({
   more,
 }: {
   night: boolean;
-  calendarHref: string;
+  /** Null: no Add to calendar (a past event). */
+  calendarHref: string | null;
   onShare: (() => void) | null;
   clubHref: string | null;
   /** The computer's "···", at the end of the row (its dialog header has no room). */
@@ -242,7 +243,8 @@ export function QuietRow({
   // `wrap`: a word may take two lines when the text is enlarged (see quietColumns).
   const quiet = vbButton({ variant: "quiet", wrap: true });
   const word: CSSProperties = { fontSize: QUIET_WORD_SIZE, paddingLeft: 4, paddingRight: 4 };
-  const words = 1 + (onShare ? 1 : 0) + (clubHref ? 1 : 0);
+  const words = (calendarHref ? 1 : 0) + (onShare ? 1 : 0) + (clubHref ? 1 : 0);
+  if (!words && !more) return null;
   return (
     <div
       style={{
@@ -258,9 +260,11 @@ export function QuietRow({
       }}
     >
       {more ? <span aria-hidden="true" /> : null}
-      <a href={calendarHref} download className={quiet} style={word}>
-        {OPENED_COPY.calendar}
-      </a>
+      {calendarHref ? (
+        <a href={calendarHref} download className={quiet} style={word}>
+          {OPENED_COPY.calendar}
+        </a>
+      ) : null}
       {onShare ? (
         <button type="button" onClick={onShare} className={quiet} style={word}>
           {OPENED_COPY.share}

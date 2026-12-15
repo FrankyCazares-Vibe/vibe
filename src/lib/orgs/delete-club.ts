@@ -27,21 +27,23 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { cancelRecipientIds, cancelSendsNotices, NOTIFIED_RSVP_STATUSES } from "@/lib/events/cancel-notice";
+import { HAND_CLUB_LINE } from "@/lib/orgs/handover";
 import { purgeDeletedClubMedia, type DeletedPostRow } from "@/lib/posts/delete-media-store";
 
 /** B7, as the club's Delete answers it (409). */
 export const UPCOMING_EVENT_PEOPLE_GOING =
   "This club has an upcoming event people are going to. Cancel the event first, so they hear about it.";
 
-/** B6: the end of every owner refusal. */
-export const HAND_CLUB_LINE = "To hand your club to someone else, message Vibe.";
+/** B6: the end of every owner refusal (the club hand-over, Dec 14). */
+export { HAND_CLUB_LINE };
 
 /**
  * Where a suspended or banned owner is sent instead. They can't cancel an
- * event (DELETE /api/events/[id] runs requireNotRestricted) or message
- * anyone, so "Cancel the event first" and "message Vibe" would point them at
- * something they're blocked from. The suspended page (the only place they
- * delete from) shows a 409's line as written, so the address can sit in it.
+ * event (DELETE /api/events/[id] runs requireNotRestricted) or hand a club
+ * over, so "Cancel the event first" and "Hand it to one of its officers"
+ * would point them at something they're blocked from. The suspended page (the
+ * only place they delete from) shows a 409's line as written, so the address
+ * can sit in it.
  * Cancel notices can't be written for them instead: notifications.org_id and
  * actor_id are ON DELETE CASCADE, so a notice would go with the club or the
  * account in the same request. The same address as the suspended page's.
@@ -78,15 +80,17 @@ function listNames(names: readonly string[]): string {
 /**
  * B6's 409: names the club (or clubs) when the names can be shown, then says
  * what to do. One club reads "You're the only owner of SAE, and it has other
- * members. To hand your club to someone else, message Vibe."
+ * members. Hand it to one of its officers first, in Club settings."
+ * `byHand` sends them to the help address instead: a restricted owner, or a
+ * hidden club, can't use the hand-over.
  */
-export function ownerRefusalLine(names: readonly unknown[], opts: { restricted?: boolean } = {}): string {
+export function ownerRefusalLine(names: readonly unknown[], opts: { byHand?: boolean } = {}): string {
   const shown = names.map(sayableName);
   const many = names.length > 1;
-  const tail = opts.restricted
+  const tail = opts.byHand
     ? `To hand ${many ? "them" : "it"} to someone else, email ${RESTRICTED_HELP_EMAIL}.`
     : many
-      ? "To hand your clubs to someone else, message Vibe."
+      ? "Hand each one to one of its officers first, in Club settings."
       : HAND_CLUB_LINE;
   const plain = many
     ? `You're the only owner of clubs that have other members. ${tail}`
@@ -161,14 +165,19 @@ export async function upcomingEventHasPeople(
 export type ClubDeleteResult =
   | { ok: true }
   | { ok: false; reason: "upcoming_event" }
+  /** `actorId` doesn't own it any more (handed over a moment ago), or it's already gone. Nothing was deleted. */
+  | { ok: false; reason: "not_owner" }
   | { ok: false; reason: "failed" };
 
 /**
  * The delete itself, after the caller decided `actorId` may do it. In order:
  *   1. B7: refuse while an event that hasn't ended has people going.
  *   2. Read the club's posts before the cascade takes them (their file refs).
- *   3. Delete the club. Cascades to org_members, channels, join requests,
- *      invites, followers, removals, club notifications, events (and their
+ *   3. Delete the club, only while `actorId` still owns it: the database asks
+ *      `owner_id` again in the delete itself, so a club handed over since the
+ *      caller looked is the new owner's and stays. No row deleted means
+ *      refused, and no file is touched. Cascades to org_members, channels,
+ *      join requests, invites, followers, removals, club notifications, events (and their
  *      RSVPs) and the club's POSTS (posts_org_id_fkey ON DELETE CASCADE). A
  *      post a moderator REMOVED is detached by the database inside the
  *      delete (BEFORE DELETE trigger orgs_keep_removed_posts) and survives.
@@ -201,11 +210,12 @@ export async function deleteClubAndFiles(
   const removedPosts = clubPosts.filter((p) => p.removed_at !== null);
   const livePosts = clubPosts.filter((p) => p.removed_at === null);
 
-  const { error } = await service.from("orgs").delete().eq("id", orgId);
+  const { data: deleted, error } = await service.from("orgs").delete().eq("id", orgId).eq("owner_id", actorId).select("id");
   if (error) {
     console.error("[club delete] delete", { orgId, code: error.code });
     return { ok: false, reason: "failed" };
   }
+  if ((deleted ?? []).length === 0) return { ok: false, reason: "not_owner" };
 
   const survivors: DeletedPostRow[] = [];
   let checked = true;

@@ -30,7 +30,10 @@ import { forgetAllowlistAddress, forgetWaitlistForUser } from "@/lib/waitlist/st
  *   same B6 rule DELETE /api/me refuses on: orgs.owner_id is ON DELETE SET
  *   NULL, so the club would be left with nobody able to run it). The account
  *   is skipped and counted (`skipped_owner`); a failed clubs read keeps it
- *   too (`failed`).
+ *   too (`failed`). The clubs are read before anything changes, so a kept
+ *   owner keeps the offers made to them; then those offers end, the clubs
+ *   are read again before the files go, and once more right before the
+ *   account goes (Dec 14), so nobody becomes an owner in between.
  * - Files first, account second, as DELETE /api/me does: a failed purge
  *   keeps the account for the next run.
  * - A check-in whose email could not be sent is closed again, so the 14
@@ -155,6 +158,12 @@ async function deleteExpired(service: SupabaseClient, userId: string, now: Date)
   // B6: never the only owner of a club with other members. Loaded here, as
   // DELETE /api/me loads it: only a real delete needs the clubs read.
   const { planOwnedClubs } = await import("@/lib/orgs/delete-club");
+  // Read first: an account kept as an owner keeps its offers too (Dec 14).
+  const before = await planOwnedClubs(service, userId);
+  if (!before.ok) throw new Error("clubs read");
+  if (before.keep.length > 0) return "owner";
+  const { dropOffersTo } = await import("@/lib/orgs/handover-server");
+  if (!(await dropOffersTo(service, userId))) throw new Error("offers drop");
   const owned = await planOwnedClubs(service, userId);
   if (!owned.ok) throw new Error("clubs read");
   if (owned.keep.length > 0) return "owner";
@@ -166,6 +175,10 @@ async function deleteExpired(service: SupabaseClient, userId: string, now: Date)
   } catch {
     console.error("[school-checkin job] waitlist clean-up skipped");
   }
+  // Again: the purge takes seconds.
+  const again = await planOwnedClubs(service, userId);
+  if (!again.ok) throw new Error("clubs read again");
+  if (again.keep.length > 0) return "owner";
   const { error: deleteErr } = await service.auth.admin.deleteUser(userId);
   if (deleteErr) throw new Error("delete: auth");
   return "deleted";

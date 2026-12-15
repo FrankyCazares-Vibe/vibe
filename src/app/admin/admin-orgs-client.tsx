@@ -37,6 +37,7 @@ import {
   Badge,
   COLORS,
   Empty,
+  fmtDay,
   fmtRelative,
   inputStyle,
   Notice,
@@ -58,6 +59,8 @@ export type AdminOrgRow = {
   created_at: string;
   member_count: number;
   dormant: boolean;
+  /** When the club last changed owners (`orgs.owner_changed_at`); null or missing: never. */
+  owner_changed_at?: string | null;
 };
 
 type RowNote = { tone: "error" | "good"; text: string };
@@ -346,6 +349,12 @@ export function AdminOrgsClient({ initialOrgs }: { initialOrgs: AdminOrgRow[] })
                       <span style={{ opacity: 0.4 }}>·</span>
                       <span>created {fmtRelative(o.created_at)}</span>
                     </div>
+                    {/* The check was given while someone else ran the club. */}
+                    {o.verified && o.owner_changed_at ? (
+                      <div style={{ fontSize: 12, color: COLORS.muted, marginTop: 2 }}>
+                        New owner since {fmtDay(o.owner_changed_at)}
+                      </div>
+                    ) : null}
                   </div>
 
                   <div className="adm-actions" style={{ flexShrink: 0 }}>

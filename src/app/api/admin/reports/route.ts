@@ -10,6 +10,8 @@ import { type ActiveRestriction, getActiveRestriction } from "@/lib/moderation/a
 import {
   REPORT_PRIORITY_REASON_CODES,
   orderReportTargetKeys,
+  reportedUpdates,
+  type ReportedUpdate,
   reportTargetKey,
 } from "@/lib/moderation/reports";
 import {
@@ -94,7 +96,8 @@ type ReportRow = {
  *
  * RESPONSES
  *   200 {ok, groups:[{target:{type,id,snapshot,
- *        live:{exists,removed,hidden,hiddenKnown}},
+ *        live:{exists,removed,hidden,hiddenKnown},
+ *        updates?:[{id,body,createdAt,senderHandle,state}]},   (events only)
  *        owner:{id,handle,name,restriction,restrictionKnown}|null,
  *        reports:[{id,reason,details,reporterHandle,createdAt}], openCount}],
  *        next_cursor}
@@ -264,11 +267,25 @@ async function buildAnswer(service: SupabaseClient, args: BuildArgs) {
     if (ownerId) ownerByKey.set(key, ownerId);
   }
 
+  // A reported event's updates (Dec 14, 2026), as its reports kept them.
+  const updatesByKey = new Map<string, ReportedUpdate[]>();
+  for (const key of targetKeys) {
+    if (targetsByKey.get(key)?.type !== "event") continue;
+    const kept = reportedUpdates((grouped.get(key) ?? []).map((r) => r.target_snapshot));
+    if (kept.length > 0) updatesByKey.set(key, kept);
+  }
+  const allUpdates = [...updatesByKey.values()].flat();
+
   const ownerIds = [...new Set(ownerByKey.values())];
-  const peopleIds = [...new Set([...ownerIds, ...collectReporterIds(grouped)])];
-  const [people, restrictions] = await Promise.all([
+  const peopleIds = unique([
+    ...ownerIds,
+    ...collectReporterIds(grouped),
+    ...allUpdates.map((u) => u.sent_by),
+  ]);
+  const [people, restrictions, updateStates] = await Promise.all([
     loadPeople(service, peopleIds),
     loadRestrictions(ownerIds),
+    loadUpdateStates(service, unique(allUpdates.map((u) => u.id))),
   ]);
 
   const groups = targetKeys.map((key) => {
@@ -300,6 +317,17 @@ async function buildAnswer(service: SupabaseClient, args: BuildArgs) {
           target.type === "user"
             ? { ...liveState, hidden: restriction !== null, hiddenKnown: lookup?.known ?? false }
             : { ...liveState, hiddenKnown: true },
+        ...(updatesByKey.has(key)
+          ? {
+              updates: updatesByKey.get(key)!.map((u) => ({
+                id: u.id,
+                body: u.body,
+                createdAt: u.created_at,
+                senderHandle: u.sent_by ? people.get(u.sent_by)?.handle ?? null : null,
+                state: updateStates(u.id),
+              })),
+            }
+          : {}),
       },
       owner: ownerId
         ? {
@@ -386,6 +414,29 @@ async function loadRestrictions(
     }),
   );
   return new Map(pairs);
+}
+
+/**
+ * Is each kept update still up? "down" once it was removed or went with its
+ * event. "unknown" when the read failed, so the screen never says one is down
+ * (or up) without having looked.
+ */
+async function loadUpdateStates(
+  service: SupabaseClient,
+  ids: string[],
+): Promise<(id: string) => "up" | "down" | "unknown"> {
+  if (ids.length === 0) return () => "unknown";
+  const { data, error } = await service.from("event_updates").select("id, removed_at").in("id", ids);
+  if (error) {
+    console.error("[admin/reports updates]", error.message);
+    return () => "unknown";
+  }
+  const up = new Set(
+    ((data ?? []) as Array<{ id: string; removed_at: string | null }>)
+      .filter((r) => !r.removed_at)
+      .map((r) => r.id),
+  );
+  return (id) => (up.has(id) ? "up" : "down");
 }
 
 function unique(values: Array<string | null | undefined>): string[] {

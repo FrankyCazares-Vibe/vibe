@@ -38,6 +38,11 @@ type NotifType =
   // Dec 11, 2026 (migration 20261211180000): a request to go, and an approved one.
   | "event_request"
   | "event_request_approved"
+  // Dec 14, 2026: an update to the people going, and handing a club over.
+  | "event_update"
+  | "club_handover_offer"
+  | "club_handover_done"
+  | "club_handover_declined"
   | "repost";
 
 type NotifActor = {
@@ -1037,7 +1042,8 @@ function NotifRowView({ n, onClose }: { n: NotifRow; onClose: () => void }) {
   // the club's, and the officer who cancelled is never shown (ruling 14).
   // So is every Dec 9, 2026 club kind (a role, a verify, a Board post, an
   // event added or changed, a reminder) and both request kinds (Dec 11:
-  // never the person who asked, never the officer who approved).
+  // never the person who asked, never the officer who approved), an update
+  // to the people going, and the hand-over kinds (Dec 14).
   const clubVerb = clubNoticeVerb(n.type);
   const fromClub = n.type === "event_cancelled" || isNewClubNotice(n.type);
   const kindHref = noticeKindHref({
@@ -1062,7 +1068,9 @@ function NotifRowView({ n, onClose }: { n: NotifRow; onClose: () => void }) {
   const picture = fromClub ? n.org?.logo_url ?? null : a?.avatar_url ?? null;
   const canOpenFace = fromClub || Boolean(a?.handle);
   const verb = verbFor(n);
-  const eventWhen = n.type === "event_cancelled" || clubVerb?.event ? eventWhenText(n.event_starts_at) : null;
+  // An update shows no time: it would read as when the update came.
+  const showWhen = n.type === "event_cancelled" || (clubVerb?.event && n.type !== "event_update");
+  const eventWhen = showWhen ? eventWhenText(n.event_starts_at) : null;
   const snippet = snippetFor(n);
 
   // Two click targets per row:
@@ -1198,6 +1206,9 @@ function NotifRowView({ n, onClose }: { n: NotifRow; onClose: () => void }) {
           {/* Actor name is its own click target — same /profile destination
               as the avatar, with stopPropagation so the row's post-route
               doesn't also fire. */}
+          {clubVerb?.lead ? (
+            <span style={{ color: "rgba(255,255,255,0.65)" }}>{clubVerb.verb} </span>
+          ) : null}
           {canOpenFace ? (
             <button
               type="button"
@@ -1222,7 +1233,7 @@ function NotifRowView({ n, onClose }: { n: NotifRow; onClose: () => void }) {
           ) : (
             <span style={{ fontWeight: 700 }}>{display}</span>
           )}{" "}
-          {clubVerb ? (
+          {clubVerb?.lead ? null : clubVerb ? (
             <span style={{ color: "rgba(255,255,255,0.65)" }}>
               {clubVerb.verb}
               {clubVerb.event ? (

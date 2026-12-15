@@ -17,7 +17,8 @@
  * ONLY WHAT THE ROUTE CAN DO. Remove takes `post`, `comment` and `message`
  * only; a reported club, event, chat or person has no takedown in wave 1, and
  * a button that can only 404 is worse than no button. Suspend and Ban need an
- * owner, and a 1:1 or group chat has none.
+ * owner, and a 1:1 or group chat has none. An event still has no takedown,
+ * but each update its club sent has its own (Dec 14, 2026).
  *
  * SUSPEND AND BAN ACT ON A PERSON, ALWAYS. For a reported `org` the queue's
  * `owner` is the club's owner_id, and for an `event` it is the creator_id — so
@@ -33,6 +34,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 
+import { vibeRequest } from "@/lib/feedback/request";
 import {
   reportReasonLabel,
   reportTargetLabel,
@@ -79,12 +81,22 @@ export type ApiRestriction = {
   starts_at: string;
 };
 
+/** One update of a reported event, as a report kept it (GET /api/admin/reports). */
+export type ReportedEventUpdate = {
+  id: string;
+  body: string;
+  createdAt: string;
+  senderHandle: string | null;
+  state: "up" | "down" | "unknown";
+};
+
 export type ReportGroupData = {
   target: {
     type: string;
     id: string;
     snapshot: Record<string, unknown> | null;
     live: { exists: boolean; removed: boolean; hidden: boolean; hiddenKnown: boolean };
+    updates?: ReportedEventUpdate[];
   };
   owner: {
     id: string;
@@ -236,6 +248,84 @@ export function SnapshotBox({
           <Badge color={COLORS.unknown}>has media</Badge>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+/**
+ * The updates a reported event's club sent, each with its own takedown: the
+ * words, who wrote them (not always whoever created the event), and whether
+ * they're still up. Two presses, because an update can't be put back.
+ */
+function EventUpdates({
+  eventId,
+  updates,
+  onDown,
+  onPause,
+}: {
+  eventId: string;
+  updates: ReportedEventUpdate[];
+  onDown: (updateId: string) => void;
+  onPause: (message: string) => void;
+}) {
+  const [asking, setAsking] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+
+  const takeDown = async (updateId: string) => {
+    setBusy(updateId);
+    setFailed(null);
+    const r = await vibeRequest(
+      `/api/events/${encodeURIComponent(eventId)}/updates/${encodeURIComponent(updateId)}`,
+      { method: "DELETE", failure: "Couldn't take that down. Try again.", quiet: true }
+    );
+    setBusy(null);
+    // A 404 is one that's already gone, with its event or before this page loaded.
+    if (r.ok || r.status === 404) {
+      setAsking(null);
+      onDown(updateId);
+      return;
+    }
+    setFailed(r.message);
+    if (r.status === 429) onPause(r.message);
+  };
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+      <div style={{ fontSize: 13, fontWeight: 700 }}>
+        {updates.length === 1 ? "An update it sent to people going" : "Updates it sent to people going"}
+      </div>
+      {updates.map((u) => (
+        <div key={u.id} style={{ display: "flex", flexDirection: "column", gap: 6, fontSize: 13, lineHeight: 1.6 }}>
+          <div style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{u.body}</div>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", fontSize: 12, color: COLORS.muted }}>
+            <span>
+              Sent by {u.senderHandle ? `@${u.senderHandle}` : "an account that's gone"} · {fmtWhen(u.createdAt)}
+            </span>
+            {u.state === "down" ? <Badge color={COLORS.warn}>taken down</Badge> : null}
+            {u.state === "unknown" ? <Badge color={COLORS.unknown}>couldn&apos;t check</Badge> : null}
+          </div>
+          {u.state === "down" ? null : (
+            <div className="adm-actions">
+              <ActionButton
+                tone="danger"
+                busy={busy === u.id}
+                disabled={busy !== null}
+                title="Takes it off the event, out of Otto and out of the notifications still waiting. It can't be put back."
+                onClick={() => (asking === u.id ? void takeDown(u.id) : setAsking(u.id))}
+              >
+                {asking === u.id ? "Yes, take it down" : "Take it down"}
+              </ActionButton>
+              {asking === u.id ? (
+                <ActionButton disabled={busy !== null} onClick={() => setAsking(null)}>
+                  Keep it
+                </ActionButton>
+              ) : null}
+            </div>
+          )}
+        </div>
+      ))}
+      {failed ? <Notice tone="error">{failed}</Notice> : null}
     </div>
   );
 }
@@ -771,6 +861,23 @@ function ReportGroup({
         <SnapshotBox snapshot={t.snapshot} liveOwnerHandle={group.owner?.handle ?? null} />
       </div>
 
+      {t.updates && t.updates.length > 0 ? (
+        <EventUpdates
+          eventId={t.id}
+          updates={t.updates}
+          onDown={(updateId) =>
+            onPatch(key, (g) => ({
+              ...g,
+              target: {
+                ...g.target,
+                updates: g.target.updates?.map((u) => (u.id === updateId ? { ...u, state: "down" } : u)),
+              },
+            }))
+          }
+          onPause={onPause}
+        />
+      ) : null}
+
       <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
         {group.reports.map((x) => (
           <div key={x.id} style={{ fontSize: 13, lineHeight: 1.5 }}>
@@ -810,7 +917,7 @@ function ReportGroup({
           {t.type === "org"
             ? "A club isn't taken down here (hide it from the Clubs tab), but its logo or banner can be: open Photos. Suspend and Ban restrict the person who owns it, not the club."
             : t.type === "event"
-              ? "There's no takedown for an event here. The buttons below restrict whoever created it, not the event."
+              ? `There's no takedown for an event here${t.updates?.length ? ", only for its updates" : ""}. The buttons below restrict whoever created it, not the event.`
               : t.type === "user"
                 ? "A person isn't taken down, but their profile photo, cover and logos can be: open Photos. Or suspend or ban the account."
                 : t.type === "channel"

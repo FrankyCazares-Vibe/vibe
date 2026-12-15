@@ -1105,6 +1105,8 @@ export async function DELETE(_req: Request, { params }: Params) {
     if (done.reason === "upcoming_event") {
       return fail(409, "upcoming_event_has_people", UPCOMING_EVENT_PEOPLE_GOING);
     }
+    // Handed over a moment ago: the club belongs to someone else now.
+    if (done.reason === "not_owner") return fail(403, "owner_only", "Owner only");
     return fail(500, "delete_failed", "Failed to delete");
   }
   return NextResponse.json({ ok: true });

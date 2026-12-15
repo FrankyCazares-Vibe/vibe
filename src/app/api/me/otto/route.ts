@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { newestLivePerRoom, readLatestPerRoomWithDeleted } from "@/lib/chat/latest-per-room";
+import { updateTextsFor } from "@/lib/events/event-updates-server";
 import { eventVisibilityOf, type EventVisibility } from "@/lib/events/validate";
 import { attachNotificationOrgs, type NotificationOrg } from "@/lib/orgs/notification-orgs";
 import { visibleActorFilter, withEventNotices } from "@/lib/push/event-notice";
@@ -80,10 +81,12 @@ export type ActivityRow = {
   event_starts_at: string | null;
   /**
    * The Dec 9, 2026 event kinds only (event_new, event_changed, the
-   * reminders) and the two request kinds (Dec 11, 2026): the event a tap
-   * opens. Absent on every other type.
+   * reminders), the two request kinds (Dec 11, 2026) and an event update
+   * (Dec 14, 2026): the event a tap opens. Absent on every other type.
    */
   event_id?: string | null;
+  /** An `event_update`'s words, for the desk's row (null when unread). Absent on every other type. */
+  update_text?: string | null;
 };
 
 export type UpcomingEvent = {
@@ -244,15 +247,20 @@ export async function GET(req: Request) {
     comment: { id: string; content: string | null } | null;
   };
   // Club rows gain their club here; a row about a club that has since been
-  // hidden or deleted drops, so it neither renders nor counts as a nudge.
+  // hidden or deleted drops, so it neither renders nor counts as a nudge, and
+  // so does an offer to take over a club that no longer stands.
   // Cancelled-event notices then gain the event's title and start, and lose
-  // their actor (withEventNotices).
+  // their actor (withEventNotices). An event update gains its words too, only
+  // while this person may still read them (updateTextsFor).
+  const activityService = createSupabaseServiceClient();
   const activityRows = await withEventNotices(
     supabase,
     await attachNotificationOrgs(
-      createSupabaseServiceClient(),
+      activityService,
       (activityRes.data ?? []) as unknown as RawActivity[],
+      user.id,
     ),
+    (updateIds) => updateTextsFor(activityService, user.id, updateIds),
   );
   const activity: ActivityRow[] = activityRows.map((n) => ({
     id: n.id,
@@ -266,6 +274,7 @@ export async function GET(req: Request) {
     event_title: n.event_title,
     event_starts_at: n.event_starts_at,
     ...(n.event_id !== undefined ? { event_id: n.event_id } : {}),
+    ...(n.update_text !== undefined ? { update_text: n.update_text } : {}),
   }));
 
   const unreadActivityCount = activityRows.filter((n) => n.read_at === null).length;
@@ -536,6 +545,7 @@ export async function GET(req: Request) {
           eventTitle: n.event_title,
           eventStartsAt: n.event_starts_at,
           eventId: n.event_id ?? null,
+          updateText: n.update_text ?? null,
         })),
         followers: followers.map((f) => ({ id: f.user_id, name: f.name, handle: f.handle, followedAt: f.created_at })),
         unreadDms: failed.includes("dms") ? null : unreadDmCount,

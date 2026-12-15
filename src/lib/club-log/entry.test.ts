@@ -140,3 +140,14 @@ test("foldRuns: a different officer, event, gap or kind breaks the run", () => {
   ]);
   assert.deepEqual(lines.map((l) => [l.id, l.count]), [["a", 1], ["b", 1], ["c", 2], ["e", 1], ["f", 1], ["g", 1], ["h", 1]]);
 });
+
+test("an update's line keeps the event's title and drops the update's words (Dec 14, 2026)", () => {
+  for (const kind of ["event_update_sent", "event_update_removed"] as const) {
+    const r = cleanEntry({ orgId: ORG, actorId: ME, kind, subjectId: EV, detail: { title: " Run ", body: "secret words" } });
+    assert.ok(r.ok, kind);
+    if (r.ok) assert.deepEqual([r.row.detail, r.row.count, r.row.subject_id], [{ title: "Run" }, null, EV]);
+  }
+  const owner = cleanEntry({ orgId: ORG, actorId: ME, kind: "owner_changed", targetUserId: EV, detail: { title: "x" } });
+  assert.ok(owner.ok);
+  if (owner.ok) assert.deepEqual([owner.row.detail, owner.row.target_user_id], [{}, EV]);
+});

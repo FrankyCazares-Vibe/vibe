@@ -178,6 +178,11 @@ export function clubLogWords(input: WordsInput): Words {
       return { line: "started check-in", sub: titled };
     case "checkin_marked":
       return { line: `marked ${plural(n, "person", "people")} as here`, sub: titled };
+    // The event in the line itself, and never what the update said.
+    case "event_update_sent":
+      return { line: `sent an update about ${title ?? "an event"}`, sub: null };
+    case "event_update_removed":
+      return { line: `removed an update about ${title ?? "an event"}`, sub: null };
     case "board_posted":
       return { line: "posted to the Board", sub: liveSub(input.subject) };
     case "board_removed":
@@ -192,6 +197,8 @@ export function clubLogWords(input: WordsInput): Words {
       return { line: "removed a member", sub: capital(who) };
     case "follower_removed":
       return { line: "removed a follower", sub: capital(who) };
+    case "owner_changed":
+      return { line: `made ${who} the owner`, sub: null };
     case "page_changed": {
       const fields = Array.isArray(detail.fields) ? (detail.fields as PageField[]) : [];
       return { line: pageLine(fields), sub: null };

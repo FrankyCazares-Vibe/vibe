@@ -15,6 +15,7 @@ import {
   styleStatusBarForTheme,
 } from "@/lib/native/bridge";
 import { appShellOnClient } from "@/lib/native/detect";
+import { announceOpenAgain } from "@/lib/navigation/open-again";
 import { drainUnusedPushEvents, onNativePushTap, onNativeTokenRefresh } from "@/lib/native/push-native";
 import { resyncDevicePush } from "@/lib/pwa/device-push";
 
@@ -94,12 +95,18 @@ function claimPushTap(id: string): boolean {
   return true;
 }
 
-/** A tapped notification: its link, if it's Vibe's, through the same guards as any other. */
+/**
+ * A tapped notification: its link, if it's Vibe's, through the same guards as
+ * any other. One for the page already on screen (a second update about the
+ * event that is open) is passed to that page instead, which opens it again
+ * (src/lib/navigation/open-again.ts).
+ */
 function onPushTap(url: string, id: string | null): void {
   const target = pushTapPath(url, window.location.origin);
   if (!target) return;
   if (id !== null && !claimPushTap(id)) return;
-  openPath(target);
+  if (target === currentPath()) announceOpenAgain(target);
+  else openPath(target);
 }
 
 /**

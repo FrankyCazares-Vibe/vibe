@@ -8,6 +8,7 @@ import {
   logBillingError,
 } from "@/lib/billing/stripe";
 import { limitFor } from "@/lib/limits/budgets";
+import type { OwnedClub } from "@/lib/orgs/delete-club";
 import { purgeUserUploads, type PurgeResult } from "@/lib/profile/storage-purge";
 import { tooManyRequests } from "@/lib/rate-limit";
 import {
@@ -33,9 +34,14 @@ type DeleteBody = { confirm_handle?: unknown };
  *      malicious site can't trigger this without knowing the handle).
  *   2b. Clubs (Dec 9, B6 + B7), read before anything is removed: the only
  *      owner of a club that has other members gets 409
- *      `owns_club_with_members` ("To hand your club to someone else, message
- *      Vibe."), because orgs.owner_id is ON DELETE SET NULL and the club
- *      would be left with nobody to run it. A club with nobody else in it is
+ *      `owns_club_with_members` ("Hand it to one of its officers first, in
+ *      Club settings."), because orgs.owner_id is ON DELETE SET NULL and the
+ *      club would be left with nobody to run it. Every refusal here is read
+ *      first, so a refused delete changes nothing (Dec 14); then offers to
+ *      hand THEM a club are ended, the clubs are read again right before
+ *      step 3, and once more right before step 5, so a club taken over on
+ *      another screen meanwhile never loses its only owner (that last
+ *      refusal says what was already removed). A club with nobody else in it is
  *      deleted with the account (after step 3, before step 4), through the
  *      club's own delete (src/lib/orgs/delete-club.ts), so B7 applies: an
  *      event of it that hasn't ended with people going gets 409
@@ -46,7 +52,7 @@ type DeleteBody = { confirm_handle?: unknown };
  *      it would vanish with no notice (worded "Cancel it first" only for a
  *      current officer of a club that isn't frozen). A suspended or banned owner gets the same two
  *      refusals, worded to send them to the help address, since they can't
- *      cancel an event or message anyone (isRestricted below).
+ *      cancel an event or hand a club over (isRestricted below).
  *   3. Stop Vibe+ billing (Stripe v1): if we ever made this account a Stripe
  *      customer, delete that customer, which cancels every subscription at
  *      once with no refund. This comes before anything is removed so a
@@ -80,7 +86,7 @@ type DeleteBody = { confirm_handle?: unknown };
 /**
  * Whether the account is suspended or banned right now, read only when a club
  * refusal (B6, B7) is about to be sent. It changes the words, never the
- * answer: a restricted owner can't cancel an event or message anyone, so
+ * answer: a restricted owner can't cancel an event or hand a club over, so
  * their line points to the help address (src/lib/orgs/delete-club.ts,
  * RESTRICTED_HELP_EMAIL). A failed read gives the usual line; the refusal
  * stands either way. Loaded here, not at the top, for the same reason as the
@@ -159,63 +165,81 @@ export async function DELETE(req: Request) {
   // a confirmed delete needs it, and the limiter test loads this route with a
   // fixed set of stand-ins.
   const clubs = await import("@/lib/orgs/delete-club");
-  const owned = await clubs.planOwnedClubs(admin, user.id);
-  if (!owned.ok) {
-    return NextResponse.json({ ok: false, error: CLUBS_NOT_CHECKED }, { status: 500 });
-  }
-  if (owned.keep.length > 0) {
-    const restricted = await isRestricted(user.id);
+  const ownsClubs = async (keep: readonly OwnedClub[], already = "") => {
+    // A hidden club can't change hands in Club settings either.
+    const byHand = (await isRestricted(user.id)) || keep.some((c) => c.hidden);
+    const line = clubs.ownerRefusalLine(keep.map((c) => c.name), { byHand });
     return NextResponse.json(
-      {
-        ok: false,
-        code: "owns_club_with_members",
-        error: clubs.ownerRefusalLine(owned.keep.map((c) => c.name), { restricted }),
-      },
+      { ok: false, code: "owns_club_with_members", error: already ? `${line} ${already}` : line },
       { status: 409 },
     );
-  }
-  // B7 for each club that goes with the account: an event that hasn't ended
-  // with people going is cancelled first, so they hear about it.
-  for (const club of owned.remove) {
-    const upcoming = await clubs.upcomingEventHasPeople(admin, club.id, user.id);
-    if (!upcoming.ok) {
+  };
+  // Every refusal of the clubs, in one read-only pass: the clubs the account
+  // owns (B6), the alone clubs' events (B7), and the events it made.
+  const checkClubs = async () => {
+    const owned = await clubs.planOwnedClubs(admin, user.id);
+    if (!owned.ok) {
       return NextResponse.json({ ok: false, error: CLUBS_NOT_CHECKED }, { status: 500 });
     }
-    if (upcoming.blocked) {
-      const restricted = await isRestricted(user.id);
+    if (owned.keep.length > 0) return ownsClubs(owned.keep);
+    // B7 for each club that goes with the account: an event that hasn't ended
+    // with people going is cancelled first, so they hear about it.
+    for (const club of owned.remove) {
+      const upcoming = await clubs.upcomingEventHasPeople(admin, club.id, user.id);
+      if (!upcoming.ok) {
+        return NextResponse.json({ ok: false, error: CLUBS_NOT_CHECKED }, { status: 500 });
+      }
+      if (upcoming.blocked) {
+        const restricted = await isRestricted(user.id);
+        return NextResponse.json(
+          {
+            ok: false,
+            code: "upcoming_event_has_people",
+            error: clubs.accountUpcomingEventLine(club.name, { restricted }),
+          },
+          { status: 409 },
+        );
+      }
+    }
+
+    // Dec 10: an event this account MADE (in any club) that hasn't ended, with
+    // other people going or maybe, refuses too. events.creator_id is ON DELETE
+    // CASCADE, so the event and its RSVPs would vanish with no notice to
+    // anyone; cancelling it (DELETE /api/events/[id]) is what tells them.
+    const made = await madeEventWithPeople(admin, user.id);
+    if (!made.ok) {
+      return NextResponse.json({ ok: false, error: CLUBS_NOT_CHECKED }, { status: 500 });
+    }
+    if (made.blocked) {
+      // Only a current owner or admin of a club that isn't frozen can cancel
+      // (DELETE /api/events/[id]); anyone else is sent to the help address,
+      // as a suspended or banned person is.
+      const canCancel = (await officerOfLiveClub(admin, made.orgId, user.id)) && !(await isRestricted(user.id));
       return NextResponse.json(
         {
           ok: false,
-          code: "upcoming_event_has_people",
-          error: clubs.accountUpcomingEventLine(club.name, { restricted }),
+          code: "made_event_has_people",
+          error: madeEventLine(clubs.sayableName(made.title), clubs.RESTRICTED_HELP_EMAIL, { canCancel }),
         },
         { status: 409 },
       );
     }
-  }
-
-  // Dec 10: an event this account MADE (in any club) that hasn't ended, with
-  // other people going or maybe, refuses too. events.creator_id is ON DELETE
-  // CASCADE, so the event and its RSVPs would vanish with no notice to
-  // anyone; cancelling it (DELETE /api/events/[id]) is what tells them.
-  const made = await madeEventWithPeople(admin, user.id);
-  if (!made.ok) {
+    return owned;
+  };
+  // A refused delete changes nothing, an offer to them included, so every
+  // refusal is read before the offers end (Dec 14).
+  const before = await checkClubs();
+  if (before instanceof NextResponse) return before;
+  // Offers to make this account a club's owner end next: one accepted after
+  // the read below would leave that club with nobody to run it. Then the
+  // clubs are read again, right before billing: one taken over in between
+  // refuses here, before anything is removed.
+  const { dropOffersTo } = await import("@/lib/orgs/handover-server");
+  if (!(await dropOffersTo(admin, user.id))) {
     return NextResponse.json({ ok: false, error: CLUBS_NOT_CHECKED }, { status: 500 });
   }
-  if (made.blocked) {
-    // Only a current owner or admin of a club that isn't frozen can cancel
-    // (DELETE /api/events/[id]); anyone else is sent to the help address,
-    // as a suspended or banned person is.
-    const canCancel = (await officerOfLiveClub(admin, made.orgId, user.id)) && !(await isRestricted(user.id));
-    return NextResponse.json(
-      {
-        ok: false,
-        code: "made_event_has_people",
-        error: madeEventLine(clubs.sayableName(made.title), clubs.RESTRICTED_HELP_EMAIL, { canCancel }),
-      },
-      { status: 409 },
-    );
-  }
+  const owned = await checkClubs();
+  if (owned instanceof NextResponse) return owned;
 
   const billingStop = await stopVibePlusBilling(user.id);
   if (billingStop instanceof NextResponse) return billingStop;
@@ -228,7 +252,8 @@ export async function DELETE(req: Request) {
   // is under review and stays as it is.
   for (const club of owned.remove) {
     const done = await clubs.deleteClubAndFiles(admin, club.id, user.id);
-    if (done.ok) continue;
+    // Not theirs any more, or already gone: nothing of it is left to delete.
+    if (done.ok || done.reason === "not_owner") continue;
     if (done.reason === "upcoming_event") {
       const restricted = await isRestricted(user.id);
       return NextResponse.json(
@@ -299,23 +324,40 @@ export async function DELETE(req: Request) {
   } catch (e) {
     console.error("[me.DELETE allowlist]", e instanceof Error ? e.message : "failed");
   }
+  // The clubs once more, right before the account goes: billing and the files
+  // took seconds. A club with other people in it keeps the account; one with
+  // nobody else (or a read that failed) is the retry's to delete.
+  const again = await clubs.planOwnedClubs(admin, user.id);
+  if (again.ok && again.keep.length > 0) {
+    // Too late to say "nothing was deleted": say what already went.
+    return ownsClubs(again.keep, alreadyRemovedLine(vibePlusClosed, owned.remove.length > 0));
+  }
+  if (!again.ok || again.remove.length > 0) {
+    return NextResponse.json({ ok: false, error: ACCOUNT_NOT_DELETED, purged }, { status: 500 });
+  }
   const { error: deleteErr } = await admin.auth.admin.deleteUser(user.id);
   if (deleteErr) {
     console.error("[me.DELETE auth.admin.deleteUser]", { purged, error: deleteErr });
-    return NextResponse.json(
-      {
-        ok: false,
-        error:
-          "Your uploaded files were removed, but the account itself couldn't be deleted. Please try again — the retry will finish the deletion.",
-        purged,
-      },
-      { status: 500 },
-    );
+    return NextResponse.json({ ok: false, error: ACCOUNT_NOT_DELETED, purged }, { status: 500 });
   }
 
   await supabase.auth.signOut();
 
   return NextResponse.json({ ok: true, purged });
+}
+
+const ACCOUNT_NOT_DELETED =
+  "Your uploaded files were removed, but the account itself couldn't be deleted. Please try again — the retry will finish the deletion.";
+
+/** What a late refusal (a club taken over while the files went) already removed. */
+function alreadyRemovedLine(vibePlusClosed: boolean, clubsDeleted: boolean): string {
+  return [
+    vibePlusClosed ? "Your Vibe+ subscription is canceled." : "",
+    clubsDeleted ? "Your clubs with nobody else in them were deleted." : "",
+    "Your uploaded files were already removed.",
+  ]
+    .filter(Boolean)
+    .join(" ");
 }
 
 const CLUBS_NOT_CHECKED = "Couldn't check your clubs, so nothing was deleted. Please try again.";

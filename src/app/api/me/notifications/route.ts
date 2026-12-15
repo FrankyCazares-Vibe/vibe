@@ -124,6 +124,7 @@ export async function GET(req: Request) {
     await attachNotificationOrgs(
       createSupabaseServiceClient(),
       (data ?? []) as unknown as NotificationRow[],
+      user.id,
     ),
   );
 

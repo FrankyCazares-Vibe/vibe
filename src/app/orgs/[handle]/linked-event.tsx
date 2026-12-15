@@ -12,6 +12,7 @@ import {
   readEventParam,
 } from "@/lib/calendar/calendar-key";
 import { toast } from "@/lib/feedback/toast";
+import { eventAskedAgain, listenOpenAgain } from "@/lib/navigation/open-again";
 import { SPRING_SOFT } from "@/lib/motion/springs";
 
 /**
@@ -20,7 +21,9 @@ import { SPRING_SOFT } from "@/lib/motion/springs";
  * has a real event page. The upcoming list and the past list each call
  * `useLinkedEvent` once their first read has answered; the one holding the
  * event scrolls it to the middle of the screen, moves focus to it and
- * flashes a coral ring around it. When neither list has it, a quiet toast
+ * flashes a coral ring around it, then opens it (`useOpenLinkedEvent`, Dec
+ * 14, 2026: what a club sent about an event is read on the opened event, so
+ * a notice has to land there). When neither list has it, a quiet toast
  * says "That event isn't listed anymore." A list that couldn't load says
  * `unknown`, and then nothing is said (it can't tell).
  *
@@ -40,10 +43,6 @@ export function useLinkedEventParam(): string | null {
 
 /** The `data-` attribute the lists put on each event's wrapper. */
 export const EVENT_ANCHOR_ATTR = "data-event-anchor";
-
-function reduceMotion(): boolean {
-  return typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-}
 
 /**
  * `ids`: the list's event ids once its first read answered, null while it
@@ -76,7 +75,9 @@ export function useLinkedEvent(source: LinkedSource, ids: readonly string[] | "u
       const el = document.querySelector<HTMLElement>(`[${EVENT_ANCHOR_ATTR}="${eventId}"]`);
       if (el) {
         scrolledFor.current = eventId;
-        el.scrollIntoView({ block: "center", behavior: reduceMotion() ? "auto" : "smooth" });
+        // At once, never smooth: the event opens over it, and a sheet that
+        // locks the page mid-scroll would leave the row off screen under it.
+        el.scrollIntoView({ block: "center", behavior: "auto" });
         // Keyboard and screen-reader users land on the event too.
         el.focus({ preventScroll: true });
         const stop = keepInView(el);
@@ -90,6 +91,171 @@ export function useLinkedEvent(source: LinkedSource, ids: readonly string[] | "u
   }, [eventId, report, source]);
 
   return holds ? eventId : null;
+}
+
+/** The mark a history entry carries once its linked event has opened. */
+const OPENED_MARK = "vibeEventOpened";
+
+/** Whether this history entry's link has opened its event already. */
+export function linkAlreadyOpened(state: unknown, eventId: string): boolean {
+  return typeof state === "object" && state !== null && (state as Record<string, unknown>)[OPENED_MARK] === eventId;
+}
+
+/** The entry's state with the mark added, everything else on it kept (Next's own keys too). */
+export function markLinkOpened(state: unknown, eventId: string): Record<string, unknown> {
+  return { ...(typeof state === "object" && state !== null ? state : {}), [OPENED_MARK]: eventId };
+}
+
+/** sessionStorage: the same mark, by the history entry's Navigation API key. */
+export const OPENED_KEY_PREFIX = "vibe.eventOpened:";
+
+/**
+ * Where the "opened once" mark is kept. `history.state` alone isn't enough: a
+ * router refresh (joining or following the club) writes the entry's state
+ * again without it, and Back to the page would open the event again. So it is
+ * kept by the entry's Navigation API key too, which a replace keeps and a new
+ * entry doesn't share. Where there is no Navigation API, the state is all.
+ */
+export type OpenedMarks = {
+  state: unknown;
+  entryKey: string | null;
+  storage: Pick<Storage, "getItem" | "setItem"> | null;
+};
+
+/** Whether this entry has opened `eventId` already, by either mark. */
+export function linkOpenedIn(marks: OpenedMarks, eventId: string): boolean {
+  if (linkAlreadyOpened(marks.state, eventId)) return true;
+  if (!marks.entryKey || !marks.storage) return false;
+  try {
+    return marks.storage.getItem(OPENED_KEY_PREFIX + marks.entryKey) === eventId;
+  } catch {
+    return false;
+  }
+}
+
+/** Keeps the mark by the entry's key, and returns the entry's state with it, for `replaceState`. */
+export function rememberLinkOpened(marks: OpenedMarks, eventId: string): Record<string, unknown> {
+  if (marks.entryKey && marks.storage) {
+    try {
+      marks.storage.setItem(OPENED_KEY_PREFIX + marks.entryKey, eventId);
+    } catch {
+      // Storage full or off: the state's mark still holds until a refresh.
+    }
+  }
+  return markLinkOpened(marks.state, eventId);
+}
+
+/** This page's marks: the entry's state, its key, and the tab's sessionStorage. */
+function pageMarks(): OpenedMarks {
+  const nav = (window as unknown as { navigation?: { currentEntry?: { key?: unknown } | null } }).navigation;
+  const key = nav?.currentEntry?.key;
+  let storage: Storage | null = null;
+  try {
+    storage = window.sessionStorage;
+  } catch {
+    storage = null;
+  }
+  return { state: window.history.state, entryKey: typeof key === "string" && key ? key : null, storage };
+}
+
+/** Anything that holds the page: the app's dialogs say aria-modal, and a vaul sheet on its way out is still a drawer. */
+const MODAL_ON_SCREEN = '[aria-modal="true"], [data-vaul-drawer]';
+
+/** How often, and how many times, to look for whatever is on screen to go (3 s in all). */
+const WAIT_STEP_MS = 120;
+const WAIT_TRIES = 25;
+
+/**
+ * Opens the linked event over its row, once per link (Dec 14, 2026). `heldId`
+ * is what `useLinkedEvent` answered; `open` gets that id; `openedId` is the
+ * event this list has open now, which `close` shuts first when a second link
+ * arrives over it.
+ *
+ * ONCE. Closing it leaves the address at `?event=`, so a refresh of the list,
+ * the row drawn again, or Back to this page from another one must not open it
+ * a second time. The history entry carries a mark (`history.state`, and by
+ * the entry's key in sessionStorage, which outlives a router refresh; the
+ * address is untouched, since dropping `?event=` would move the tabs to
+ * Posts). A notice tapped from another page is a new entry with no mark, so
+ * it opens. The mark goes on before the sheet pushes its own Back entry.
+ *
+ * AGAIN. A notice for the address already on screen (a second update about
+ * the same event) changes nothing the page can see, so the worker, the store
+ * apps and a same-address link say so (src/lib/navigation/open-again.ts),
+ * and the event opens again whatever the mark says. One already open stays
+ * as it is (its updates read themselves again, EventUpdatesBlock).
+ *
+ * NEVER OVER ANOTHER LAYER. Two vaul sheets can't swap in one commit (they
+ * share one body lock), and an officer may be typing in something. So it
+ * waits for every modal to leave the page, and gives up after 3 s: the row is
+ * still scrolled to and ringed.
+ */
+export function useOpenLinkedEvent({
+  heldId,
+  openedId,
+  open,
+  close,
+}: {
+  heldId: string | null;
+  openedId: string | null;
+  open: (id: string) => void;
+  close: () => void;
+}): void {
+  const latest = useRef({ openedId, open, close });
+  useEffect(() => {
+    latest.current = { openedId, open, close };
+  });
+  // The event asked for again, until the run below takes it.
+  const askedAgain = useRef<string | null>(null);
+  const [again, setAgain] = useState(0);
+  useEffect(() => {
+    if (!heldId) return;
+    return listenOpenAgain((url) => {
+      if (eventAskedAgain(url, window.location.href) !== heldId) return;
+      askedAgain.current = heldId;
+      setAgain((n) => n + 1);
+    });
+  }, [heldId]);
+  useEffect(() => {
+    if (!heldId) return;
+    const forced = askedAgain.current === heldId;
+    askedAgain.current = null;
+    if (!forced && linkOpenedIn(pageMarks(), heldId)) return;
+    let tries = 0;
+    let timer = 0;
+    const attempt = () => {
+      const now = latest.current;
+      const here = now.openedId === heldId;
+      if (here || document.querySelector(MODAL_ON_SCREEN) === null) {
+        window.history.replaceState(rememberLinkOpened(pageMarks(), heldId), "");
+        if (!here) now.open(heldId);
+        return;
+      }
+      // Another event's sheet from this list: it makes way, and this one opens on a later turn.
+      if (now.openedId !== null) now.close();
+      tries += 1;
+      if (tries < WAIT_TRIES) timer = window.setTimeout(attempt, WAIT_STEP_MS);
+    };
+    timer = window.setTimeout(attempt, 0);
+    return () => window.clearTimeout(timer);
+  }, [heldId, again]);
+}
+
+/**
+ * The linked event's row back on screen after its sheet closes: what drew
+ * above it meanwhile (the officers' Up next) pushed it down, and iOS puts the
+ * page back where it was when the sheet opened, a frame after it goes. Only
+ * when the row is out of view, so it never moves a page that is fine.
+ */
+export function showLinkedRow(eventId: string): void {
+  window.setTimeout(() => {
+    const el = document.querySelector<HTMLElement>(`[${EVENT_ANCHOR_ATTR}="${CSS.escape(eventId)}"]`);
+    // A "···" pick opened the next layer: the page stays where it is under it.
+    if (!el || document.querySelector(MODAL_ON_SCREEN) !== null) return;
+    const { top, bottom } = el.getBoundingClientRect();
+    // The phone's tab bar covers the last ~100px.
+    if (top < 0 || bottom > window.innerHeight - 100) el.scrollIntoView({ block: "center", behavior: "auto" });
+  }, 60);
 }
 
 /** How long the page may still be settling after the first scroll. */

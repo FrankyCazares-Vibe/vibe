@@ -16,6 +16,8 @@
 import type { EventRequestStatus, ViewerAsk } from "@/lib/events/admission";
 import { REQUEST_COPY } from "@/lib/events/request-copy";
 
+import { UPDATE_COPY } from "../updates/update-copy";
+
 /** A club's count shows from 5 people up (the app-wide "counts public from 5" rule, Tonight's TONIGHT_COUNT_FLOOR). */
 export const COUNT_FLOOR = 5;
 
@@ -39,6 +41,7 @@ export const OPENED_COPY = {
   club: "The club",
   report: "Report event",
   edit: "Edit event",
+  update: UPDATE_COPY.action,
   whoGoing: "Who's going",
   cancel: "Cancel event",
   remove: "Delete event",
@@ -76,7 +79,7 @@ export function pillSpoken(words: string, blockedTitle?: string, removeHint?: st
   return null;
 }
 
-export type OpenedMenuKind = "report" | "edit" | "requests" | "who" | "remove";
+export type OpenedMenuKind = "report" | "edit" | "update" | "requests" | "who" | "remove";
 
 /**
  * What "···" holds, in order: Edit and Who's going and Cancel (or Delete,
@@ -86,6 +89,7 @@ export type OpenedMenuKind = "report" | "edit" | "requests" | "who" | "remove";
  * end, Report never on your own event (the route refuses its creator).
  * Requests (Dec 11, 2026): officers of a By request club event, before it
  * ends (no asks or answers after; design 2.4).
+ * Send an update (Dec 14, 2026): right after Edit, by Edit's rule.
  */
 export function menuKinds(ev: {
   viewer_can_manage: boolean;
@@ -95,7 +99,7 @@ export function menuKinds(ev: {
   admission?: unknown;
 }): OpenedMenuKind[] {
   const out: OpenedMenuKind[] = [];
-  if (ev.viewer_can_manage && ev.org_id && !ev.ended) out.push("edit");
+  if (ev.viewer_can_manage && ev.org_id && !ev.ended) out.push("edit", "update");
   if (ev.viewer_can_manage && ev.org_id && !ev.ended && ev.admission === "request") out.push("requests");
   if (ev.viewer_can_manage) out.push("who");
   if (ev.viewer_can_manage && ev.org_id) out.push("remove");
@@ -106,6 +110,7 @@ export function menuKinds(ev: {
 /** A menu item's words; `pending` is the officers' waiting count ("Requests (3)"). */
 export function menuWords(kind: OpenedMenuKind, ended: boolean, pending = 0): string {
   if (kind === "edit") return OPENED_COPY.edit;
+  if (kind === "update") return OPENED_COPY.update;
   if (kind === "requests") return whole(pending) > 0 ? REQUEST_COPY.menuItemCount(whole(pending)) : REQUEST_COPY.menuItem;
   if (kind === "who") return OPENED_COPY.whoGoing;
   if (kind === "remove") return ended ? OPENED_COPY.remove : OPENED_COPY.cancel;

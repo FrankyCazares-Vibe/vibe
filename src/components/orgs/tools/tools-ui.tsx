@@ -285,11 +285,14 @@ export const ToolSheetPlacement = createContext<{ width: number } | null>(null);
 export function ToolSheet({
   title,
   note,
+  wrapTitle,
   onClose,
   children,
 }: {
   title: string;
   note?: ReactNode;
+  /** A question whose end matters ("Ask Maya Lopez to take over Chess Club?"): it wraps instead of being cut short. */
+  wrapTitle?: boolean;
   onClose: () => void;
   children: ReactNode;
 }): JSX.Element {
@@ -304,7 +307,7 @@ export function ToolSheet({
           aria-describedby={undefined}
         >
           <Drawer.Handle style={sheetHandleStyle} />
-          <Drawer.Title style={sheetHeadingStyle}>{title}</Drawer.Title>
+          <Drawer.Title style={wrapTitle ? { ...sheetHeadingStyle, ...sheetHeadingWrapStyle } : sheetHeadingStyle}>{title}</Drawer.Title>
           {note ? <div style={sheetNoteStyle}>{note}</div> : null}
           <div style={{ padding: "4px 0 12px", maxHeight: "70dvh", overflowY: "auto" }}>{children}</div>
         </Drawer.Content>
@@ -576,6 +579,8 @@ const sheetHeadingStyle: CSSProperties = {
   textOverflow: "ellipsis",
   whiteSpace: "nowrap",
 };
+
+const sheetHeadingWrapStyle: CSSProperties = { whiteSpace: "normal", overflowWrap: "anywhere", lineHeight: 1.3 };
 
 const sheetNoteStyle: CSSProperties = { ...quietStyle, padding: "0 18px 10px", fontSize: 13 };
 

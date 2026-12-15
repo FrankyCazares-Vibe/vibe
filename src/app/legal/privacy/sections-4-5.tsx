@@ -151,6 +151,14 @@ export function Sections4To5() {
             "The club's owner and officers. A member of an invited club sees that their club is invited",
           ],
           [
+            "An update a club sends about an event",
+            "The people who said Going, and the club's owner and officers. It shows the club, not who sent it. The club's owner and officers can see who sent it, in the Club log",
+          ],
+          [
+            "An offer to hand over a club",
+            "The club's owner and the officer who was asked. Once someone takes over, the Club log shows it",
+          ],
+          [
             "How many people checked in at an event",
             "Any signed-in account that can see the event, once at least 5 have checked in. The club's owner and officers see the exact number. So does anyone who can see the check-in screen at the door",
           ],

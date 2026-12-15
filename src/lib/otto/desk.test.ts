@@ -524,6 +524,33 @@ test("Otto saw: notifications in today's words, a cancelled event as its own kin
   assert.equal(m.saw[2].title, "Something new on your account");
 });
 
+test("Otto saw: an update shows its words under the event, a hand-over opens Club settings, nobody is named", () => {
+  const notice = (id: string, type: string, over: Record<string, unknown> = {}) => ({
+    id, type, createdAt: at(-H), actorName: "Riley Park", actorHandle: "riley",
+    orgName: "Chess", orgHandle: "chess", postId: null, eventTitle: null, eventStartsAt: null, ...over,
+  });
+  const m = D.buildDesk(
+    studentInput({
+      notifications: [
+        notice("n1", "event_update", { eventTitle: "Blitz night", eventId: "e1", updateText: "Use the side door." }),
+        notice("n2", "event_update", { eventTitle: "Blitz night", eventId: "e1", updateText: null }),
+        notice("n3", "club_handover_offer"),
+        notice("n4", "club_handover_done"),
+        notice("n5", "club_handover_declined"),
+      ],
+    }),
+    NOW,
+  );
+  assert.deepEqual(m.saw.map((i) => [i.title, i.detail, i.href]), [
+    ["Blitz night", "Update · Use the side door.", "/orgs/chess?event=e1"],
+    ["Blitz night", "Update", "/orgs/chess?event=e1"],
+    ["Wants you to be its owner", "Chess", "/orgs/chess/tools/settings"],
+    ["Has a new owner", "Chess", "/orgs/chess"],
+    ["Your officer said no to taking over", "Chess", "/orgs/chess/tools/settings"],
+  ]);
+  assert.doesNotMatch(JSON.stringify(m.saw), /Riley|riley/);
+});
+
 test("Otto saw: the Dec 9 kinds speak from the club, link nobody, and open the right place", () => {
   // Fri Nov 13 2026, 7:00 PM on campus (EST, UTC-5).
   const START = "2026-11-14T00:00:00Z";

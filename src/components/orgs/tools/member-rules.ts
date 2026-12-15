@@ -9,6 +9,8 @@
  *     titles members and themselves (`patchTitle`'s reach).
  *   - Roles: the owner alone makes a member an officer or an officer a
  *     member again, never on the owner's row (Franky, Oct 20).
+ *     The owner's row moves only by a hand-over the officer says yes to
+ *     (HandoverBlock.tsx, its own route).
  *   - Remove: the owner removes officers and members; an officer removes
  *     members only; nobody removes the owner, or themselves (leaving is
  *     Club settings' Leave, a different route).
@@ -38,6 +40,21 @@ export function mayRemove(viewer: Viewer, m: Target): boolean {
   if (m.user_id === viewer.selfId) return false;
   if (m.role === "member") return true;
   return m.role === "admin" && viewer.role === "owner";
+}
+
+/**
+ * Who the owner may ask to take over the club (Dec 14, 2026): its officers,
+ * in the list's order. Those with no confirmed school email stay in the list
+ * and can't be picked (`mayBeAsked`), so the owner sees what to fix.
+ */
+export function handoverOfficers<T extends Target>(viewer: Viewer, rows: readonly T[]): T[] {
+  if (viewer.role !== "owner") return [];
+  return rows.filter((m) => m.role === "admin" && m.user_id !== viewer.selfId);
+}
+
+/** Running a club needs a confirmed school email; the route checks again. */
+export function mayBeAsked(m: Pick<MemberRow, "school_verified">): boolean {
+  return m.school_verified === true;
 }
 
 /** The action sheet's rows for one member, in order. Empty: the row opens nothing. */
