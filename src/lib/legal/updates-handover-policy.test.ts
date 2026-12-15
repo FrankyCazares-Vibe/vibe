@@ -1,5 +1,5 @@
 /**
- * Event updates and handing a club over (Dec 15, 2026; contract:
+ * Event updates and handing a club over (Dec 14, 2026; contract:
  * handoffs/2026-12-14-event-updates-and-handover/SPEC.md) change what Vibe
  * stores and shows, so the Privacy Policy and the delete-account page change
  * the same day. The policy lives twice, as the text file and as the page's
@@ -22,7 +22,7 @@ const readRoot = (file: string) => readFileSync(new URL(file, root), "utf8");
 const TEXT_FILE = "handoffs/legal-2026-10-04-privacy-v3/privacy-policy-final.md";
 const PAGE_DIR = "src/app/legal/privacy/";
 const DELETE_PAGE = "src/app/legal/delete-account/page.tsx";
-const DAY = "December 15, 2026";
+const DAY = "December 14, 2026";
 
 /** One line, as a reader sees it: entities decoded, tags and bold dropped. */
 function plain(text: string): string {

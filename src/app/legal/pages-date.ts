@@ -4,7 +4,7 @@
 // line. A production build stops on the placeholder, the same way the Privacy
 // Policy's page.tsx stops on its own date, so a placeholder never goes live.
 // src/lib/legal/join-first-policy.test.ts checks the four pages use it.
-export const LEGAL_PAGES_DATE = "December 15, 2026";
+export const LEGAL_PAGES_DATE = "December 14, 2026";
 
 const REAL_DAY =
   /^(?:January|February|March|April|May|June|July|August|September|October|November|December) \d{1,2}, \d{4}$/;
