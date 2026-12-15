@@ -44,6 +44,10 @@ import { orgAssetProxyUrl } from "@/lib/org-asset-url";
  * officers, "<Club> approved your request to go to <event>" to the asker)
  * follow it too: a hidden or deleted club drops them.
  *
+ * The event update and the hand-over kinds (Dec 14, 2026) follow it too.
+ * And, given the viewer, an offer to take over a club drops once that offer
+ * no longer stands (withoutClosedOffers below).
+ *
  * Only the club types are looked at. Any signed-in user can insert a
  * `mention` row for someone else, `org_id` included, so a drop keyed on
  * `org_id` alone would let them point rows at a hidden club and silently
@@ -83,6 +87,11 @@ const CLUB_TYPES = new Set([
   // the tap opens Club tools > Requests) and an approved one (to the asker).
   "event_request",
   "event_request_approved",
+  // Dec 14, 2026: an update to the people going, and handing a club over.
+  "event_update",
+  "club_handover_offer",
+  "club_handover_done",
+  "club_handover_declined",
 ]);
 
 function isClubRow(r: { type?: string }): boolean {
@@ -91,8 +100,10 @@ function isClubRow(r: { type?: string }): boolean {
 
 export async function attachNotificationOrgs<T extends { type?: string; org_id?: string | null }>(
   service: SupabaseClient,
-  rows: T[],
+  rawRows: T[],
+  viewerId?: string,
 ): Promise<Array<T & { org: NotificationOrg | null }>> {
+  const rows = viewerId ? await withoutClosedOffers(service, rawRows, viewerId) : rawRows;
   const withoutOrg = () => rows.map((r) => ({ ...r, org: null }));
 
   const ids = Array.from(
@@ -143,4 +154,39 @@ export async function attachNotificationOrgs<T extends { type?: string; org_id?:
     out.push({ ...r, org });
   }
   return out;
+}
+
+const OFFER = "club_handover_offer";
+
+/**
+ * An offer notice ("{Club} wants you to be its owner") shows only while the
+ * offer to `viewerId` stands, as its push does (src/lib/push/dispatch.ts,
+ * liveOffersFor). One that ran out, or ended when either person was demoted,
+ * removed or left (the offer row cascades), leads nowhere, so it drops here.
+ * A failed read keeps the rows: the tap still opens Club settings.
+ */
+async function withoutClosedOffers<T extends { type?: string; org_id?: string | null }>(
+  service: SupabaseClient,
+  rows: T[],
+  viewerId: string,
+): Promise<T[]> {
+  const ids = Array.from(new Set(rows.filter((r) => r.type === OFFER && r.org_id).map((r) => r.org_id as string)));
+  if (ids.length === 0) return rows;
+  try {
+    const { data, error } = await service
+      .from("org_handovers")
+      .select("org_id")
+      .eq("to_user", viewerId)
+      .in("org_id", ids)
+      .gt("expires_at", new Date().toISOString());
+    if (error) {
+      console.error("[orgs/notification-orgs offers]", error.code || "no code");
+      return rows;
+    }
+    const live = new Set(((data ?? []) as { org_id: string }[]).map((o) => o.org_id));
+    return rows.filter((r) => r.type !== OFFER || (r.org_id != null && live.has(r.org_id)));
+  } catch (e) {
+    console.error("[orgs/notification-orgs offers]", e instanceof Error ? e.message : "failed");
+    return rows;
+  }
 }

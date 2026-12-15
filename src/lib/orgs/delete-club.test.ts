@@ -49,7 +49,7 @@ test("B7's line is the one the plan asked for, and shows as written", () => {
 
 test("B6: one club is named, and the line ends with how to hand it on", () => {
   const line = club.ownerRefusalLine(["Chess Club"]);
-  assert.equal(line, "You're the only owner of Chess Club, and it has other members. To hand your club to someone else, message Vibe.");
+  assert.equal(line, "You're the only owner of Chess Club, and it has other members. Hand it to one of its officers first, in Club settings.");
   assert.ok(line.endsWith(club.HAND_CLUB_LINE));
   assert.ok(shownAsWritten(line));
 });
@@ -57,7 +57,7 @@ test("B6: one club is named, and the line ends with how to hand it on", () => {
 test("B6: two or three clubs are all named", () => {
   assert.equal(
     club.ownerRefusalLine(["Chess", "Film"]),
-    "You're the only owner of Chess and Film, and they have other members. To hand your clubs to someone else, message Vibe.",
+    "You're the only owner of Chess and Film, and they have other members. Hand each one to one of its officers first, in Club settings.",
   );
   assert.match(club.ownerRefusalLine(["Chess", "Film", "Run"]), /^You're the only owner of Chess, Film and Run, and they/);
 });
@@ -65,11 +65,11 @@ test("B6: two or three clubs are all named", () => {
 test("B6: a name the screens can't show, or too long a line, falls back to words without it", () => {
   for (const names of [["Σ Club"], ["club #1"], ["Null Club"], [""], [null], ["A".repeat(120)]]) {
     const line = club.ownerRefusalLine(names);
-    assert.equal(line, "You're the only owner of a club that has other members. To hand your club to someone else, message Vibe.", String(names));
+    assert.equal(line, "You're the only owner of a club that has other members. Hand it to one of its officers first, in Club settings.", String(names));
     assert.ok(shownAsWritten(line));
   }
   const many = club.ownerRefusalLine(["Chess", "🎲 Games"]);
-  assert.equal(many, "You're the only owner of clubs that have other members. To hand your clubs to someone else, message Vibe.");
+  assert.equal(many, "You're the only owner of clubs that have other members. Hand each one to one of its officers first, in Club settings.");
 });
 
 test("B7 inside an account delete names the club when it can", () => {
@@ -85,8 +85,8 @@ test("B7 inside an account delete names the club when it can", () => {
   assert.ok(shownAsWritten(club.accountUpcomingEventLine("chess")));
 });
 
-test("a restricted owner's lines send them to the help address, never to a step they're blocked from", () => {
-  const r = { restricted: true };
+test("a restricted owner's lines (and a hidden club's) send them to the help address, never to a step they're blocked from", () => {
+  const r = { restricted: true, byHand: true };
   const longest = [
     club.accountUpcomingEventLine("C".repeat(60), r),
     club.ownerRefusalLine(["Chess", "Film", "Run"], r),
@@ -100,7 +100,7 @@ test("a restricted owner's lines send them to the help address, never to a step 
     ...longest,
   ]) {
     assert.ok(line.endsWith(`email ${club.RESTRICTED_HELP_EMAIL}.`), line);
-    assert.doesNotMatch(line, /Cancel the event first|message Vibe/, line);
+    assert.doesNotMatch(line, /Cancel the event first|Club settings/, line);
     assert.ok(line.length <= 160, line);
   }
   assert.equal(

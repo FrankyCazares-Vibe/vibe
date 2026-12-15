@@ -5,6 +5,7 @@ import {
   adminFail,
   requirePlatformAdmin,
 } from "@/lib/auth/require-platform-admin";
+import { ownerChangeDates } from "@/lib/orgs/handover-server";
 import { rateLimit, tooManyRequests } from "@/lib/rate-limit";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 
@@ -23,6 +24,10 @@ import { createSupabaseServiceClient } from "@/lib/supabase/service";
  * `join_policy` and `audience` ride along so the dashboard says what an org
  * actually is — "Private" alone stopped being the whole story once an org
  * could be invite-only or open to one university.
+ *
+ * `owner_changed_at` (null for a club that never changed hands) says when a
+ * club last got a new owner: a check was given to the club as it was run
+ * then. Read on its own, so the list loads before that column exists.
  *
  * THE READ BYPASSES RLS (service role): `orgs_select` hides a hidden club from
  * everyone who isn't a member, platform admin or not, so a policy-backed read
@@ -45,14 +50,17 @@ export async function GET() {
 
   const service = createSupabaseServiceClient();
 
-  const { data, error } = await service
-    .from("orgs")
-    .select(
-      "id, handle, name, description, logo_url, is_public, verified, last_activity_at, created_at, join_policy, audience, hidden_at, members:org_members(count)"
-    )
-    .order("verified", { ascending: false })
-    .order("last_activity_at", { ascending: false, nullsFirst: false })
-    .limit(500);
+  const [{ data, error }, ownerChanges] = await Promise.all([
+    service
+      .from("orgs")
+      .select(
+        "id, handle, name, description, logo_url, is_public, verified, last_activity_at, created_at, join_policy, audience, hidden_at, members:org_members(count)"
+      )
+      .order("verified", { ascending: false })
+      .order("last_activity_at", { ascending: false, nullsFirst: false })
+      .limit(500),
+    ownerChangeDates(service),
+  ]);
   if (error) {
     console.error("[admin/orgs GET]", error);
     return adminFail(500, "load_failed", "Failed to load");
@@ -86,6 +94,7 @@ export async function GET() {
       audience: o.audience ?? "both",
       hidden: !!o.hidden_at,
       member_count: members?.[0]?.count ?? 0,
+      owner_changed_at: ownerChanges.get(o.id) ?? null,
       dormant,
     };
   });

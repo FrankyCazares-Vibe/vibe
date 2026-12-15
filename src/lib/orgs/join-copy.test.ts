@@ -726,6 +726,19 @@ test("⋯ menu: Mute or Unmute for everyone signed in, Leave for members but the
   assert.equal(orgErrorCopy("owner_cannot_leave"), ORG_COPY.menu.ownerCantLeave);
 });
 
+test("an owner who taps Leave is sent to Club settings, in the join route's words (Dec 14)", () => {
+  const handover = readFileSync(new URL("./handover.ts", import.meta.url), "utf8");
+  const line = /export const HAND_CLUB_LINE = "([^"]+)";/.exec(handover)?.[1];
+  assert.equal(line, "Hand it to one of its officers first, in Club settings.");
+  assert.equal(orgErrorCopy("owner_cannot_leave"), `You're the owner of this club. ${line}`);
+  // The older computer panel maps the refusal too, rather than its generic line.
+  const campus = readFileSync(new URL("../../app/campus/campus-home.tsx", import.meta.url), "utf8");
+  const start = campus.indexOf("function LeaveClubConfirm(");
+  const leave = campus.slice(start, campus.indexOf("leaveToastText(org.name", start));
+  assert.match(leave, /quiet: true/);
+  assert.match(leave, /orgErrorCopy\(r\.code\)/);
+});
+
 test("no club copy says a club follows a person", () => {
   const strings: string[] = [];
   const walk = (v: unknown) => {

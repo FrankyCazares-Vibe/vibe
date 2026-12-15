@@ -48,6 +48,8 @@ const {
   reportReasonLabel,
   reportReasonOptions,
   reportTargetKey,
+  reportedUpdates,
+  withNewUpdates,
 } = await import("./reports");
 
 // The codes the database's reports_reason_code_check allows after
@@ -227,4 +229,23 @@ test("an event report keeps the cover's key and the club's id as evidence (Oct 2
   }
   assert.equal(new Set(columns).size, columns.length, "no column twice");
   assert.ok(columns.every((c) => /^[a-z_]+$/.test(c)), "plain column names only");
+});
+
+test("reportedUpdates: every report's updates, each once, newest first; misshapen ones left out", () => {
+  const a = { id: "a", body: "First", created_at: "2026-12-11T10:00:00Z", sent_by: "u1" };
+  const b = { id: "b", body: "Second", created_at: "2026-12-12T10:00:00Z", sent_by: null };
+  // The newest report kept none (its reporter wasn't Going): the older one's still show.
+  assert.deepEqual(reportedUpdates([{ title: "Formal", updates: [] }, { updates: [a] }, { updates: [b, a] }]), [b, a]);
+  assert.deepEqual(reportedUpdates([null, "x", {}, { updates: null }, { updates: [null, { id: "c" }, 4] }]), []);
+});
+
+test("withNewUpdates: what can be read now joins what the open report kept; null when none is new", () => {
+  const a = { id: "a", body: "First", created_at: "2026-12-11T10:00:00Z", sent_by: "u1" };
+  const b = { id: "b", body: "Second", created_at: "2026-12-12T10:00:00Z", sent_by: null };
+  assert.deepEqual(withNewUpdates({ title: "Formal", updates: [] }, [a]), { title: "Formal", updates: [a] });
+  // `a` was taken down since: it stays, it's evidence.
+  assert.deepEqual(withNewUpdates({ title: "Formal", updates: [a] }, [b]), { title: "Formal", updates: [b, a] });
+  assert.deepEqual(withNewUpdates({ title: "Formal", updates: null }, [a]), { title: "Formal", updates: [a] });
+  assert.equal(withNewUpdates({ title: "Formal", updates: [b, a] }, [a]), null);
+  assert.equal(withNewUpdates({ title: "Formal", updates: [a] }, []), null);
 });

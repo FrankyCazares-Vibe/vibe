@@ -50,6 +50,10 @@ const facts = (over: Partial<Facts> = {}): Facts => ({
   muted: new Set(),
   access: new Set(),
   pendingAsks: new Set(),
+  updates: new Map(),
+  goingOnly: new Set(),
+  audienceOk: new Set(),
+  liveOffers: new Set(),
   ...over,
 });
 
@@ -151,6 +155,8 @@ test("both reminders need the recipient still going or maybe", () => {
 test("the self skip spares reminders: an event's creator is still reminded", () => {
   assert.equal(M.skipsSelf("event_reminder_day", ME, ME), false);
   assert.equal(M.skipsSelf("event_reminder_hour", ME, ME), false);
+  // An update's actor is the creator standing in too: another officer's reaches them.
+  assert.equal(M.skipsSelf("event_update", ME, ME), false);
   assert.equal(M.skipsSelf("event_new", ME, ME), true);
   assert.equal(M.skipsSelf("like", ME, ME), true);
   assert.equal(M.skipsSelf("like", "someone-else", ME), false);
@@ -242,4 +248,46 @@ test("event_request_approved: only while the asker may still go (not outside, no
   assert.equal(reason(decide("event_request_approved", { facts: muted })), "go");
   assert.equal(M.ROLE_KINDS.has("event_request"), true);
   assert.equal(M.MUTABLE_KINDS.has("event_request"), false);
+});
+
+// ── An event update, and handing a club over (Dec 14, 2026) ────────────────
+
+const UPD = { id: "up-1", body: "Use the side door.", removed_at: null as string | null };
+const key = `ev-1:${ME}`;
+const updateFacts = (over: Partial<Facts> = {}) =>
+  facts({ updates: new Map([["n-ev", UPD]]), goingOnly: new Set([key]), audienceOk: new Set([key]), ...over });
+
+test("event_update: still there, the recipient still Going and still allowed", () => {
+  const d = decide("event_update", { facts: updateFacts() });
+  assert.ok(d.go);
+  assert.deepEqual(d.event, { kind: "event_update", eventId: "ev-1", updateId: "up-1", club: club(), text: "Use the side door." });
+  assert.equal(d.clubId, null, "never spends the club's one push a day");
+  assert.equal(reason(decide("event_update", { facts: updateFacts({ updates: new Map() }) })), "removed");
+  const removed = new Map([["n-ev", { ...UPD, removed_at: EARLIER }]]);
+  assert.equal(reason(decide("event_update", { facts: updateFacts({ updates: removed }) })), "removed");
+  // Interested counts as "going" for a reminder, and "ask" as access: neither does here.
+  assert.equal(reason(decide("event_update", { facts: updateFacts({ goingOnly: new Set(), going: new Set([key]) }) })), "not_going");
+  assert.equal(reason(decide("event_update", { facts: updateFacts({ audienceOk: new Set(), access: new Set([key]) }) })), "no_access");
+});
+
+test("event_update: not for an event that ended or was cancelled or a hidden club; a club mute doesn't stop it", () => {
+  assert.equal(reason(decide("event_update", { facts: updateFacts({ events: ev1({ ends_at: EARLIER }) }) })), "ended");
+  assert.equal(reason(decide("event_update", { facts: updateFacts({ events: ev1({ deleted_at: EARLIER }) }) })), "source_gone");
+  assert.equal(reason(decide("event_update", { facts: updateFacts(), org: club({ hidden_at: EARLIER }) })), "hidden_club");
+  assert.equal(reason(decide("event_update", { facts: updateFacts({ muted: new Set([`${CLUB}:${ME}`]) }) })), "go");
+  assert.equal(M.MUTABLE_KINDS.has("event_update"), false);
+  assert.equal(M.clubDailyLimit("event_update", CLUB, ME, NOW), null);
+});
+
+test("a hand-over: the offer only while it stands, and an answer only while it's still true", () => {
+  assert.equal(reason(decide("club_handover_offer", { facts: role("admin") })), "offer_closed");
+  const d = decide("club_handover_offer", { facts: facts({ liveOffers: new Set([`${CLUB}:${ME}`]) }) });
+  assert.ok(d.go);
+  assert.deepEqual(d.event, { kind: "club_handover_offer", orgId: CLUB, club: club() });
+  assert.equal(reason(decide("club_handover_done", { facts: role("admin") })), "go");
+  assert.equal(reason(decide("club_handover_done")), "go", "they can have left already");
+  assert.equal(reason(decide("club_handover_done", { facts: role("owner") })), "owner_again");
+  assert.equal(reason(decide("club_handover_declined", { facts: role("owner") })), "go");
+  assert.equal(reason(decide("club_handover_declined", { facts: role("admin") })), "not_owner");
+  assert.equal(reason(decide("club_handover_offer", { org: club({ hidden_at: EARLIER }) })), "hidden_club");
 });

@@ -304,10 +304,21 @@ self.addEventListener("notificationclick", (event) => {
 
 async function openInApp(url) {
   // A window already showing this address only needs bringing forward, so
-  // any top-level window counts here, controlled by this worker or not.
+  // any top-level window counts here, controlled by this worker or not. It is
+  // told too: a second update's notice names the event already on screen, and
+  // the page opens it again (src/lib/navigation/open-again.ts; the type is a
+  // hand copy of OPEN_AGAIN_MESSAGE there).
   const every = await topLevelWindows(true);
   const already = every.find((client) => client.url === url);
-  if (already) return already.focus().catch(() => {});
+  if (already) {
+    await already.focus().catch(() => {});
+    try {
+      already.postMessage({ type: "OPEN_AGAIN", url });
+    } catch {
+      // The window went meanwhile; it was only being brought forward.
+    }
+    return;
+  }
 
   // Chromium lets one tap do ONE window action: focus() and openWindow() each
   // use it up. So a window is focused only when it can then be moved to the

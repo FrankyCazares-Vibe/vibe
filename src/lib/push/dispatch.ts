@@ -446,7 +446,16 @@ const NO_CLUB_FACTS: ClubFacts = {
   muted: new Set(),
   access: new Set(),
   pendingAsks: new Set(),
+  updates: new Map(),
+  goingOnly: new Set(),
+  audienceOk: new Set(),
+  liveOffers: new Set(),
 };
+
+/** An update from a club to the people going (Dec 14, 2026). */
+const EVENT_UPDATE = "event_update";
+/** Asking an officer to take over a club (Dec 14, 2026). */
+const HANDOVER_OFFER = "club_handover_offer";
 
 /** The notification type an officer gets when someone asks to join (migration 20261024100000). */
 const ORG_JOIN_REQUEST = "org_join_request";
@@ -659,13 +668,19 @@ async function clubFactsFor(service: SupabaseClient, notifs: NotificationRow[], 
   const eventNotifs = notifs.filter((n) => isEventNoticeType(n.type));
   const roleNotifs = notifs.filter((n) => ROLE_KINDS.has(n.type) && n.org_id);
   const mutable = notifs.filter((n) => MUTABLE_KINDS.has(n.type) && n.org_id);
-  if (eventNotifs.length === 0 && roleNotifs.length === 0) return NO_CLUB_FACTS;
+  const offers = notifs.filter((n) => n.type === HANDOVER_OFFER && n.org_id);
+  if (eventNotifs.length === 0 && roleNotifs.length === 0 && offers.length === 0) return NO_CLUB_FACTS;
   const none = <T>() => Promise.resolve([] as T[]);
   const roleOrgs = unique(roleNotifs.map((n) => n.org_id));
   const muteOrgs = unique(mutable.map((n) => n.org_id));
 
-  const [withEvent, roles, rooms, postMutes] = await Promise.all([
+  // `event_update_id` is named only for the rows that carry it: they can't
+  // exist before the migration that adds the column.
+  const updateIds = eventNotifs.filter((n) => n.type === EVENT_UPDATE).map((n) => n.id);
+  const [withEvent, withUpdate, liveOffers, roles, rooms, postMutes] = await Promise.all([
     readIn<{ id: string; event_id: string | null }>(service, "notifications", "id, event_id", "id", eventNotifs.map((n) => n.id)),
+    readIn<{ id: string; event_update_id: string | null }>(service, "notifications", "id, event_update_id", "id", updateIds),
+    liveOffersFor(service, offers),
     roleOrgs.length === 0 || recipients.length === 0
       ? none<{ org_id: string; user_id: string; role: string }>()
       : rowsOf<{ org_id: string; user_id: string; role: string }>(
@@ -686,7 +701,10 @@ async function clubFactsFor(service: SupabaseClient, notifs: NotificationRow[], 
   const reminderEvents = unique(
     eventNotifs.filter((n) => isReminderType(n.type)).map((n) => noticeEvent.get(n.id) ?? null),
   );
-  const [events, rsvps, roomRows] = await Promise.all([
+  const updateEvents = unique(
+    eventNotifs.filter((n) => n.type === EVENT_UPDATE).map((n) => noticeEvent.get(n.id) ?? null),
+  );
+  const [events, rsvps, goingRows, updates, roomRows] = await Promise.all([
     // `deleted_at` and `admission` (Dec 11, 20261211180000): a hidden event
     // sends nothing, whatever the kind (club-kind-decision.ts).
     readIn<EventRow>(service, "events", "id, org_id, title, starts_at, ends_at, visibility, deleted_at, admission", "id", eventIds),
@@ -700,6 +718,21 @@ async function clubFactsFor(service: SupabaseClient, notifs: NotificationRow[], 
             .in("user_id", recipients)
             .in("status", ["going", "maybe"]),
         ),
+    // An update goes to the people Going and nobody else, so its own read: a
+    // reminder's would let someone who moved to Interested through.
+    updateEvents.length === 0 || recipients.length === 0
+      ? none<{ event_id: string; user_id: string }>()
+      : rowsOf<{ event_id: string; user_id: string }>(
+          service
+            .from("rsvps")
+            .select("event_id, user_id")
+            .in("event_id", updateEvents)
+            .in("user_id", recipients)
+            .eq("status", "going"),
+        ),
+    readIn<{ id: string; body: string; removed_at: string | null }>(
+      service, "event_updates", "id, body, removed_at", "id", unique(withUpdate.map((r) => r.event_update_id)),
+    ),
     rooms.length === 0 || recipients.length === 0
       ? none<MuteRoomRow & { channel_id: string }>()
       : rowsOf<MuteRoomRow & { channel_id: string }>(
@@ -713,7 +746,8 @@ async function clubFactsFor(service: SupabaseClient, notifs: NotificationRow[], 
 
   const muted = clubMuteKeys({ orgs: muteOrgs, recipients, rooms, roomRows, postMutes, now: new Date() });
   const eventsById = byId(events);
-  const [access, pendingAsks] = await Promise.all([
+  const updatesById = byId(updates);
+  const [{ access, audienceOk }, pendingAsks] = await Promise.all([
     accessFor(service, eventNotifs, noticeEvent, eventsById),
     pendingAsksFor(service, eventNotifs, noticeEvent),
   ]);
@@ -726,7 +760,29 @@ async function clubFactsFor(service: SupabaseClient, notifs: NotificationRow[], 
     muted,
     access,
     pendingAsks,
+    updates: new Map(
+      withUpdate.flatMap((r) => {
+        const u = r.event_update_id ? updatesById.get(r.event_update_id) : undefined;
+        return u ? [[r.id, u] as const] : [];
+      }),
+    ),
+    goingOnly: new Set(goingRows.map((r) => `${r.event_id}:${r.user_id}`)),
+    audienceOk,
+    liveOffers,
   };
+}
+
+/** `${org}:${user}` for each offer to take over a club that still stands. Any error throws. */
+async function liveOffersFor(service: SupabaseClient, offers: NotificationRow[]): Promise<Set<string>> {
+  if (offers.length === 0) return new Set();
+  const rows = await rowsOf<{ org_id: string; to_user: string }>(
+    service
+      .from("org_handovers")
+      .select("org_id, to_user")
+      .in("org_id", unique(offers.map((n) => n.org_id)))
+      .gt("expires_at", new Date().toISOString()),
+  );
+  return new Set(rows.map((r) => `${r.org_id}:${r.to_user}`));
 }
 
 /**
@@ -737,31 +793,37 @@ async function clubFactsFor(service: SupabaseClient, notifs: NotificationRow[], 
  * value fails closed) and every "You're in". "ok" and "ask" count; "outside"
  * (can't see it) and "kept_out" (taken out of the club, or blocked by one of
  * its officers: call 13) don't. Any error throws (the batch fails closed).
+ *
+ * An update (Dec 14) is asked about too, and goes by `audienceOk`, which is
+ * "ok" alone (event_audience_ok's rule): someone whose approval was taken
+ * back reads "ask", and hears no more from the club.
  */
 async function accessFor(
   service: SupabaseClient,
   eventNotifs: NotificationRow[],
   noticeEvent: Map<string, string | null>,
   events: Map<string, EventRow>,
-): Promise<Set<string>> {
+): Promise<{ access: Set<string>; audienceOk: Set<string> }> {
   const pairs = new Set<string>();
   for (const n of eventNotifs) {
     const eventId = noticeEvent.get(n.id) ?? null;
     const ev = eventId ? events.get(eventId) : undefined;
     if (!ev || ev.deleted_at) continue;
-    const asks = n.type === "event_request_approved" || (n.type === "event_new" && eventIsClosed(ev.visibility));
+    const asks = n.type === EVENT_UPDATE || n.type === "event_request_approved" || (n.type === "event_new" && eventIsClosed(ev.visibility));
     if (asks) pairs.add(`${ev.id}:${n.user_id}`);
   }
   const access = new Set<string>();
+  const audienceOk = new Set<string>();
   await Promise.all(
     [...pairs].map(async (key) => {
       const [eventId, userId] = key.split(":");
       const { data, error } = await service.rpc("event_part_state", { p_event_id: eventId, p_user: userId });
       if (error) throw error;
       if (data === "ok" || data === "ask") access.add(key);
+      if (data === "ok") audienceOk.add(key);
     }),
   );
-  return access;
+  return { access, audienceOk };
 }
 
 /** Event ids of the claim's `event_request` rows that still have a request waiting. */
@@ -807,6 +869,8 @@ const NOTIFICATION_KINDS: ReadonlySet<string> = new Set([
   "event_new", "event_changed", "event_reminder_day", "event_reminder_hour", "repost",
   // Dec 11, 2026 (migration 20261211180000; decideClubKind below).
   "event_request", "event_request_approved",
+  // Dec 14, 2026 (decideClubKind below).
+  EVENT_UPDATE, HANDOVER_OFFER, "club_handover_done", "club_handover_declined",
 ]);
 
 type Memo = {
@@ -922,6 +986,10 @@ async function decide(
     case "event_reminder_hour":
     case "event_request":
     case "event_request_approved":
+    case EVENT_UPDATE:
+    case HANDOVER_OFFER:
+    case "club_handover_done":
+    case "club_handover_declined":
     {
       const d = decideClubKind({
         notice: n,
@@ -1205,6 +1273,7 @@ function limitsFor(go: Go, m: PushMessage, now: number): Limit[] {
   const limits: Limit[] = [];
   // Likes, follows and reposts buzz once per tag per 10 minutes, and so do
   // several edits to one event (the tag is per event); the in-app row stays.
+  // Never an update: the database already stops a club at 3 per event.
   if (go.kind === "like" || go.kind === "follow" || go.kind === "repost" || go.kind === "event_changed") {
     limits.push({ key: `push-tag:${r}:${m.tag}`, limit: 1, windowSec: 600, reason: "throttled" });
   }

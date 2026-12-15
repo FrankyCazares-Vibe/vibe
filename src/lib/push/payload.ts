@@ -28,6 +28,11 @@
  * - "By request" events (Dec 11, 2026): "New requests to go" to a club's
  *   officers never names who asked (the list is one tap away), and "You're
  *   in" to the asker never names the officer. Same naming rule as above.
+ * - An update from a club to the people going (Dec 14, 2026) shows the club
+ *   and its words only together: previews on, the club may be named, and the
+ *   words pass the filter. Anything else is one plain line, because the words
+ *   alone can give an invite-only club away. Handing a club over names the
+ *   club by the same rule, never a person.
  * - A shared post reads "shared a post", a photo "sent a photo". Never the
  *   shared post's text, never the picture.
  * - Titles are at most 60 characters and never empty; bodies at most 100.
@@ -78,7 +83,13 @@ export type PushKind =
   | "org_verify_asked"
   // Dec 11, 2026 (migration 20261211180000): each rides a shared switch.
   | "event_request"
-  | "event_request_approved";
+  | "event_request_approved"
+  // Dec 14, 2026: each rides a shared switch.
+  | "event_update"
+  | HandoverPushKind;
+
+/** Handing a club to one of its officers (src/lib/orgs/handover-notices.ts). */
+export type HandoverPushKind = "club_handover_offer" | "club_handover_done" | "club_handover_declined";
 
 /** The kinds a student can switch off in Settings → Notifications. */
 export type SwitchablePushKind =
@@ -163,6 +174,13 @@ export const SHARED_SWITCH: Readonly<Partial<Record<PushKind, SwitchablePushKind
   // approved join request.
   event_request: "org_invite",
   event_request_approved: "org_request_approved",
+  // Dec 14, 2026: an update is about an event they're going to, like its
+  // reminders, and is free text, so it can be turned off (a changed time or
+  // place can't). Taking over a club is a role in it.
+  event_update: "event_reminder",
+  club_handover_offer: "club_role",
+  club_handover_done: "club_role",
+  club_handover_declined: "club_role",
 });
 
 /** The Settings switch that decides `kind`: its own, or the one it shares. */
@@ -312,8 +330,9 @@ export type PushEvent =
     }
   | {
       // Dec 9, 2026: from the club (or Vibe), no actor at all. A verify
-      // request goes to the founders only.
-      kind: "org_role_given" | "org_verified" | "org_verify_asked" | "board_post";
+      // request goes to the founders only. Dec 14: the hand-over kinds too
+      // (never who asked or answered).
+      kind: ClubPushKind;
       orgId: string;
       club: PushClub;
     }
@@ -327,6 +346,16 @@ export type PushEvent =
       club: PushClub | null;
       eventTitle: string | null;
       eventStartsAt: string | null;
+    }
+  | {
+      // Dec 14, 2026: from the club to someone going. No actor, so no line can
+      // name the officer who wrote it.
+      kind: "event_update";
+      eventId: string;
+      updateId: string;
+      club: PushClub | null;
+      /** The club's words, as saved. */
+      text: string | null;
     }
   | { kind: "repost"; actor: PushActor; postId: string }
   | { kind: "dm"; actor: PushActor; channelId: string; messageId: string; content: PushChatContent }
@@ -345,6 +374,9 @@ export type PushEvent =
       content: PushChatContent;
       recipientFollowsActor: boolean;
     };
+
+/** The push kinds about one club, with no event and no person. */
+export type ClubPushKind = "org_role_given" | "org_verified" | "org_verify_asked" | "board_post" | HandoverPushKind;
 
 /** The push kinds about one event that still exists. */
 export type EventPushKind =
@@ -441,6 +473,10 @@ const joinRequestsPath = (handle: string | null) =>
 // A Board post opens the club on its Board tab (R24): the page opens on Posts unless asked.
 const boardPath = (handle: string | null) =>
   handle ? `/orgs/${encodeURIComponent(handle)}?tab=board` : "/campus?tab=orgs";
+
+// An offer to take over a club is answered in Club tools > Club settings.
+const clubSettingsPath = (handle: string | null) =>
+  handle ? `/orgs/${encodeURIComponent(handle)}/tools/settings` : "/campus?tab=orgs";
 
 /**
  * A chat message in a few words. The sender's own text when previews allow
@@ -575,7 +611,10 @@ export function buildPushMessage(event: PushEvent, ctx: PushBuildContext): PushM
     case "org_role_given":
     case "org_verified":
     case "org_verify_asked":
-    case "board_post": {
+    case "board_post":
+    case "club_handover_offer":
+    case "club_handover_done":
+    case "club_handover_declined": {
       // From the club: the invite naming rule, and never a person.
       const club = ctx.previews && clubMayBeNamed(event.club) ? previewText(event.club.name, 50) : null;
       const words = clubKindWords(event.kind, club);
@@ -588,7 +627,9 @@ export function buildPushMessage(event: PushEvent, ctx: PushBuildContext): PushM
             ? "/admin?tab=clubs"
             : event.kind === "board_post"
               ? boardPath(event.club.handle)
-              : clubPath(event.club.handle),
+              : event.kind === "club_handover_offer" || event.kind === "club_handover_declined"
+                ? clubSettingsPath(event.club.handle)
+                : clubPath(event.club.handle),
         ),
         // One line per club that updates: a busy Board is one notification.
         tag: `${event.kind}:${event.orgId}`,
@@ -615,6 +656,21 @@ export function buildPushMessage(event: PushEvent, ctx: PushBuildContext): PushM
         tag: `${event.kind}:${event.eventId}`,
       };
       break;
+    case "event_update": {
+      // The words only beside a club that may be named: free text can give
+      // away an invite-only club, or its plans, without saying its name.
+      const club = ctx.previews && clubMayBeNamed(event.club) ? previewText(event.club?.name, 40) : null;
+      m = {
+        ...base,
+        title: "Event update",
+        body: (club && withPreview(`${club}: `, event.text)) || "An event you're going to has an update.",
+        url: url(eventPath(event.club?.handle ?? null, event.eventId)),
+        // One per update: public/sw.js replaces a same-tag notification
+        // quietly, so a tag per event would bring the second one in silently.
+        tag: `event_update:${event.updateId}`,
+      };
+      break;
+    }
     case "dm":
       m = {
         ...base,
@@ -684,7 +740,7 @@ function cancelledBody(event: Extract<PushEvent, { kind: "event_cancelled" }>, p
  * a role or a verify, members for a Board post, founders for a request.
  */
 function clubKindWords(
-  kind: "org_role_given" | "org_verified" | "org_verify_asked" | "board_post",
+  kind: ClubPushKind,
   club: string | null,
 ): { title: string; body: string } {
   // "One of your clubs" is true here (C3 checked, Dec 11): a role goes to a
@@ -699,6 +755,12 @@ function clubKindWords(
       return { title: "Verify request", body: club ? `${club} asked to be verified` : "A club asked to be verified" };
     case "board_post":
       return { title: "New on the Board", body: club ? `${club} posted on the Board` : "One of your clubs posted on the Board" };
+    case "club_handover_offer":
+      return { title: "Asked to take over", body: club ? `${club} wants you to be its owner` : "One of your clubs wants you to be its owner" };
+    case "club_handover_done":
+      return { title: "New owner", body: club ? `${club} has a new owner` : "One of your clubs has a new owner" };
+    case "club_handover_declined":
+      return { title: "Not taken over", body: `Your officer said no to taking over ${club ?? "your club"}` };
   }
 }
 
@@ -803,6 +865,8 @@ export function deliveryFor(kind: PushKind): PushDelivery {
   // An hour's notice is worthless an hour late; a day's notice keeps 6 hours.
   if (kind === "event_reminder_hour") return { ttlSec: 3_600, urgency: "high" };
   if (kind === "event_reminder_day") return { ttlSec: 21_600, urgency: "normal" };
+  // The door, the room, what to bring: wake the phone, worthless by tomorrow.
+  if (kind === "event_update") return { ttlSec: 21_600, urgency: "high" };
   return { ttlSec: 86_400, urgency: "normal" };
 }
 

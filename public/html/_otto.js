@@ -1790,7 +1790,8 @@
   }
 
   // The Dec 9, 2026 club kinds (migration 20261209120000): the words after
-  // the club's name, and whether the event's title follows. A hand copy of
+  // the club's name, and whether the event's title follows (a third true: the
+  // words come before the name). A hand copy of
   // clubNoticeVerb in src/lib/notify/notice-kinds.ts: change both together.
   const _OTTO_CLUB_VERBS = Object.assign(Object.create(null), {
     org_role_given: ['gave you a new role', false],
@@ -1804,13 +1805,19 @@
     // Dec 11, 2026 (migration 20261211180000): never the person who asked.
     event_request: ['has new requests to go to', true],
     event_request_approved: ['approved your request to go to', true],
+    // Dec 14, 2026: an update to the people going, and handing a club over.
+    event_update: ['sent an update about', true],
+    club_handover_offer: ['wants you to be its owner', false],
+    club_handover_done: ['has a new owner', false],
+    club_handover_declined: ['Your officer said no to taking over', false, true],
   });
-  const _OTTO_EVENT_KINDS = ['event_new', 'event_changed', 'event_reminder_day', 'event_reminder_hour', 'event_request_approved'];
+  const _OTTO_EVENT_KINDS = ['event_new', 'event_changed', 'event_reminder_day', 'event_reminder_hour', 'event_request_approved', 'event_update'];
 
   // Where a Dec 9 kind opens (noticeKindHref's twin): the event on its club's
   // page, else the club, else the Events tab; Admin > Clubs for a verify
   // request; the post for a repost; a Board post on the club's Board tab
-  // (R24, Dec 10); a request to go opens the club's Requests (Dec 11).
+  // (R24, Dec 10); a request to go opens the club's Requests (Dec 11); an
+  // offer to take over a club, and the "no", open Club settings (Dec 14).
   // null for every other type.
   function _ottoKindHref(n) {
     const handle = (n.org && n.org.handle) || '';
@@ -1824,7 +1831,10 @@
     if (n.type === 'org_verify_asked') return '/admin?tab=clubs';
     if (n.type === 'repost') return n.post_id ? '/posts/' + encodeURIComponent(n.post_id) : null;
     if (n.type === 'board_post') return club ? club + '?tab=board' : '/campus?tab=orgs';
-    if (n.type === 'org_role_given' || n.type === 'org_verified') {
+    if (n.type === 'club_handover_offer' || n.type === 'club_handover_declined') {
+      return club ? club + '/tools/settings' : '/campus?tab=orgs';
+    }
+    if (n.type === 'org_role_given' || n.type === 'org_verified' || n.type === 'club_handover_done') {
       return club || '/campus?tab=orgs';
     }
     return null;
@@ -1843,17 +1853,20 @@
       ? `<div class="otto-notif-av"><img src="${_ottoEsc(org.logo_url)}" alt=""></div>`
       : `<div class="otto-notif-av">${_ottoEsc(initials)}</div>`;
     const title = String(n.event_title || '').replace(/\s+/g, ' ').trim() || 'an event';
-    const when = _ottoEventWhen(n.event_starts_at);
+    // An update shows no time: it would read as when the update came.
+    const when = n.type === 'event_update' ? '' : _ottoEventWhen(n.event_starts_at);
     const kind = _OTTO_CLUB_VERBS[n.type] || ['cancelled', true];
     const eventPart = kind[1]
       ? ` <strong style="color:white;font-weight:600">${_ottoEsc(title)}</strong>${when ? ' · ' + _ottoEsc(when) : ''}`
       : '';
+    const nameHtml = `<span class="otto-notif-actor">${_ottoEsc(clubName)}</span>`;
+    const textHtml = `<span class="otto-notif-text">${_ottoEsc(kind[0])}${eventPart}</span>`;
     const click = ` onclick="window.__ottoOpenNotif('${_ottoEsc(n.id)}')"`;
     const cls = 'otto-notif-row' + (n.read_at ? '' : ' unread');
     return `<div class="${cls}"${click} data-notif-id="${_ottoEsc(n.id)}">
       ${av}
       <div class="otto-notif-body">
-        <div><span class="otto-notif-actor">${_ottoEsc(clubName)}</span> <span class="otto-notif-text">${_ottoEsc(kind[0])}${eventPart}</span></div>
+        <div>${kind[2] ? textHtml + ' ' + nameHtml : nameHtml + ' ' + textHtml}</div>
         <div class="otto-notif-time">${_ottoEsc(_ottoRelTime(n.created_at))}</div>
       </div>
     </div>`;

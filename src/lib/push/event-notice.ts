@@ -40,6 +40,10 @@ export const EVENT_CANCELLED = "event_cancelled";
  * device or stays with someone who stops being one; blocks are handled when
  * the row is written) and `event_request_approved` to the asker (its actor,
  * the officer who approved, is never shown).
+ *
+ * The event update and the three hand-over kinds (Dec 14, 2026) are the
+ * club's too: the sender of an update, and who asked or answered about taking
+ * a club over, are never sent.
  */
 const CLUB_NOTICE_TYPES: readonly string[] = [
   EVENT_CANCELLED,
@@ -53,7 +57,14 @@ const CLUB_NOTICE_TYPES: readonly string[] = [
   "event_reminder_hour",
   "event_request",
   "event_request_approved",
+  "event_update",
+  "club_handover_offer",
+  "club_handover_done",
+  "club_handover_declined",
 ];
+
+/** The one kind whose words are kept elsewhere (`event_updates`, service role only). */
+const EVENT_UPDATE = "event_update";
 
 /** Club notices about one event that is still there: their rows carry `event_id`. */
 const EVENT_ID_TYPES: readonly string[] = [
@@ -63,6 +74,7 @@ const EVENT_ID_TYPES: readonly string[] = [
   "event_reminder_hour",
   "event_request",
   "event_request_approved",
+  EVENT_UPDATE,
 ];
 
 /** Is this a notice from a club (shown whoever pressed the button)? */
@@ -165,11 +177,16 @@ export type EventNoticeFields = {
   event_title: string | null;
   event_starts_at: string | null;
   /**
-   * Only on the Dec 9 event kinds (event_changed, event_new, the reminders)
-   * and the two request kinds, whose event still exists: the tap opens it.
-   * Absent on every other row.
+   * Only on the Dec 9 event kinds (event_changed, event_new, the reminders),
+   * the two request kinds and an update, whose event still exists: the tap
+   * opens it. Absent on every other row.
    */
   event_id?: string | null;
+  /**
+   * Only on an `event_update`: the club's words, or null when they couldn't
+   * be read. Absent on every other row.
+   */
+  update_text?: string | null;
 };
 
 /**
@@ -185,30 +202,55 @@ export type EventNoticeFields = {
  * with the student's own client (`notifications_select_own`) and scoped to
  * the ids in hand. A failed read keeps the rows with null fields, which
  * render "cancelled an event": losing the notice would be worse. Never throws.
+ *
+ * AN UPDATE'S WORDS (`update_text`, Dec 14, 2026) live in `event_updates`,
+ * which no browser role can read, so the caller passes `readUpdates`
+ * (updateTextsFor in event-updates-server.ts) to get them. Only the updates
+ * named by the student's OWN rows (`event_update_id`, read with their client
+ * above) are asked for, and it leaves out one the club removed and one this
+ * student may no longer read. The column is named only for a page that holds
+ * an update: such a row can't exist before its migration.
  */
 export async function withEventNotices<T extends { id: string; type?: string | null }>(
   client: SupabaseClient,
   rows: T[],
+  readUpdates?: (updateIds: string[]) => Promise<Map<string, string>>,
 ): Promise<Array<T & EventNoticeFields>> {
   const ids = rows.filter((r) => isClubNotice(r.type)).map((r) => r.id);
   // `event_id` exists only once 20261209120000 ran, and so do the rows that
   // carry it: a page with none of them never names the column.
   const withEventId = rows.some((r) => EVENT_ID_TYPES.includes(r.type ?? ""));
+  const withUpdates = rows.some((r) => r.type === EVENT_UPDATE);
   const byId = new Map<string, EventNoticeFields>();
+  const updateOf = new Map<string, string>();
   if (ids.length > 0) {
     try {
       const { data, error } = await client
         .from("notifications")
-        .select(withEventId ? "id,event_title,event_starts_at,event_id" : "id,event_title,event_starts_at")
+        .select(
+          "id,event_title,event_starts_at" + (withEventId ? ",event_id" : "") + (withUpdates ? ",event_update_id" : ""),
+        )
         .in("id", ids);
       if (error) console.error("[push/event-notice]", error);
-      for (const r of (data ?? []) as unknown as Array<{ id: string } & EventNoticeFields>) {
+      for (const r of (data ?? []) as unknown as Array<
+        { id: string; event_update_id?: string | null } & EventNoticeFields
+      >) {
         const fields: EventNoticeFields = { event_title: r.event_title ?? null, event_starts_at: r.event_starts_at ?? null };
         if (withEventId) fields.event_id = r.event_id ?? null;
         byId.set(r.id, fields);
+        if (r.event_update_id) updateOf.set(r.id, r.event_update_id);
       }
     } catch (e) {
       console.error("[push/event-notice]", e);
+    }
+  }
+  let texts = new Map<string, string>();
+  if (readUpdates && updateOf.size > 0) {
+    try {
+      texts = await readUpdates([...new Set(updateOf.values())]);
+    } catch (e) {
+      // The name only: an error's text could quote a row.
+      console.error("[push/event-notice] updates", e instanceof Error ? e.name : "unknown");
     }
   }
   return rows.map((r) => {
@@ -217,6 +259,7 @@ export async function withEventNotices<T extends { id: string; type?: string | n
     const fields: EventNoticeFields = { event_title: got?.event_title ?? null, event_starts_at: got?.event_starts_at ?? null };
     // Only the event kinds carry the id; a cancelled notice's event is gone.
     if (EVENT_ID_TYPES.includes(r.type ?? "")) fields.event_id = got?.event_id ?? null;
+    if (r.type === EVENT_UPDATE && readUpdates) fields.update_text = texts.get(updateOf.get(r.id) ?? "") ?? null;
     return { ...r, ...fields, actor: null };
   });
 }

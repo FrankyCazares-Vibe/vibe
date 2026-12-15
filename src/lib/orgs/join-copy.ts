@@ -363,7 +363,8 @@ export const ORG_COPY = freezeDeep({
     left: "You left {org}.",
     leftFollowing: "You left {org}. You still follow it.",
     leaveFailed: "Couldn't leave {org}.",
-    ownerCantLeave: "Owners can't leave. Hand the club to another officer first.",
+    // The join route's words (src/lib/orgs/handover.ts, HAND_CLUB_LINE).
+    ownerCantLeave: "You're the owner of this club. Hand it to one of its officers first, in Club settings.",
     // Leaving takes you off the club's Members only events (Franky, Oct 22,
     // 2026): the confirm warns first, the toast says how many came off.
     // `leaveWarningView` and `leaveToastText` pick one and fill {n}.

@@ -206,6 +206,7 @@ test("a moved time: the older 'New event' and reminder rows take the new start, 
   assert.ok(has(upd[0], "eq", "event_id", "ev"));
   assert.deepEqual(M.COPY_NOTICE_TYPES, [
     "event_new", "event_changed", "event_reminder_day", "event_reminder_hour", "event_request", "event_request_approved",
+    "event_update",
   ]);
   assert.equal(upd[0].calls.some((c) => c[0] === "in" && c[1] === "user_id"), false, "every reader's row, not only the RSVPs");
   // The copy is fixed before anyone is told.

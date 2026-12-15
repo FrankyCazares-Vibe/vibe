@@ -15,6 +15,8 @@
  *
  * Every way out (the X, the scrim, a drag, Escape) calls `onRequestClose`:
  * the sheet decides whether to close, ask first, or stay (a write is out).
+ * A drag that is told to wait is put back up a frame later (settle-back.ts:
+ * vaul leaves it where the finger let go).
  * One exception: an Escape pressed inside something marked
  * `data-keeps-escape` (the card and the When picker while a day is being
  * picked, NewEventBody) is that thing's own. The computer's dialog never
@@ -28,7 +30,7 @@
  * throws ("Rendered fewer hooks"); the cropper is handled by the body
  * stepping the drawer aside instead (NewEventBody).
  */
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import { Drawer } from "vaul";
 
 import { DesktopDialog } from "@/components/desktop/messages/DesktopDialog";
@@ -36,6 +38,8 @@ import { CloseX } from "@/components/mobile/messages/compose/CardSheet";
 import { vaulContentStyle, vaulHandleStyle, vaulOverlayStyle } from "@/components/mobile/messages/sheet-styles";
 import { FONT, palette, SERIF } from "@/components/mobile/messages/v2-tokens";
 import { useHideTabBar } from "@/lib/chat/use-hide-tabbar";
+
+import { settleBack } from "./settle-back";
 
 export function NewEventFrame({
   title,
@@ -60,6 +64,8 @@ export function NewEventFrame({
 }) {
   useHideTabBar();
   const t = palette(night);
+  const drawerRef = useRef<HTMLDivElement | null>(null);
+  const overlayRef = useRef<HTMLDivElement | null>(null);
 
   if (!phone) {
     return (
@@ -82,12 +88,16 @@ export function NewEventFrame({
     <Drawer.Root
       open
       onOpenChange={(open) => {
-        if (!open) onRequestClose();
+        if (open) return;
+        onRequestClose();
+        // Still here a frame later: the sheet asked first or stepped back, so it goes back up.
+        window.requestAnimationFrame(() => settleBack(drawerRef.current, overlayRef.current));
       }}
     >
       <Drawer.Portal>
-        <Drawer.Overlay style={{ ...vaulOverlayStyle, zIndex: 1210, background: t.scrim }} />
+        <Drawer.Overlay ref={overlayRef} style={{ ...vaulOverlayStyle, zIndex: 1210, background: t.scrim }} />
         <Drawer.Content
+          ref={drawerRef}
           className={night ? "vibe-night-island" : undefined}
           style={{
             ...vaulContentStyle,

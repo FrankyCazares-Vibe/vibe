@@ -97,14 +97,15 @@ test("the pills say what they are, and away from home why", () => {
   assert.equal(W.pillSpoken("Going ✓", undefined, "Tap to take your name off"), "Going ✓. Tap to take your name off");
 });
 
-test("\"···\" holds Report for others, and Edit, Who's going, Cancel for officers", () => {
+test("\"···\" holds Report for others, and Edit, Send an update, Who's going, Cancel for officers", () => {
   const base = { viewer_can_manage: false, is_creator: false, org_id: "club", ended: false };
   assert.deepEqual(W.menuKinds(base), ["report"]);
   assert.deepEqual(W.menuKinds({ ...base, is_creator: true }), []);
   const officer = { ...base, viewer_can_manage: true };
-  assert.deepEqual(W.menuKinds(officer), ["edit", "who", "remove", "report"]);
-  assert.deepEqual(W.menuKinds({ ...officer, is_creator: true }), ["edit", "who", "remove"]);
-  // Ended: no Edit; Cancel becomes Delete.
+  assert.deepEqual(W.menuKinds(officer), ["edit", "update", "who", "remove", "report"]);
+  assert.deepEqual(W.menuKinds({ ...officer, is_creator: true }), ["edit", "update", "who", "remove"]);
+  assert.equal(W.menuWords("update", false), "Send an update");
+  // Ended: no Edit, no update (Dec 14, 2026: the same rule); Cancel becomes Delete.
   assert.deepEqual(W.menuKinds({ ...officer, ended: true }), ["who", "remove", "report"]);
   assert.equal(W.menuWords("remove", false), "Cancel event");
   assert.equal(W.menuWords("remove", true), "Delete event");
@@ -194,6 +195,8 @@ test("the quiet row sits centred: equal space around each word (Dec 7: \"center 
   // No Share (or no club): the words left still sit centred.
   assert.match(row({ onShare: null }), new RegExp(`grid-template-columns:${cols(2)};justify-content:space-evenly`));
   assert.match(row({ onShare: null, clubHref: null }), new RegExp(`grid-template-columns:${cols(1)};justify-content:space-evenly`));
+  // Nothing to offer (a past event on its club's page): no row, no hairline.
+  assert.equal(row({ calendarHref: null, onShare: null, clubHref: null }), "");
   // With the computer's "···": the empty mirror slot comes first.
   const withMore = row({ more: createElement("button", { type: "button" }, "···") });
   assert.match(withMore, new RegExp(`grid-template-columns:44px ${cols(3)} 44px;justify-content:space-evenly`));
@@ -204,8 +207,8 @@ test("the quiet row sits centred: equal space around each word (Dec 7: \"center 
 
 test("\"···\" gives officers Requests on a By request club event before it ends, with the waiting count", () => {
   const officer = { viewer_can_manage: true, is_creator: true, org_id: "club", ended: false, admission: "request" };
-  assert.deepEqual(W.menuKinds(officer), ["edit", "requests", "who", "remove"]);
-  assert.deepEqual(W.menuKinds({ ...officer, admission: "open" }), ["edit", "who", "remove"]);
+  assert.deepEqual(W.menuKinds(officer), ["edit", "update", "requests", "who", "remove"]);
+  assert.deepEqual(W.menuKinds({ ...officer, admission: "open" }), ["edit", "update", "who", "remove"]);
   assert.deepEqual(W.menuKinds({ ...officer, ended: true }), ["who", "remove"]);
   assert.deepEqual(W.menuKinds({ ...officer, viewer_can_manage: false, is_creator: false }), ["report"]);
   assert.equal(W.menuWords("requests", false), "Requests");

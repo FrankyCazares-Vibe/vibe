@@ -13,14 +13,16 @@ import { mutedFrom, type MuteRoomRow, type PostMuteRow } from "@/lib/notify/club
 import { isEventNoticeType, isReminderType } from "@/lib/notify/notice-kinds";
 import { OFFICER_ROLES } from "@/lib/orgs/join-state";
 
-import type { PushClub, PushEvent } from "./payload";
+import type { ClubPushKind, PushClub, PushEvent } from "./payload";
 
 /**
  * The kinds that send-time checks read the recipient's club role for (Dec 9;
- * Dec 11 adds `event_request`: only a current owner or officer hears it).
+ * Dec 11 adds `event_request`: only a current owner or officer hears it;
+ * Dec 14 the two answers to a hand-over, which a later one can overtake).
  */
 export const ROLE_KINDS: ReadonlySet<string> = new Set([
   "org_role_given", "org_verified", "event_new", "board_post", "event_request",
+  "club_handover_done", "club_handover_declined",
 ]);
 /** The Dec 9 kinds a club mute silences (Franky: never a change or a cancel). */
 export const MUTABLE_KINDS: ReadonlySet<string> = new Set(["event_new", "board_post"]);
@@ -30,10 +32,12 @@ export const CLUB_DAILY_KINDS: ReadonlySet<string> = MUTABLE_KINDS;
 /**
  * True when a row is skipped because its actor is its recipient. A reminder's
  * actor is only the event's creator standing in for the NOT NULL column: the
- * creator going to their own event is still reminded.
+ * creator going to their own event is still reminded. The same stand-in is on
+ * an update (the database never sends one to the officer who wrote it), so a
+ * creator who is going hears another officer's.
  */
 export function skipsSelf(type: string | null | undefined, actorId: string, recipientId: string): boolean {
-  return actorId === recipientId && !isReminderType(type);
+  return actorId === recipientId && !isReminderType(type) && type !== "event_update";
 }
 
 /** A club as the checks read it; dispatch.ts's OrgRow fits. */
@@ -71,6 +75,14 @@ export type ClubFacts = {
   access: Set<string>;
   /** Event ids with at least one request to go still waiting. */
   pendingAsks: Set<string>;
+  /** An `event_update`'s update, by notification id. Missing means no push. */
+  updates: Map<string, { id: string; body: string; removed_at: string | null }>;
+  /** `${event}:${user}` for an update's recipient still Going: never maybe, unlike `going`. */
+  goingOnly: Set<string>;
+  /** `${event}:${user}` for an update's recipient `event_audience_ok` allows: "ok" only, unlike `access`. */
+  audienceOk: Set<string>;
+  /** `${org}:${user}` for an officer whose offer to take over a club still stands. */
+  liveOffers: Set<string>;
 };
 
 /**
@@ -99,7 +111,7 @@ export function clubMuteKeys(input: {
 type EventKind =
   | "event_new" | "event_changed" | "event_reminder_day" | "event_reminder_hour"
   | "event_request" | "event_request_approved";
-type ClubKind = "org_role_given" | "org_verified" | "org_verify_asked" | "board_post" | EventKind;
+type ClubKind = ClubPushKind | EventKind | "event_update";
 
 export type ClubDecision =
   | { go: true; kind: ClubKind; event: PushEvent; clubId: string | null }
@@ -123,6 +135,10 @@ const time = (iso: string | null | undefined): number => (iso ? Date.parse(iso) 
  *   maybe. A change always pushes, mute or not (Franky).
  * - event_request (Dec 11): the recipient still runs the club and a request
  *   to go still waits; event_request_approved: the asker's access.
+ * - event_update (Dec 14): the club hasn't removed it, and the recipient is
+ *   still Going and still allowed. Mute or not: they said they're going.
+ * - club_handover_offer: the offer still stands; club_handover_done: they
+ *   aren't the owner again; club_handover_declined: they still are.
  * The Settings switch is asked by the caller (pushKindOn), after this.
  */
 export function decideClubKind(input: {
@@ -146,7 +162,7 @@ export function decideClubKind(input: {
     const org = n.org_id ? orgs.get(n.org_id) : undefined;
     if (!org) return stop("source_gone");
     if (org.hidden_at) return stop("hidden_club");
-    const kind = n.type as "org_role_given" | "org_verified" | "org_verify_asked" | "board_post";
+    const kind = n.type as ClubPushKind;
     if (kind === "org_role_given" && !runs(org.id)) return stop("not_officer");
     if (kind === "org_verified") {
       if (org.verified !== true) return stop("not_verified");
@@ -156,6 +172,9 @@ export function decideClubKind(input: {
       if (input.recipient.is_platform_admin !== true) return stop("not_admin");
       if (org.verified === true) return stop("already_verified");
     }
+    if (kind === "club_handover_offer" && !f.liveOffers.has(`${org.id}:${r}`)) return stop("offer_closed");
+    if (kind === "club_handover_done" && roleIn(org.id) === "owner") return stop("owner_again");
+    if (kind === "club_handover_declined" && roleIn(org.id) !== "owner") return stop("not_owner");
     if (kind === "board_post") {
       if (roleIn(org.id) == null) return stop("not_member");
       if (f.muted.has(`${org.id}:${r}`)) return stop("club_muted");
@@ -173,6 +192,18 @@ export function decideClubKind(input: {
   const org = ev.org_id ? orgs.get(ev.org_id) : undefined;
   if (ev.org_id && (!org || org.hidden_at)) return stop("hidden_club");
   if (!(time(ev.ends_at) > input.now)) return stop("ended");
+  if (n.type === "event_update") {
+    const u = f.updates.get(n.id);
+    if (!u || u.removed_at) return stop("removed");
+    if (!f.goingOnly.has(`${ev.id}:${r}`)) return stop("not_going");
+    if (!f.audienceOk.has(`${ev.id}:${r}`)) return stop("no_access");
+    return {
+      go: true,
+      kind: "event_update",
+      event: { kind: "event_update", eventId: ev.id, updateId: u.id, club: org ?? null, text: u.body },
+      clubId: null,
+    };
+  }
   const kind = n.type as EventKind;
   const clubId = n.org_id ?? ev.org_id;
   const access = f.access.has(`${ev.id}:${r}`);

@@ -23,7 +23,9 @@ import { clubPageUrl } from "./share-page";
  * and Past events close everything and act on the club page, and Club
  * settings' Leave and Delete close it before the page is read again or left.
  * Club settings' Edit page (PLAN-5, Oct 22, 2026) is the same way out as
- * Edit the page: the panel closes and the dialog opens.
+ * Edit the page: the panel closes and the dialog opens. Its hand-over (Dec
+ * 14, 2026) stays in the panel: the screen reads the page again itself, and
+ * the launcher's `role` follows.
  */
 export function PanelScreenBody({ entry, host }: { entry: PanelEntry; host: PanelHost }): JSX.Element {
   const { club } = host;
@@ -39,7 +41,15 @@ export function PanelScreenBody({ entry, host }: { entry: PanelEntry; host: Pane
     case "followers":
       return <FollowersScreen club={club} />;
     case "settings":
-      return <SettingsScreen club={club} onEditPage={host.onEditPage} onLeft={host.onLeft} onDeleted={host.onDeleted} />;
+      return (
+        <SettingsScreen
+          club={club}
+          onEditPage={host.onEditPage}
+          onOpenOfficers={() => host.onOpen({ screen: "officers" })}
+          onLeft={host.onLeft}
+          onDeleted={host.onDeleted}
+        />
+      );
     case "setup":
       return (
         <SetupScreen

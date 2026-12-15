@@ -67,6 +67,18 @@ export const BUDGETS = {
   /** An event's attendee list for its officers (re-read every 20 s while check-in can happen). */
   eventAttendeesRead: { limit: 240, windowSec: 600 },
   /**
+   * Read an event's updates when its sheet opens (GET /api/events/[id]/updates,
+   * Dec 14, 2026). Day window on purpose, as event check-in's reads: the count
+   * says only that an account opened events that day, never when or which.
+   */
+  eventUpdatesRead: { limit: 1000, windowSec: 86_400 },
+  /**
+   * Send an update to everyone Going (POST /api/events/[id]/updates). The
+   * database allows 3 per event; 10 an hour is for an officer with several
+   * events. Fails closed: one send reaches many phones.
+   */
+  eventUpdateSend: { limit: 10, windowSec: 3600, failClosed: true },
+  /**
    * Open a post's "Reposted by" list (GET /api/posts/[id]/reposters, Oct 19,
    * 2026). One read per tap, so a few dozen a day is heavy use; 600 stops a
    * script walking every post for who-follows-whom. A DAY window on purpose,

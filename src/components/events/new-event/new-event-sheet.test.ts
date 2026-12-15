@@ -102,13 +102,35 @@ test("every way out asks first when something is typed, and waits while a write 
   assert.match(sheet, /if \(busy\) return;\s*if \(cover\.pending\) cover\.cancelPick\(\);\s*else if \(asking\) setAsking\(false\);\s*else if \(dirty\) setAsking\(true\);\s*else onClose\(\);/);
   assert.match(sheet, /useLayerHistory\(true, onClose,/);
   const frame = read("NewEventFrame.tsx");
-  assert.match(frame, /if \(!open\) onRequestClose\(\);/);
+  assert.match(frame, /if \(open\) return;\s*onRequestClose\(\);/);
   assert.match(frame, /onClose=\{onRequestClose\}/);
   // The cropper is portalled to <body>. A mounted vaul drawer can't switch
   // `modal` (its Overlay's hooks change count and React throws), so on a phone
   // the drawer steps aside while the cropper is up.
   assert.doesNotMatch(frame, /\smodal=\{/);
   assert.match(read("NewEventBody.tsx"), /if \(p\.phone && cropper\) return cropper;/);
+});
+
+test("a drag down that the sheet answers by asking first goes back up (vaul leaves it where the finger let go)", async () => {
+  const specifier = "./settle-back.ts";
+  const { settleBack } = (await import(new URL(specifier, DIR).href)) as typeof import("./settle-back");
+  const el = (isConnected: boolean) => ({ isConnected, style: { transform: "translate3d(0px, 300px, 0px)", transition: "none", opacity: "0.4" } });
+  const drawer = el(true);
+  const overlay = el(true);
+  assert.equal(settleBack(drawer, overlay), true);
+  assert.equal(drawer.style.transform, "translate3d(0, 0, 0)");
+  assert.match(drawer.style.transition, /^transform 0\.5s cubic-bezier\(0\.32, 0\.72, 0, 1\)$/);
+  assert.equal(overlay.style.opacity, "1");
+  // A sheet that did close is gone a frame later: nothing to put back.
+  const gone = el(false);
+  assert.equal(settleBack(gone, overlay), false);
+  assert.equal(gone.style.transform, "translate3d(0px, 300px, 0px)");
+  assert.equal(settleBack(null, null), false);
+  // The frame passes every close on first, then settles what is still there a frame later.
+  const frame = read("NewEventFrame.tsx");
+  assert.match(frame, /onRequestClose\(\);\s*\/\/[^\n]*\n\s*window\.requestAnimationFrame\(\(\) => settleBack\(drawerRef\.current, overlayRef\.current\)\);/);
+  assert.match(frame, /<Drawer\.Overlay ref=\{overlayRef\}/);
+  assert.match(frame, /<Drawer\.Content\s+ref=\{drawerRef\}/);
 });
 
 test("closing on a phone hands focus back to what opened the sheet", () => {

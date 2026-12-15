@@ -101,7 +101,7 @@ function fakeClient(user: string | null, tables: Tables, fail: Set<string>, log:
           tables.posts = (tables.posts ?? []).filter((p) => !ids.has(p.org_id) || p.removed_at !== null);
           tables.events = (tables.events ?? []).filter((e) => !ids.has(e.org_id));
         }
-        return { data: null, error: null };
+        return { data: rows, error: null };
       }
       const data = rows.slice(0, max);
       return { data: head ? null : data, error: null, count: data.length };
@@ -246,6 +246,19 @@ test("a deleted club's files go for the posts that went, never for a moderator-r
   assert.equal((await del()).status, 200);
   assert.deepEqual(w.purged, [{ orgId: ORG, gone: ["p1"] }]);
   assert.deepEqual(w.tables.posts.map((p) => p.id), ["p2"]);
+});
+
+test("a club handed over between the check and the delete is the new owner's: it stays, and no file is touched", async () => {
+  const w = world();
+  const db = (globalThis as unknown as { __cd: { client: { from: (t: string) => unknown } } }).__cd.client;
+  const from = db.from;
+  db.from = (t) => {
+    if (t === "posts") w.tables.orgs[0].owner_id = MEMBER;
+    return from(t);
+  };
+  assert.equal((await del()).body.ok, false);
+  assert.ok(w.clubLeft());
+  assert.deepEqual(w.purged, []);
 });
 
 test("a failed events or RSVP read is 500 and deletes nothing", async () => {

@@ -113,6 +113,7 @@ export const COPY_NOTICE_TYPES = [
   "event_reminder_hour",
   "event_request",
   "event_request_approved",
+  "event_update",
 ] as const;
 
 /**

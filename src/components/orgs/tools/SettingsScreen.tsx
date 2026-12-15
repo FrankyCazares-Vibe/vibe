@@ -8,6 +8,10 @@
  * handle, as the desktop's Danger tab asks). Leaving lands on the club
  * page; deleting on Campus › Orgs.
  *
+ * Since Dec 14, 2026 the owner can hand the club to one of its officers here
+ * (HandoverBlock.tsx): their row is first in the Owner group, and the officer
+ * who was asked gets the question at the very top.
+ *
  * In the club page's tools panel on a computer (ClubToolsPanel.tsx; Oct 22,
  * 2026) the host passes `onLeft` / `onDeleted`, so it can close the panel
  * first and then read the page again or go; without them, the page goes
@@ -45,30 +49,43 @@ import { clearClubsInCache } from "@/lib/orgs/clubs-in";
 import { ORG_COPY, fillCopy, leaveToastText, orgErrorCopy } from "@/lib/orgs/join-copy";
 
 import { LeaveWarning, useLeavePreview } from "../LeaveWarning";
+import { HandoverOffer, HandoverRow } from "./HandoverBlock";
 import { PencilIcon } from "./icons";
 import { Chevron, ConfirmRows, Group, SheetAction, ToolSheet, cardStyle, rowItemStyle } from "./tools-ui";
 import type { ToolsClub } from "./types";
+import { useHandover, type HandoverRead } from "./use-handover";
 
 export function SettingsScreen({
   club,
   onEditPage,
+  onOpenOfficers,
   onLeft,
   onDeleted,
 }: {
   club: ToolsClub;
   /** Edit page in the tools panel: the host closes the panel and opens the dialog, instead of going to `?edit=1`. */
   onEditPage?: () => void;
+  /** Officers and titles in the tools panel: the host opens it in place, instead of going to its page. */
+  onOpenOfficers?: () => void;
   /** After leaving (the toast is said): instead of going to the club page. */
   onLeft?: () => void;
   /** After deleting (the toast is said): instead of going to Campus › Orgs. */
   onDeleted?: () => void;
 }) {
+  const read = useHandover(club);
+  // Keeps a keyboard's place when the question goes with its answer.
+  const homeRef = useRef<HTMLDivElement | null>(null);
   return (
-    <>
+    <div ref={homeRef} tabIndex={-1} style={{ outline: "none" }}>
+      {club.role === "admin" ? <HandoverOffer club={club} read={read} homeRef={homeRef} /> : null}
       <YourPage club={club} onEditPage={onEditPage} />
       <BoardSetting club={club} />
-      {club.role === "owner" ? <DeleteClub club={club} onDeleted={onDeleted} /> : <LeaveClub club={club} onLeft={onLeft} />}
-    </>
+      {club.role === "owner" ? (
+        <OwnerGroup club={club} read={read} onOpenOfficers={onOpenOfficers} onDeleted={onDeleted} />
+      ) : (
+        <LeaveClub club={club} onLeft={onLeft} />
+      )}
+    </div>
   );
 }
 
@@ -338,8 +355,22 @@ function LeaveConfirm({ club, busy, onConfirm, onClose }: { club: ToolsClub; bus
   );
 }
 
-/** The owner's delete: the club, its chats, posts and events, after typing its handle. A hidden club can't be. */
-function DeleteClub({ club, onDeleted }: { club: ToolsClub; onDeleted?: () => void }) {
+/**
+ * The owner's group: handing the club over, then the delete: the club, its
+ * chats, posts and events, after typing its handle. A hidden club can't be
+ * handed over or deleted.
+ */
+function OwnerGroup({
+  club,
+  read,
+  onOpenOfficers,
+  onDeleted,
+}: {
+  club: ToolsClub;
+  read: HandoverRead;
+  onOpenOfficers?: () => void;
+  onDeleted?: () => void;
+}) {
   const router = useRouter();
   const [asking, setAsking] = useState(false);
   const [typed, setTyped] = useState("");
@@ -368,20 +399,7 @@ function DeleteClub({ club, onDeleted }: { club: ToolsClub; onDeleted?: () => vo
   return (
     <>
       <Group label="Owner">
-        <li style={{ padding: "12px 14px" }}>
-          <p style={{ ...lineStyle, color: "var(--charcoal)", fontWeight: 600, fontSize: 15 }}>Leaving</p>
-          <p style={{ ...quietStyle, marginTop: 2 }}>
-            {/* B5 (Dec 9): hand-over is after launch; until then Vibe moves owners by hand. */}
-            Owners can&rsquo;t leave. To hand the club to someone else,{" "}
-            <a
-              href="mailto:help@connectvibe.app?subject=Hand%20over%20my%20club"
-              style={{ color: "inherit", textDecoration: "underline", textUnderlineOffset: 3 }}
-            >
-              message Vibe
-            </a>
-            .
-          </p>
-        </li>
+        <HandoverRow club={club} read={read} onOpenOfficers={onOpenOfficers} />
         {club.hidden ? (
           <li style={{ padding: "12px 14px", borderTop: "1px solid var(--hairline)" }}>
             <p style={{ ...lineStyle, color: "var(--charcoal)", fontWeight: 600, fontSize: 15 }}>Delete the club</p>

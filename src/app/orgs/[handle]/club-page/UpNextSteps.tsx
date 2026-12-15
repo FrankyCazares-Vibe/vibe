@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useRef, useState, type CSSProperties, type ReactNode } from "react";
 
-import { AttendeesModal, CreateEventModal, type CampusEvent, useEventCoverSrc } from "@/app/campus/campus-home";
+import { AttendeesModal, CreateEventModal, type CampusEvent, updateClubOf, useEventCoverSrc } from "@/app/campus/campus-home";
+import { EventUpdateSheet } from "@/components/events/updates/EventUpdateSheet";
 import { NewClubPostSheet } from "@/components/posts/new-club-post/NewClubPostSheet";
 import { vbButton } from "@/components/ui/vibe-button";
 import { emitCalendarChanged } from "@/lib/calendar/calendar-sync";
@@ -25,7 +26,7 @@ import {
   type UpNextPick,
 } from "./up-next-steps";
 
-type Opened = "edit" | "attendees" | "thanks";
+type Opened = "edit" | "attendees" | "update" | "thanks";
 
 /**
  * The officers' Up next card (Oct 23, 2026; wave 3, B1, board
@@ -37,7 +38,8 @@ type Opened = "edit" | "attendees" | "thanks";
  *
  * The buttons reuse what the page already has: Edit is the event form in
  * edit mode (as the event card opens it), Who came is the officers'
- * attendee list, Start check-in is StartCheckinAction's start (POST the
+ * attendee list (its "Send an update" hands over to EventUpdateSheet, while
+ * the event is on), Start check-in is StartCheckinAction's start (POST the
  * door route, then the door page), Post a thank-you is the New post sheet
  * (NewClubPostSheet) opened on a starter text the officer edits. Its post
  * refreshes the page, the page's newest post moves past the event's end,
@@ -103,6 +105,14 @@ export function UpNextSteps({
     setOpened(null);
     onHold(false);
     openerRef.current?.focus();
+  };
+
+  // Who came → Send an update: the list goes before the composer comes (two
+  // vaul sheets can't swap in one commit). Still held: letting go between
+  // the two could move the card on and throw the composer away.
+  const toUpdate = () => {
+    setOpened(null);
+    window.setTimeout(() => setOpened("update"), 0);
   };
 
   const startCheckin = async () => {
@@ -248,6 +258,18 @@ export function UpNextSteps({
           onClose={() => {
             close();
             // A mark, a removal or a clear may have changed "N came".
+            onChanged();
+          }}
+          onSendUpdate={ev.org_id ? toUpdate : undefined}
+        />
+      ) : null}
+      {opened === "update" ? (
+        <EventUpdateSheet
+          eventId={ev.id}
+          club={updateClubOf(ev)}
+          onClose={() => {
+            close();
+            // The attendee list before it may have changed "N came".
             onChanged();
           }}
         />

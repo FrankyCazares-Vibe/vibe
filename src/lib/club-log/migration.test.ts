@@ -10,7 +10,7 @@
  */
 
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 
 const { CLUB_LOG_KINDS, DETAIL_KEYS } = (await import("./kinds.ts" as string)) as typeof import("./kinds");
@@ -53,11 +53,29 @@ test("the person references set null on account delete; the club cascades; subje
   assert.ok(/subject_id uuid,/.test(code));
 });
 
-test("the kind CHECK and kinds.ts list the same kinds", () => {
+/**
+ * The newest migration that adds club_log_kind_check holds the live list
+ * (20261215100000 since Dec 14, 2026: an update sent, an update removed, a new
+ * owner). The list made with the table stays the first part of it.
+ */
+test("the newest kind CHECK and kinds.ts list the same kinds", () => {
   const m = code.match(/kind text not null check \(kind in \(([^)]*)\)\)/);
   assert.ok(m, "kind check present");
-  const inSql = [...m[1].matchAll(/'([^']*)'/g)].map((x) => x[1]);
-  assert.deepEqual([...inSql].sort(), [...CLUB_LOG_KINDS].sort());
+  const kindsIn = (list: string) => [...list.matchAll(/'([^']*)'/g)].map((x) => x[1]);
+  const first = kindsIn(m[1]);
+
+  const dir = new URL("supabase/migrations/", root);
+  const added = readdirSync(dir)
+    .filter((f) => f.endsWith(".sql"))
+    .sort()
+    .flatMap((f) => {
+      const sql = readFileSync(new URL(f, dir), "utf8").replace(/--[^\n]*/g, "").replace(/\s+/g, " ").toLowerCase();
+      return [...sql.matchAll(/add constraint club_log_kind_check check \(kind in \(([^)]*)\)\)/g)].map((x) => kindsIn(x[1]));
+    });
+  assert.ok(added.length >= 1, "a later migration widens the kinds");
+  const live = added[added.length - 1];
+  assert.deepEqual(live.slice(0, first.length), first, "the first 16 are kept, in order");
+  assert.deepEqual([...live].sort(), [...CLUB_LOG_KINDS].sort());
 });
 
 test("detail keys: the CHECK and kinds.ts agree, and none can carry words", () => {

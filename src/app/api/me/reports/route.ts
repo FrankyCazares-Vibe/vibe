@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { snapshotCard } from "@/lib/chat/cards/snapshot";
 import { isMissingChatSchema, warnMissingChatSchemaOnce } from "@/lib/chat/schema";
 import { isMissingColumnError } from "@/lib/db/missing-column";
+import { updatesForReport } from "@/lib/events/event-updates-server";
 import { getActiveRestriction, requireNotRestricted } from "@/lib/moderation/access";
 import { alertAdminsOfReport } from "@/lib/moderation/alerts";
 import {
@@ -16,6 +17,7 @@ import {
   isReportReasonCode,
   isReportTargetType,
   type ReportTargetType,
+  withNewUpdates,
 } from "@/lib/moderation/reports";
 import { orgContentAccessAsService, postAccessForCaller } from "@/lib/orgs/hidden-org-access";
 import { isUuid } from "@/lib/pgrest";
@@ -389,9 +391,10 @@ async function withOwnerHandle(
 }
 
 /**
- * Has this student already got an open report on this exact thing? Reporting
+ * This student's open report on this exact thing, if there is one. Reporting
  * twice is a student pressing the button again, not an error — they get the
- * same "thanks" and the queue keeps one row.
+ * same "thanks" and the queue keeps one row (an event's row gains the updates
+ * sent since: see addNewUpdates).
  *
  * The uniqueness in the database is a PARTIAL index (only where the report is
  * still open), which PostgREST can't express as an upsert conflict target, so
@@ -399,33 +402,59 @@ async function withOwnerHandle(
  *
  * Before the moderation migration there is no `status` column, and no way to
  * tell an open report from one a moderator settled months ago. This answers
- * "no" in that window and files the report: an old report on the same thing
+ * null in that window and files the report: an old report on the same thing
  * must never swallow a new one, and without the partial index there is nothing
  * for a second row to violate.
  */
-async function alreadyOpen(
+async function openReport(
   service: ReturnType<typeof createSupabaseServiceClient>,
   reporterId: string,
   targetType: string,
   targetId: string,
-): Promise<boolean> {
+): Promise<{ id: string; target_snapshot: unknown } | null> {
   const res = await service
     .from("reports")
-    .select("id")
+    .select("id,target_snapshot")
     .eq("reporter_id", reporterId)
     .eq("target_type", targetType)
     .eq("target_id", targetId)
     .eq("status", "open")
     .limit(1);
 
-  if (res.error && isMissingColumnError(res.error, NEW_REPORT_COLUMNS)) return false;
+  if (res.error && isMissingColumnError(res.error, NEW_REPORT_COLUMNS)) return null;
   if (res.error) {
     // Don't refuse the report over a failed duplicate check — insert and let
     // the partial unique index settle it.
     console.error(`${LOG} duplicate check`, res.error);
+    return null;
+  }
+  return ((res.data ?? [])[0] as { id: string; target_snapshot: unknown } | undefined) ?? null;
+}
+
+/**
+ * An event reported again by somebody whose first report is still open: an
+ * update the club sent in between may be the reason, and the queue shows only
+ * the updates its reports kept. Adds the ones this person can read now to the
+ * open report. True when it added any, so the admins hear about it again.
+ * Never throws, and never fails the report: the first one stands.
+ */
+async function addNewUpdates(
+  service: ServiceClient,
+  open: { id: string; target_snapshot: unknown },
+  eventId: string,
+  reporterId: string,
+): Promise<boolean> {
+  try {
+    const now = await updatesForReport(service, eventId, reporterId);
+    const snapshot = now && withNewUpdates(open.target_snapshot, now);
+    if (!snapshot) return false;
+    const { error } = await service.from("reports").update({ target_snapshot: snapshot }).eq("id", open.id);
+    if (error) console.error(`${LOG} new updates`, error.code);
+    return !error;
+  } catch (e) {
+    console.error(`${LOG} new updates`, e instanceof Error ? e.name : "unknown");
     return false;
   }
-  return (res.data ?? []).length > 0;
 }
 
 /**
@@ -458,6 +487,23 @@ async function openReportCount(
     return 1;
   }
   return res.count ?? 1;
+}
+
+/**
+ * Email the platform admins. The helper swallows its own failures, and this
+ * catch covers the count read as well: the report is already saved and nothing
+ * here may take it back.
+ */
+async function alertAdmins(
+  service: ServiceClient,
+  report: { reportId: string; targetType: string; targetId: string; reasonCode: string },
+): Promise<void> {
+  try {
+    const openCount = await openReportCount(service, report.targetType, report.targetId);
+    await alertAdminsOfReport({ ...report, openCount });
+  } catch (e) {
+    console.error(`${LOG} admin alert`, e);
+  }
 }
 
 const ok = () => NextResponse.json({ ok: true });
@@ -531,7 +577,13 @@ export async function POST(req: Request) {
   }
 
   const service = createSupabaseServiceClient();
-  if (await alreadyOpen(service, user.id, targetType, targetId)) return ok();
+  const open = await openReport(service, user.id, targetType, targetId);
+  if (open) {
+    if (targetType === "event" && (await addNewUpdates(service, open, targetId.toLowerCase(), user.id))) {
+      await alertAdmins(service, { reportId: open.id, targetType, targetId, reasonCode });
+    }
+    return ok();
+  }
 
   // A reported card (chat contract 5.3): the snapshot gains the card as the
   // reporter saw it, read with the service role and never returned to them;
@@ -544,6 +596,16 @@ export async function POST(req: Request) {
     found.target.snapshot = {
       ...found.target.snapshot,
       card: typeof kind === "string" && kind !== "text" ? await snapshotCard(targetId) : null,
+    };
+  }
+
+  // A reported event (Dec 14, 2026): its live updates, with who sent each,
+  // only when this reporter could read them ([] otherwise; null when the read
+  // failed). Same place and reasons as the card above; never returned.
+  if (targetType === "event") {
+    found.target.snapshot = {
+      ...found.target.snapshot,
+      updates: await updatesForReport(service, targetId.toLowerCase(), user.id),
     };
   }
 
@@ -588,23 +650,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ ok: false, error: "Request failed" }, { status: 500 });
   }
 
-  // Every new report emails the platform admins. The helper swallows its own
-  // failures, and this catch covers the count read as well: the report is
-  // already saved and nothing here may take it back.
+  // Every new report emails the platform admins.
   const reportId = asId((insert.data as { id?: unknown } | null)?.id);
-  if (reportId) {
-    try {
-      await alertAdminsOfReport({
-        reportId,
-        targetType,
-        targetId,
-        reasonCode,
-        openCount: await openReportCount(service, targetType, targetId),
-      });
-    } catch (e) {
-      console.error(`${LOG} admin alert`, e);
-    }
-  }
+  if (reportId) await alertAdmins(service, { reportId, targetType, targetId, reasonCode });
 
   return ok();
 }

@@ -171,7 +171,7 @@ export function ToolsIndex({
           icon={<SlidersIcon />}
           label="Club settings"
           {...go("settings", `${tools}/settings`)}
-          note={club.role === "owner" ? "Board, delete" : "Board, leave"}
+          note={club.role === "owner" ? "Hand over, delete" : "Board, leave"}
         />
         {/* Always its own page, in the computer's panel too (Dec 7, 2026): a
             year of lines reads better full size than in the narrow panel. */}

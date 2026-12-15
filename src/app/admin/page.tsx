@@ -1,4 +1,5 @@
 import { requirePlatformAdminPage } from "@/lib/auth/require-platform-admin";
+import { ownerChangeDates } from "@/lib/orgs/handover-server";
 import { createSupabaseServiceClient } from "@/lib/supabase/service";
 
 import { AdminOrgsClient, type AdminOrgRow } from "./admin-orgs-client";
@@ -82,14 +83,17 @@ export default async function AdminPage({ searchParams }: Props) {
  */
 async function loadOrgs(): Promise<AdminOrgRow[]> {
   const service = createSupabaseServiceClient();
-  const { data } = await service
-    .from("orgs")
-    .select(
-      "id, handle, name, description, logo_url, is_public, verified, hidden_at, last_activity_at, created_at, members:org_members(count)"
-    )
-    .order("verified", { ascending: false })
-    .order("last_activity_at", { ascending: false, nullsFirst: false })
-    .limit(500);
+  const [{ data }, ownerChanges] = await Promise.all([
+    service
+      .from("orgs")
+      .select(
+        "id, handle, name, description, logo_url, is_public, verified, hidden_at, last_activity_at, created_at, members:org_members(count)"
+      )
+      .order("verified", { ascending: false })
+      .order("last_activity_at", { ascending: false, nullsFirst: false })
+      .limit(500),
+    ownerChangeDates(service),
+  ]);
 
   const DORMANT_MS = 60 * 24 * 60 * 60 * 1000;
   // Server-side dormancy comparison; intentional per-request evaluation.
@@ -114,6 +118,7 @@ async function loadOrgs(): Promise<AdminOrgRow[]> {
     return {
       ...rest,
       hidden: !!hidden_at,
+      owner_changed_at: ownerChanges.get(o.id) ?? null,
       member_count: members?.[0]?.count ?? 0,
       dormant,
     };

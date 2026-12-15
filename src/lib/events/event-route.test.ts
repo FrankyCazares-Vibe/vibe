@@ -255,6 +255,12 @@ function setup(w: World) {
       assert.equal(eq("event_id"), EVENT);
       return { data: null, error: null };
     }
+    // A hidden event's updates go too (Dec 14, 2026).
+    if (table === "event_updates" && first === "delete") {
+      assert.equal(eq("event_id"), EVENT);
+      log.push("updates:delete");
+      return { data: null, error: null };
+    }
     if (table === "event_requests" && first === "delete") {
       log.push("requests:delete");
       return { data: null, error: null };
@@ -492,7 +498,7 @@ test("DELETE (ended): hidden quietly (call 14), never reads or rewrites a card, 
   assert.deepEqual(await answer(await del()), { status: 200, text: JSON.stringify({ ok: true, notified: 0, hidden: true }) });
   // No check-in count (an ended event hides whatever it says), no delete,
   // no notice: the row stays for who came this term.
-  assert.deepEqual(log, ["event:hide", "chat:delete", "requests:delete", "clubLog:event_cancelled"]);
+  assert.deepEqual(log, ["event:hide", "chat:delete", "requests:delete", "updates:delete", "clubLog:event_cancelled"]);
   assert.deepEqual(hides, [{ patch: { deleted_at: NOW.toISOString(), cover_key: null }, calls: [["eq", "id", EVENT], ["is", "deleted_at", null], ["select", "id"]] }]);
   assert.deepEqual(clubLog, [{ orgId: ORG, actorId: ME, kind: "event_cancelled", subjectId: EVENT, detail: { title: "Fall Formal", ended: true } }]);
   assert.deepEqual(writes, []);
@@ -512,6 +518,7 @@ test("DELETE (under way, someone checked in): hidden, its people told it was can
     "event:hide",
     "chat:delete",
     "requests:delete",
+    "updates:delete",
     "clubLog:event_cancelled",
     "cards:write",
     "notices:send",

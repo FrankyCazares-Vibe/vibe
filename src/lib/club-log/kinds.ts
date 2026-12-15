@@ -9,7 +9,8 @@
  * WHAT `detail` MAY HOLD: club content only. An event's title (a snapshot, so
  * a cancelled event's line still reads), an event's was/now time or place,
  * which parts of the club's page changed, and the title an officer gave a
- * member. NEVER the words of a post or a Board message: those are read live by
+ * member. NEVER the words of an update sent to the people going. NEVER the
+ * words of a post or a Board message: those are read live by
  * `subject_id` when the log is shown (read.ts). The database refuses any other
  * key (club_log_detail_check2).
  */
@@ -25,6 +26,9 @@ export const CLUB_LOG_KINDS = [
   "event_cancelled",
   "checkin_started",
   "checkin_marked",
+  // Updates to the people going (Dec 14, 2026)
+  "event_update_sent",
+  "event_update_removed",
   // The Board
   "board_posted",
   "board_removed",
@@ -34,6 +38,8 @@ export const CLUB_LOG_KINDS = [
   "title_changed",
   "member_removed",
   "follower_removed",
+  // Written by the database when an officer takes the club over (org_handover_accept)
+  "owner_changed",
   // The page
   "page_changed",
 ] as const;
@@ -99,6 +105,9 @@ export type ClubLogDetail = {
   event_cancelled: { title?: string; ended?: boolean };
   checkin_started: { title?: string };
   checkin_marked: { title?: string };
+  /** The event's title, never the update's words. */
+  event_update_sent: { title?: string };
+  event_update_removed: { title?: string };
   board_posted: Record<string, never>;
   board_removed: Record<string, never>;
   people_let_in: Record<string, never>;
@@ -108,6 +117,7 @@ export type ClubLogDetail = {
   title_changed: { title: string | null };
   member_removed: Record<string, never>;
   follower_removed: Record<string, never>;
+  owner_changed: Record<string, never>;
   page_changed: { fields: PageField[] };
 };
 
@@ -123,4 +133,5 @@ export const TARGET_KINDS: ReadonlySet<ClubLogKind> = new Set<ClubLogKind>([
   "title_changed",
   "member_removed",
   "follower_removed",
+  "owner_changed",
 ]);

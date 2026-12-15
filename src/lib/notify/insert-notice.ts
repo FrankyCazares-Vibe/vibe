@@ -21,12 +21,13 @@ import {
  *
  * Each notice (NoticeInput, notice-kinds.ts):
  * - `userId`: who reads it (required).
- * - `type`: any NoticeType but `connection`.
+ * - `type`: any NoticeType but `connection`, and `event_update`, which only
+ *   the database writes (event_update_send, with its cap and its audience).
  * - `actorId`: who did it. The column is NOT NULL. For a club notice it's the
  *   officer or admin and is NEVER shown (event-notice.ts CLUB_NOTICE_TYPES).
  *   Leave it out on an event kind and the event's creator stands in.
  * - `orgId`: required for org_role_given, org_verified, org_verify_asked,
- *   event_new and board_post; an event kind takes its event's club.
+ *   event_new, board_post and the club_handover kinds; an event kind takes its event's club.
  * - `eventId`: required for event_changed, event_new and both reminders. Its
  *   title and start are copied onto the row (the readers render from the
  *   copy) unless `eventTitle` / `eventStartsAt` are given. An event that is

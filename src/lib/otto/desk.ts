@@ -134,8 +134,10 @@ export type DeskNotice = {
   postId: string | null;
   eventTitle: string | null;
   eventStartsAt: string | null;
-  /** The Dec 9 event kinds only: the event a tap opens (else the club). */
+  /** The event kinds only: the event a tap opens (else the club). */
   eventId?: string | null;
+  /** An `event_update`'s words; null when they couldn't be read. */
+  updateText?: string | null;
 };
 
 /** What the desk knows about the club the officer is acting as. */
@@ -697,7 +699,8 @@ export function noticeActorName(n: Pick<DeskNotice, "actorName">): string {
 /**
  * A notification's second line: a cancelled event ("Cancelled · Chess · Fri,
  * Nov 13"), and the Dec 9 event kinds ("New event · Fri, Nov 13, 7:00 PM ·
- * Chess", "New time or place · …", "Reminder · …").
+ * Chess", "New time or place · …", "Reminder · …"), and an update from a
+ * club ("Update · The door is on 11th Street").
  */
 export function noticeDetail(n: DeskNotice): string | undefined {
   if (n.type !== "event_cancelled") return clubNoticeWords(n)?.detail || undefined;

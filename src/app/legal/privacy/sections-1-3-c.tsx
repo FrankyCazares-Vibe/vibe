@@ -66,7 +66,13 @@ export function Sections3eTo3h() {
         someone asks to go to a club&apos;s By request event, its owner and
         officers get a notice that names the event, not the person. When the
         club approves your request, the notice says you are in and names the
-        club or no one, never the officer. A decline sends no notice. With
+        club or no one, never the officer. A decline sends no notice. A club
+        can also send an update about an event to the people who said Going.
+        It lands in Otto and, with notifications and Event reminders on, on
+        your device. With previews on, its notification can show the
+        club&apos;s name and the start of its words. The notices about handing
+        a club over name the club or no one, never a person. The officer who
+        is asked sees who asked inside Club settings. With
         previews on, a notification can show up to 100
         characters of the message. Browser notifications travel encrypted through the browser
         maker&apos;s service (Google, Apple, Mozilla or Microsoft). App

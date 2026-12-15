@@ -79,10 +79,32 @@ export function Sections5fTo5g() {
         </li>
       </LegalUL>
       <LegalP>
-        <strong>The Club log.</strong> Each club has one. Posts, events and
-        Board posts show the club, not the officer who made them. The Club log
-        is where the club&apos;s owner and officers see which of them did what
-        with the club. It lists:
+        <strong>Updates about an event.</strong> The club&apos;s owner and
+        officers can send a short update about an event to the people who said
+        Going, including people who are not in the club. It comes from the club,
+        and nobody can reply to it. It stays on the event for the people who
+        said Going and for the club&apos;s owner and officers. Someone who says
+        Going later sees the earlier ones too. The people who get it are not
+        shown who sent it. The club&apos;s owner and officers can see that in
+        the Club log. They also see how many people each update reached. The
+        club&apos;s owner, an officer or the Vibe team can remove an update. It
+        then goes from the event and from Otto for everyone, but we keep it,
+        hidden (<Sec to="8">section 8</Sec>). A notification already on
+        someone&apos;s phone or computer can still show it.
+      </LegalP>
+      <LegalP>
+        <strong>Handing the club over.</strong> The owner can ask one officer
+        to become the owner. Only the two of them can see the offer. It stops
+        working after 7 days. If the officer says yes, they become the owner
+        and the old owner becomes an officer. The owner can call the offer off,
+        and the officer can say no. A club the Vibe team has hidden cannot be
+        handed over.
+      </LegalP>
+      <LegalP>
+        <strong>The Club log.</strong> Each club has one. Posts, events,
+        updates and Board posts show the club, not the officer who made them.
+        The Club log is where the club&apos;s owner and officers see which of
+        them did what with the club. It lists:
       </LegalP>
       <LegalUL bullets>
         <li>
@@ -92,11 +114,13 @@ export function Sections5fTo5g() {
           posting an event, changing its time or place, cancelling it, starting
           check-in and marking people as here;
         </li>
+        <li>sending an update about an event, and removing one;</li>
         <li>posting to the Board and removing a message there;</li>
         <li>
           letting people into the club, making someone an officer, giving or
           changing a title, and removing a member or a follower;
         </li>
+        <li>handing the club to a new owner;</li>
         <li>changing the club&apos;s name, picture, words or who can join.</li>
       </LegalUL>
       <LegalP>
@@ -115,18 +139,19 @@ export function Sections5fTo5g() {
           <strong>Words.</strong> It does not keep the words of a post or a
           Board message. It shows them from the post or message itself while
           that is still there. When a post is deleted, its words are gone from
-          the log too, and the line only says that a post was deleted. A line
-          about an event keeps the event&apos;s name and, for a change, its old
-          and new time or place, so the line still reads after the event is
-          cancelled or deleted. A line about a title keeps the title.
+          the log too, and the line only says that a post was deleted. It never
+          shows the words of an update. A line about an event keeps the
+          event&apos;s name and, for a change, its old and new time or place, so
+          the line still reads after the event is cancelled or deleted. A line
+          about a title keeps the title.
         </li>
         <li>
           <strong>People.</strong> For letting people in and marking people as
           here, a line shows how many. The person an officer made an officer,
-          gave a title or removed is shown by name. If that person deletes
-          their account, the line says &ldquo;someone&rdquo;. If an officer
-          deletes their account, their lines stay and read &ldquo;A former
-          officer&rdquo;.
+          gave a title or removed is shown by name, and so is a new owner. If
+          that person deletes their account, the line says
+          &ldquo;someone&rdquo;. If an officer deletes their account, their
+          lines stay and read &ldquo;A former officer&rdquo;.
         </li>
         <li>
           <strong>How long.</strong> Each line is deleted a year after it was

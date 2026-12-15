@@ -38,9 +38,11 @@ const STUBS: Record<string, string> = {
   "@/lib/waitlist/store": dataModule("export async function forgetWaitlistForUser() {}\nexport async function forgetAllowlistAddress() {}"),
   // delete-club.ts (the owner check) imports the club file sweep; the job never calls it.
   "@/lib/posts/delete-media-store": dataModule("export async function purgeDeletedClubMedia() { return {}; }"),
+  "@/lib/orgs/handover-notices": dataModule("export async function dropHandoverOffer() {}\nexport async function sendHandoverNotice() {}"),
 };
 registerHooks({
   resolve(specifier, context, nextResolve) {
+    if (specifier === "next/server") return nextResolve("next/server.js", context);
     const stub = STUBS[specifier];
     if (stub) return { url: stub, format: "module", shortCircuit: true };
     if (specifier.startsWith("@/")) return nextResolve(new URL(`${specifier.slice(2)}.ts`, SRC_ROOT).href, context);
@@ -85,7 +87,7 @@ const account = (id: string, over: Record<string, unknown> = {}): Row => ({
  */
 function fakeService(
   rows: Row[],
-  hooks: { beforeRecheck?: (table: Row[]) => void } = {},
+  hooks: { beforeRecheck?: (table: Row[]) => void; beforeRead?: (table: string) => void } = {},
   others: Record<string, Record<string, unknown>[]> = {},
   failRead: readonly string[] = [],
 ) {
@@ -93,19 +95,22 @@ function fakeService(
   const from = (name: string) => {
     const table: Record<string, unknown>[] = name === "users" ? rows : (others[name] ?? []);
     let head = false;
-    let op: "select" | "update" = "select";
+    let op: "select" | "update" | "delete" = "select";
     let patch: Record<string, unknown> = {};
     const tests: ((r: Record<string, unknown>) => boolean)[] = [];
     let byId = false;
     const run = () => {
       if (op === "select" && failRead.includes(name)) return { data: null, error: { code: "XX000" }, count: null };
+      if (op === "select") hooks.beforeRead?.(name);
       if (op === "select" && byId && name === "users") hooks.beforeRecheck?.(rows);
       const hit = table.filter((r) => tests.every((t) => t(r)));
+      if (op === "delete") hit.forEach((r) => table.splice(table.indexOf(r), 1));
       if (op === "update") hit.forEach((r) => Object.assign(r, patch));
       return { data: head ? null : hit.map((r) => ({ ...r })), error: null, count: hit.length };
     };
     const chain = {
       select: (_cols?: string, opts?: { head?: boolean }) => ((head = !!opts?.head), chain),
+      delete: () => ((op = "delete"), chain),
       update: (p: Record<string, unknown>) => ((op = "update"), (patch = p), chain),
       eq: (col: string, value: unknown) => ((byId = byId || col === "id"), tests.push((r) => r[col] === value), chain),
       neq: (col: string, value: unknown) => (tests.push((r) => r[col] !== value), chain),
@@ -279,6 +284,55 @@ test("B6: a failed clubs read keeps the account (counted as failed), nothing pur
     assert.deepEqual(deletedUsers, [], table);
     assert.deepEqual(g.__checkinTest.purged, [], table);
   }
+});
+
+test("Dec 14: an offer to hand them a club ends before the delete; a club taken over during it keeps the account", async () => {
+  const expired = { school_checkin_sent_at: daysAgo(110), school_grace_ends_at: daysAgo(1) };
+  const club = () => ({
+    orgs: [{ id: "club", name: "Run", owner_id: "someone", hidden_at: null }],
+    org_members: [{ org_id: "club", user_id: "someone" }, { org_id: "club", user_id: "officer" }],
+    org_handovers: [{ org_id: "club", from_user: "someone", to_user: "officer" }, { org_id: "other", from_user: "x", to_user: "y" }],
+  });
+  reset();
+  const quiet = club();
+  const a = await runSchoolCheckin(fakeService([account("officer", expired)], {}, quiet).service, NOW, { deleteEnabled: true });
+  assert.equal(a.deleted, 1);
+  assert.deepEqual(quiet.org_handovers.map((o) => o.org_id), ["other"]);
+
+  reset();
+  const raced = club();
+  const beforeRead = (table: string) => {
+    // They become the owner while their files are being removed.
+    if (table === "orgs" && g.__checkinTest.purged.length > 0) raced.orgs[0].owner_id = "officer";
+  };
+  const race = fakeService([account("officer", expired)], { beforeRead }, raced);
+  const b = await runSchoolCheckin(race.service, NOW, { deleteEnabled: true });
+  assert.equal(b.deleted, 0);
+  assert.equal(b.skipped_owner, 1);
+  assert.deepEqual(race.deletedUsers, []);
+});
+
+test("Dec 14: an account kept as an owner keeps the offers made to it", async () => {
+  reset();
+  const expired = { school_checkin_sent_at: daysAgo(110), school_grace_ends_at: daysAgo(1) };
+  const others = {
+    orgs: [
+      { id: "club-busy", name: "Chess", owner_id: "owner", hidden_at: null },
+      { id: "club", name: "Run", owner_id: "someone", hidden_at: null },
+    ],
+    org_members: [
+      { org_id: "club-busy", user_id: "owner" },
+      { org_id: "club-busy", user_id: "member" },
+      { org_id: "club", user_id: "someone" },
+      { org_id: "club", user_id: "owner" },
+    ],
+    org_handovers: [{ org_id: "club", from_user: "someone", to_user: "owner" }],
+  };
+  const { service, deletedUsers } = fakeService([account("owner", expired)], {}, others);
+  const out = await runSchoolCheckin(service, NOW, { deleteEnabled: true });
+  assert.equal(out.skipped_owner, 1);
+  assert.deepEqual(deletedUsers, []);
+  assert.deepEqual(others.org_handovers.map((o) => o.org_id), ["club"]);
 });
 
 test("B6 with the switch OFF: an owner is only counted as would_delete, and the clubs are never read", async () => {
