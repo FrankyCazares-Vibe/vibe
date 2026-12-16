@@ -72,7 +72,10 @@ export function Sections5aTo5d() {
         If a club&apos;s owner or one of its officers blocks you, you cannot
         RSVP, ask to go or check in at that club&apos;s events while the block
         stands, and your RSVPs and requests for its upcoming events are taken
-        off. You still see the events any student sees.
+        off. If a club takes you out, you cannot RSVP, ask to go or check in at
+        its events until it lets you back in, and your RSVPs and requests for
+        its upcoming events are taken off. You still see the events any
+        student sees.
       </LegalP>
 
       <SubH3 n="5b" />

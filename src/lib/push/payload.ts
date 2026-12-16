@@ -818,12 +818,12 @@ function eventKindBody(event: Extract<PushEvent, { kind: EventPushKind }>, previ
     case "event_reminder_day": {
       const tail = when ? ` · ${when}` : "";
       const title = fit("", tail);
-      return `${title ?? "An event you're going to"}${tail}`;
+      return `${title ?? "An event you RSVP'd to"}${tail}`;
     }
     case "event_reminder_hour": {
       const tail = when ? ` starts at ${when}` : " starts soon";
       const title = fit("", tail);
-      return `${title ?? "An event you're going to"}${tail}`;
+      return `${title ?? "An event you RSVP'd to"}${tail}`;
     }
     case "event_request": {
       // To the club's officers. Never who asked, however many did: the

@@ -126,6 +126,11 @@ test("the reminders' and roles' switches say they cover updates and a new owner 
   const hint = (kind: string) => V.KIND_GROUPS.flatMap((g) => g.rows).find((r) => r.kind === kind)?.hint ?? "";
   assert.match(hint("event_reminder"), /updates from the club/);
   assert.match(hint("club_role"), /changes owners/);
+  // Dec 15, 2026: reminders reach Interested too, so the hint names both.
+  assert.equal(
+    hint("event_reminder"),
+    "A day before and an hour before events you're going to or interested in, and updates from the club",
+  );
   const off = P.parsePushPrefs({ push: { off: ["event_reminder", "club_role"] } });
   assert.equal(P.pushKindOn(off, "event_update"), false);
   assert.equal(P.pushKindOn(off, "club_handover_offer"), false);
@@ -139,7 +144,7 @@ test("always-on kinds have no switch, and the Clubs group says so in one quiet l
   }
   const feet = V.KIND_GROUPS.filter((g) => g.foot);
   assert.deepEqual(feet.map((g) => g.title), ["Clubs"]);
-  assert.match(feet[0].foot ?? "", /^Changes and cancels to events you're going to always come through\.$/);
+  assert.match(feet[0].foot ?? "", /^Changes and cancels to events you RSVP'd to always come through\.$/);
 });
 
 test("no switch word uses a banned on-screen word", () => {

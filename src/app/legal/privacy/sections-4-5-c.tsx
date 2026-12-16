@@ -57,8 +57,9 @@ export function Sections5fTo5g() {
             request to go, and approve one they declined. Deleting an event
             that has ended, or one people checked in at, hides it from
             everyone else and deletes its chat; its RSVPs and check-ins stay,
-            and so does the event in who came. And they can delete any post
-            made as the club.
+            and so does the event in who came. After that its check-ins
+            can&apos;t be marked, taken off or cleared. And they can delete any
+            post made as the club.
           </LegalP>
         </li>
         <li>

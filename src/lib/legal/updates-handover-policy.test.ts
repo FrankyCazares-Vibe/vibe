@@ -167,9 +167,14 @@ test("the lines they replaced are gone from both copies", () => {
   }
 });
 
-test("the policy and the delete-account page carry the day this ships", () => {
-  assert.equal(/^Effective (.+)$/m.exec(md)?.[1]?.trim(), DAY);
-  assert.ok(page("page.tsx").includes(`const EFFECTIVE_DATE = "${DAY}";`));
+// The policy has changed since (December 15, 2026: reminders for Interested
+// and being taken out of a club), so its date may be later than DAY, never
+// earlier. The delete-account page has not changed since: it keeps DAY.
+test("the policy carries this day or a later one, and the delete-account page this day", () => {
+  const top = /^Effective (.+)$/m.exec(md)?.[1]?.trim() ?? "";
+  const effective = /const EFFECTIVE_DATE = "([^"]+)";/.exec(page("page.tsx"))?.[1] ?? "";
+  assert.equal(top, effective, "the text's date line matches EFFECTIVE_DATE");
+  assert.ok(Date.parse(effective) >= Date.parse(DAY), `${effective} is before ${DAY}`);
   assert.ok(readRoot("src/app/legal/pages-date.ts").includes(`export const LEGAL_PAGES_DATE = "${DAY}";`));
 });
 

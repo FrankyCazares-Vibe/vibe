@@ -72,7 +72,9 @@ const NEW_LINES = [
   "The club's owner and officers. A member of an invited club sees that their club is invited",
   // P5, 5a and its Blocks paragraph.
   "These need a signed-in account, or more (5b to 5g): your reposts, follower and following lists, chats, RSVP lists, requests to go, event check-in lists and member lists.",
-  "If a club's owner or one of its officers blocks you, you cannot RSVP, ask to go or check in at that club's events while the block stands, and your RSVPs and requests for its upcoming events are taken off. You still see the events any student sees.",
+  // The sentence after it (being taken out, Dec 15, 2026) and "You still see
+  // the events any student sees." are pinned in term-rules-policy.test.ts.
+  "If a club's owner or one of its officers blocks you, you cannot RSVP, ask to go or check in at that club's events while the block stands, and your RSVPs and requests for its upcoming events are taken off.",
   // P7, 5e.
   'An event marked "Members only", or shown only to clubs the club invites, cannot be shared on the Board, and a follower never sees one there.',
   // P8, 5f.

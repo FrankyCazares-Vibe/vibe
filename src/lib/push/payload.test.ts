@@ -700,7 +700,12 @@ test("event kinds: the club and the event only when nameable with previews on; t
     // C3: true for a follower who isn't a member and a member who doesn't follow.
     assert.doesNotMatch(build(eventNotice("event_new", c), { previews }).body, /One of your clubs|A club you follow/);
     assert.equal(flat(build(eventNotice("event_changed", c), { previews }).body), "An event you RSVP'd to changed its time or place (Fri, Nov 13, 7:00 PM)");
-    assert.equal(flat(build(eventNotice("event_reminder_hour", c), { previews }).body), "An event you're going to starts at 7:00 PM");
+    assert.equal(flat(build(eventNotice("event_reminder_hour", c), { previews }).body), "An event you RSVP'd to starts at 7:00 PM");
+    // Dec 15, 2026: reminders reach Going and Interested, so never "going to".
+    assert.equal(flat(build(eventNotice("event_reminder_day", c), { previews }).body), "An event you RSVP'd to · Fri, Nov 13, 7:00 PM");
+    for (const k of ["event_reminder_day", "event_reminder_hour"] as const) {
+      assert.doesNotMatch(build(eventNotice(k, c), { previews }).body, /going to/);
+    }
   }
   // A title the filter refuses is left out, never the time.
   assert.equal(flat(build(eventNotice("event_new", PUBLIC_CLUB, BLOCKED)).body), "Chess Club: a new event (Fri, Nov 13, 7:00 PM)");

@@ -298,7 +298,6 @@ test("D1: past the 500-row cap, restricted accounts' RSVPs come off the split co
   const BAD = "44444444-4444-4444-8444-444444444444";
   install((table, calls) => {
     if (table === "account_restrictions") return { data: [{ user_id: BAD }] };
-    if (table === "event_checkins") return { data: [] };
     if (table === "rsvps") {
       if (arg(calls, "in", "user_id") !== undefined) {
         assert.deepEqual(arg(calls, "in", "user_id"), [BAD]);
