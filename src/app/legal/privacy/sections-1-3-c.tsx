@@ -56,7 +56,8 @@ export function Sections3eTo3h() {
         <strong>Notifications to your phone or browser.</strong> If you turn
         them on, we store the notification address your device gives us until
         you sign out, turn them off or delete your account. When you mark
-        Going on an event, Vibe reminds you the day before and an hour before
+        Going or Interested on an event, Vibe reminds you the day before and
+        an hour before
         it starts, in Otto and, with notifications on, on your device; the
         Event reminders switch in Settings turns the device reminders off. A
         notification about something a person did shows their name, and that

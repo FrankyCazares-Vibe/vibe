@@ -316,6 +316,6 @@ test("5f says the RSVP and check-in lists show the green ring, as the attendee l
   assert.ok((route.match(/school_verified/g) ?? []).length >= 2, "the attendees route reads school_verified");
   const page = /const EFFECTIVE_DATE = "([^"]+)";/.exec(readRoot(`${PAGE_DIR}page.tsx`))?.[1];
   const top = /^Effective (.+)$/m.exec(readRoot(TEXT_FILE))?.[1]?.trim();
-  assert.equal(page, "December 14, 2026");
+  assert.equal(page, "December 15, 2026");
   assert.equal(top, page, "the text's date line matches EFFECTIVE_DATE");
 });
