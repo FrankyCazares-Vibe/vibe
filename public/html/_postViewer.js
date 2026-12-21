@@ -539,6 +539,10 @@
     // The SERVER's viewer_can_delete (S68 officer tools, C3): the author, or a
     // current owner / admin of the post's club; never on a removed post.
     canDelete: false,
+    // The SERVER's viewer_manages_club_post (design call d, Dec 16, 2026): a
+    // club's post the reader wrote or is a current owner / admin of. "Who saw
+    // this" opens for them too, as a count with no names.
+    managesClubPost: false,
     removed: false,         // removed_at set: no Edit and no Delete anywhere
     clubName: "",           // the prefill's club name, for an officer's confirm
     // The post's club from the SERVER's answer ({handle, name}, vpvClubOf),
@@ -680,6 +684,7 @@
     if (aud.open) closeAudience();
     state.isOwner = false;
     state.canDelete = false;
+    state.managesClubPost = false;
     state.removed = false;
     state.club = null;
     // Only a feed row carries its club ({org: {name}}); anywhere else an
@@ -855,6 +860,7 @@
     // state and the view count goes back to showing nothing at all.
     state.isOwner = false;
     state.canDelete = false;
+    state.managesClubPost = false;
     state.removed = false;
     state.club = null;
     state.views = null;
@@ -962,6 +968,7 @@
     // and would offer B a Delete on A's post (or hide it from the real
     // author). The routes re-check ownership either way.
     state.isOwner = j.is_owner === true;
+    state.managesClubPost = j.viewer_manages_club_post === true;
     // Delete keys on the server's viewer_can_delete (C3), which is already
     // false on a removed post; `removed` is the belt, and gates Edit too.
     state.removed = !!p.removed_at;
@@ -1034,12 +1041,13 @@
       const known = typeof state.views === "number";
       viewsBtn.style.display = known ? "" : "none";
       viewsCount.textContent = known ? String(state.views) : "";
-      viewsBtn.disabled = !state.isOwner;
+      const seesViewers = state.isOwner || state.managesClubPost;
+      viewsBtn.disabled = !seesViewers;
       // The name changes with the job, it never disappears: a screen reader
       // promising "Who saw this" on a dead button lies, but a bare "1,203,
       // button" says nothing at all. Owners get the action, everyone else
       // gets what the number means.
-      if (state.isOwner) {
+      if (seesViewers) {
         viewsBtn.setAttribute("title", "Who saw this");
         viewsBtn.setAttribute("aria-label", "Who saw this");
       } else {
@@ -2183,7 +2191,10 @@
   function openAudience(kind) {
     // Client-side gate on the server's own answer. The affordances are hidden
     // for everyone else, so this only catches a stale click mid-close.
-    if (!state.openId || !state.isOwner) return;
+    // Saves stay the author's; a club's post also opens "Who saw this" for
+    // every officer (the server's viewer_manages_club_post).
+    const allowed = state.isOwner || (kind === "viewers" && state.managesClubPost);
+    if (!state.openId || !allowed) return;
     if (!isAppShell()) { toast("Sign in to see this"); return; }
     if (!isRealPostId(state.openId)) { toast("This post has no stats yet"); return; }
     ensureAudienceModal();
@@ -2357,6 +2368,30 @@
     </div>`;
   }
 
+  // A club's post (design call d, Dec 16, 2026): every owner and officer of
+  // the club sees how many people viewed it, and nobody sees who, Vibe+ or
+  // not. The number and that line; no lock, no Vibe+ pitch. The line is the
+  // same words as CLUB_POST_LINE in src/components/posts/PostAudienceList.tsx.
+  function paintAudienceClub(total) {
+    const rowsEl = document.getElementById("vpvAudRows");
+    const moreEl = document.getElementById("vpvAudMore");
+    const subEl  = document.getElementById("vpvAudSub");
+    if (!rowsEl || !moreEl || !subEl) return;
+    subEl.textContent = "";
+    moreEl.innerHTML = "";
+    const line = `<div class="vpv-aud-lock-line">Club posts show how many people viewed them, never who.</div>`;
+    if (total <= 0) {
+      rowsEl.innerHTML = `<div class="vpv-aud-empty">No one yet.</div>
+        <div class="vpv-aud-lock" style="padding-top:0">${line}</div>`;
+      return;
+    }
+    rowsEl.innerHTML = `<div class="vpv-aud-lock">
+      <div class="vpv-aud-lock-n">${esc(String(total))}</div>
+      <div class="vpv-aud-lock-label">${total === 1 ? "person saw this" : "people saw this"}</div>
+      ${line}
+    </div>`;
+  }
+
   // ── Load ──────────────────────────────────────────────────────────────
   // Quiet: a failure belongs in the sheet, next to the rows it is about, not
   // in a toast behind it. One vibeLoadFailed for the whole block, in its own
@@ -2392,6 +2427,15 @@
         aud.hasMore = false;
         aud.total = Number(r.data.total) || 0;
         paintAudienceCount(aud.total);
+        return;
+      }
+      if (kind === "viewers" && (r.data.club_post === true || r.data.viewer_identities === "club")) {
+        // A club's post: a number for every officer, never names, no pitch.
+        aud.failed = false;
+        aud.rows = [];
+        aud.hasMore = false;
+        aud.total = Number(r.data.total) || 0;
+        paintAudienceClub(aud.total);
         return;
       }
       if (r.data.premium === false || r.data.viewer_identities === "locked") {

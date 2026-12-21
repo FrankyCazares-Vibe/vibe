@@ -247,6 +247,26 @@ export async function GET(_req: Request, ctx: RouteContext) {
         )
       : Promise.resolve(false);
 
+  // `viewer_manages_club_post` (design call d, Dec 16, 2026): a club's post,
+  // and the caller wrote it or is a current owner / admin of that club. The
+  // "Who saw this" entry hangs off it, and GET /api/me/posts/[id]/viewers
+  // lets in exactly these people (assertPostAudienceAccess), with a number
+  // and never names. Removed posts and restrictions don't change it: it is a
+  // count, not an action. Fails closed: a role that can't be read is false.
+  const manageCheck: Promise<boolean> = !orgId
+    ? Promise.resolve(false)
+    : isAuthor
+      ? Promise.resolve(true)
+      : !isSupabaseServiceConfigured()
+        ? Promise.resolve(false)
+        : loadOrgRole(createSupabaseServiceClient(), orgId, user.id).then(
+            (r) => r.ok && isClubPostDeleteRole(r.role),
+            (e: unknown) => {
+              console.error("[posts/:id GET manage role]", e);
+              return false;
+            },
+          );
+
   // The post's club, for "Mute <club>'s posts" in the viewer's ⋯ wherever it
   // opens (a profile, /posts/[id]; wave-2 repair, finding 11): its handle and
   // name, the club card's public words. Only on someone else's post of a club
@@ -321,6 +341,7 @@ export async function GET(_req: Request, ctx: RouteContext) {
     clubOfficer,
     club,
     speaker,
+    managesClubPost,
   ] = await Promise.all([
     loadPostEngagementCounts(supabase, [id]),
     supabase
@@ -352,6 +373,7 @@ export async function GET(_req: Request, ctx: RouteContext) {
     officerCheck,
     clubRead,
     speakerRead,
+    manageCheck,
   ]);
 
   // `null` from the ledger means "we could not read it", not "nobody looked".
@@ -406,6 +428,8 @@ export async function GET(_req: Request, ctx: RouteContext) {
     speaker_club: speakerClub,
     is_owner: isAuthor,
     viewer_can_delete: viewerCanDeletePost({ removed, isAuthor, clubOfficer }),
+    // A club's post the caller wrote or runs: "Who saw this" shows (a count).
+    viewer_manages_club_post: managesClubPost,
     club,
     // Every count and flag below is omitted, not zeroed, when it could not
     // be read (see the docblock).

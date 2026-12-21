@@ -33,6 +33,12 @@ import { useAppShell } from "@/lib/native/use-app-shell";
  * because Vibe+ does not sell saves — and never paints a saver row, even if
  * some older server were to send one.
  *
+ * A CLUB'S POST IS A COUNT ON EVERY TIER (design call d, Dec 16, 2026). The
+ * viewers route answers every owner and officer of the club, and the officer
+ * who wrote it, with `viewer_identities: "club"` and a number. This file shows
+ * the number and CLUB_POST_LINE, with no lock and no Vibe+ pitch, and never
+ * paints a row even if a server sent one.
+ *
  * `total` IS PEOPLE, AND IT IS NOT THE VIEWS CHIP. The route's `total` counts
  * distinct people after the author's own rows come out (people the author
  * muted or blocked still count; only the Vibe+ list leaves them out), while
@@ -63,6 +69,10 @@ export type PostAudienceUser = UserCardData & {
 };
 
 export type PostAudienceKind = "viewers" | "savers";
+
+/** Under the number on a club's post (design call d). Exported so the
+ *  static popup's copy (public/html/_postViewer.js) is pinned to it. */
+export const CLUB_POST_LINE = "Club posts show how many people viewed them, never who.";
 
 /** Matches the routes' default page size (C3: limit 1..50, default 25). */
 const PAGE_SIZE = 25;
@@ -116,6 +126,8 @@ export function PostAudienceList({
   const [premium, setPremium] = useState(false);
   // True when the answer is a count by design (saves), not a lock to upsell.
   const [countOnly, setCountOnly] = useState(kind === "savers");
+  // True for a club's post: a count for every officer, never names, no pitch.
+  const [clubPost, setClubPost] = useState(false);
   // null until the first page lands: "we do not know yet" is not 0 people.
   const [total, setTotal] = useState<number | null>(null);
   const [hasMore, setHasMore] = useState(false);
@@ -164,6 +176,7 @@ export function PostAudienceList({
         total?: number;
         has_more?: boolean;
         next_offset?: number;
+        club_post?: boolean;
       }>(`/api/me/posts/${encodeURIComponent(postId)}/${kind}?${params.toString()}`, {
         cache: "no-store",
         quiet: true,
@@ -173,7 +186,10 @@ export function PostAudienceList({
 
       const data = r.ok ? r.data : null;
       // Saves never show names, whatever the server sent (see the header).
-      const isCountOnly = kind === "savers" || data?.viewer_identities === "private";
+      // A club's post never shows names either (design call d, Dec 16, 2026).
+      const isClub =
+        kind === "viewers" && (data?.club_post === true || data?.viewer_identities === "club");
+      const isCountOnly = kind === "savers" || data?.viewer_identities === "private" || isClub;
       const isPlus = !isCountOnly && data?.premium === true;
       const users = !isCountOnly && Array.isArray(data?.users) ? data.users : null;
       // On the paid branch the route 500s rather than sending `users: []`, so
@@ -185,6 +201,7 @@ export function PostAudienceList({
       }
       setFirstErr(null);
       setCountOnly(isCountOnly);
+      setClubPost(isClub);
       setPremium(isPlus);
       setTotal(data.total);
       setRows(users ?? []);
@@ -261,6 +278,19 @@ export function PostAudienceList({
 
   if (total === null) {
     return <p style={{ ...noteStyle, color: faint }}>Loading…</p>;
+  }
+
+  if (clubPost) {
+    // A club's post: the number and why there is nothing under it, on every
+    // tier. No lock and no Vibe+ pitch: no plan shows who viewed a club's post.
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <p style={{ ...headlineStyle, color: ink }}>
+          {total === 0 ? "No one yet." : `${total} ${total === 1 ? "person" : "people"} ${copy.verb}.`}
+        </p>
+        <p style={{ ...noteStyle, color: faint }}>{CLUB_POST_LINE}</p>
+      </div>
+    );
   }
 
   if (total === 0) {

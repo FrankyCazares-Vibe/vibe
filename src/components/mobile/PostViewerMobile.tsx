@@ -266,6 +266,10 @@ export function PostViewerMobile({
   // current owner / admin of the post's club, and never on a removed post.
   // DELETE /api/posts/[id] asks the same check, so the two can't disagree.
   const [viewerCanDelete, setViewerCanDelete] = useState(false);
+  // Server-computed (`viewer_manages_club_post`, design call d, Dec 16): a
+  // club's post the reader wrote or is a current owner / admin of. Every one
+  // of them gets "Who saw this", which for a club's post is a count only.
+  const [managesClubPost, setManagesClubPost] = useState(false);
   // The post's club as `/api/posts/[id]` names it (wave-2 repair, finding 11).
   const [readClub, setReadClub] = useState<FeedClub | null>(null);
   // The club the post speaks as (`speaker_club` on /api/posts/[id]); the
@@ -389,6 +393,7 @@ export function PostViewerMobile({
         viewer?: Viewer;
         is_owner?: boolean;
         viewer_can_delete?: boolean;
+        viewer_manages_club_post?: boolean;
         club?: unknown;
         speaker_club?: SpeakerClub | null;
       }>(`/api/posts/${postId}`, {
@@ -443,6 +448,7 @@ export function PostViewerMobile({
       // affordances off.
       setIsOwner(r.data.is_owner === true);
       setViewerCanDelete(r.data.viewer_can_delete === true);
+      setManagesClubPost(r.data.viewer_manages_club_post === true);
       setReadClub(feedClubOf(r.data.club as { handle?: unknown; name?: unknown } | null));
       setSpeakerClub(asSpeakerClub(r.data.speaker_club));
       // The one place this screen can learn who is reading it.
@@ -1189,11 +1195,17 @@ export function PostViewerMobile({
               {/* Views. The number is public — the feed card shows it to
                   everyone — so it renders on every viewport for every
                   reader. Only the author can tap through to the people
-                  behind it: counts are public, identities are private. */}
-              {isOwner ? (
+                  behind it: counts are public, identities are private.
+                  A club's post lets every officer tap through too, to a
+                  count with no names (design call d, Dec 16, 2026). */}
+              {isOwner || managesClubPost ? (
                 <EngagementButton
                   label={String(counts.views)}
-                  ariaLabel={`${counts.views} views — see who saw this`}
+                  ariaLabel={
+                    managesClubPost
+                      ? `${counts.views} views — see how many people saw this`
+                      : `${counts.views} views — see who saw this`
+                  }
                   onTap={() => setAudienceKind("viewers")}
                   icon={<EyeIcon />}
                 />

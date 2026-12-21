@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { hydrateUserCards } from "@/lib/connections/queries";
 import { pageAudience } from "@/lib/metrics/audience-split";
 import {
-  assertPostOwner,
+  assertPostAudienceAccess,
   loadPostViewers,
 } from "@/lib/metrics/post-audience";
 import { hasPlus } from "@/lib/premium/require-plus";
@@ -61,6 +61,12 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
  * hydration below — hydrated rows can be fewer than the ids requested, so a
  * client that advances by the rows it received re-asks for ids it already had.
  *
+ * CLUB POSTS (`posts.org_id` set, Dec 16, 2026): the author or any current
+ * owner / admin of the club may ask, and the answer is the count alone for
+ * all of them, whatever Vibe+ says (assertPostAudienceAccess).
+ *
+ *   club   → { ok, premium: false, viewer_identities: "club", club_post: true,
+ *              total }
  *   free   → { ok, premium: false, viewer_identities: "locked", total }
  *   Vibe+  → { ok, premium: true,  viewer_identities: "visible", users, total,
  *              has_more, next_offset }
@@ -91,12 +97,36 @@ export async function GET(req: Request, ctx: RouteContext) {
   const rl = await rateLimit(`post-audience:${user.id}`, { limit: 60, windowSec: 60 });
   if (!rl.allowed) return tooManyRequests(rl);
 
-  // Cookie client, before anything privileged happens.
-  const owner = await assertPostOwner(supabase, user.id, id);
+  // Cookie client, before anything privileged happens. A club's post also
+  // lets in any current owner / admin of the club (see below).
+  const owner = await assertPostAudienceAccess(supabase, user.id, id);
   if (!owner.ok) {
     return owner.reason === "error"
       ? NextResponse.json({ ok: false, error: "Request failed" }, { status: 500 })
       : NextResponse.json({ ok: false, error: "Post not found" }, { status: 404 });
+  }
+
+  // A CLUB'S POST IS A NUMBER, ALWAYS (design call d, Dec 16, 2026). Every
+  // owner and officer of the club, and the officer who wrote it, get how many
+  // people viewed it and never who, Vibe+ or not, so `hasPlus` isn't even
+  // asked and no name is ever read. `viewer_identities: "club"` tells the
+  // sheet to say why there's no list instead of selling Vibe+.
+  if (owner.clubPost) {
+    const audience = await loadPostViewers({
+      postId: owner.postId,
+      authorId: owner.authorId,
+      hiddenIds: [],
+    });
+    if (!audience.ok) {
+      return NextResponse.json({ ok: false, error: "Request failed" }, { status: 500 });
+    }
+    return NextResponse.json({
+      ok: true,
+      premium: false,
+      viewer_identities: "club",
+      club_post: true,
+      total: audience.total,
+    });
   }
 
   const url = new URL(req.url);
