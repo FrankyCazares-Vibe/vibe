@@ -15,6 +15,7 @@ import { InterestsSheet, loadOwnAnswers } from "@/components/campus/FinishProfil
 import { FINISH_PROFILE_COPY, kindsSummary, type OwnAnswers } from "@/components/campus/finish-profile-view";
 import { AppearanceCard } from "@/components/settings/AppearanceCard";
 import { CheckinsCard } from "@/components/settings/CheckinsCard";
+import { FriendsGoingCard } from "@/components/settings/FriendsGoingCard";
 import { MessageRequestsCard } from "@/components/settings/MessageRequestsCard";
 import { NotificationsCard } from "@/components/settings/NotificationsCard";
 import { PersonalEmailRow } from "@/components/settings/PersonalEmail";
@@ -22,6 +23,7 @@ import { SessionsCard } from "@/components/settings/SessionsCard";
 import { vbButton } from "@/components/ui/vibe-button";
 import type { NotificationPrefs } from "@/components/settings/notifications-card-view";
 import { CHECKIN_COPY } from "@/lib/events/event-checkin";
+import { FRIENDS_GOING_SWITCH } from "@/lib/events/friends-going";
 import { vibeRequest } from "@/lib/feedback/request";
 import { clearDraft } from "@/lib/onboarding/draft";
 import { CLUB_KINDS } from "@/lib/profile/club-kinds";
@@ -159,6 +161,7 @@ export function SettingsClient({
       <MessageRequestsCard cardStyle={CARD_GLASS} title={<SectionTitle>Messages</SectionTitle>} />
       <BlockedUsersCard />
       <CheckinsCard cardStyle={CARD_GLASS} title={<SectionTitle>{CHECKIN_COPY.settingsTitle}</SectionTitle>} />
+      <FriendsGoingCard cardStyle={CARD_GLASS} title={<SectionTitle>{FRIENDS_GOING_SWITCH.title}</SectionTitle>} />
       <HelpAndSafetyCard />
       <SessionsCard />
       <SignOutCard />

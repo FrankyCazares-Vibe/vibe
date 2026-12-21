@@ -37,6 +37,7 @@ import { useLayerHistory } from "@/lib/chat/use-layer-history";
 import { useIsMobile } from "@/lib/use-is-mobile";
 
 import { EventFace, type EventFaceProps } from "../card/EventFace";
+import { FriendsGoingForEvent } from "../FriendsGoing";
 import { EventModeChips } from "../EventModeChips";
 import { EventUpdatesBlock, type EventUpdatesProps } from "../updates/EventUpdatesBlock";
 import { AskingLine, CIRCLE_BUTTON, DotsGlyph, FactsLine, MenuList, QUIET_BUTTON, QuietRow, RsvpKeys, type OpenedMenuItem, type OpenedRsvp } from "./OpenedParts";
@@ -66,6 +67,11 @@ export type OpenedEventSheetProps = {
   asking?: { words: string; pending: number; onOpen: () => void } | null;
   /** The club's updates about it; null for an event with no club. The block reads them itself. */
   updates?: EventUpdatesProps | null;
+  /** Friends going (Dec 16, 2026, SPEC section 2): the event whose friends
+   *  Going to show under the counts, or null/omitted for none (an ended
+   *  event). The id, not a drawn line, so the line takes this sheet's own
+   *  look, which can differ from the card's forced Night on the club page. */
+  friendsGoingFor?: string | null;
 };
 
 export function OpenedEventSheet(props: OpenedEventSheetProps) {
@@ -99,7 +105,12 @@ export function OpenedEventSheet(props: OpenedEventSheetProps) {
       {modes?.length ? <EventModeChips words={modes} style={{ marginTop: 4 }} /> : null}
       {rsvp ? <RsvpKeys night={night} rsvp={rsvp} /> : null}
       {updates ? <EventUpdatesBlock night={night} {...updates} /> : null}
-      <FactsLine night={night} counts={counts} chatLine={chatLine} />
+      <FactsLine
+        night={night}
+        counts={counts}
+        chatLine={chatLine}
+        friendsGoing={props.friendsGoingFor ? <FriendsGoingForEvent eventId={props.friendsGoingFor} variant="line" night={night} /> : null}
+      />
       {asking ? <AskingLine night={night} words={asking.words} pending={asking.pending} onOpen={asking.onOpen} /> : null}
       <QuietRow night={night} calendarHref={calendarHref} onShare={onShare} clubHref={clubHref} more={phone ? null : moreButton} />
       {phone ? null : menuList}
