@@ -82,7 +82,9 @@ export function DeleteOneThing() {
           <strong>An event&apos;s cover photo.</strong> When a club&apos;s
           owner or an officer replaces or removes an event&apos;s cover photo,
           or cancels or deletes the event, we try to delete that photo&apos;s
-          file. If a report about the event is open, the file is kept as
+          file. If another of the club&apos;s events still shows the same
+          photo (Post again reuses it), the file stays while that event shows
+          it. If a report about the event is open, the file is kept as
           evidence. If a delete fails, the file stays until the club is
           deleted. While the file is still stored, a link to it opened before
           the delete can work for up to an hour. Deleting the club also

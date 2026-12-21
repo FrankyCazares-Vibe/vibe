@@ -321,6 +321,11 @@ export function Sections1To3() {
           and when it was answered, and personal calendar entries.
         </li>
         <li>
+          Your &ldquo;Show friends when I&apos;m going&rdquo; switch, off until
+          you turn it on, and when you last changed it (
+          <Sec to="5">section 5</Sec>).
+        </li>
+        <li>
           Event check-ins: the club events you checked in at. You check in
           yourself, with the 4-digit code or the QR code on the club&apos;s
           check-in screen, or the club&apos;s owner or an officer marks you

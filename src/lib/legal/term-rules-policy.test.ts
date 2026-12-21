@@ -87,9 +87,14 @@ for (const c of COPIES) {
   });
 }
 
-test("both copies carry December 15, 2026; the other legal pages keep December 14", () => {
-  assert.equal(md.split("\n")[2], `Effective ${DAY}`);
-  assert.ok(page("page.tsx").includes(`const EFFECTIVE_DATE = "${DAY}";`));
+// The policy has changed since (December 21, 2026: friends going, attendance
+// per member, club post views), so its date may be later than DAY, never
+// earlier, and the two copies must agree.
+test("both copies carry December 15, 2026 or a later day; the other legal pages keep December 14", () => {
+  const top = /^Effective (.+)$/.exec(md.split("\n")[2])?.[1] ?? "";
+  const effective = /const EFFECTIVE_DATE = "([^"]+)";/.exec(page("page.tsx"))?.[1] ?? "";
+  assert.equal(top, effective, "the text's date line matches EFFECTIVE_DATE");
+  assert.ok(Date.parse(effective) >= Date.parse(DAY), `${effective} is before ${DAY}`);
   assert.ok(readRoot("src/app/legal/pages-date.ts").includes('export const LEGAL_PAGES_DATE = "December 14, 2026";'));
 });
 

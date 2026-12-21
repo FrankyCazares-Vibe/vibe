@@ -148,6 +148,10 @@ export function Sections6To8() {
             "You take yours back, or the event, the club or your account is deleted. For an upcoming event, also when the club takes you out, when you leave the club and the event is marked \u201cMembers only\u201d, or when the club marks it \u201cMembers only\u201d while you are not a member; also when one of its owner or officers blocks you, or, for an event shown only to clubs it invites, when you are no longer in the club or any of those clubs (you leave or are taken out of one, or the club changes the list). An event the club deletes after it ends, or after people checked in, keeps its RSVPs",
           ],
           [
+            "Your \u201cShow friends when I'm going\u201d switch",
+            "You change it, or your account is deleted",
+          ],
+          [
             "Requests to go",
             "You take yours back while it waits, or the event, the club or your account is deleted, or the club deletes the event after it ends or after people checked in. Otherwise an approval or a decline is kept, also after the event ends: an approval keeps you Going, a decline means you cannot ask again for that event. If you were already going when the club made the event By request, or when you left the club, Vibe stores an approval for you so you stay Going. If the club stops making the event By request, a waiting request becomes Going if you can still go, and the rest are deleted. For an upcoming event, also when the club takes you out, when one of its owner or officers blocks you, or, for an event shown only to clubs it invites, when you are no longer in the club or any of those clubs",
           ],

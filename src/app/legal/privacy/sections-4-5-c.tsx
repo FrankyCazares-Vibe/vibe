@@ -45,7 +45,10 @@ export function Sections5fTo5g() {
             <li>the people added to a room, with the date each was added.</li>
           </LegalUL>
           <LegalP>
-            On the RSVP and check-in lists, the green ring shows beside each
+            The owner and officers also see, on the member list, how many of
+            the club&apos;s events each member checked in at this term. Each
+            member sees their own count on the club page. On the RSVP and
+            check-in lists, the green ring shows beside each
             person who confirmed their school email. The owner and officers can
             give a member a title, which shows on that member&apos;s
             profile unless the member hides the club or the title. They can stop
