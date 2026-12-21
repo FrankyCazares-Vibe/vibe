@@ -36,6 +36,14 @@ export type MemberRow = {
   school_verified: boolean;
 };
 
+/**
+ * Attendance per member (Dec 16, 2026; design call c): member id -> how many
+ * of the club's events this term they checked in at, from GET
+ * /api/orgs/[slug]/attendance. Null when there is nothing to show: the read
+ * failed, the database isn't ready, or the answer held only the viewer.
+ */
+export type MemberAttendance = ReadonlyMap<string, number> | null;
+
 export type IneligibleReason = "audience_iu" | "audience_purdue" | "unverified";
 
 /** A row of GET /api/orgs/[slug]/requests. */

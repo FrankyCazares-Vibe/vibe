@@ -7,6 +7,11 @@
  * owner and officers, with the owner's "Add an officer". A row tap opens
  * that person's choices (member-rules.ts says which, from the route's own
  * rules); each change updates the row in place, no reload.
+ *
+ * Attendance per member (Dec 16, 2026; design call c): the Members page also
+ * reads GET /api/orgs/[slug]/attendance once, on its own, and each row gets
+ * "Came to N events this term". The list never waits for it, and a failed
+ * or empty read only means the lines don't show.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 
@@ -16,6 +21,7 @@ import { officerEmailRefused, otherRefusalLine } from "@/components/orgs/officer
 import { vbButton } from "@/components/ui/vibe-button";
 import { vibeRequest } from "@/lib/feedback/request";
 import { toast } from "@/lib/feedback/toast";
+import { officerAttendance, readAttendance } from "@/lib/orgs/attendance-words";
 import { memberCountText } from "@/lib/orgs/join-copy";
 import { TITLE_ERRORS, type TitleRefusal } from "@/lib/profile/club-flair";
 
@@ -23,7 +29,7 @@ import { MemberActionRows, PickOfficerSheet, TitleForm, whoIs } from "./MemberSh
 import { filterMembers, memberActions, memberRefusal, withMember, type MemberAction } from "./member-rules";
 import { ConfirmRows, EmptyLine, FilterBox, ListSkeleton, ToolSheet } from "./tools-ui";
 import { MemberList } from "./MemberList";
-import type { MemberRow, ToolsClub } from "./types";
+import type { MemberAttendance, MemberRow, ToolsClub } from "./types";
 
 const LOAD_LINE = "Couldn't load members.";
 
@@ -46,6 +52,7 @@ export function MembersScreen({ club, mode }: { club: ToolsClub; mode: "members"
   const [officerLine, setOfficerLine] = useState<{ sheet: Sheet; line: string } | null>(null);
   const viewer = { role: club.role, selfId: club.viewerId };
   const base = `/api/orgs/${encodeURIComponent(club.handle)}/members`;
+  const attendance = useMemberAttendance(club, mode === "members");
 
   useEffect(() => {
     let cancelled = false;
@@ -205,6 +212,7 @@ export function MembersScreen({ club, mode }: { club: ToolsClub; mode: "members"
           actionsFor={(m) => memberActions(viewer, m)}
           busyId={busyId}
           onOpen={(m) => setSheet({ kind: "actions", m })}
+          attendance={officers ? null : attendance}
         />
       )}
 
@@ -265,4 +273,30 @@ function sheetNote(sheet: MemberSheet, clubName: string): string | undefined {
     return `They leave ${clubName}'s chats and its upcoming events. To come back, they'll have to ask.`;
   }
   return sheet.kind === "actions" ? (sheet.m.title ?? undefined) : undefined;
+}
+
+/**
+ * The club's attendance this term, read once per club. Null until it comes
+ * back, and for good on any failure: no toast, no retry, the list as before.
+ * Shown to the club's owner and officers only (officerAttendance).
+ */
+function useMemberAttendance(club: ToolsClub, on: boolean): MemberAttendance {
+  const [attendance, setAttendance] = useState<MemberAttendance>(null);
+  useEffect(() => {
+    if (!on) return;
+    let cancelled = false;
+    void (async () => {
+      const r = await vibeRequest(`/api/orgs/${encodeURIComponent(club.handle)}/attendance`, {
+        cache: "no-store",
+        quiet: true,
+        failure: "Couldn't load who came.",
+      }).catch(() => null);
+      if (cancelled || !r || !r.ok) return;
+      setAttendance(officerAttendance(readAttendance(r.data).rows, club.role));
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [club.handle, club.role, on]);
+  return attendance;
 }

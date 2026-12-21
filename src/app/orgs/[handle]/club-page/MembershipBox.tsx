@@ -6,6 +6,8 @@ import type { CSSProperties, JSX, ReactNode } from "react";
 import { CLUB_PAGE_LOOK, OrgControlButton, useOrgControl, type ControlLook } from "@/components/orgs/OrgJoinControl";
 import { membershipBoxView, type OrgAction, type OrgRelation } from "@/lib/orgs/join-copy";
 
+import { MyAttendanceLine } from "./MyAttendanceLine";
+
 /**
  * The club page's button row and its one line (Franky, Oct 22, 2026: "I
  * don't want people to confuse following for request to join"; restyled
@@ -55,14 +57,19 @@ export const MEMBER_LINE = "You're a member.";
 
 export function MembershipBox({ relation, invite, follow, share }: MembershipBoxProps): JSX.Element {
   if (relation.state === "member") {
+    // Under it, their own count this term (design call c, Dec 16, 2026):
+    // "You've come to 3 of our events this term", nothing at 0.
     return (
-      <div className="vibe-club-actions" style={{ alignItems: "center" }}>
-        <p style={memberStyle}>
-          <CheckGlyph />
-          <span>{MEMBER_LINE}</span>
-        </p>
-        {share}
-      </div>
+      <>
+        <div className="vibe-club-actions" style={{ alignItems: "center" }}>
+          <p style={memberStyle}>
+            <CheckGlyph />
+            <span>{MEMBER_LINE}</span>
+          </p>
+          {share}
+        </div>
+        <MyAttendanceLine handle={relation.handle} />
+      </>
     );
   }
   if (relation.state === "hidden") {
