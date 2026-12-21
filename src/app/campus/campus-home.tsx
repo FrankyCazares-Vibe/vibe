@@ -18,6 +18,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 
+import { announceClubEventsChanged } from "@/app/orgs/[handle]/club-page/club-events-signal";
 import { shareClubEvent } from "@/app/orgs/[handle]/club-page/share-event";
 import { eventShareWhen } from "@/app/orgs/[handle]/club-page/up-next-steps";
 import { VIBE_BLOOM_HOST, VibeBloom } from "@/components/bloom/VibeBloom";
@@ -95,6 +96,7 @@ import { HereToggle, hereRequestsOut, type ConfirmOff } from "@/components/event
 import { StartCheckinAction } from "@/components/events/checkin/StartCheckinAction";
 import { EventFace } from "@/components/events/card/EventFace";
 import { EventModeChips, eventModeChipWords } from "@/components/events/EventModeChips";
+import { FriendsGoingForEvent } from "@/components/events/FriendsGoing";
 import { isMembersOnly, type EventVisibility } from "@/components/events/members-only";
 import { OpenedEventSheet, type OpenedFace, type OpenedMenuItem } from "@/components/events/opened/OpenedEventSheet";
 import {
@@ -104,6 +106,7 @@ import {
   goingWords,
   menuKinds,
   menuWords,
+  pastMenuKinds,
   removeConfirmWords,
   removedToastWords,
 } from "@/components/events/opened/opened-words";
@@ -6824,6 +6827,10 @@ export type FeedPost = {
    * own menu is unchanged. Missing (an older payload) = no officer Delete.
    */
   viewer_can_delete?: boolean;
+  /** A club post this viewer is a current owner / admin of (Dec 16, 2026,
+   *  SPEC section 4): they may ask how many viewed it. Optional: /api/feed
+   *  doesn't send it yet, and FeedRow falls back on `viewer_can_delete`. */
+  viewer_manages_club_post?: boolean;
   author: FeedAuthor | null;
   org: FeedOrg;
 };
@@ -7925,6 +7932,15 @@ function FeedRow({
   // (`viewer_can_delete`); a removed post never qualifies.
   const officerCanDelete =
     !viewerOwnsPost && post.viewer_can_delete === true && !post.removed_at;
+  // Who viewed a club's post (Dec 16, 2026, SPEC section 4): every current
+  // owner / officer of the club may ask how many, not only the author. The
+  // feed doesn't send `viewer_manages_club_post` yet; for someone other than
+  // the author its `viewer_can_delete` says exactly that (the same rule).
+  // A club post never shows names (the route sends only the total).
+  const managesClubPost =
+    !viewerOwnsPost && (post.viewer_manages_club_post === true || officerCanDelete);
+  const seesViewers = viewerOwnsPost || managesClubPost;
+  const clubPostViews = fromOrg || managesClubPost;
   const displayName =
     (fromOrg ? post.org?.name : post.author?.name) ||
     post.author?.handle ||
@@ -8811,25 +8827,27 @@ function FeedRow({
             activeColor="#1A8754"
           />
           <div style={{ flex: 1 }} />
-          {/* Views is the one chip whose audience the author is allowed to
-              ask about, so it is a button for them and stays the plain
-              read-out it has always been for everyone else. The server is
-              the gate either way (404 for a non-owner): this only decides
-              whether there is anything to click. */}
+          {/* Views is the one chip whose audience may be asked about: by the
+              author, and on a club post by any of the club's owners and
+              officers (Dec 16, 2026), who get the number and never names.
+              It is a button for them and the plain read-out it has always
+              been for everyone else. The server is the gate either way (404
+              for anyone else): this only decides whether there is anything
+              to click. */}
           <EngagementAction
             icon={<EyeIcon />}
             count={viewCount}
             label={
-              viewerOwnsPost
-                ? viewsLabelForOwner(viewCount)
+              seesViewers
+                ? viewsLabelForOwner(viewCount, clubPostViews)
                 : "Views"
             }
-            onClick={viewerOwnsPost ? () => setShowViewers(true) : undefined}
+            onClick={seesViewers ? () => setShowViewers(true) : undefined}
             // Not a toggle: this opens a dialog. `expanded` emits
             // aria-haspopup="dialog" + aria-expanded instead of the
             // aria-pressed that Like/Repost use, where pressed means
             // "you did this to the post".
-            expanded={viewerOwnsPost ? showViewers : undefined}
+            expanded={seesViewers ? showViewers : undefined}
           />
           <EngagementAction
             icon={<BookmarkIcon filled={saved} />}
@@ -10058,9 +10076,11 @@ function EngagementAction({
  *  which overrides the rendered number. Fold the count back in so a screen
  *  reader hears it; a 0 stays "See who saw this" (view ROWS being 0 is not
  *  proof the audience is empty — the sheet states its own number). */
-function viewsLabelForOwner(count: number | undefined): string {
+function viewsLabelForOwner(count: number | undefined, clubPost = false): string {
   const formatted = formatEngagementCount(count);
-  return formatted ? `See who saw this — ${formatted} views` : "See who saw this";
+  // A club post shows how many, never who (Dec 16, 2026, SPEC section 4).
+  const ask = clubPost ? "See how many saw this" : "See who saw this";
+  return formatted ? `${ask} — ${formatted} views` : ask;
 }
 
 /** Nothing for 0; otherwise the feed's one count format (compactCount, Oct
@@ -10795,10 +10815,44 @@ function openedFaceOf(ev: CampusEvent, now: number, cover: ReturnType<typeof use
  * have no card to open. The face, who was there and what the club sent about it,
  * with no keys: there is nothing left to answer. The caller keeps it open and
  * hands focus back to its row.
+ *
+ * Post again (Dec 16, 2026, SPEC section 1): the club's officers get a "···"
+ * with that one entry. It closes this sheet, then opens the New event sheet
+ * filled from the event a week on (two vaul sheets can't swap in one commit),
+ * and `onClose` runs once that sheet goes. A post tells the club page's
+ * event list to read again.
  */
 export function PastEventSheet({ ev, onClose }: { ev: CampusEvent; onClose: () => void }) {
   const now = useCampusNow(60_000);
   const cover = useEventCoverSrc(ev.cover_url);
+  // "open": this sheet; "between": neither, for one tick; "again": the New event sheet.
+  const [stage, setStage] = useState<"open" | "between" | "again">("open");
+  const menu: OpenedMenuItem[] = pastMenuKinds({ viewer_can_manage: ev.viewer_can_manage, org_id: ev.org_id }).map(
+    (kind) => ({
+      kind,
+      label: menuWords(kind, true),
+      danger: false,
+      onPress: () => {
+        setStage("between");
+        window.setTimeout(() => setStage("again"), 0);
+      },
+    }),
+  );
+  if (stage === "between") return null;
+  if (stage === "again") {
+    return (
+      <CreateEventModal
+        copyOf={ev}
+        eligibleOrgs={postAgainClubs(ev)}
+        onClose={onClose}
+        onCreated={() => {
+          if (ev.org_id) announceClubEventsChanged(ev.org_id);
+          emitCalendarChanged();
+          onClose();
+        }}
+      />
+    );
+  }
   return (
     <OpenedEventSheet
       face={openedFaceOf(ev, now, cover)}
@@ -10810,7 +10864,7 @@ export function PastEventSheet({ ev, onClose }: { ev: CampusEvent; onClose: () =
       calendarHref={null}
       onShare={null}
       clubHref={null}
-      menu={[]}
+      menu={menu}
       onClose={onClose}
     />
   );
@@ -11227,6 +11281,10 @@ export function EventCard({
       </div>
       {checkin}
       {afterGoingNote}
+      {/* Friends going (Dec 16, 2026, SPEC section 2): people you follow each
+          other with who chose to show their Going. Every card on screen asks
+          in one batched read; nothing while loading, for none, or once ended. */}
+      <FriendsGoingForEvent eventId={ended ? null : ev.id} variant="compact" night={night} />
     </div>
   );
 
@@ -11291,6 +11349,9 @@ export function EventCard({
         // D9: the after-Going line rides with it, outside that null.
         checkin={afterGoingNote ? <>{rowCheckin}{afterGoingNote}</> : rowCheckin}
         awayNote={rsvpAtHomeOnly ? VISITING_COPY.rsvpNote : null}
+        // Friends going rides on every row too (pick and slot: the Clubs
+        // walk-ins, the club page's list, the Events tab), not only the card.
+        friends={<FriendsGoingForEvent eventId={ended ? null : ev.id} variant="compact" night={night} />}
         onOpen={open}
         spoken={ev.org ? `${ev.title}, ${ev.org.name}` : ev.title}
       />
@@ -11372,6 +11433,7 @@ export function EventCard({
           }
           clubHref={org ? `/orgs/${org.handle}` : null}
           menu={menu}
+          friendsGoingFor={ended ? null : ev.id}
           onClose={closeOpened}
         />
       ) : null}
@@ -11466,9 +11528,30 @@ export function updateClubOf(ev: Pick<CampusEvent, "id" | "org_id" | "org">): Up
     : { id: ev.org_id ?? ev.id, name: "your club", verified: false };
 }
 
+/**
+ * Post again's one club (Dec 16, 2026, SPEC section 1): the event's own club,
+ * fixed, unlike Edit's `eligibleOrgs={[]}`. The sheet reads `copyOf.org`
+ * first; this is its fallback. No club, no entry (the menu never offers it then).
+ */
+export function postAgainClubs(ev: Pick<CampusEvent, "org_id" | "org">): EligibleOrg[] {
+  if (!ev.org_id || !ev.org) return [];
+  return [
+    {
+      id: ev.org_id,
+      name: ev.org.name,
+      handle: ev.org.handle,
+      verified: ev.org.verified,
+      role: "admin",
+      logo_url: ev.org.logo_url,
+    },
+  ];
+}
+
 /** What the opened event's "···" asked for, opened once its sheet has gone. */
 type EventCardAction =
   | { kind: "edit" }
+  /** Officers: a new event filled from this one, a week on (Dec 16, 2026, call 9). */
+  | { kind: "post_again" }
   /** Officers: one short text to everyone Going (Dec 14, 2026). */
   | { kind: "update" }
   | { kind: "who" }
@@ -11635,6 +11718,21 @@ function EventActionLayer({
           toast({ message: "Event updated", tone: "info" });
           onUpdated(next);
           // A moved time moves the sidebar calendar's copy too.
+          emitCalendarChanged();
+        }}
+      />
+    );
+  }
+  if (action.kind === "post_again") {
+    return (
+      <CreateEventModal
+        copyOf={ev}
+        eligibleOrgs={postAgainClubs(ev)}
+        onClose={onDone}
+        onCreated={() => {
+          // The sheet says "Posted." itself; the list reads the new event in.
+          onDone();
+          onUpdated(null);
           emitCalendarChanged();
         }}
       />
