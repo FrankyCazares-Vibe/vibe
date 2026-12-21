@@ -16,5 +16,11 @@
 - The Privacy Policy is dated December 21, 2026. If production and the merge land on a later day, move line 3 of the
   policy, EFFECTIVE_DATE in src/app/legal/privacy/page.tsx and the pins in club-four-policy, interests-policy and
   names-and-marks-policy tests to that day.
-- Not done: the 375px browser pass as a non-admin (needs a dev-server entry for this worktree in
-  ~/vibe/.claude/launch.json). The production migration and the merge need Franky's yes.
+- 375px pass DONE Dec 21 on the local stack, as two non-admin test accounts (a member and a club officer):
+  friends line on the list row and the opened event, the Settings switch (saves, and the other side then sees
+  them), a block hides a friend, Post again from an upcoming event's menu and from a past event (copied one week
+  later, same campus time, posted), "None yet this term" / "Came to 1 event this term" on Members, "You've come
+  to 2 of our events this term" on the club page, "Who saw this" on a club post (number only, no names, no
+  Vibe+), a non-officer gets 404 from the viewers route, and the phone feed records views while scrolling.
+  Unverified clubs show "Who came" without Post again (they can't post events).
+- Still waiting: the production migration and the merge need Franky's yes.
