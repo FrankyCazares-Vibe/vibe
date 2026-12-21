@@ -7,7 +7,7 @@ import { resolveCampusRequest, scopeViewerFromRow } from "@/lib/iu/campus-reques
 import { scopeCampusIds } from "@/lib/iu/campus-scope";
 import { ALL_CAMPUSES, isSchoolSystem, legacyLabel, type SchoolSystem } from "@/lib/iu/campuses";
 import { campusScopeError, homeCampusIdFor } from "@/lib/iu/community-scope";
-import { eventCoverProxyUrl } from "@/lib/events/event-cover-url";
+import { eventCoverProxyUrl, isEventCoverKey } from "@/lib/events/event-cover-url";
 import { parseCheckinStateRows, type CheckinStateRow } from "@/lib/events/event-checkin";
 import {
   EVENT_ROW_COLUMNS,
@@ -26,7 +26,7 @@ import {
 } from "@/lib/events/invited-clubs";
 import { REQUEST_COPY } from "@/lib/events/request-copy";
 import { termStartMs } from "@/lib/events/term";
-import { checkEventFields, readEventFields } from "@/lib/events/validate";
+import { checkEventFields, readEventFields, storedCoverKey } from "@/lib/events/validate";
 import { lessHidden, loadHiddenTallies } from "@/lib/events/visible-counts";
 import { recordClubLog } from "@/lib/club-log/record";
 import { audienceForEvent, sendClubNotice } from "@/lib/notify/club-notice";
@@ -738,6 +738,103 @@ async function listEvents(req: Request): Promise<Response> {
 }
 
 /**
+ * Post again's picture (Dec 16, 2026, launch call 9): the stored cover key of
+ * the event named by `copy_cover_from`, or null to post without one. The
+ * browser never holds a cover's key, so the sheet names the source event and
+ * the key is read here, with the service role, AFTER the club and officer
+ * gates. Copied only when every one holds:
+ *  - `raw` is a uuid and names an event that wasn't erased or hidden (a
+ *    hidden event's key is cleared anyway);
+ *  - the source is THIS club's event (the new event's `org_id`), and the
+ *    caller is its owner or admin (POST's own role check, passed in);
+ *  - the key is a cover of this club's folder (isEventCoverKey; the
+ *    database's events_check_cover_key would refuse anything else);
+ *  - moderators haven't taken the picture down (checkRemovedPicture, the
+ *    same rule as a new cover). A failed read copies nothing.
+ * Anything else answers null: the event posts without a picture and no error
+ * says why (a stale or crafted id learns nothing). The key never goes back:
+ * the answer carries only the new event's cover_url.
+ *
+ * Two events now share one file. The cleanup after an edit or a cancel
+ * (dropOldCover in [id]/route.ts) keeps a file another event still shows,
+ * so cancelling one never breaks the other's picture. Its "another event
+ * shows it" read can't see a new event that isn't saved yet, so POST checks
+ * the source again after the insert (copiedCoverStillShown below).
+ */
+async function copiedCoverKey(
+  service: ReturnType<typeof createSupabaseServiceClient>,
+  raw: unknown,
+  orgId: string,
+  canManage: boolean,
+): Promise<string | null> {
+  if (!canManage || typeof raw !== "string" || !isUuid(raw.trim())) return null;
+  const { data, error } = await service
+    .from("events")
+    .select("org_id,cover_key,deleted_at")
+    .eq("id", raw.trim().toLowerCase())
+    .maybeSingle();
+  if (error) {
+    console.error("[events POST copy cover]", { code: error.code });
+    return null;
+  }
+  const src = (data ?? null) as { org_id?: unknown; cover_key?: unknown; deleted_at?: unknown } | null;
+  if (!src || src.deleted_at || typeof src.org_id !== "string" || src.org_id.toLowerCase() !== orgId) return null;
+  const key = storedCoverKey(src.cover_key);
+  if (!key || !isEventCoverKey(key, orgId)) return null;
+  const removed = await checkRemovedPicture(service, "org", orgId, [key]);
+  return removed === "ok" ? key : null;
+}
+
+/**
+ * Post again's picture, checked again AFTER the insert (Dec 21, 2026; review
+ * postagain-1). Between copiedCoverKey's read and the insert, a second
+ * officer can cancel the source or change its picture; that cleanup's
+ * "another event still shows it" read finds no event yet and deletes the
+ * file, so the new event would point at nothing. Once the new row is saved,
+ * the source still showing the same key means any later cleanup sees the
+ * new event and keeps the file. Otherwise (gone, hidden, another picture, a
+ * failed read) the new event's key is cleared, compare-and-set on its id and
+ * that key, and it posts without a picture, as a copy that doesn't qualify.
+ * At worst a file nobody shows stays: a few kilobytes, never a lost picture.
+ *
+ * Answers the key the new event holds afterwards (null once cleared; the key
+ * when the clear itself failed, so cover_url matches what was saved).
+ */
+async function copiedCoverStillShown(
+  service: ReturnType<typeof createSupabaseServiceClient>,
+  sourceId: string,
+  newId: string,
+  orgId: string,
+  key: string,
+): Promise<string | null> {
+  const { data, error } = await service
+    .from("events")
+    .select("org_id,cover_key,deleted_at")
+    .eq("id", sourceId)
+    .maybeSingle();
+  const src = (data ?? null) as { org_id?: unknown; cover_key?: unknown; deleted_at?: unknown } | null;
+  if (error) console.error("[events POST copy cover recheck]", { code: error.code });
+  const stillShown =
+    !error &&
+    !!src &&
+    !src.deleted_at &&
+    typeof src.org_id === "string" &&
+    src.org_id.toLowerCase() === orgId &&
+    storedCoverKey(src.cover_key) === key;
+  if (stillShown) return key;
+  const { error: clearErr } = await service
+    .from("events")
+    .update({ cover_key: null })
+    .eq("id", newId)
+    .eq("cover_key", key);
+  if (clearErr) {
+    console.error("[events POST copy cover clear]", { eventId: newId, code: clearErr.code });
+    return key;
+  }
+  return null;
+}
+
+/**
  * Post an event for a checked (verified) club the viewer owns or is an
  * officer (admin) of. The refusal sentences are shown to officers as they are,
  * so they use the app's words: "club", "checked", "post".
@@ -834,6 +931,9 @@ export async function POST(req: Request) {
   //    `admission` "open" (the default) or "request" (By request); checked
   //    last (invalid_admission, invalid_invited). Whether each invited club
   //    may be invited is asked after the officer check (invited_unavailable).
+  //  - Post again (Dec 16, 2026): `copy_cover_from`, another event's id, asks
+  //    for that event's picture; read after the officer check and silently
+  //    dropped when it doesn't qualify (copiedCoverKey).
   const rawOrgId = typeof body.org_id === "string" ? body.org_id.trim() : "";
   const checked = checkEventFields(
     readEventFields(body),
@@ -912,6 +1012,15 @@ export async function POST(req: Request) {
     if (removed === "removed") return fail(422, "picture_removed", REMOVED_PICTURE_MESSAGE);
   }
 
+  // Post again (Dec 16, 2026): `copy_cover_from`, an event id, for the
+  // source's picture (copiedCoverKey above). A new upload wins over it; a
+  // copy that doesn't qualify posts with no picture, never an error.
+  const copiedCover =
+    !fields.cover_key && body.copy_cover_from !== undefined && body.copy_cover_from !== null
+      ? await copiedCoverKey(service, body.copy_cover_from, orgId, role === "owner" || role === "admin")
+      : null;
+  const insertCover = fields.cover_key ?? copiedCover;
+
   // SERVICE role on purpose (see the top of this handler): every check has run,
   // and creator_id is the signed-in user, never a value from the body.
   const { data: row, error } = await service
@@ -926,7 +1035,7 @@ export async function POST(req: Request) {
       ends_at: fields.ends_at,
       visibility: fields.visibility,
       icon: fields.icon,
-      cover_key: fields.cover_key,
+      cover_key: insertCover,
       admission: fields.admission,
     })
     .select(EVENT_ROW_COLUMNS)
@@ -940,8 +1049,14 @@ export async function POST(req: Request) {
   // The row as it was saved, except the cover's storage key, which never
   // leaves the server (Oct 23, 2026): its address takes the key's place, last.
   // `deleted_at` (Dec 11, 2026) is always null on a new event and never sent.
-  const { cover_key: coverKey, ...saved } = row as Omit<EventRow, "creator">;
+  const { cover_key: savedCoverKey, ...saved } = row as Omit<EventRow, "creator">;
   delete saved.deleted_at;
+  // A copied picture: the source is read again now the new event is saved.
+  // copiedCover is only ever set from a string copy_cover_from (copiedCoverKey).
+  const coverKey =
+    copiedCover && typeof body.copy_cover_from === "string"
+      ? await copiedCoverStillShown(service, body.copy_cover_from.trim().toLowerCase(), saved.id, orgId, copiedCover)
+      : savedCoverKey;
 
   // The invite list, after the insert and BEFORE the Club log line and the
   // notices (critique 17): an event whose list didn't save is deleted again,

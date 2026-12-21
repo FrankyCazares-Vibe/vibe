@@ -123,7 +123,9 @@ test("every surface E2 owns draws the chip for a members-only event", () => {
 test("the New event sheet sends visibility: always on create, only when changed on an edit", () => {
   // The sheet (round 5, Dec 7, 2026) replaced campus-home's form; CreateEventModal is a wrapper over it.
   const sheet = read("components/events/new-event/NewEventSheet.tsx");
-  assert.match(sheet, /visibility: eventVisibility\(editing\)/, "an edit starts from the event's own value");
+  // Edit and Post again (Dec 16, 2026) both start from a saved event: `source = editing ?? copyOf`.
+  assert.match(sheet, /const source = editing \?\? copyOf;/, "the saved event is the edit's or the copy's");
+  assert.match(sheet, /visibility: eventVisibility\(source\)/, "an edit or a copy starts from the event's own value");
   assert.match(sheet, /org_id: orgId,\s*visibility,/, "the POST body carries it");
   assert.match(sheet, /editChanges\(/, "an edit sends only what changed");
   const rules = read("lib/events/new-event-form.ts");

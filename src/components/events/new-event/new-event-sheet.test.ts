@@ -197,3 +197,32 @@ test("Escape while picking closes the picker, never the sheet, even with focus s
   const frame = read("NewEventFrame.tsx");
   assert.match(frame, /onEscapeKeyDown=\{\(e\) => \{\s*if \(e\.target instanceof Element && e\.target\.closest\("\[data-keeps-escape\]"\)\) e\.preventDefault\(\);/);
 });
+
+test("Post again (Dec 16, 2026): a NEW event filled from copyOf, a week on, its picture by event id", () => {
+  const sheet = read("NewEventSheet.tsx");
+  const body = read("NewEventBody.tsx");
+  assert.match(body, /p\.editing \? "Edit event\." : p\.copying \? "Post again\." : "New event\."/);
+  // Filled from the source: title, details, place, who can see it, By request, the invited clubs.
+  assert.match(sheet, /const source = editing \?\? copyOf;/);
+  for (const f of ["title: source\\?\\.title", "description: source\\?\\.description", "location: source\\?\\.location", "visibility: eventVisibility\\(source\\)", "admission: eventAdmissionOf\\(source\\?\\.admission\\)", "Array\\.isArray\\(source\\?\\.invited_clubs\\)"]) {
+    assert.match(sheet, new RegExp(f), f);
+  }
+  // The date: the same weekday and time one week on (the rule is tested in new-event-form.test.ts).
+  assert.match(sheet, /: copyOf\s*\? nextWeekSameTime\(copyOf\.starts_at, copyOf\.ends_at, nowMs \|\| Date\.now\(\)\)/);
+  // A copy never keeps the source's instants (those are an edit's): its start is new.
+  assert.match(sheet, /startMs: editing \? Date\.parse\(editing\.starts_at\) : null,/);
+  // Posted with POST like any new event; the picture as copy_cover_from only while it's still the one shown.
+  const post = sheet.slice(sheet.indexOf('"/api/events", {'), sheet.indexOf('failure: "Couldn\'t post the event."'));
+  assert.match(post, /method: "POST"/);
+  assert.match(post, /copyCover && copyOf \? \{ copy_cover_from: copyOf\.id \} : \{\}/);
+  assert.doesNotMatch(post, /cover_key: copyOf/, "never a key from the browser");
+  assert.match(sheet, /const copyCover = !!copyOf && cover\.coverKey === undefined && !cover\.uploading && !!cover\.preview;/);
+  // The club is the source's, fixed: no club picker.
+  assert.match(sheet, /orgs=\{source \? \[\] : eligibleOrgs\}/);
+  // An edit is still PATCH with only what changed, and "Post one again" rows stay off both.
+  assert.match(sheet, /editing\s*\? await vibeRequest<\{ event\?: unknown \}>\(`\/api\/events\/\$\{encodeURIComponent\(editing\.id\)\}`, \{\s*method: "PATCH",\s*json: changes,/);
+  assert.match(sheet, /againRows=\{source \|\| title\.trim\(\) \? \[\] : againRows\(recent\)\}/);
+  // A copy with no day (the March gap) opens on the picker, and the title doesn't take focus from it.
+  assert.match(sheet, /useState\(\(\) => !!copyOf && initial\.when\.dayKey === null\)/);
+  assert.match(body, /autoFocus=\{!p\.phone && !p\.editing && !p\.copying\}/);
+});

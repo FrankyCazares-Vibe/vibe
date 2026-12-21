@@ -35,6 +35,8 @@ export type NewEventBodyProps = {
   phone: boolean;
   nowMs: number;
   editing: boolean;
+  /** Post again (Dec 16, 2026): a new event filled from one of the club's; only the header differs. */
+  copying?: boolean;
   club: Club | null;
   orgs: EligibleOrg[];
   orgId: string;
@@ -177,7 +179,7 @@ export function NewEventBody(p: NewEventBodyProps) {
         placeholder="What's happening?"
         aria-label="Title"
         // A computer has room for the keyboard; a phone keeps the sheet in view first.
-        autoFocus={!p.phone && !p.editing}
+        autoFocus={!p.phone && !p.editing && !p.copying}
         onFocus={() => {
           setTitleFocused(true);
           p.setPickerOpen(false);
@@ -369,7 +371,7 @@ export function NewEventBody(p: NewEventBodyProps) {
 
   return (
     <NewEventFrame
-      title={p.editing ? "Edit event." : "New event."}
+      title={p.editing ? "Edit event." : p.copying ? "Post again." : "New event."}
       night={p.night}
       phone={p.phone}
       busy={p.busy}

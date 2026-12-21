@@ -420,6 +420,49 @@ export function copyAgain(r: RecentEvent): { title: string; when: DraftWhen; loc
   };
 }
 
+// ── Post again (Dec 16, 2026, launch call 9) ────────────────────────────────
+
+/** How far ahead the copied start must be: a start in the next half hour is no time to tell anyone. */
+export const AGAIN_LEAD_MS = 30 * MIN_MS;
+const WEEK_MS = 7 * DAY_MS;
+
+/**
+ * What the event menu's "Post again" fills in for the date: the same
+ * weekday and wall time one week on, with the same length. Franky's answer
+ * (Dec 16) names "same time next week", so unlike "Post one again" above the
+ * day is filled, for this button only.
+ *
+ * It steps by CAMPUS CALENDAR DAYS (addCampusDays), never by 24-hour blocks:
+ * 7 PM on Thursday Oct 29 is 7 PM on Thursday Nov 5, across the clocks going
+ * back. An event from weeks ago moves on in whole weeks until its start is
+ * at least 30 minutes ahead of `nowMs`.
+ *
+ * The day comes back null (the officer picks, as the sheet does for "Post
+ * one again") when the wall time doesn't exist that day (2:30 AM on the
+ * March change) or the day is past what the picker allows (today + 59, the
+ * events list's window). A start that can't be read is an empty draft.
+ */
+export function nextWeekSameTime(startIso: string, endIso: string, nowMs: number): DraftWhen {
+  const s = Date.parse(startIso);
+  if (!Number.isFinite(s) || !Number.isFinite(nowMs)) return { ...EMPTY_WHEN };
+  const e = Date.parse(endIso);
+  const raw = Number.isFinite(e) && e >= s ? Math.round((e - s) / MIN_MS) : DEFAULT_LENGTH_MIN;
+  const lengthMin = Math.min(MAX_LENGTH_MIN, Math.max(MIN_LENGTH_MIN, raw));
+  const startMin = campusMinutes(s);
+  const target = nowMs + AGAIN_LEAD_MS;
+  // Jump straight to about the right week (a wall time drifts at most an hour
+  // from s + k weeks), then step a week at a time: one or two steps at most.
+  const weeks = Math.max(1, Math.floor((target - s) / WEEK_MS));
+  let day = addCampusDays(campusDay(s), 7 * weeks);
+  for (let i = 0; i < 4 && campusInstant(day.key, startMin) < target; i += 1) day = addCampusDays(day, 7);
+  const ok =
+    campusInstant(day.key, startMin) >= target &&
+    wallTimeExists(day.key, startMin) &&
+    dayAllowed(day.key, nowMs) &&
+    !startTooFar(day.key, startMin, nowMs);
+  return { dayKey: ok ? day.key : null, startMin, lengthMin, endTouched: false };
+}
+
 // ── The key, and what an edit sends ─────────────────────────────────────────
 
 /** Title, day and start: the event. Everything else can be skipped. */

@@ -102,15 +102,33 @@ test("\"···\" holds Report for others, and Edit, Send an update, Who's going,
   assert.deepEqual(W.menuKinds(base), ["report"]);
   assert.deepEqual(W.menuKinds({ ...base, is_creator: true }), []);
   const officer = { ...base, viewer_can_manage: true };
-  assert.deepEqual(W.menuKinds(officer), ["edit", "update", "who", "remove", "report"]);
-  assert.deepEqual(W.menuKinds({ ...officer, is_creator: true }), ["edit", "update", "who", "remove"]);
+  assert.deepEqual(W.menuKinds(officer), ["edit", "post_again", "update", "who", "remove", "report"]);
+  assert.deepEqual(W.menuKinds({ ...officer, is_creator: true }), ["edit", "post_again", "update", "who", "remove"]);
   assert.equal(W.menuWords("update", false), "Send an update");
   // Ended: no Edit, no update (Dec 14, 2026: the same rule); Cancel becomes Delete.
-  assert.deepEqual(W.menuKinds({ ...officer, ended: true }), ["who", "remove", "report"]);
+  assert.deepEqual(W.menuKinds({ ...officer, ended: true }), ["post_again", "who", "remove", "report"]);
   assert.equal(W.menuWords("remove", false), "Cancel event");
   assert.equal(W.menuWords("remove", true), "Delete event");
   // A legacy event with no club: the routes answer 404 to Edit and Cancel.
   assert.deepEqual(W.menuKinds({ ...officer, org_id: null, is_creator: true }), ["who"]);
+});
+
+test("Post again (Dec 16, 2026): officers of a club event, upcoming, live, ended or hidden, right after Edit", () => {
+  const officer = { viewer_can_manage: true, is_creator: false, org_id: "club", ended: false };
+  // Upcoming or live (not ended): right after Edit, before Send an update.
+  const open = W.menuKinds(officer);
+  assert.equal(open[open.indexOf("edit") + 1], "post_again");
+  // Ended (and a hidden event the officer still sees is a managed row too): still there, first.
+  assert.equal(W.menuKinds({ ...officer, ended: true })[0], "post_again");
+  // Not for anyone who can't manage it, and never on a legacy event with no club.
+  assert.ok(!W.menuKinds({ ...officer, viewer_can_manage: false }).includes("post_again"));
+  assert.ok(!W.menuKinds({ ...officer, org_id: null }).includes("post_again"));
+  assert.equal(W.menuWords("post_again", false), "Post again");
+  assert.equal(W.menuWords("post_again", true), "Post again");
+  // The club's past events: Post again only, and only for officers.
+  assert.deepEqual(W.pastMenuKinds(officer), ["post_again"]);
+  assert.deepEqual(W.pastMenuKinds({ viewer_can_manage: false, org_id: "club" }), []);
+  assert.deepEqual(W.pastMenuKinds({ viewer_can_manage: true, org_id: null }), []);
 });
 
 test("the words never say the banned ones", () => {
@@ -207,9 +225,9 @@ test("the quiet row sits centred: equal space around each word (Dec 7: \"center 
 
 test("\"···\" gives officers Requests on a By request club event before it ends, with the waiting count", () => {
   const officer = { viewer_can_manage: true, is_creator: true, org_id: "club", ended: false, admission: "request" };
-  assert.deepEqual(W.menuKinds(officer), ["edit", "update", "requests", "who", "remove"]);
-  assert.deepEqual(W.menuKinds({ ...officer, admission: "open" }), ["edit", "update", "who", "remove"]);
-  assert.deepEqual(W.menuKinds({ ...officer, ended: true }), ["who", "remove"]);
+  assert.deepEqual(W.menuKinds(officer), ["edit", "post_again", "update", "requests", "who", "remove"]);
+  assert.deepEqual(W.menuKinds({ ...officer, admission: "open" }), ["edit", "post_again", "update", "who", "remove"]);
+  assert.deepEqual(W.menuKinds({ ...officer, ended: true }), ["post_again", "who", "remove"]);
   assert.deepEqual(W.menuKinds({ ...officer, viewer_can_manage: false, is_creator: false }), ["report"]);
   assert.equal(W.menuWords("requests", false), "Requests");
   assert.equal(W.menuWords("requests", false, 0), "Requests");

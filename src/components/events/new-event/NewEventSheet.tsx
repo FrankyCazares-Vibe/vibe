@@ -10,8 +10,12 @@
  * before), More (picture, who can see it, By request), the key and one line.
  *
  * Edit is the same sheet ("Edit event.", "Save changes"), sending only what
- * changed. The server's rules stay the truth: a refusal's sentence goes
- * under the part of the card it is about (eventFormFailure).
+ * changed. Post again (Dec 16, 2026, launch call 9) is the same sheet too
+ * ("Post again."): a new event filled from `copyOf`, dated the same weekday
+ * and time one week on, posted like any other (its picture by event id,
+ * `copy_cover_from`, since the browser never holds a cover's key). The
+ * server's rules stay the truth: a refusal's sentence goes under the part of
+ * the card it is about (eventFormFailure).
  *
  * Words never used here: the old form's "Create", "on behalf of", "verified
  * org", "attendees". The sheet says what's true: nobody is told when an
@@ -39,6 +43,7 @@ import {
   editChanges,
   eventFormFailure,
   inviteListOk,
+  nextWeekSameTime,
   recentPlaces,
   sortedIds,
   whenFromEvent,
@@ -58,24 +63,32 @@ import type { NewEventSheetProps } from "./types";
 import { useEventCover } from "./use-event-cover";
 
 export function NewEventSheet(props: NewEventSheetProps) {
-  const { eligibleOrgs, onClose, editing } = props;
+  const { eligibleOrgs, onClose, editing, copyOf } = props;
+  // Edit and Post again both start from a saved event.
+  const source = editing ?? copyOf;
   const night = useNightTheme();
   const phone = useIsMobile();
   const nowMs = useCampusNow();
 
   // Edit mode starts from the event; its stored instants are kept until the
   // officer touches the day or time, so an untouched start is never re-sent.
+  // Post again starts one week on (nextWeekSameTime: campus days, at least
+  // 30 minutes ahead; no day when that wall time doesn't exist).
   const [initial] = useState(() => ({
-    title: editing?.title ?? "",
-    description: editing?.description ?? "",
-    location: editing?.location ?? "",
-    when: editing ? whenFromEvent(editing.starts_at, editing.ends_at) : EMPTY_WHEN,
-    // An edit keeps the event's own choice; a new event starts at Everyone, open.
-    visibility: eventVisibility(editing),
-    admission: eventAdmissionOf(editing?.admission),
+    title: source?.title ?? "",
+    description: source?.description ?? "",
+    location: source?.location ?? "",
+    when: editing
+      ? whenFromEvent(editing.starts_at, editing.ends_at)
+      : copyOf
+        ? nextWeekSameTime(copyOf.starts_at, copyOf.ends_at, nowMs || Date.now())
+        : EMPTY_WHEN,
+    // An edit or a copy keeps the event's own choice; a new event starts at Everyone, open.
+    visibility: eventVisibility(source),
+    admission: eventAdmissionOf(source?.admission),
     // Officers' rows carry the invite list (GET /api/events, PATCH); not an
     // array means it couldn't be read (inviteListUnknown, below).
-    invited: (Array.isArray(editing?.invited_clubs) ? editing.invited_clubs : []).map((c): InvitedClub => ({ id: c.id, name: c.name, handle: c.handle, logo_url: null })),
+    invited: (Array.isArray(source?.invited_clubs) ? source.invited_clubs : []).map((c): InvitedClub => ({ id: c.id, name: c.name, handle: c.handle, logo_url: null })),
     startMs: editing ? Date.parse(editing.starts_at) : null,
     endMs: editing ? Date.parse(editing.ends_at) : null,
   }));
@@ -87,30 +100,37 @@ export function NewEventSheet(props: NewEventSheetProps) {
   const [visibility, setVisibility] = useState<EventVisibility>(initial.visibility);
   const [admission, setAdmission] = useState<EventAdmission>(initial.admission);
   const [invited, setInvited] = useState<InvitedClub[]>(initial.invited);
-  const [orgId, setOrgId] = useState<string>(editing?.org_id ?? eligibleOrgs[0]?.id ?? "");
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [orgId, setOrgId] = useState<string>(source?.org_id ?? eligibleOrgs[0]?.id ?? "");
+  // A copy with no day (the March gap, or past the picker's last day) opens on the picker.
+  const [pickerOpen, setPickerOpen] = useState(() => !!copyOf && initial.when.dayKey === null);
   const [placeOpen, setPlaceOpen] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
-  // More starts open on an edit that has a picture, isn't for everyone, or is By request.
+  // More starts open on an edit or a copy that has a picture, isn't for everyone, or is By request.
   const [moreOpen, setMoreOpen] = useState(
-    () => !!editing && (!!editing.cover_url || initial.visibility !== "everyone" || initial.admission === "request"),
+    () => !!source && (!!source.cover_url || initial.visibility !== "everyone" || initial.admission === "request"),
   );
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<{ message: string; field: EventFormField | null } | null>(null);
   const [recent, setRecent] = useState<RecentEvent[]>([]);
 
-  const picked = editing ? null : (eligibleOrgs.find((o) => o.id === orgId) ?? eligibleOrgs[0] ?? null);
-  const club = editing
-    ? editing.org
-      ? { id: editing.org.id, name: editing.org.name, handle: editing.org.handle, logo_url: editing.org.logo_url, verified: editing.org.verified }
-      : null
+  // Post again's club is the source's, passed as the one eligible club; it is
+  // the fallback when the source row came without its club card.
+  const copyClub = copyOf && !copyOf.org ? (eligibleOrgs.find((o) => o.id === copyOf.org_id) ?? null) : null;
+  const picked = copyClub ?? (source ? null : (eligibleOrgs.find((o) => o.id === orgId) ?? eligibleOrgs[0] ?? null));
+  // Edit and Post again: the event's own club, fixed.
+  const club = source?.org
+    ? { id: source.org.id, name: source.org.name, handle: source.org.handle, logo_url: source.org.logo_url, verified: source.org.verified }
     : picked
       ? { id: picked.id, name: picked.name, handle: picked.handle, logo_url: picked.logo_url ?? null, verified: picked.verified }
       : null;
 
   const clearField = (f: EventFormField) => setFailure((cur) => (cur && cur.field === f ? null : cur));
-  const cover = useEventCover({ handle: club?.handle, storedUrl: editing?.cover_url, editing: !!editing, onTouched: () => clearField("cover") });
+  // A copy starts like an edit: the source's picture shows, kept until the
+  // officer removes or replaces it (coverKey undefined = keep).
+  const cover = useEventCover({ handle: club?.handle, storedUrl: source?.cover_url, editing: !!source, onTouched: () => clearField("cover") });
+  // Post again sends the source's id for its picture, only while it is still the one shown.
+  const copyCover = !!copyOf && cover.coverKey === undefined && !cover.uploading && !!cover.preview;
 
   // "Post one again" and the last places: the club's own recent events,
   // read quietly (nothing shows while loading or on a failure). Not on an edit.
@@ -154,9 +174,23 @@ export function NewEventSheet(props: NewEventSheetProps) {
   const inviteTouched = sortedIds(values.invitedOrgIds).join() !== sortedIds(initialValues.invitedOrgIds).join();
   const inviteChecked = visibility === "invited" && (!editing || initial.visibility !== "invited" || inviteTouched);
   const inviteOk = !inviteChecked || inviteListOk(visibility, values.invitedOrgIds ?? []);
+  // A copy is dirty once the officer changed anything it was filled with:
+  // closing an untouched copy just closes (nothing of theirs is lost).
+  const copyTouched =
+    title !== initial.title ||
+    description !== initial.description ||
+    location !== initial.location ||
+    whenTouched ||
+    visibility !== initial.visibility ||
+    admission !== initial.admission ||
+    inviteTouched ||
+    cover.coverKey !== undefined ||
+    cover.uploading;
   const dirty = editing
     ? Object.keys(changes).length > 0 || cover.uploading
-    : !!(title.trim() || description.trim() || location.trim()) ||
+    : copyOf
+      ? copyTouched
+      : !!(title.trim() || description.trim() || location.trim()) ||
       when.dayKey !== null ||
       when.startMin !== null ||
       when.lengthMin !== DEFAULT_LENGTH_MIN ||
@@ -221,6 +255,8 @@ export function NewEventSheet(props: NewEventSheetProps) {
             ...(visibility === "invited" ? { invited_org_ids: sortedIds(values.invitedOrgIds) } : {}),
             // Only with a photo: none is the column's default.
             ...(typeof cover.coverKey === "string" ? { cover_key: cover.coverKey } : {}),
+            // Post again: the source's picture, by event id (the server checks the club and copies the key).
+            ...(copyCover && copyOf ? { copy_cover_from: copyOf.id } : {}),
           },
           quiet: true,
           failure: "Couldn't post the event.",
@@ -266,8 +302,9 @@ export function NewEventSheet(props: NewEventSheetProps) {
       phone={phone}
       nowMs={nowMs}
       editing={!!editing}
+      copying={!!copyOf}
       club={club}
-      orgs={editing ? [] : eligibleOrgs}
+      orgs={source ? [] : eligibleOrgs}
       orgId={orgId}
       onOrg={(id) => {
         if (id === orgId) return;
@@ -303,7 +340,7 @@ export function NewEventSheet(props: NewEventSheetProps) {
         changeWhen({ ...copy.when, dayKey: null });
         setPickerOpen(true);
       }}
-      againRows={editing || title.trim() ? [] : againRows(recent)}
+      againRows={source || title.trim() ? [] : againRows(recent)}
       places={recentPlaces(recent)}
       pickerOpen={pickerOpen}
       setPickerOpen={setPickerOpen}
