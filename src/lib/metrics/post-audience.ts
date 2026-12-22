@@ -3,6 +3,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { splitAudience } from "@/lib/metrics/audience-split";
+import { loadOrgRole } from "@/lib/orgs/following";
+import { isClubPostDeleteRole } from "@/lib/posts/viewer-can-delete";
 import {
   createSupabaseServiceClient,
   isSupabaseServiceConfigured,
@@ -154,6 +156,71 @@ export async function assertPostOwner(
   const row = data as { id: string; user_id: string } | null;
   if (!row || row.user_id !== userId) return { ok: false, reason: "not_found" };
   return { ok: true, postId: row.id, authorId: row.user_id };
+}
+
+/**
+ * Who may ask how many people viewed a post (design call d, Dec 16, 2026).
+ *
+ * A PERSON'S POST (`org_id` null): its author, and nobody else — exactly
+ * `assertPostOwner`, names on Vibe+ as before.
+ *
+ * A CLUB'S POST (`org_id` set): its author, or any CURRENT owner / admin of
+ * that club. `clubPost: true` tells the route the answer is `{ total }` and
+ * nothing more, for everyone, whatever Vibe+ says: a club's post never shows
+ * who viewed it, not to the officer who pressed Post and not with Vibe+.
+ *
+ * The post is read on the COOKIE client first, so a post the caller can't see
+ * (a removed one, a blocked pair) is the same `not_found` as a missing one.
+ * Only then is the club's roster read, with the service role, because RLS
+ * hides a club's members from non-members (loadOrgRole's own note). A roster
+ * read that fails is `error`, never a guess either way.
+ */
+export type PostAudienceAccess =
+  | { ok: true; postId: string; authorId: string; clubPost: boolean }
+  | { ok: false; reason: "not_found" }
+  | { ok: false; reason: "error" };
+
+export async function assertPostAudienceAccess(
+  supabase: SupabaseClient,
+  userId: string,
+  postId: string,
+): Promise<PostAudienceAccess> {
+  const { data, error } = await supabase
+    .from("posts")
+    .select("id,user_id,org_id")
+    .eq("id", postId)
+    .maybeSingle();
+
+  if (error) {
+    // Same 22P02 rule as assertPostOwner: a garbage id is a missing post.
+    if ((error as { code?: string }).code === "22P02") {
+      return { ok: false, reason: "not_found" };
+    }
+    console.error("[post-audience] access check", error);
+    return { ok: false, reason: "error" };
+  }
+  const row = data as { id: string; user_id: string; org_id?: string | null } | null;
+  if (!row) return { ok: false, reason: "not_found" };
+  const orgId = typeof row.org_id === "string" && row.org_id ? row.org_id : null;
+
+  if (orgId === null) {
+    // A person's post: unchanged, the author alone.
+    if (row.user_id !== userId) return { ok: false, reason: "not_found" };
+    return { ok: true, postId: row.id, authorId: row.user_id, clubPost: false };
+  }
+
+  if (row.user_id === userId) {
+    return { ok: true, postId: row.id, authorId: row.user_id, clubPost: true };
+  }
+  if (!isSupabaseServiceConfigured()) {
+    console.error("[post-audience] service role not configured — club roles cannot be read");
+    return { ok: false, reason: "error" };
+  }
+  const role = await loadOrgRole(createSupabaseServiceClient(), orgId, userId);
+  if (!role.ok) return { ok: false, reason: "error" };
+  // Owner / admin, the roles that post as the club and delete its posts.
+  if (!isClubPostDeleteRole(role.role)) return { ok: false, reason: "not_found" };
+  return { ok: true, postId: row.id, authorId: row.user_id, clubPost: true };
 }
 
 /**

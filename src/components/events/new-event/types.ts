@@ -25,12 +25,26 @@ export type NewEventSheetProps = {
   eligibleOrgs: EligibleOrg[];
   onClose: () => void;
 } & (
-  | { editing?: undefined; onCreated: () => void; onSaved?: undefined }
+  | { editing?: undefined; copyOf?: undefined; onCreated: () => void; onSaved?: undefined }
+  | {
+      /** POST AGAIN MODE (Dec 16, 2026, launch call 9): a NEW event filled
+       *  from this one (title, details, place, length, who can see it, the
+       *  invited clubs, By request, the picture) with the same weekday and
+       *  time one week on (nextWeekSameTime). Posted with the normal POST
+       *  /api/events; the picture goes as `copy_cover_from` (this event's
+       *  id), never as a key. The club is this event's club and can't
+       *  change: pass it as the one `eligibleOrgs` entry. */
+      copyOf: CampusEvent;
+      editing?: undefined;
+      onCreated: () => void;
+      onSaved?: undefined;
+    }
   | {
       /** EDIT MODE: prefilled from this event and saved with PATCH
        *  /api/events/[id], sending only what changed. The club can't
        *  change, so `eligibleOrgs` is unused. */
       editing: CampusEvent;
+      copyOf?: undefined;
       /** The saved event as one GET /api/events item, or null when it saved
        *  but couldn't be read back (the caller refetches). */
       onSaved: (next: CampusEvent | null) => void;

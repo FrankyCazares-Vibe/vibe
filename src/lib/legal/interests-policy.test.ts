@@ -13,8 +13,8 @@
  * - 2 says verifying happens at the last step of setting up, skippable, or
  *   later in Settings (the onboarding school email step), not "open Settings
  *   later";
- * - the date at the top is the policy's latest day (December 15, 2026 since
- *   it covers reminders for Interested and being taken out of a club) in
+ * - the date at the top is the policy's latest day (December 21, 2026 since
+ *   it covers friends going, attendance per member and club post views) in
  *   both copies.
  *
  * Each block also reads the code the words describe where it exists, so a
@@ -56,9 +56,9 @@ const COPIES: [string, string][] = [
   ["text", md],
 ];
 
-test("the date at the top is December 15, 2026 in both copies", () => {
-  assert.match(read(PRIVACY_DIR + "page.tsx"), /const EFFECTIVE_DATE = "December 15, 2026";/);
-  assert.equal(read("handoffs/legal-2026-10-04-privacy-v3/privacy-policy-final.md").split("\n")[2], "Effective December 15, 2026");
+test("the date at the top is December 21, 2026 in both copies", () => {
+  assert.match(read(PRIVACY_DIR + "page.tsx"), /const EFFECTIVE_DATE = "December 21, 2026";/);
+  assert.equal(read("handoffs/legal-2026-10-04-privacy-v3/privacy-policy-final.md").split("\n")[2], "Effective December 21, 2026");
 });
 
 test("3b and 5g list the 'What are you into?' answers as private", () => {

@@ -256,3 +256,60 @@ test("a refusal about who can see it points at the audience controls", () => {
     assert.deepEqual(F.eventFormFailure({ ...base, code }), { message: "Pick 1 to 10 clubs on your campus.", field: "audience" }, code);
   }
 });
+
+// ── Post again (Dec 16, 2026): the same weekday and wall time, a week on ────
+
+test("Post again: same weekday and time next week, by campus days across the autumn change", () => {
+  // Thu Oct 29, 2026, 7 to 9 PM (EDT) -> Thu Nov 5, 7 PM (EST), not 6 PM.
+  const w = F.nextWeekSameTime("2026-10-29T23:00:00Z", "2026-10-30T01:00:00Z", at("2026-10-30T16:00:00Z"));
+  assert.deepEqual(w, { dayKey: "2026-11-05", startMin: 19 * 60, lengthMin: 120, endTouched: false });
+  assert.equal(F.campusInstant("2026-11-05", 19 * 60), at("2026-11-06T00:00:00Z"));
+  // Seven 24-hour blocks would have said 6 PM.
+  assert.notEqual(F.campusInstant("2026-11-05", 19 * 60), at("2026-10-29T23:00:00Z") + 7 * 86_400_000);
+});
+
+test("Post again: across the March change, 7 PM stays 7 PM", () => {
+  const w = F.nextWeekSameTime("2027-03-12T00:00:00Z", "2027-03-12T01:30:00Z", at("2027-03-12T17:00:00Z"));
+  assert.deepEqual(w, { dayKey: "2027-03-18", startMin: 19 * 60, lengthMin: 90, endTouched: false });
+  assert.equal(F.campusInstant("2027-03-18", 19 * 60), at("2027-03-18T23:00:00Z"));
+});
+
+test("Post again: an event five weeks old moves on in whole weeks, to a start at least 30 minutes ahead", () => {
+  // Wed Nov 11, 2026, 7 PM. On Wed Dec 16 at noon, tonight's 7 PM is next.
+  const start = "2026-11-12T00:00:00Z";
+  const end = "2026-11-12T02:00:00Z";
+  assert.equal(F.nextWeekSameTime(start, end, at("2026-12-16T17:00:00Z")).dayKey, "2026-12-16");
+  // Exactly 30 minutes ahead still counts.
+  assert.equal(F.nextWeekSameTime(start, end, at("2026-12-16T23:30:00Z")).dayKey, "2026-12-16");
+  // At 6:45 PM tonight's start is too close: the week after.
+  assert.equal(F.nextWeekSameTime(start, end, at("2026-12-16T23:45:00Z")).dayKey, "2026-12-23");
+  // Years old: still a Wednesday, still one step past now.
+  assert.equal(F.nextWeekSameTime("2024-11-14T00:00:00Z", "2024-11-14T02:00:00Z", at("2026-12-16T17:00:00Z")).dayKey, "2026-12-16");
+});
+
+test("Post again: an upcoming event goes a week after its own date", () => {
+  const w = F.nextWeekSameTime("2026-12-21T00:00:00Z", "2026-12-21T02:00:00Z", at("2026-12-16T17:00:00Z"));
+  assert.equal(w.dayKey, "2026-12-27");
+  assert.equal(w.startMin, 19 * 60);
+});
+
+test("Post again: a 2:30 AM start the March change skips leaves the day for the officer", () => {
+  // Sun Mar 7, 2027, 2:30 AM (EST); Sun Mar 14 has no 2:30 AM.
+  const w = F.nextWeekSameTime("2027-03-07T07:30:00Z", "2027-03-07T09:30:00Z", at("2027-03-08T17:00:00Z"));
+  assert.deepEqual(w, { dayKey: null, startMin: 150, lengthMin: 120, endTouched: false });
+  // Once Mar 14 has gone by, the next Sunday has a 2:30 AM again.
+  const later = F.nextWeekSameTime("2027-03-07T07:30:00Z", "2027-03-07T09:30:00Z", at("2027-03-15T16:00:00Z"));
+  assert.deepEqual(later, { dayKey: "2027-03-21", startMin: 150, lengthMin: 120, endTouched: false });
+});
+
+test("Post again: past the picker's last day, odd times, odd lengths, junk", () => {
+  // 63 days out: past today + 59, so the officer picks.
+  assert.equal(F.nextWeekSameTime("2027-02-11T00:00:00Z", "2027-02-11T02:00:00Z", at("2026-12-16T17:00:00Z")).dayKey, null);
+  // 6:45 PM for 45 minutes is kept as it is.
+  const odd = F.nextWeekSameTime("2026-12-10T23:45:00Z", "2026-12-11T00:30:00Z", at("2026-12-16T17:00:00Z"));
+  assert.deepEqual(odd, { dayKey: "2026-12-17", startMin: 18 * 60 + 45, lengthMin: 45, endTouched: false });
+  // No length becomes 30 minutes; an end before the start, the usual 2 hours.
+  assert.equal(F.nextWeekSameTime("2026-12-11T00:00:00Z", "2026-12-11T00:00:00Z", at("2026-12-16T17:00:00Z")).lengthMin, 30);
+  assert.equal(F.nextWeekSameTime("2026-12-11T00:00:00Z", "2026-12-10T00:00:00Z", at("2026-12-16T17:00:00Z")).lengthMin, 120);
+  assert.deepEqual(F.nextWeekSameTime("not a date", "", at("2026-12-16T17:00:00Z")), F.EMPTY_WHEN);
+});

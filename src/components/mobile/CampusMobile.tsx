@@ -2278,6 +2278,63 @@ function FeedCard({
     }
   };
 
+  // Record a view the way the desktop feed does (FeedRow in campus-home.tsx;
+  // design call d, Dec 16, 2026): once per post per mount, when at least half
+  // the card has been on screen for about a second. The server dedupes per
+  // person per UTC day and skips the author (record_post_view_as), so this
+  // only keeps the phone from spamming the endpoint while the student
+  // scrolls. Without it, a club's officers would see a count that leaves out
+  // everyone who reads the feed on a phone.
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const viewedRef = useRef(false);
+  // A view this card just counted, laid over the feed's number until the
+  // feed sends a new one (then the server's number already includes it).
+  const [viewBump, setViewBump] = useState({ base: post.view_count, n: 0 });
+  const viewCount = viewBump.base === post.view_count ? post.view_count + viewBump.n : post.view_count;
+  // The feed's number when the answer lands, not when the card mounted: a
+  // refresh in between would otherwise strand the bump on a stale base.
+  const viewBaseRef = useRef(post.view_count);
+  useEffect(() => {
+    viewBaseRef.current = post.view_count;
+  }, [post.view_count]);
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const el = cardRef.current;
+    if (!el) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (e.isIntersecting && e.intersectionRatio >= 0.5) {
+            if (!viewedRef.current && timer === null) {
+              timer = setTimeout(() => {
+                viewedRef.current = true;
+                fetch(`/api/posts/${post.id}/view`, { method: "POST", cache: "no-store" })
+                  .then((r) => r.json().catch(() => null))
+                  .then((j) => {
+                    if (j?.ok && j.counted) {
+                      const base = viewBaseRef.current;
+                      setViewBump((b) => ({ base, n: b.base === base ? b.n + 1 : 1 }));
+                    }
+                  })
+                  .catch(() => {});
+              }, 1000);
+            }
+          } else if (timer !== null) {
+            clearTimeout(timer);
+            timer = null;
+          }
+        }
+      },
+      { threshold: [0, 0.5, 1] },
+    );
+    io.observe(el);
+    return () => {
+      io.disconnect();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }, [post.id]);
+
   // A moderator took this down, and only its author is ever served the row:
   // `/api/feed` sends `removed_at` / `removed_reason` on their own removed
   // post (RLS keeps it from everyone else; see the desktop FeedPost type).
@@ -2299,6 +2356,7 @@ function FeedCard({
     // invalid HTML. A tap anywhere on it still opens the post and a double
     // tap likes it; by keyboard the Comment button opens the same post.
     <div
+      ref={cardRef}
       // Taps in this card's sheets (Post options, Send to chats, Edit post)
       // reach here through their portals in React's tree, but aren't inside
       // the card on the page: they neither open nor like the post. Checked
@@ -2679,7 +2737,7 @@ function FeedCard({
 
         {/* Views — small inline metric. Kept subtle so the three
             action buttons read as the primary affordances. */}
-        {post.view_count > 0 ? (
+        {viewCount > 0 ? (
           <span
             style={{
               display: "inline-flex",
@@ -2703,7 +2761,7 @@ function FeedCard({
               />
               <circle cx="8" cy="8" r="2" stroke="currentColor" strokeWidth="1.4" />
             </svg>
-            {post.view_count}
+            {viewCount}
           </span>
         ) : null}
 

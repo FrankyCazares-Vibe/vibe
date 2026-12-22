@@ -74,6 +74,7 @@ export function ShortVersion() {
           we record each profile you open and each post you open or stop on in
           the feed. You cannot turn this off. Anyone signed in sees how many
           people looked. With Vibe+, the person you looked at also sees who.
+          A club&apos;s posts never show who looked, with Vibe+ or without.
           Vibe+ is a paid plan that is not on sale yet. We can give it to an
           account ourselves, and any account that has it sees names today.
         </li>

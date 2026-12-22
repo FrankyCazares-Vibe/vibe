@@ -150,7 +150,9 @@ export function Sections5aTo5d() {
         the person you looked at also sees who looked and when: profile viewers
         for the last 90 days, post viewers with no time limit. The names leave
         out anyone they blocked, anyone who blocked them and anyone they muted.
-        Those views still count in the total.
+        Those views still count in the total. A club&apos;s posts never show
+        names, with Vibe+ or without: the club&apos;s owner and officers see
+        only the total.
       </LegalP>
       <LegalP>
         Vibe+ is not on sale yet. We can give it to an account ourselves, and

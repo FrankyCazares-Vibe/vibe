@@ -41,6 +41,7 @@ export const OPENED_COPY = {
   club: "The club",
   report: "Report event",
   edit: "Edit event",
+  postAgain: "Post again",
   update: UPDATE_COPY.action,
   whoGoing: "Who's going",
   cancel: "Cancel event",
@@ -79,7 +80,7 @@ export function pillSpoken(words: string, blockedTitle?: string, removeHint?: st
   return null;
 }
 
-export type OpenedMenuKind = "report" | "edit" | "update" | "requests" | "who" | "remove";
+export type OpenedMenuKind = "report" | "edit" | "post_again" | "update" | "requests" | "who" | "remove";
 
 /**
  * What "···" holds, in order: Edit and Who's going and Cancel (or Delete,
@@ -89,7 +90,12 @@ export type OpenedMenuKind = "report" | "edit" | "update" | "requests" | "who" |
  * end, Report never on your own event (the route refuses its creator).
  * Requests (Dec 11, 2026): officers of a By request club event, before it
  * ends (no asks or answers after; design 2.4).
- * Send an update (Dec 14, 2026): right after Edit, by Edit's rule.
+ * Send an update (Dec 14, 2026): after Edit, by Edit's rule.
+ * Post again (Dec 16, 2026, launch call 9): right after Edit, for the club's
+ * officers on upcoming, live and ended events alike (hidden ones too, as
+ * long as the officer still sees them): it opens a NEW event filled from
+ * this one, so the event's own state doesn't matter. Only on a club event
+ * (POST /api/events needs a club).
  */
 export function menuKinds(ev: {
   viewer_can_manage: boolean;
@@ -99,7 +105,9 @@ export function menuKinds(ev: {
   admission?: unknown;
 }): OpenedMenuKind[] {
   const out: OpenedMenuKind[] = [];
-  if (ev.viewer_can_manage && ev.org_id && !ev.ended) out.push("edit", "update");
+  if (ev.viewer_can_manage && ev.org_id && !ev.ended) out.push("edit");
+  if (ev.viewer_can_manage && ev.org_id) out.push("post_again");
+  if (ev.viewer_can_manage && ev.org_id && !ev.ended) out.push("update");
   if (ev.viewer_can_manage && ev.org_id && !ev.ended && ev.admission === "request") out.push("requests");
   if (ev.viewer_can_manage) out.push("who");
   if (ev.viewer_can_manage && ev.org_id) out.push("remove");
@@ -107,9 +115,19 @@ export function menuKinds(ev: {
   return out;
 }
 
+/**
+ * The "···" of an event opened from the club's past events (PastEventSheet,
+ * Dec 16, 2026): Post again only, for the club's officers; nothing (no
+ * "···") for anyone else.
+ */
+export function pastMenuKinds(ev: { viewer_can_manage: boolean; org_id: string | null }): OpenedMenuKind[] {
+  return ev.viewer_can_manage && ev.org_id ? ["post_again"] : [];
+}
+
 /** A menu item's words; `pending` is the officers' waiting count ("Requests (3)"). */
 export function menuWords(kind: OpenedMenuKind, ended: boolean, pending = 0): string {
   if (kind === "edit") return OPENED_COPY.edit;
+  if (kind === "post_again") return OPENED_COPY.postAgain;
   if (kind === "update") return OPENED_COPY.update;
   if (kind === "requests") return whole(pending) > 0 ? REQUEST_COPY.menuItemCount(whole(pending)) : REQUEST_COPY.menuItem;
   if (kind === "who") return OPENED_COPY.whoGoing;

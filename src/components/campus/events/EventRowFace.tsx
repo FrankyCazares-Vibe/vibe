@@ -58,13 +58,15 @@ export type EventRowFaceProps = {
   checkin: ReactNode;
   /** "RSVP works at home" while visiting another campus, else null. */
   awayNote: string | null;
+  /** Friends going (Dec 21, 2026, SPEC section 2): EventCard's FriendsGoingForEvent, which draws nothing when nobody shows. */
+  friends?: ReactNode;
   onOpen: () => void;
   /** The row's spoken name: the title and, when there is one, the club. */
   spoken: string;
 };
 
 export function EventRowFace(props: EventRowFaceProps): ReactElement {
-  const { variant, thumb, club, title, when, place, reason, goingLine, time, membersOnly, modes, rsvp, checkin, awayNote, onOpen, spoken } = props;
+  const { variant, thumb, club, title, when, place, reason, goingLine, time, membersOnly, modes, rsvp, checkin, awayNote, friends, onOpen, spoken } = props;
   const slot = variant === "slot";
   // The slot's time sits in its own column, so its meta line is the place;
   // a pick says when and where on one line.
@@ -92,6 +94,7 @@ export function EventRowFace(props: EventRowFaceProps): ReactElement {
         {reason ? <p className="ev-row-why">{reason}</p> : null}
         {goingLine ? <p className="ev-row-meta">{goingLine}</p> : null}
         {awayNote ? <p className="ev-row-meta">{awayNote}</p> : null}
+        {friends ?? null}
         {membersOnly ? (
           <div>
             <MembersOnlyChip size="row" style={{ marginTop: 4 }} />

@@ -181,15 +181,37 @@ export function AskingLine({ night, words, pending, onOpen }: { night: boolean; 
   );
 }
 
-/** "14 going · 6 interested." over the chat line; nothing when neither has words. */
-export function FactsLine({ night, counts, chatLine }: { night: boolean; counts: string | null; chatLine: boolean }) {
-  if (!counts && !chatLine) return null;
+/**
+ * "14 going · 6 interested." over the chat line; nothing when neither has
+ * words. `friendsGoing` (Dec 16, 2026, SPEC section 2): an optional slot
+ * right under it, for <FriendsGoing variant="line" />, which draws nothing
+ * when no friend shows.
+ */
+export function FactsLine({
+  night,
+  counts,
+  chatLine,
+  friendsGoing,
+}: {
+  night: boolean;
+  counts: string | null;
+  chatLine: boolean;
+  friendsGoing?: ReactNode;
+}) {
+  const facts =
+    counts || chatLine ? (
+      <p style={{ flexShrink: 0, margin: "10px 0 0", fontFamily: FONT, fontSize: 14, lineHeight: "20px", color: palette(night).secondary }}>
+        {counts}
+        {counts && chatLine ? <br /> : null}
+        {chatLine ? OPENED_COPY.chatLine : null}
+      </p>
+    ) : null;
+  if (!friendsGoing) return facts;
   return (
-    <p style={{ flexShrink: 0, margin: "10px 0 0", fontFamily: FONT, fontSize: 14, lineHeight: "20px", color: palette(night).secondary }}>
-      {counts}
-      {counts && chatLine ? <br /> : null}
-      {chatLine ? OPENED_COPY.chatLine : null}
-    </p>
+    <>
+      {facts}
+      <div style={{ flexShrink: 0 }}>{friendsGoing}</div>
+    </>
   );
 }
 

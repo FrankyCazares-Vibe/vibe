@@ -74,7 +74,9 @@ export function Sections4To5() {
       <LegalP>
         One paid feature lets a person see who looked at them. With Vibe+, they
         see the names of the signed-in people who viewed their profile and
-        posts. Vibe+ is not on sale yet. <Sec to="5d">Section 5d</Sec> says how
+        posts. A club&apos;s posts never show names: the club&apos;s owner
+        and officers see only the total. Vibe+ is not on sale yet.{" "}
+        <Sec to="5d">Section 5d</Sec> says how
         an account can have it today.
       </LegalP>
       <LegalP>
@@ -108,7 +110,7 @@ export function Sections4To5() {
           ["Who saved a post", "No other user"],
           [
             "Who viewed a profile or post",
-            "Any signed-in account sees the total. The names go only to the person viewed, and only with Vibe+",
+            "Any signed-in account sees the total. The names go only to the person viewed, and only with Vibe+. A club's posts never show names: the club's owner and officers see only the total",
           ],
           [
             "Your résumé",
@@ -136,7 +138,7 @@ export function Sections4To5() {
           ],
           [
             "A club's follower list, who RSVP'd to its events, who asked to go to its By request events and who checked in at them",
-            "The club's owner and officers. The people in an event's chat also see who is in it, and the first few who marked Going (up to 8)",
+            "The club's owner and officers. They also see how many of the club's events each member checked in at this term, and you see your own. The people in an event's chat also see who is in it, and the first few who marked Going (up to 8). People you follow each other with see your name and profile photo on events you mark Going, only if you turn on \u201cShow friends when I'm going\u201d (off until you do)",
           ],
           [
             "Club events, with Going and Interested totals",

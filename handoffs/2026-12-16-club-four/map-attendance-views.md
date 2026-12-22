@@ -1,0 +1,12 @@
+# Attendance + views map (origin/main 8ec8dceb)
+A. event_checkins (M/20261019120000:190-221): key (event_id,user_id), no timestamp; RLS select own or can_manage_event; service_role NO grant; authenticated select/delete only. event_checkin_mine() :691-705 (own rows, max 200, no org_id) -> /api/me/event-checkins, CheckinsCard.tsx:66.
+- event_checkin_state current in 20261214100000_checkin_count_restricted.sql:70-107 (excludes account_restrictions :96-103, floor :94).
+- Hidden: events.deleted_at (20261211180000:450-455) check-ins stay; event_visible hides from all but current owner/admins; hideEvent src/app/api/events/[id]/route.ts:319-347.
+- Who came this term: src/lib/events/term.ts:54 termStartMs, :60 termStartLabel; /api/events?when=term route.ts:314-479 (officer gate :455-470 service-role org_members owner/admin -> 403 officers_only); OrgPastEvents.tsx:47-165; page.tsx:802. Per event only.
+- Member list: src/app/orgs/[handle]/tools/members/page.tsx:21-32, MembersScreen.tsx:48-53, MemberList.tsx:17, types.ts:28-37; data /api/orgs/[slug]/members/route.ts:54-158 SERVICE ROLE, any member may read, no restricted filter. SettingsMembers campus-home.tsx:2294.
+B. post_views(post_id,user_id,viewed_on) M/20260508110000; record_post_view_as 20261016120000:260 (skips author, day cap). posts.view_count.
+- Recorded: desktop feed campus-home.tsx:8143-8165 (half on screen 1 s); phone viewer PostViewerMobile.tsx:459-465. Phone feed CampusMobile.tsx NEVER records (:2680-2683 shows view_count). _postViewer.js records none.
+- Owner = posts.user_id (author). assertPostOwner src/lib/metrics/post-audience.ts:129-157; is_owner posts/[id]/route.ts:407. Names: GET /api/me/posts/[id]/viewers (free {total}; Vibe+ users :130-182). loadPostViewers post-audience.ts:174-200. counts.views to everyone posts/[id]/route.ts:349-364. /api/me/otto/stats?club= gives officers 30-day club view total.
+- UIs: desktop campus-home.tsx:7912, :8827, :8898, :8961 PostViewersModal, :9083; phone PostViewerMobile.tsx:1193-1197, :1431 -> PostAudienceSheet.tsx:171; PostAudienceList.tsx:13-53; _postViewer.js:1037-1044, :2186, :2397; PostViewerFrame.tsx:28.
+- Club post = posts.org_id is not null.
+- Policy: md L136 (3d views: "post stays on your screen in the feed for about a second"), L206, L219, L222, L277, L279, L441. TSX sections-1-3-b.tsx:13-22, sections-4-5.tsx:75-78,:110-111, sections-4-5-a.tsx:91,:148-158, sections-6-8.tsx:127-128.
